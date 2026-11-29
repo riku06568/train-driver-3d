@@ -11494,14 +11494,41 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
   /* 意見箱フォーム送信（メールアドレス非公開・安全送信） */
   const fbForm = document.getElementById('feedbackForm');
+  const fbEmailWrap = document.getElementById('fbEmailWrap');
+  const fbEmailInput = document.getElementById('fbEmail');
   if (fbForm) {
+    const syncFbEmailField = () => {
+      const wantMail = fbForm.querySelector('input[name="fbMailReply"]:checked')?.value === '希望する';
+      if (fbEmailWrap) fbEmailWrap.style.display = wantMail ? 'block' : 'none';
+      if (fbEmailInput) fbEmailInput.required = wantMail;
+    };
+    fbForm.querySelectorAll('input[name="fbMailReply"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        syncFbEmailField();
+        if (r.checked && r.value === '希望する' && fbEmailInput) fbEmailInput.focus();
+      });
+    });
+    syncFbEmailField();
+
     fbForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const btn = document.getElementById('fbSubmitBtn');
       const status = document.getElementById('fbStatus');
       const name = document.getElementById('fbName').value.trim() || '名無し運転士';
+      const gender = document.getElementById('fbGender')?.value || '未回答';
+      const age = document.getElementById('fbAge')?.value.trim() || '未回答';
+      const publishReply = fbForm.querySelector('input[name="fbPublish"]:checked')?.value || '希望する';
+      const mailReply = fbForm.querySelector('input[name="fbMailReply"]:checked')?.value || '希望しない';
+      const replyEmail = mailReply === '希望する' ? (fbEmailInput?.value.trim() || '') : 'なし';
+      const priorityReply = fbForm.querySelector('input[name="fbPriority"]:checked')?.value || '希望しない';
       const message = document.getElementById('fbMessage').value.trim();
       if (!message) return;
+      if (mailReply === '希望する' && !replyEmail) {
+        status.style.color = '#ef4444';
+        status.textContent = 'メールアドレスに返信を希望する場合はメールアドレスを入力してください。';
+        if (fbEmailInput) fbEmailInput.focus();
+        return;
+      }
 
       btn.disabled = true;
       btn.textContent = '送信中...';
@@ -11511,9 +11538,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const nowIso = new Date().toISOString();
       const payload = {
         name: name,
+        gender: gender,
+        age: age,
+        publish_reply: publishReply,
+        email_reply: mailReply,
+        reply_email: replyEmail,
+        priority_reply: priorityReply,
         message: message,
         time: nowIso,
-        _subject: '【汐見環状線3D】ご意見箱から新しいメッセージが届きました (' + name + 'さん)'
+        _subject: (priorityReply === '希望する' ? '【優先】' : '') + '【汐見環状線3D】ご意見箱から新しいメッセージが届きました (' + name + 'さん)'
       };
 
       // 1. MQTTオンラインブローカーへ即時配信（10ms・確実に作者側へ到達）

@@ -1534,11 +1534,69 @@ body.disp-monitor #gl{display:none!important}
       <div style="position:relative;z-index:20;background:rgba(18,28,48,0.92);border:1px solid rgba(130,160,210,0.3);border-radius:16px;padding:22px;max-width:540px;margin:16px auto;box-shadow:0 8px 32px rgba(0,0,0,0.4);text-align:left;">
         <form id="feedbackForm" style="display:flex;flex-direction:column;gap:14px;">
           <div>
-            <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">お名前・ニックネーム（任意）</label>
+            <label for="fbName" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">ペンネーム（任意）</label>
             <input type="text" id="fbName" maxlength="30" placeholder="名無し運転士" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;">
           </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label for="fbGender" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">性別（任意）</label>
+              <select id="fbGender" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
+                <option value="未回答">未回答</option>
+                <option value="男性">男性</option>
+                <option value="女性">女性</option>
+                <option value="その他">その他</option>
+              </select>
+            </div>
+            <div>
+              <label for="fbAge" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">年齢（任意）</label>
+              <input type="text" id="fbAge" maxlength="20" placeholder="例：10代 / 16歳" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
+            </div>
+          </div>
           <div>
-            <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">ご意見・ご感想・ご要望 <span style="color:#ef4444;">*</span></label>
+            <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">返信の公開を希望する / しない</label>
+            <div style="display:flex;gap:10px;">
+              <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
+                <input type="radio" name="fbPublish" value="希望する" checked style="accent-color:#38bdf8;">
+                <span>希望する</span>
+              </label>
+              <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
+                <input type="radio" name="fbPublish" value="希望しない" style="accent-color:#38bdf8;">
+                <span>希望しない</span>
+              </label>
+            </div>
+          </div>
+          <div>
+            <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">メールアドレスに返信を希望する / しない</label>
+            <div style="display:flex;gap:10px;">
+              <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
+                <input type="radio" name="fbMailReply" value="希望する" style="accent-color:#38bdf8;">
+                <span>希望する</span>
+              </label>
+              <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
+                <input type="radio" name="fbMailReply" value="希望しない" checked style="accent-color:#38bdf8;">
+                <span>希望しない</span>
+              </label>
+            </div>
+            <div id="fbEmailWrap" style="display:none;margin-top:8px;">
+              <input type="email" id="fbEmail" maxlength="100" placeholder="返信先メールアドレス（例：example@email.com）" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #38bdf8;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
+            </div>
+          </div>
+          <div>
+            <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:4px;font-weight:700;">優先返信を希望する / しない</label>
+            <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">早めに返信したい人むけ</div>
+            <div style="display:flex;gap:10px;">
+              <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
+                <input type="radio" name="fbPriority" value="希望する" style="accent-color:#38bdf8;">
+                <span>希望する</span>
+              </label>
+              <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
+                <input type="radio" name="fbPriority" value="希望しない" checked style="accent-color:#38bdf8;">
+                <span>希望しない</span>
+              </label>
+            </div>
+          </div>
+          <div>
+            <label for="fbMessage" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">ご意見・ご感想・ご要望 <span style="color:#ef4444;">*</span></label>
             <textarea id="fbMessage" required rows="5" maxlength="2000" placeholder="例：〇〇駅の到着放送がリアルで良かったです！〇〇支線の本数をもっと増やしてほしいです、など" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;resize:vertical;line-height:1.5;"></textarea>
           </div>
           <button type="submit" id="fbSubmitBtn" style="background:linear-gradient(135deg, #0284c7, #0369a1);border:1px solid #38bdf8;color:#fff;padding:14px 20px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(2,132,199,0.4);transition:all 0.2s;">
@@ -1823,7 +1881,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=200', function() {});
+      loadScript('assets/js/game.js?v=201', function() {});
     });
   });
 })();
