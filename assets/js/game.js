@@ -430,9 +430,60 @@ function updateDriverCardUI() {
 
 let ONLINE_CLIENT = null;
 const ONLINE_CLIENT_ID = 'sh_' + Math.random().toString(16).slice(2, 10);
+let ONLINE_SESSION_TS = Date.now();
+window.__ONLINE_TAKEN_OVER = false;
 const ONLINE_PLAYERS = {}; // pid -> player state
 window.ONLINE_PLAYERS = ONLINE_PLAYERS;
 let onlinePubInterval = null;
+
+function getDriverSessionSig() {
+  try {
+    if (typeof CURRENT_DRIVER !== 'undefined' && CURRENT_DRIVER && CURRENT_DRIVER.name && CURRENT_DRIVER.passHash) {
+      return CURRENT_DRIVER.name + ':' + CURRENT_DRIVER.passHash;
+    }
+  } catch (e) {}
+  return '';
+}
+
+function kickOlderSameAccountSessions() {
+  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
+  if (typeof CURRENT_DRIVER === 'undefined' || !CURRENT_DRIVER || !CURRENT_DRIVER.name || !CURRENT_DRIVER.passHash) return;
+  try {
+    ONLINE_CLIENT.publish('shiomi3d/v1/events', JSON.stringify({
+      type: 'session_takeover',
+      id: ONLINE_CLIENT_ID,
+      name: CURRENT_DRIVER.name,
+      passHash: CURRENT_DRIVER.passHash,
+      ts: ONLINE_SESSION_TS
+    }), { qos: 0 });
+  } catch (e) {}
+  const mySig = getDriverSessionSig();
+  if (mySig) {
+    for (const pid of Object.keys(ONLINE_PLAYERS)) {
+      const rp = ONLINE_PLAYERS[pid];
+      if (pid !== ONLINE_CLIENT_ID && rp && rp.accSig === mySig && (!rp.sessionTs || rp.sessionTs <= ONLINE_SESSION_TS)) {
+        if (typeof removeRemotePlayer === 'function') removeRemotePlayer(pid);
+      }
+    }
+  }
+}
+
+function disconnectByTakeover() {
+  if (window.__ONLINE_TAKEN_OVER) return;
+  window.__ONLINE_TAKEN_OVER = true;
+  if (onlinePubInterval) { clearInterval(onlinePubInterval); onlinePubInterval = null; }
+  if (onlineConnectTimer) { clearTimeout(onlineConnectTimer); onlineConnectTimer = null; }
+  if (ONLINE_CLIENT) {
+    try {
+      ONLINE_CLIENT.publish('shiomi3d/v1/players/' + ONLINE_CLIENT_ID, JSON.stringify({ id: ONLINE_CLIENT_ID, offline: true }), { qos: 0 });
+    } catch (e) {}
+    try { ONLINE_CLIENT.end(true); } catch (e) {}
+    ONLINE_CLIENT = null;
+    window.ONLINE_CLIENT = null;
+  }
+  if (typeof updateOnlineHud === 'function') updateOnlineHud();
+  if (typeof toast === 'function') toast('別の端末・タブで同じアカウントが開かれたため、オンライン接続を自動で切断しました', 'warn');
+}
 
 window.IS_DEV = (function(){ try{ return sessionStorage.getItem('shiomi_dispatch_unlocked') === '1'; }catch(e){ return false; } })();
 function makeNameplateSprite(name, svcName, isDev) {
@@ -478,6 +529,7 @@ let onlineConnectTimer = null;
 let isConnectingOnline = false;
 
 function initOnlineClient() {
+  if (window.__ONLINE_TAKEN_OVER) return;
   if (ONLINE_CLIENT && ONLINE_CLIENT.connected) return;
   if (isConnectingOnline) return;
   if (typeof mqtt === 'undefined') {
@@ -550,6 +602,7 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/dispatch/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/ai/#', { qos: 0 });
       startOnlinePublishLoop();
+      kickOlderSameAccountSessions();
       publishPresence(true);
       syncDriverToMQTT();
       updateOnlineHud();
@@ -637,6 +690,11 @@ function initOnlineClient() {
 }
 
 function handleRemotePlayerUpdate(data) {
+  const mySig = getDriverSessionSig();
+  if (mySig && data.id !== ONLINE_CLIENT_ID && data.accSig === mySig && (data.sessionTs || 0) > ONLINE_SESSION_TS) {
+    disconnectByTakeover();
+    return;
+  }
   const now = Date.now();
   let p = ONLINE_PLAYERS[data.id];
   const isNew = !p;
@@ -644,6 +702,8 @@ function handleRemotePlayerUpdate(data) {
     p = {
       id: data.id,
       name: data.name || 'ゲスト運転士',
+      accSig: data.accSig || '',
+      sessionTs: data.sessionTs || 0,
       line: data.line || 'loop',
       service: data.service,
       key: data.key,
@@ -1386,6 +1446,12 @@ function handleIncomingMic(d) {
 }
 
 function handleIncomingEvent(ev) {
+  if (ev.type === 'session_takeover') {
+    if (ev.id && ev.id !== ONLINE_CLIENT_ID && typeof CURRENT_DRIVER !== 'undefined' && CURRENT_DRIVER && CURRENT_DRIVER.name === ev.name && CURRENT_DRIVER.passHash && CURRENT_DRIVER.passHash === ev.passHash && (ev.ts || 0) >= ONLINE_SESSION_TS) {
+      disconnectByTakeover();
+    }
+    return;
+  }
   const p = ONLINE_PLAYERS[ev.id] || { s: ev.s, key: ev.key };
   if (ev.type === 'horn') {
     const et = ev.t || Date.now();
@@ -1682,6 +1748,7 @@ function updateStationSelectButtons() {
 
 let _lastPresPub = 0;
 function publishPresence(force) {
+  if (window.__ONLINE_TAKEN_OVER) return;
   if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
   const curG = (typeof G !== 'undefined' ? G : (window.G || (window.__T ? window.__T.G : null)));
   const isPax = !!(typeof PAX !== 'undefined' ? PAX : window.__PAX);
@@ -1700,6 +1767,8 @@ function publishPresence(force) {
   const payload = {
     id: ONLINE_CLIENT_ID,
     name: MY_PLAYER_NAME,
+    accSig: getDriverSessionSig(),
+    sessionTs: ONLINE_SESSION_TS,
     isDev: !!window.IS_DEV,
     state: isDisp ? 'dispatch' : (isDriving ? 'driving' : (isPax ? 'passenger' : 'title')),
     isPax: isPax,
@@ -11470,8 +11539,16 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         CURRENT_DRIVER.runs = Math.max(CURRENT_DRIVER.runs || 0, targetAcc.runs || 0);
         CURRENT_DRIVER.isGuest = false;
         MY_PLAYER_NAME = name;
+        ONLINE_SESSION_TS = Date.now();
+        window.__ONLINE_TAKEN_OVER = false;
         saveCurrentDriverLocally();
         syncDriverToMQTT();
+        if (ONLINE_CLIENT && ONLINE_CLIENT.connected) {
+          kickOlderSameAccountSessions();
+          publishPresence(true);
+        } else {
+          initOnlineClient();
+        }
         updateDriverCardUI();
         showOk('✨ ログインしました！累計走行距離: ' + formatDriverDist(CURRENT_DRIVER.totalDist) + '、累計乗務時間: ' + formatDriverTime(CURRENT_DRIVER.totalTime));
         setTimeout(() => {
