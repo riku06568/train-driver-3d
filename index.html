@@ -5,7 +5,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="google-site-verification" content="s-dnY5fq75J0UPTbf-9CeQCDZl5nZlwfyqBr-wFqkAw">
 <title>汐見環状線3D【本格電車ゲーム】無料ブラウザ3D運転シミュレーター</title>
 <meta name="robots" content="index, follow">
@@ -55,7 +55,7 @@
 :root{--bg:#0b1322;--panel:rgba(12,20,34,.9);--edge:#2b3c57;--ink:#eef2f8;--dim:#98a7bf;--led:#ff9d2e;
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%;touch-action:none}
 html,body{height:100%;margin:0;overflow:hidden;background:#10141f;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
   font-family:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif}
 canvas#gl{position:fixed;top:0;left:0;display:block}
@@ -290,6 +290,21 @@ html,body{overscroll-behavior:none}
 #btnCrewMicFab{position:fixed;top:calc(190px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(34,211,238,0.45);background:rgba(12,24,44,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#22d3ee;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:background 0.15s,transform 0.15s}
 #btnCrewMicFab.hide{display:none!important}
 #btnCrewMicFab:hover{background:rgba(14,116,144,0.95);color:#fff;transform:scale(1.02)}
+#btnCabRouteMap{position:fixed;top:calc(284px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(96,165,250,0.5);background:rgba(12,24,44,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#93c5fd;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:background 0.15s,transform 0.15s}
+#btnCabRouteMap.hide{display:none!important}
+#btnCabRouteMap:hover{background:rgba(30,64,175,0.95);color:#fff;transform:scale(1.02)}
+#cabRouteMapModal{position:fixed;inset:0;z-index:125;background:rgba(4,9,18,0.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px}
+#cabRouteMapModal.hide{display:none!important}
+.crm-box{width:min(760px,96vw);max-height:88vh;background:linear-gradient(180deg,#0f172a,#0b1322);border:1px solid #334155;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.75)}
+.crm-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #1e293b;background:#0b1322}
+.crm-tabs{display:flex;gap:6px;padding:10px 14px;overflow-x:auto;border-bottom:1px solid #1e293b;background:#0d1729;touch-action:pan-x}
+.crm-tab{padding:6px 12px;border-radius:999px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.crm-tab.on{background:#2563eb;border-color:#60a5fa;color:#fff}
+.crm-body{flex:1;overflow-y:auto;padding:12px 16px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.crm-st{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;border-left:4px solid #334155;background:rgba(15,23,42,0.7);margin-bottom:6px;font-size:13px}
+.crm-st.cur{background:rgba(37,99,235,0.28);border-left-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,0.45)}
+.crm-st.next{background:rgba(245,158,11,0.16);border-left-color:#fbbf24}
+.crm-badge{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;white-space:nowrap}
 .dt-modal{position:fixed;inset:0;z-index:95;background:rgba(4,9,18,0.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:12px}
 .dt-modal.hide{display:none!important}
 .dt-card{width:min(460px,96vw);max-height:90vh;overflow-y:auto;background:#0b1322;border:1px solid rgba(56,189,248,0.35);border-radius:18px;padding:16px;color:#e6eef8;box-shadow:0 20px 50px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:12px}
@@ -302,7 +317,7 @@ html,body{overscroll-behavior:none}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
-body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnOnlineHud,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
+body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnOnlineHud,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
 
 /* ===== v1.9.7 総合指令所（TID風） ===== */
 body.disp-monitor{background:#04070d!important}
@@ -365,6 +380,7 @@ body.disp-monitor #gl{display:none!important}
 <button id="btnDriverTablet" class="hide" title="運転士用タブレット（指令連絡・異常時対応）">📲 運転士タブレット <span id="dtUnreadBadge" class="hide" style="background:#ef4444;color:#fff;font-size:11px;font-weight:800;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;padding:0 5px;">1</span></button>
 <button id="btnCrewMicFab" class="hide" title="乗務員マイク放送（車内・車外）">🎤 マイク</button>
 <button id="btnTransfer" class="hide" title="タイトルに戻らず、オンラインのまま別の列車・路線に乗り換え／方向幕・ダイヤの設定">🚉 乗り換え・方向幕</button>
+<button id="btnCabRouteMap" class="hide" title="運転中の路線・全駅路線図を表示">🗺️ 路線図</button>
 <button id="btnOnlineHud" class="online-hud-btn">🌐 乗務中: <span id="onlineCountBadge">1</span>名</button>
 <div id="gameTutorialHUD" class="hide">
   <div class="tut-hud-step" id="tutHudStep">💡 運転ガイド</div>
@@ -1881,7 +1897,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=201', function() {});
+      loadScript('assets/js/game.js?v=202', function() {});
     });
   });
 })();
@@ -1899,6 +1915,67 @@ body.disp-monitor #gl{display:none!important}
     </div>
   </div>
 </div>
+<div id="cabRouteMapModal" class="hide">
+  <div class="crm-box">
+    <div class="crm-head">
+      <div style="font-size:15px;font-weight:800;color:#e2e8f0;">🗺️ 全駅路線図 <span id="crmSub" style="font-size:12px;font-weight:500;color:#94a3b8;margin-left:6px;"></span></div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="btnResetZoomInMap" type="button" style="background:#1e293b;border:1px solid #475569;color:#cbd5e1;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;">🔍 倍率リセット</button>
+        <button id="btnCabRouteMapClose" type="button" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;padding:0 6px;">✕</button>
+      </div>
+    </div>
+    <div class="crm-tabs" id="crmTabs"></div>
+    <div class="crm-body" id="crmBody"></div>
+  </div>
+</div>
+<script>
+/* いかなる場合もゲーム画面を拡大できないようにし、万が一拡大された場合は即リセットできるようにする */
+(function(){
+  function resetZoomScale(){
+    try {
+      var vp = document.querySelector('meta[name="viewport"]');
+      if (vp) {
+        vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover');
+      }
+      window.scrollTo(0, 0);
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    } catch(e) {}
+  }
+  window.resetZoomScale = resetZoomScale;
+  ['gesturestart','gesturechange','gestureend'].forEach(function(ev){
+    document.addEventListener(ev, function(e){ e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchstart', function(e){
+    if (e.touches && e.touches.length > 1) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+  document.addEventListener('touchmove', function(e){
+    if (e.touches && e.touches.length > 1) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+  var lastTap = 0;
+  document.addEventListener('touchend', function(e){
+    var now = Date.now();
+    if (now - lastTap <= 280) {
+      var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+        e.preventDefault();
+      }
+    }
+    lastTap = now;
+  }, { passive: false });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function(){
+      if (window.visualViewport.scale && window.visualViewport.scale > 1.03) {
+        resetZoomScale();
+      }
+    });
+  }
+})();
+</script>
 <script>
 /* PWA: Service Worker 登録（ホーム画面に追加／オフライン起動用） */
 if ('serviceWorker' in navigator) {
