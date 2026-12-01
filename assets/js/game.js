@@ -13518,4 +13518,51 @@ setInterval(()=>{try{refreshDailyCond();}catch(e){}},60000);
 document.getElementById('stBack').addEventListener('click',()=>{document.getElementById('stSel').classList.add('hide');document.getElementById('home').classList.remove('hide');showHomeView(currentDutyView);});
 })();
 window.__boot=boot;
+(function initHiddenRecorder(){
+  try {
+    const sp = new URLSearchParams(location.search);
+    if (sp.get('rec') !== '1') return;
+    const btn = document.createElement('button');
+    btn.id = 'btnHiddenRec';
+    btn.type = 'button';
+    btn.textContent = '🎥 録画開始';
+    btn.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:rgba(220,38,38,0.92);color:#fff;border:1px solid rgba(255,255,255,0.45);border-radius:999px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.45);';
+    document.body.appendChild(btn);
+    let rec = null, chunks = [];
+    btn.addEventListener('click', () => {
+      if (rec && rec.state === 'recording') {
+        rec.stop();
+        btn.textContent = '🎥 録画開始';
+        btn.style.background = 'rgba(220,38,38,0.92)';
+        return;
+      }
+      const cv = document.getElementById('gl') || document.querySelector('canvas');
+      if (!cv || !cv.captureStream || typeof MediaRecorder === 'undefined') {
+        alert('このブラウザでは録画できません');
+        return;
+      }
+      const stream = cv.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
+        : (MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm');
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      chunks = [];
+      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000 });
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+      rec.onstop = () => {
+        if (!chunks.length) return;
+        const blob = new Blob(chunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'shiomi_3d_' + Date.now() + '.' + ext;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { try { URL.revokeObjectURL(url); a.remove(); } catch(e) {} }, 2000);
+      };
+      rec.start(250);
+      btn.textContent = '⏹ 録画停止して保存';
+      btn.style.background = 'rgba(15,23,42,0.92)';
+    });
+  } catch (e) {}
+})();
 })();
