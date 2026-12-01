@@ -13567,42 +13567,56 @@ window.__boot=boot;
         return;
       }
       const stream = cv.captureStream(30);
+      let hasAudio = false;
       try {
         const dests = window.__SHIOMI_REC_DESTS || [];
         for (const item of dests) {
           if (item && item.dest && item.dest.stream) {
-            item.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+            item.dest.stream.getAudioTracks().forEach(tr => {
+              stream.addTrack(tr);
+              hasAudio = true;
+            });
           }
         }
       } catch (e) {}
-      const candidates = [
-        'video/mp4;codecs=avc1,mp4a.40.2',
-        'video/mp4',
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm'
-      ];
+      const candidates = hasAudio
+        ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm']
+        : ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
       const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
-      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      let ext = mime.includes('mp4') ? 'mp4' : 'webm';
       chunks = [];
       try {
         rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000 });
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        rec.onstop = () => {
+          if (!chunks.length) return;
+          const blob = new Blob(chunks, { type: rec.mimeType || mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'shiomi_3d_' + Date.now() + '.' + ext;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { try { URL.revokeObjectURL(url); a.remove(); } catch(e) {} }, 2000);
+        };
+        rec.start(250);
       } catch (e) {
-        rec = new MediaRecorder(cv.captureStream(30));
+        ext = 'webm';
+        rec = new MediaRecorder(stream);
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        rec.onstop = () => {
+          if (!chunks.length) return;
+          const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'shiomi_3d_' + Date.now() + '.webm';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { try { URL.revokeObjectURL(url); a.remove(); } catch(e) {} }, 2000);
+        };
+        rec.start(250);
       }
-      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
-      rec.onstop = () => {
-        if (!chunks.length) return;
-        const blob = new Blob(chunks, { type: mime });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'shiomi_3d_' + Date.now() + '.' + ext;
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { try { URL.revokeObjectURL(url); a.remove(); } catch(e) {} }, 2000);
-      };
-      rec.start(250);
       btn.textContent = '⏹ 録画停止して保存';
       btn.style.background = 'rgba(15,23,42,0.92)';
     });
