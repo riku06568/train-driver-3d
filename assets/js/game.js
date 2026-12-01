@@ -703,6 +703,7 @@ function renderDispatchQualUI() {
   const pledgeBox = document.getElementById('qualPledgeBox');
   if (pledgeBox) pledgeBox.classList.toggle('hide', !!CURRENT_DRIVER.dispatchPledge);
   const agree = document.getElementById('qualAgree');
+  if (agree && !baseOk) agree.checked = false;
   const acceptBtn = document.getElementById('btnAcceptPledge');
   if (acceptBtn) {
     acceptBtn.disabled = !baseOk || !!CURRENT_DRIVER.dispatchPledge;
