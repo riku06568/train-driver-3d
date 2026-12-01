@@ -1,5 +1,30 @@
 (function(){
 'use strict';
+(function setupHiddenRecAudioHook(){
+  try {
+    if (new URLSearchParams(location.search).get('rec') !== '1') return;
+    if (window.__REC_AUDIO_HOOKED) return;
+    window.__REC_AUDIO_HOOKED = true;
+    const destMap = new WeakMap();
+    window.__SHIOMI_REC_DESTS = [];
+    const origConnect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function(target) {
+      const res = origConnect.apply(this, arguments);
+      try {
+        if (target && typeof AudioDestinationNode !== 'undefined' && target instanceof AudioDestinationNode && this.context && this.context.createMediaStreamDestination) {
+          let recDest = destMap.get(this.context);
+          if (!recDest) {
+            recDest = this.context.createMediaStreamDestination();
+            destMap.set(this.context, recDest);
+            window.__SHIOMI_REC_DESTS.push({ ctx: this.context, dest: recDest });
+          }
+          origConnect.call(this, recDest);
+        }
+      } catch (e) {}
+      return res;
+    };
+  } catch (e) {}
+})();
 function escapeHtml(str){return String(str==null?'':str).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 /* ===== 毎日・季節連動の自動天気／毎月の自動ダイヤ（日付シード・全員同じ） =====
    プレイヤーは選ばない。日付（と季節）から決定論的に決まるので、同じ日は全員同じ天気・同じダイヤになる。
@@ -13542,11 +13567,29 @@ window.__boot=boot;
         return;
       }
       const stream = cv.captureStream(30);
-      const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
-        : (MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm');
+      try {
+        const dests = window.__SHIOMI_REC_DESTS || [];
+        for (const item of dests) {
+          if (item && item.dest && item.dest.stream) {
+            item.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+          }
+        }
+      } catch (e) {}
+      const candidates = [
+        'video/mp4;codecs=avc1,mp4a.40.2',
+        'video/mp4',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm'
+      ];
+      const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
       const ext = mime.includes('mp4') ? 'mp4' : 'webm';
       chunks = [];
-      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000 });
+      try {
+        rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000 });
+      } catch (e) {
+        rec = new MediaRecorder(cv.captureStream(30));
+      }
       rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
       rec.onstop = () => {
         if (!chunks.length) return;
