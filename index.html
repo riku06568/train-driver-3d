@@ -1807,7 +1807,7 @@ body.disp-monitor #gl{display:none!important}
                 <button id="btnCopyDispatchCode" type="button" style="background:#1e293b;border:1px solid #22c55e;color:#86efac;border-radius:8px;padding:0 10px;font-size:12px;font-weight:700;cursor:pointer;">コピー</button>
               </div>
               <button id="btnOpenDispatchNow" type="button" style="width:100%;margin-top:7px;background:#08170f;border:1px solid #166534;color:#86efac;border-radius:9px;padding:9px 8px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">📡 指令所を開く（観覧モード）</button>
-              <div style="font-size:10.5px;color:#94a3b8;margin-top:5px;line-height:1.5;">このパスワードはアカウントごとに異なります。タイトル画面の「運転士設定」→パスワード欄に入力すると、どの端末からでも指令所に入れます。他人には教えないでください。</div>
+              <div id="qualDeviceNote" style="font-size:10.5px;color:#94a3b8;margin-top:5px;line-height:1.5;">このパスワードはアカウントごとに異なります。タイトル画面の「運転士設定」→パスワード欄に入力すると、どの端末からでも指令所に入れます。他人には教えないでください。</div>
             </div>
           </div>
         </div>
@@ -1991,7 +1991,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=211', function() {});
+      loadScript('assets/js/game.js?v=212', function() {});
     });
   });
 })();

@@ -721,6 +721,12 @@ function renderDispatchQualUI() {
   if (qualified) {
     const codeEl = document.getElementById('myDispatchCode');
     if (codeEl) codeEl.textContent = getMyDispatchCode();
+    const deviceNote = document.getElementById('qualDeviceNote');
+    if (deviceNote) {
+      deviceNote.textContent = CURRENT_DRIVER.passHash
+        ? 'このパスワードはアカウントごとに異なります。タイトル画面の「運転士設定」→パスワード欄に入力すると、どの端末からでも指令所に入れます。他人には教えないでください。'
+        : '※ ゲストのままでもこの端末では使えます。別の端末でも使うには、プレイヤー名とパスワードを登録してください。';
+    }
   }
   const summary = document.getElementById('qualSummary');
   if (summary) {
