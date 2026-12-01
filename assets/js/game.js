@@ -1,5 +1,9 @@
 (function(){
 'use strict';
+/* 動作確認用：直近のJSエラーを保持（画面には出さない） */
+window.__SHIOMI_ERRORS = window.__SHIOMI_ERRORS || [];
+window.addEventListener('error', function(e){ try { window.__SHIOMI_ERRORS.push(String((e && e.message) || e)); if (window.__SHIOMI_ERRORS.length > 20) window.__SHIOMI_ERRORS.shift(); } catch(_){} });
+window.addEventListener('unhandledrejection', function(e){ try { window.__SHIOMI_ERRORS.push('Promise: ' + String((e && e.reason && e.reason.message) || (e && e.reason) || e)); } catch(_){} });
 (function setupHiddenRecAudioHook(){
   try {
     if (new URLSearchParams(location.search).get('rec') !== '1') return;
@@ -256,27 +260,89 @@ let IS_ONLINE = false;
 const GLOBAL_ACCOUNTS = {}; // name -> { name, passHash, totalDist, totalTime, runs, ts }
 window.GLOBAL_ACCOUNTS = GLOBAL_ACCOUNTS;
 
+/* =====================================================================
+   問い合わせコード・指令員資格（v2.5.2）
+   ===================================================================== */
+const DISPATCH_QUAL_TIME_SEC = 18000;   /* 指令員資格：運転時間5時間以上 */
+const DISPATCH_QUAL_TROLL_MAX = 0;      /* 指令員資格：荒らし行為0件 */
+const INQUIRY_ALPHABET = 'ACDEFGHJKLMNPQRTUVWXY34679';
+const ACCOUNTS_BY_CODE = {};            /* inquiryCode -> account（MQTT retainedから収集） */
+window.ACCOUNTS_BY_CODE = ACCOUNTS_BY_CODE;
+const DISPATCH_CODE_REGISTRY = {};      /* DSP-XXXXXXXX -> account（指令パスワード照合用） */
+window.__DISPATCH_CODE_REGISTRY = DISPATCH_CODE_REGISTRY;
+
+function randomCodeChars(n) {
+  let out = '';
+  try {
+    const buf = new Uint8Array(n);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < n; i++) out += INQUIRY_ALPHABET[buf[i] % INQUIRY_ALPHABET.length];
+  } catch(e) {
+    for (let i = 0; i < n; i++) out += INQUIRY_ALPHABET[Math.floor(Math.random() * INQUIRY_ALPHABET.length)];
+  }
+  return out;
+}
+function makeInquiryCode() {
+  const c = randomCodeChars(8);
+  return 'SH-' + c.slice(0, 4) + '-' + c.slice(4, 8);
+}
+function fnv1a32(str, seed) {
+  let h = (seed >>> 0);
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15;
+  return h >>> 0;
+}
+/* アカウントごとに異なる指令パスワード（問い合わせコードから決定的に生成） */
+function makeDispatchCode(inquiryCode) {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const s = 'SHIOMI-DISPATCH|' + String(inquiryCode || '') + '|v1';
+  const h1 = fnv1a32(s, 2166136261);
+  const h2 = fnv1a32(s + '#2', 0x9e3779b9);
+  let out = '', x = h1;
+  for (let i = 0; i < 4; i++) { out += A[x & 31]; x = ((x >>> 5) ^ Math.imul(x, 2654435761)) >>> 0; }
+  let y = h2;
+  for (let i = 0; i < 4; i++) { out += A[y & 31]; y = ((y >>> 5) ^ Math.imul(y, 2246822519)) >>> 0; }
+  return 'DSP-' + out;
+}
+function normalizeDriverAccount(acc) {
+  if (!acc || typeof acc !== 'object') return acc;
+  if (!acc.inquiryCode) acc.inquiryCode = makeInquiryCode();
+  if (typeof acc.trollCount !== 'number' || !isFinite(acc.trollCount)) acc.trollCount = 0;
+  if (typeof acc.dispatchPledge !== 'boolean') acc.dispatchPledge = !!acc.dispatchPledge;
+  if (typeof acc.totalDist !== 'number' || !isFinite(acc.totalDist)) acc.totalDist = 0;
+  if (typeof acc.totalTime !== 'number' || !isFinite(acc.totalTime)) acc.totalTime = 0;
+  if (typeof acc.runs !== 'number' || !isFinite(acc.runs)) acc.runs = 0;
+  return acc;
+}
+function isDispatchQualified(acc) {
+  return !!acc && (acc.totalTime || 0) >= DISPATCH_QUAL_TIME_SEC && (acc.trollCount || 0) <= DISPATCH_QUAL_TROLL_MAX && acc.dispatchPledge === true;
+}
+
 function getStoredDriverAccount() {
   try {
     const raw = localStorage.getItem('shiomi_driver_account');
-    if (raw) return JSON.parse(raw);
+    if (raw) return normalizeDriverAccount(JSON.parse(raw));
   } catch(e) {}
   const guestNum = Math.floor(1000 + Math.random() * 9000);
   const oldName = localStorage.getItem('shiomi_online_name');
   const initialName = oldName && oldName !== '運転士' ? oldName : ('運転士#' + guestNum);
-  return {
+  return normalizeDriverAccount({
     name: initialName,
     passHash: '',
     totalDist: 0.0,
     totalTime: 0,
     runs: 0,
     isGuest: true
-  };
+  });
 }
 
 let CURRENT_DRIVER = getStoredDriverAccount();
 let MY_PLAYER_NAME = CURRENT_DRIVER.name;
 window.CURRENT_DRIVER = CURRENT_DRIVER;
+try { saveCurrentDriverLocally(); } catch(e) {}
 
 function saveCurrentDriverLocally() {
   try {
@@ -287,9 +353,12 @@ function saveCurrentDriverLocally() {
     db[CURRENT_DRIVER.name] = {
       name: CURRENT_DRIVER.name,
       passHash: CURRENT_DRIVER.passHash,
+      inquiryCode: CURRENT_DRIVER.inquiryCode,
       totalDist: CURRENT_DRIVER.totalDist,
       totalTime: CURRENT_DRIVER.totalTime,
       runs: CURRENT_DRIVER.runs,
+      trollCount: CURRENT_DRIVER.trollCount || 0,
+      dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
       ts: Date.now()
     };
     localStorage.setItem('shiomi_driver_db', JSON.stringify(db));
@@ -373,20 +442,167 @@ async function hashPassword(pwd) {
   return arr.map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
 }
 
+function getMyDispatchCode() {
+  return CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode ? makeDispatchCode(CURRENT_DRIVER.inquiryCode) : '';
+}
+window.getMyDispatchCode = getMyDispatchCode;
+
 function syncDriverToMQTT() {
   if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected || !CURRENT_DRIVER.passHash) return;
+  const qualified = isDispatchQualified(CURRENT_DRIVER);
   const payload = {
     name: CURRENT_DRIVER.name,
     passHash: CURRENT_DRIVER.passHash,
+    inquiryCode: CURRENT_DRIVER.inquiryCode,
     totalDist: CURRENT_DRIVER.totalDist,
     totalTime: CURRENT_DRIVER.totalTime,
     runs: CURRENT_DRIVER.runs,
+    trollCount: CURRENT_DRIVER.trollCount || 0,
+    dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
+    dispatchCode: qualified ? getMyDispatchCode() : '',
+    eligible: qualified,
     ts: Date.now()
   };
   try {
     ONLINE_CLIENT.publish('shiomi3d/v1/accounts/' + encodeURIComponent(CURRENT_DRIVER.name), JSON.stringify(payload), { qos: 0, retain: false });
   } catch(e) {}
+  try {
+    /* 問い合わせコードから復元できるよう、ブローカー側にも保持しておく（retain） */
+    ONLINE_CLIENT.publish('shiomi3d/v1/accounts_by_code/' + encodeURIComponent(CURRENT_DRIVER.inquiryCode), JSON.stringify(payload), { qos: 0, retain: true });
+  } catch(e) {}
 }
+
+/* 指令員資格の約束・違反記録 */
+function recordTrollIncident(reason) {
+  CURRENT_DRIVER.trollCount = (CURRENT_DRIVER.trollCount || 0) + 1;
+  CURRENT_DRIVER.lastTroll = { reason: String(reason || ''), ts: Date.now() };
+  saveCurrentDriverLocally();
+  syncDriverToMQTT();
+  if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI();
+}
+window.recordTrollIncident = recordTrollIncident;
+
+/* アカウントデータ引き継ぎ用バックアップ文字列（MQTT消失時の保険） */
+function utf8ToB64(str) {
+  try { return btoa(unescape(encodeURIComponent(str))); } catch(e) { return ''; }
+}
+function b64ToUtf8(b64) {
+  try { return decodeURIComponent(escape(atob(b64))); } catch(e) { return ''; }
+}
+function backupChecksum(body) {
+  return fnv1a32(body, 0x811c9dc5).toString(36).toUpperCase().padStart(7, '0').slice(-6);
+}
+function getDriverBackupString() {
+  normalizeDriverAccount(CURRENT_DRIVER);
+  const data = {
+    v: 1,
+    name: CURRENT_DRIVER.name,
+    passHash: CURRENT_DRIVER.passHash,
+    inquiryCode: CURRENT_DRIVER.inquiryCode,
+    totalDist: CURRENT_DRIVER.totalDist || 0,
+    totalTime: CURRENT_DRIVER.totalTime || 0,
+    runs: CURRENT_DRIVER.runs || 0,
+    trollCount: CURRENT_DRIVER.trollCount || 0,
+    dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
+    savedAt: new Date().toISOString()
+  };
+  const body = utf8ToB64(JSON.stringify(data));
+  return 'SHBK1-' + body + '-' + backupChecksum(body);
+}
+window.getDriverBackupString = getDriverBackupString;
+function restoreDriverFromBackup(raw) {
+  const str = String(raw || '').trim();
+  const m = str.match(/^SHBK1-([A-Za-z0-9+/=]+)-([A-Z0-9]{6})$/);
+  if (!m) return { ok: false, msg: 'バックアップ文字列の形式が正しくありません。' };
+  if (backupChecksum(m[1]) !== m[2]) return { ok: false, msg: 'バックアップ文字列が壊れています（チェックサム不一致）。' };
+  let d = null;
+  try { d = JSON.parse(b64ToUtf8(m[1])); } catch(e) {}
+  if (!d || !d.name || !d.inquiryCode) return { ok: false, msg: 'バックアップ文字列を読み取れませんでした。' };
+  CURRENT_DRIVER.name = String(d.name).slice(0, 16);
+  CURRENT_DRIVER.passHash = d.passHash || '';
+  CURRENT_DRIVER.inquiryCode = String(d.inquiryCode || '').toUpperCase();
+  CURRENT_DRIVER.totalDist = Number(d.totalDist) || 0;
+  CURRENT_DRIVER.totalTime = Number(d.totalTime) || 0;
+  CURRENT_DRIVER.runs = Number(d.runs) || 0;
+  CURRENT_DRIVER.trollCount = Number(d.trollCount) || 0;
+  CURRENT_DRIVER.dispatchPledge = !!d.dispatchPledge;
+  CURRENT_DRIVER.isGuest = !CURRENT_DRIVER.passHash;
+  normalizeDriverAccount(CURRENT_DRIVER);
+  MY_PLAYER_NAME = CURRENT_DRIVER.name;
+  ONLINE_SESSION_TS = Date.now();
+  window.__ONLINE_TAKEN_OVER = false;
+  saveCurrentDriverLocally();
+  syncDriverToMQTT();
+  if (ONLINE_CLIENT && ONLINE_CLIENT.connected) publishPresence(true);
+  updateDriverCardUI();
+  return { ok: true, msg: 'バックアップから運転士「' + CURRENT_DRIVER.name + '」を復元しました（累計乗車時間 ' + formatDriverTime(CURRENT_DRIVER.totalTime) + '）。' };
+}
+window.restoreDriverFromBackup = restoreDriverFromBackup;
+
+function findAccountByInquiryCode(code) {
+  const key = String(code || '').trim().toUpperCase();
+  if (!key) return null;
+  const list = [];
+  try { if (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode === key) list.push(CURRENT_DRIVER); } catch(e) {}
+  try {
+    const db = JSON.parse(localStorage.getItem('shiomi_driver_db') || '{}');
+    for (const k in db) { if (db[k] && String(db[k].inquiryCode || '').toUpperCase() === key) list.push(db[k]); }
+  } catch(e) {}
+  try { for (const k in GLOBAL_ACCOUNTS) { const a = GLOBAL_ACCOUNTS[k]; if (a && String(a.inquiryCode || '').toUpperCase() === key) list.push(a); } } catch(e) {}
+  try { if (ACCOUNTS_BY_CODE[key]) list.push(ACCOUNTS_BY_CODE[key]); } catch(e) {}
+  if (!list.length) return null;
+  list.sort((a, b) => ((b.passHash ? 1 : 0) - (a.passHash ? 1 : 0)) || ((b.totalTime || 0) - (a.totalTime || 0)));
+  return list[0];
+}
+window.findAccountByInquiryCode = findAccountByInquiryCode;
+
+function ingestAccountByCode(acc) {
+  if (!acc || !acc.inquiryCode) return;
+  const key = String(acc.inquiryCode).toUpperCase();
+  acc.inquiryCode = key;
+  ACCOUNTS_BY_CODE[key] = acc;
+  if (acc.name) GLOBAL_ACCOUNTS[acc.name] = Object.assign({}, GLOBAL_ACCOUNTS[acc.name] || {}, acc);
+  if (acc.dispatchCode) DISPATCH_CODE_REGISTRY[String(acc.dispatchCode).toUpperCase()] = acc;
+  try {
+    if (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode === key && CURRENT_DRIVER.name === acc.name && CURRENT_DRIVER.passHash === acc.passHash) {
+      if ((acc.totalDist || 0) > (CURRENT_DRIVER.totalDist || 0)) CURRENT_DRIVER.totalDist = acc.totalDist;
+      if ((acc.totalTime || 0) > (CURRENT_DRIVER.totalTime || 0)) CURRENT_DRIVER.totalTime = acc.totalTime;
+      if ((acc.runs || 0) > (CURRENT_DRIVER.runs || 0)) CURRENT_DRIVER.runs = acc.runs;
+      if ((acc.trollCount || 0) > (CURRENT_DRIVER.trollCount || 0)) CURRENT_DRIVER.trollCount = acc.trollCount;
+      if (acc.dispatchPledge) CURRENT_DRIVER.dispatchPledge = true;
+      saveCurrentDriverLocally();
+      updateDriverCardUI();
+    }
+  } catch(e) {}
+  if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI();
+}
+window.__ingestAccountByCode = ingestAccountByCode;
+
+async function findDispatchAccountByPassword(code) {
+  const key = String(code || '').trim().toUpperCase();
+  if (!/^DSP-[A-Z0-9]{6,10}$/.test(key)) return null;
+  const check = () => {
+    let acc = DISPATCH_CODE_REGISTRY[key] || null;
+    if (!acc) {
+      try {
+        for (const k in GLOBAL_ACCOUNTS) {
+          const a = GLOBAL_ACCOUNTS[k];
+          if (a && a.dispatchCode && String(a.dispatchCode).toUpperCase() === key) { acc = a; break; }
+        }
+      } catch(e) {}
+    }
+    if (!acc && isDispatchQualified(CURRENT_DRIVER) && getMyDispatchCode().toUpperCase() === key) acc = CURRENT_DRIVER;
+    return acc;
+  };
+  let acc = check();
+  if (!acc && typeof initOnlineClient === 'function') { try { initOnlineClient(); } catch(e) {} }
+  for (let i = 0; i < 8 && !acc; i++) {
+    await new Promise(r => setTimeout(r, 250));
+    acc = check();
+  }
+  return acc;
+}
+window.__findDispatchAccountByPassword = findDispatchAccountByPassword;
 
 let sessionDriveDistKm = 0;
 let sessionDriveTimeSec = 0;
@@ -438,9 +654,16 @@ function updateDriverCardUI() {
   if (distEl) distEl.textContent = formatDriverDist(CURRENT_DRIVER.totalDist);
   if (timeEl) timeEl.textContent = formatDriverTime(CURRENT_DRIVER.totalTime);
   if (rankEl) rankEl.textContent = getDriverRank(CURRENT_DRIVER.totalDist);
+  const cardCode = document.getElementById('cardInquiryCode');
+  if (cardCode) cardCode.textContent = CURRENT_DRIVER.inquiryCode || '----';
   if (statusEl) {
-    statusEl.textContent = CURRENT_DRIVER.passHash ? '🔒 記録保護中' : '🌐 常時オンライン';
-    statusEl.style.background = CURRENT_DRIVER.passHash ? '#059669' : '#0284c7';
+    if (isDispatchQualified(CURRENT_DRIVER)) {
+      statusEl.textContent = '🎖 指令員資格あり';
+      statusEl.style.background = '#b45309';
+    } else {
+      statusEl.textContent = CURRENT_DRIVER.passHash ? '🔒 記録保護中' : '🌐 常時オンライン';
+      statusEl.style.background = CURRENT_DRIVER.passHash ? '#059669' : '#0284c7';
+    }
   }
 
   if (mName) mName.textContent = CURRENT_DRIVER.name || '運転士';
@@ -451,7 +674,91 @@ function updateDriverCardUI() {
     mBadge.style.color = CURRENT_DRIVER.passHash ? '#34d399' : '#38bdf8';
   }
   if (typeof updateBranchLockUI === 'function') updateBranchLockUI();
+  if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI();
 }
+
+/* 指令員資格の進捗表示（タイトル→運転士設定の中） */
+function renderDispatchQualUI() {
+  const timeEl = document.getElementById('qualTime');
+  if (!timeEl) return;
+  normalizeDriverAccount(CURRENT_DRIVER);
+  const time = CURRENT_DRIVER.totalTime || 0;
+  const troll = CURRENT_DRIVER.trollCount || 0;
+  const qualified = isDispatchQualified(CURRENT_DRIVER);
+  const myCodeEl = document.getElementById('myInquiryCode');
+  if (myCodeEl) myCodeEl.textContent = CURRENT_DRIVER.inquiryCode || '----';
+  timeEl.textContent = formatDriverTime(time) + ' / 5時間';
+  timeEl.style.color = time >= DISPATCH_QUAL_TIME_SEC ? '#86efac' : '#fca5a5';
+  const trollEl = document.getElementById('qualTroll');
+  if (trollEl) {
+    trollEl.textContent = troll + '件';
+    trollEl.style.color = troll <= 0 ? '#86efac' : '#fca5a5';
+  }
+  const pledgeEl = document.getElementById('qualPledge');
+  if (pledgeEl) {
+    pledgeEl.textContent = CURRENT_DRIVER.dispatchPledge ? '同意済み' : '未同意';
+    pledgeEl.style.color = CURRENT_DRIVER.dispatchPledge ? '#86efac' : '#fca5a5';
+  }
+  const baseOk = time >= DISPATCH_QUAL_TIME_SEC && troll <= DISPATCH_QUAL_TROLL_MAX;
+  const pledgeBox = document.getElementById('qualPledgeBox');
+  if (pledgeBox) pledgeBox.classList.toggle('hide', !!CURRENT_DRIVER.dispatchPledge);
+  const agree = document.getElementById('qualAgree');
+  const acceptBtn = document.getElementById('btnAcceptPledge');
+  if (acceptBtn) {
+    acceptBtn.disabled = !baseOk || !!CURRENT_DRIVER.dispatchPledge;
+    acceptBtn.style.opacity = acceptBtn.disabled ? '0.5' : '1';
+    acceptBtn.style.cursor = acceptBtn.disabled ? 'not-allowed' : 'pointer';
+  }
+  const noteEl = document.getElementById('qualPledgeNote');
+  if (noteEl) {
+    if (CURRENT_DRIVER.dispatchPledge) noteEl.textContent = '約束は記録されています。';
+    else if (!baseOk) noteEl.textContent = '①運転時間5時間以上と②荒らし行為なしを満たすと、約束をして資格を取得できます。';
+    else noteEl.textContent = 'チェックを入れて「約束して指令員資格を取得」を押してください。';
+  }
+  const result = document.getElementById('qualResult');
+  if (result) result.classList.toggle('hide', !qualified);
+  if (qualified) {
+    const codeEl = document.getElementById('myDispatchCode');
+    if (codeEl) codeEl.textContent = getMyDispatchCode();
+  }
+  const summary = document.getElementById('qualSummary');
+  if (summary) {
+    summary.textContent = qualified ? '🎖 取得済み' : (CURRENT_DRIVER.dispatchPledge ? '約束済み（条件達成待ち）' : baseOk ? 'あと約束だけ' : '条件達成中');
+    summary.style.color = qualified ? '#86efac' : '#94a3b8';
+  }
+  const qualBtn = document.getElementById('btnOpenQual');
+  if (qualBtn) {
+    qualBtn.textContent = qualified ? '🎖 指令員資格（取得済み）' : '📡 指令員資格';
+    qualBtn.style.borderColor = qualified ? '#22c55e' : '#f59e0b';
+    qualBtn.style.color = qualified ? '#86efac' : '#fbbf24';
+  }
+}
+window.renderDispatchQualUI = renderDispatchQualUI;
+
+/* 指令所のモード表示（管理者=全操作 / 一般資格=観覧・連絡のみ） */
+function applyDispatchRoleUI() {
+  const vd = document.getElementById('viewDispatch');
+  if (!vd) return;
+  const viewer = window.__DISP_ROLE === 'viewer';
+  vd.classList.toggle('disp-viewer', viewer);
+  const grid = document.getElementById('dispCmdGrid');
+  if (grid) grid.classList.toggle('hide', viewer);
+  const troubleBlock = document.getElementById('dispTroubleBlock');
+  if (troubleBlock) troubleBlock.classList.toggle('hide', viewer);
+  const note = document.getElementById('dispViewerNote');
+  if (note) note.classList.toggle('hide', !viewer);
+  const badge = document.getElementById('dispRoleBadge');
+  if (badge) {
+    badge.classList.remove('hide');
+    badge.textContent = viewer ? ('👁 指令員モード（観覧・連絡）' + (window.__VIEWER_DISPATCH_NAME ? '：' + window.__VIEWER_DISPATCH_NAME + 'さん' : '')) : '🛠 管理者モード（全操作）';
+    badge.style.color = viewer ? '#7dd3fc' : '#fbbf24';
+  }
+  if (viewer) {
+    const vr = document.getElementById('dispViewerResume');
+    if (vr) vr.classList.add('hide');
+  }
+}
+window.applyDispatchRoleUI = applyDispatchRoleUI;
 
 let ONLINE_CLIENT = null;
 const ONLINE_CLIENT_ID = 'sh_' + Math.random().toString(16).slice(2, 10);
@@ -510,7 +817,8 @@ function disconnectByTakeover() {
   if (typeof toast === 'function') toast('別の端末・タブで同じアカウントが開かれたため、オンライン接続を自動で切断しました', 'warn');
 }
 
-window.IS_DEV = (function(){ try{ return sessionStorage.getItem('shiomi_dispatch_unlocked') === '1'; }catch(e){ return false; } })();
+window.IS_DEV = (function(){ try{ return sessionStorage.getItem('shiomi_dispatch_unlocked') === '1' && sessionStorage.getItem('shiomi_dispatch_role') !== 'viewer'; }catch(e){ return false; } })();
+window.__DISP_ROLE = (function(){ try{ return sessionStorage.getItem('shiomi_dispatch_role') === 'viewer' ? 'viewer' : 'admin'; }catch(e){ return 'admin'; } })();
 function makeNameplateSprite(name, svcName, isDev) {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -621,6 +929,7 @@ function initOnlineClient() {
       } catch(e) {}
       ONLINE_CLIENT.subscribe('shiomi3d/v1/players/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/accounts/#', { qos: 0 });
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/accounts_by_code/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/events', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/chat', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/mic', { qos: 0 });
@@ -681,6 +990,11 @@ function initOnlineClient() {
           if (dp && typeof handleDispatchPacket === 'function') {
             handleDispatchPacket(topic, dp);
           }
+          return;
+        }
+        if (topic.startsWith('shiomi3d/v1/accounts_by_code/')) {
+          const acc = JSON.parse(message.toString());
+          if (acc && acc.inquiryCode) ingestAccountByCode(acc);
           return;
         }
         if (topic.startsWith('shiomi3d/v1/accounts/')) {
@@ -771,6 +1085,7 @@ function handleRemotePlayerUpdate(data) {
       paxG: null,
       nCar: data.nCar || null,
       troubleMode: !!data.troubleMode,
+      troubleActive: !!data.troubleActive,
       greenCars: data.greenCars || null,
       liv: data.liv != null ? data.liv : null,
       twoMan: !!data.twoMan,
@@ -841,6 +1156,7 @@ function handleRemotePlayerUpdate(data) {
     p.paxRide = data.paxRide !== undefined ? data.paxRide : p.paxRide;
     p.nCar = data.nCar || p.nCar;
     if (data.troubleMode !== undefined) p.troubleMode = !!data.troubleMode;
+    if (data.troubleActive !== undefined) p.troubleActive = !!data.troubleActive;
     p.greenCars = data.greenCars || p.greenCars;
     p.liv = data.liv != null ? data.liv : p.liv;
     p.twoMan = data.twoMan !== undefined ? !!data.twoMan : p.twoMan;
@@ -1845,6 +2161,7 @@ function publishPresence(force) {
     liv: (typeof ownTrain !== 'undefined' && ownTrain && ownTrain.mats && ownTrain.mats.liv1) ? ownTrain.mats.liv1.color.getHex() : null,
     twoMan: (typeof curG !== 'undefined' && curG) ? !!curG.twoMan : false,
     troubleMode: !!window.__TROUBLE_MODE,
+    troubleActive: !!(isDriving && curG && curG.troubleActive),
     crew: (typeof CREWSEL !== 'undefined' ? CREWSEL : 'one'),
     avatar: (typeof AVATAR !== 'undefined' ? AVATAR : (window.__T && window.__T.AVATAR ? window.__T.AVATAR : null)),
     crewWalk: (isDriving && curG.walkOn) ? true : false,
@@ -11454,17 +11771,26 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const btnOnlineProceed = document.getElementById('btnOnlineProceed');
   const closeOnlineModal = document.getElementById('closeOnlineModal');
   const driverModalStatus = document.getElementById('driverModalStatus');
+  const driverInquiryInput = document.getElementById('driverInquiryInput');
+  const backupRestoreBox = document.getElementById('backupRestoreBox');
+  const backupRestoreInput = document.getElementById('backupRestoreInput');
 
   const hideOnlineModal = () => {
     if (onlineModal) onlineModal.classList.add('hide');
     if (driverModalStatus) driverModalStatus.style.display = 'none';
     if (driverPassInput) driverPassInput.value = '';
+    if (driverInquiryInput) driverInquiryInput.value = '';
+    if (backupRestoreBox) backupRestoreBox.classList.add('hide');
+    if (backupRestoreInput) backupRestoreInput.value = '';
   };
   const showOnlineModal = () => {
     if (onlineNameInput) onlineNameInput.value = CURRENT_DRIVER.name || '';
     if (driverPassInput) driverPassInput.value = '';
+    if (driverInquiryInput) driverInquiryInput.value = '';
     if (driverModalStatus) driverModalStatus.style.display = 'none';
+    if (backupRestoreBox) backupRestoreBox.classList.add('hide');
     updateDriverCardUI();
+    renderDispatchQualUI();
     if (onlineModal) onlineModal.classList.remove('hide');
   };
   if (btnChangeName) btnChangeName.onclick = showOnlineModal;
@@ -11472,39 +11798,53 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (btnOnlineCancel) btnOnlineCancel.onclick = hideOnlineModal;
   if (closeOnlineModal) closeOnlineModal.onclick = hideOnlineModal;
 
-  const unlockDispatchMode = (fromSubmit) => {
-    try { sessionStorage.setItem('shiomi_dispatch_unlocked', '1'); } catch(e) {}
-    window.IS_DEV = true;
+  const unlockDispatchMode = (fromSubmit, role) => {
+    role = role === 'viewer' ? 'viewer' : 'admin';
+    window.__DISP_ROLE = role;
+    if (role === 'admin') window.IS_DEV = true;
+    try {
+      sessionStorage.setItem('shiomi_dispatch_unlocked', '1');
+      sessionStorage.setItem('shiomi_dispatch_role', role);
+    } catch(e) {}
     if (typeof publishPresence === 'function') publishPresence(true);
     const btnDisp = document.getElementById('btnSelectDispatch');
     if (btnDisp) btnDisp.classList.remove('hide');
+    if (typeof applyDispatchRoleUI === 'function') applyDispatchRoleUI();
     if (fromSubmit) {
       hideOnlineModal();
-      if (typeof toast === 'function') toast('📡 指令業務モードが解放されました！「乗務開始」から入れます', 'ok');
+      if (typeof toast === 'function') toast(role === 'viewer' ? '👁 指令員モード（観覧・連絡）で指令所に入れます' : '📡 管理者モード（全操作）で指令所に入れます', 'ok');
     } else if (driverModalStatus) {
       driverModalStatus.style.display = 'block';
       driverModalStatus.style.background = 'rgba(245, 158, 11, 0.16)';
       driverModalStatus.style.border = '1px solid #f59e0b';
       driverModalStatus.style.color = '#fde68a';
-      driverModalStatus.textContent = '📡 指令業務モードが解放されました！「乗務開始」の中に「指令業務」が表示されます。';
+      driverModalStatus.textContent = role === 'viewer'
+        ? '👁 指令員モード（観覧・運転士チャット・トラブル時の運転再開）が使えます。「乗務開始」の中に「指令業務」が表示されます。'
+        : '📡 管理者モード（全操作）が使えます。「乗務開始」の中に「指令業務」が表示されます。';
     }
   };
   try {
     if (sessionStorage.getItem('shiomi_dispatch_unlocked') === '1') {
+      window.__DISP_ROLE = sessionStorage.getItem('shiomi_dispatch_role') === 'viewer' ? 'viewer' : 'admin';
+      if (window.__DISP_ROLE === 'admin') window.IS_DEV = true;
       const btnDisp = document.getElementById('btnSelectDispatch');
       if (btnDisp) btnDisp.classList.remove('hide');
+      applyDispatchRoleUI();
     }
   } catch(e) {}
   if (driverPassInput) {
     driverPassInput.addEventListener('input', () => {
       if ((driverPassInput.value || '').trim() === '291129') {
-        unlockDispatchMode(false);
+        unlockDispatchMode(false, 'admin');
       }
     });
     driverPassInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (driverPassInput.value || '').trim() === '291129') {
         e.preventDefault();
-        unlockDispatchMode(true);
+        unlockDispatchMode(true, 'admin');
+      } else if (e.key === 'Enter' && /^DSP-/i.test((driverPassInput.value || '').trim())) {
+        e.preventDefault();
+        if (btnOnlineProceed) btnOnlineProceed.click();
       }
     });
   }
@@ -11520,7 +11860,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const name = (onlineNameInput.value || '').trim();
       const pwd = (driverPassInput.value || '').trim();
       if (pwd === '291129') {
-        unlockDispatchMode(true);
+        unlockDispatchMode(true, 'admin');
         return;
       }
       const statusEl = document.getElementById('driverModalStatus');
@@ -11541,6 +11881,22 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         statusEl.style.color = '#86efac';
         statusEl.textContent = msg;
       };
+
+      /* 指令パスワード（DSP-...）：アカウントごとの一般指令員資格で入る */
+      if (/^DSP-/i.test(pwd)) {
+        const dispAcc = await findDispatchAccountByPassword(pwd);
+        if (!dispAcc) {
+          showErr('❌ この指令パスワードは見つかりませんでした。資格を取得したアカウントのパスワードを確認してください（取得直後は数秒おいて再度お試しください）。');
+          return;
+        }
+        window.__VIEWER_DISPATCH_NAME = dispAcc.name || '';
+        unlockDispatchMode(true, 'viewer');
+        setTimeout(() => {
+          showHomeView('viewDutySelect');
+          if (typeof window.__openDispatchConsole === 'function') window.__openDispatchConsole();
+        }, 450);
+        return;
+      }
 
       if (!name) {
         showErr('プレイヤー名を入力してください。');
@@ -11570,7 +11926,30 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       // アカウントDB（ローカル＆MQTT）をチェック
       let localDb = {};
       try { localDb = JSON.parse(localStorage.getItem('shiomi_driver_db') || '{}'); } catch(e) {}
-      const targetAcc = GLOBAL_ACCOUNTS[name] || localDb[name] || (CURRENT_DRIVER.name === name ? CURRENT_DRIVER : null);
+      const inquiryCode = (driverInquiryInput ? driverInquiryInput.value : '').trim().toUpperCase();
+      let codeAcc = null;
+      if (inquiryCode) {
+        if (!/^SH-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(inquiryCode)) {
+          showErr('問い合わせコードの形式が正しくありません（例：SH-AB12-CD34）。');
+          return;
+        }
+        codeAcc = findAccountByInquiryCode(inquiryCode);
+        if (!codeAcc) {
+          for (let i = 0; i < 6 && !codeAcc; i++) {
+            await new Promise(r => setTimeout(r, 250));
+            codeAcc = findAccountByInquiryCode(inquiryCode);
+          }
+        }
+        if (!codeAcc) {
+          showErr('この問い合わせコードのアカウントが見つかりません。コードを確認するか、バックアップ文字列から復元してください。');
+          return;
+        }
+        if (codeAcc.name && codeAcc.name !== name) {
+          showErr('プレイヤー名と問い合わせコードが一致しません。登録時のプレイヤー名を入力してください。');
+          return;
+        }
+      }
+      const targetAcc = codeAcc || GLOBAL_ACCOUNTS[name] || localDb[name] || (CURRENT_DRIVER.name === name ? CURRENT_DRIVER : null);
 
       const passHash = pwd ? await hashPassword(pwd) : '';
 
@@ -11587,9 +11966,12 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         // ログイン成功！
         CURRENT_DRIVER.name = name;
         CURRENT_DRIVER.passHash = passHash;
+        CURRENT_DRIVER.inquiryCode = targetAcc.inquiryCode || inquiryCode || CURRENT_DRIVER.inquiryCode || makeInquiryCode();
         CURRENT_DRIVER.totalDist = Math.max(CURRENT_DRIVER.totalDist || 0, targetAcc.totalDist || 0);
         CURRENT_DRIVER.totalTime = Math.max(CURRENT_DRIVER.totalTime || 0, targetAcc.totalTime || 0);
         CURRENT_DRIVER.runs = Math.max(CURRENT_DRIVER.runs || 0, targetAcc.runs || 0);
+        CURRENT_DRIVER.trollCount = Math.max(CURRENT_DRIVER.trollCount || 0, targetAcc.trollCount || 0);
+        CURRENT_DRIVER.dispatchPledge = !!(CURRENT_DRIVER.dispatchPledge || targetAcc.dispatchPledge);
         CURRENT_DRIVER.isGuest = false;
         MY_PLAYER_NAME = name;
         ONLINE_SESSION_TS = Date.now();
@@ -11603,7 +11985,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           initOnlineClient();
         }
         updateDriverCardUI();
-        showOk('✨ ログインしました！累計走行距離: ' + formatDriverDist(CURRENT_DRIVER.totalDist) + '、累計乗務時間: ' + formatDriverTime(CURRENT_DRIVER.totalTime));
+        showOk('✨ ログインしました！累計走行距離: ' + formatDriverDist(CURRENT_DRIVER.totalDist) + '、累計乗務時間: ' + formatDriverTime(CURRENT_DRIVER.totalTime) + '（問い合わせコード: ' + CURRENT_DRIVER.inquiryCode + '）');
         setTimeout(() => {
           hideOnlineModal();
           toast('運転士「' + name + '」でログインしました', 'ok');
@@ -11625,12 +12007,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       // 新規登録成功！
       CURRENT_DRIVER.name = name;
       CURRENT_DRIVER.passHash = passHash;
+      CURRENT_DRIVER.inquiryCode = inquiryCode || makeInquiryCode();
+      if (codeAcc) {
+        CURRENT_DRIVER.totalDist = Math.max(CURRENT_DRIVER.totalDist || 0, codeAcc.totalDist || 0);
+        CURRENT_DRIVER.totalTime = Math.max(CURRENT_DRIVER.totalTime || 0, codeAcc.totalTime || 0);
+        CURRENT_DRIVER.runs = Math.max(CURRENT_DRIVER.runs || 0, codeAcc.runs || 0);
+        CURRENT_DRIVER.trollCount = Math.max(CURRENT_DRIVER.trollCount || 0, codeAcc.trollCount || 0);
+        CURRENT_DRIVER.dispatchPledge = !!(CURRENT_DRIVER.dispatchPledge || codeAcc.dispatchPledge);
+      }
       CURRENT_DRIVER.isGuest = false;
       MY_PLAYER_NAME = name;
       saveCurrentDriverLocally();
       syncDriverToMQTT();
       updateDriverCardUI();
-      showOk('🎉 運転士「' + name + '」を登録しました！次回からもこの名前とパスワードで記録が引き継がれます。');
+      showOk('🎉 運転士「' + name + '」を登録しました！問い合わせコードは「' + CURRENT_DRIVER.inquiryCode + '」です。名前・パスワード・このコードの3つで、別の端末からも復元できます。');
       setTimeout(() => {
         hideOnlineModal();
         toast('運転士「' + name + '」を登録しました', 'ok');
@@ -11638,6 +12028,96 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       }, 1200);
     };
   }
+
+  /* 問い合わせコードのコピー・バックアップ復元・指令員資格 */
+  const copyTextToClipboard = async (text, okMsg) => {
+    const val = String(text || '');
+    if (!val) return;
+    let done = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        done = true;
+      }
+    } catch(e) {}
+    if (!done) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        done = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch(e) {}
+    }
+    if (typeof toast === 'function') toast(done ? okMsg : ('コピーできませんでした。表示されているコードを控えてください: ' + val), done ? 'ok' : 'warn');
+  };
+  const btnCopyInquiryCode = document.getElementById('btnCopyInquiryCode');
+  if (btnCopyInquiryCode) btnCopyInquiryCode.onclick = () => copyTextToClipboard(CURRENT_DRIVER.inquiryCode, '🔑 問い合わせコードをコピーしました');
+  const btnCopyBackup = document.getElementById('btnCopyBackup');
+  if (btnCopyBackup) btnCopyBackup.onclick = () => copyTextToClipboard(getDriverBackupString(), '💾 バックアップ文字列をコピーしました（他人に見せないでください）');
+  const btnToggleBackupRestore = document.getElementById('btnToggleBackupRestore');
+  if (btnToggleBackupRestore && backupRestoreBox) btnToggleBackupRestore.onclick = () => backupRestoreBox.classList.toggle('hide');
+  const btnRestoreBackup = document.getElementById('btnRestoreBackup');
+  if (btnRestoreBackup && backupRestoreInput) btnRestoreBackup.onclick = () => {
+    const res = restoreDriverFromBackup(backupRestoreInput.value);
+    const statusEl = document.getElementById('driverModalStatus');
+    if (statusEl) {
+      statusEl.style.display = 'block';
+      statusEl.style.background = res.ok ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+      statusEl.style.border = '1px solid ' + (res.ok ? '#22c55e' : '#ef4444');
+      statusEl.style.color = res.ok ? '#86efac' : '#fca5a5';
+      statusEl.textContent = res.msg;
+    }
+    if (res.ok) {
+      if (onlineNameInput) onlineNameInput.value = CURRENT_DRIVER.name || '';
+      backupRestoreInput.value = '';
+      renderDispatchQualUI();
+      setTimeout(() => hideOnlineModal(), 1400);
+    }
+  };
+  const qualAgree = document.getElementById('qualAgree');
+  const btnAcceptPledge = document.getElementById('btnAcceptPledge');
+  if (btnAcceptPledge) btnAcceptPledge.onclick = () => {
+    normalizeDriverAccount(CURRENT_DRIVER);
+    const okBase = (CURRENT_DRIVER.totalTime || 0) >= DISPATCH_QUAL_TIME_SEC && (CURRENT_DRIVER.trollCount || 0) <= DISPATCH_QUAL_TROLL_MAX;
+    if (!okBase) {
+      if (typeof toast === 'function') toast('まず運転時間5時間以上と荒らし行為なしを満たしてください', 'warn');
+      return;
+    }
+    if (qualAgree && !qualAgree.checked) {
+      if (typeof toast === 'function') toast('約束に同意するチェックを入れてください', 'warn');
+      return;
+    }
+    CURRENT_DRIVER.dispatchPledge = true;
+    CURRENT_DRIVER.dispatchPledgeTs = Date.now();
+    saveCurrentDriverLocally();
+    syncDriverToMQTT();
+    updateDriverCardUI();
+    renderDispatchQualUI();
+    if (typeof toast === 'function') toast('🎖 指令員資格を取得しました！専用パスワードが発行されました', 'ok');
+  };
+  const btnCopyDispatchCode = document.getElementById('btnCopyDispatchCode');
+  if (btnCopyDispatchCode) btnCopyDispatchCode.onclick = () => copyTextToClipboard(getMyDispatchCode(), '📡 指令パスワードをコピーしました');
+  const btnOpenDispatchNow = document.getElementById('btnOpenDispatchNow');
+  if (btnOpenDispatchNow) btnOpenDispatchNow.onclick = () => {
+    if (!isDispatchQualified(CURRENT_DRIVER)) return;
+    window.__VIEWER_DISPATCH_NAME = CURRENT_DRIVER.name || '';
+    unlockDispatchMode(false, 'viewer');
+    hideOnlineModal();
+    showHomeView('viewDutySelect');
+    setTimeout(() => { if (typeof window.__openDispatchConsole === 'function') window.__openDispatchConsole(); }, 300);
+  };
+  const btnOpenQual = document.getElementById('btnOpenQual');
+  if (btnOpenQual) btnOpenQual.onclick = () => {
+    showOnlineModal();
+    setTimeout(() => {
+      const card = document.getElementById('dispQualCard');
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
   updateDriverCardUI();
 
   const btnOnlineHud = document.getElementById('btnOnlineHud');
@@ -12384,7 +12864,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
               return;
             }
             if (dp.text) {
-              appendDispatchLog('📡 製作者指令', dp.text, 'disp');
+              appendDispatchLog(dp.senderName ? ('📡 ' + dp.senderName) : '📡 製作者指令', dp.text, 'disp');
               playDispatchChime();
               const dtm = document.getElementById('driverTabletModal');
               if (dtm && dtm.classList.contains('hide')) {
@@ -12592,25 +13072,25 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         const p = window.ONLINE_PLAYERS && window.ONLINE_PLAYERS[pid];
         if (!p || p.state !== 'driving' || p.s == null) return;
         if ((p.line || 'loop') !== id) return;
-        out.push({ pid, name:p.name, dir:p.dir||1, s:p.s, v:p.v||0, state:(p.v||0) < 0.6 ? 'dwell' : 'run', delay:0, kind:'player', key:p.key||'A', cars:p.nCar||6 });
+        out.push({ pid, name:p.name, dir:p.dir||1, s:p.s, v:p.v||0, state:(p.v||0) < 0.6 ? 'dwell' : 'run', delay:0, kind:'player', key:p.key||'A', cars:p.nCar||6, trouble:!!p.troubleActive });
       };
       if (window.ONLINE_PLAYERS) for (const pid in window.ONLINE_PLAYERS) pushPlayer(pid);
       if (id === 'loop'){
         const T = window.__T;
         if (T && T.OT) for (const ai of T.OT){
           if (!ai || ai.state === 'off' || ai.s == null) continue;
-          out.push({ pid:'ai:'+ai.name, name:'AI '+ai.name, dir:ai.dir||1, s:ai.s, v:ai.v||0, state:ai.state === 'dwell' ? 'dwell' : 'run', delay:0, kind:(ai.dispHold||ai.troubleActive) ? 'hold' : 'ai', key:ai.key, cars:6 });
+          out.push({ pid:'ai:'+ai.name, name:'AI '+ai.name, dir:ai.dir||1, s:ai.s, v:ai.v||0, state:ai.state === 'dwell' ? 'dwell' : 'run', delay:0, kind:(ai.dispHold||ai.troubleActive) ? 'hold' : 'ai', key:ai.key, cars:6, trouble:!!ai.troubleActive });
         }
       } else {
         const T = window.__T;
         if (T && T.CFG && T.CFG.id === id && T.OT) {
           for (const ai of T.OT){
             if (!ai || ai.state === 'off' || ai.s == null) continue;
-            out.push({ pid:'ai:'+ai.name, name:'AI '+ai.name, dir:ai.dir||1, s:ai.s, v:ai.v||0, state:ai.state === 'dwell' ? 'dwell' : 'run', delay:0, kind:(ai.dispHold||ai.troubleActive) ? 'hold' : 'ai', key:ai.key, cars:6 });
+            out.push({ pid:'ai:'+ai.name, name:'AI '+ai.name, dir:ai.dir||1, s:ai.s, v:ai.v||0, state:ai.state === 'dwell' ? 'dwell' : 'run', delay:0, kind:(ai.dispHold||ai.troubleActive) ? 'hold' : 'ai', key:ai.key, cars:6, trouble:!!ai.troubleActive });
           }
         } else {
           const D = dispSimOf(id);
-          if (D) for (const t of D.trains) out.push({ pid:t.id, name:dispSimName(id, t.idx), dir:t.dir, s:t.s, v:t.v, state:t.state, delay:t.delay, kind:(t.hold||t.trouble) ? 'hold' : 'sim', key:t.dir > 0 ? 'A' : 'B', cars:t.cars });
+          if (D) for (const t of D.trains) out.push({ pid:t.id, name:dispSimName(id, t.idx), dir:t.dir, s:t.s, v:t.v, state:t.state, delay:t.delay, kind:(t.hold||t.trouble) ? 'hold' : 'sim', key:t.dir > 0 ? 'A' : 'B', cars:t.cars, trouble:!!t.trouble });
         }
       }
       return out;
@@ -12740,7 +13220,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           ctx.fillRect(xa, lane - 11, Math.max(1, xb - xa), 22);
         }
         const SVCCOL = { A:'#14935f', B:'#14935f', C:'#e8731e', D:'#e8731e', E:'#c8322b', F:'#c8322b', G:'#1f5fbf', H:'#1f5fbf' };
-        const col = tr.kind === 'hold' ? '#f87171' : tr.kind === 'player' ? '#fbbf24' : (def.id === 'loop' ? (SVCCOL[tr.key] || def.col) : (def.col || '#38bdf8'));
+        const col = (tr.trouble || tr.kind === 'hold') ? '#f87171' : tr.kind === 'player' ? '#fbbf24' : (def.id === 'loop' ? (SVCCOL[tr.key] || def.col) : (def.col || '#38bdf8'));
         ctx.fillStyle = col;
         const x0 = tr.dir > 0 ? x : x - wPx;
         ctx.beginPath();
@@ -12845,6 +13325,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       dispSimStep();
       drawDispatchMap();
       const rows = dispLineTrains(dispLineId);
+      const selRow = rows.find(r => r.pid === dispSelectedId) || null;
+      const viewerMode = window.__DISP_ROLE === 'viewer';
+      const viewerResumeEl = document.getElementById('dispViewerResume');
+      if (viewerResumeEl) viewerResumeEl.classList.toggle('hide', !(viewerMode && selRow && selRow.trouble));
       /* 時計・異常表示 */
       if (tidClockEl){ const d = new Date(); tidClockEl.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
       if (tidAlarmEl){
@@ -12856,7 +13340,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       }
       renderLineTabs();
       /* v1.9.7：列車の顔ぶれが変わったときだけ一覧を作り直す（毎回作り直すとタップが取りこぼされる） */
-      const sig = dispLineId + '|' + dispSelectedId + '|' + rows.map(r => r.pid + ':' + r.kind).join(',');
+      const sig = dispLineId + '|' + dispSelectedId + '|' + rows.map(r => r.pid + ':' + r.kind + ':' + (r.trouble ? 'T' : 'n')).join(',');
       if (sig === _lastDispSig && rows.length){
         for (const r of rows){
           const el = dispDriversList.querySelector('[data-pid="' + r.pid + '"]');
@@ -12876,7 +13360,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       for (const r of rows){
         const sel = dispSelectedId === r.pid;
         const cls = 'disp-drv-row' + (sel ? ' on' : '');
-        const mark = r.kind === 'hold' ? '🛑' : r.kind === 'player' ? '🧑‍✈️' : r.kind === 'ai' ? '🤖' : '🚃';
+        const mark = r.trouble ? '🚨' : r.kind === 'hold' ? '🛑' : r.kind === 'player' ? '🧑‍✈️' : r.kind === 'ai' ? '🤖' : '🚃';
         const dirTxt = r.dir > 0 ? '上り' : '下り';
         const stTxt = r.state === 'dwell' ? '停車中' : Math.round(r.v * 3.6) + 'km/h';
         const dly = r.delay > 0 ? '<span style="color:#fcd34d;font-size:10px;margin-left:4px;">+' + Math.max(1, Math.round(r.delay/60)) + '分</span>' : '';
@@ -12965,6 +13449,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         window.__DISP.camOn = false;
       }
       const sendHB = () => {
+        if (window.__DISP_ROLE === 'viewer') return;   /* 観覧モードは「手動対応中」を宣言しない（自動指令を止めない） */
         dispatchManualUntil = Date.now() + 10000;
         if (ONLINE_CLIENT && ONLINE_CLIENT.connected) {
           try { ONLINE_CLIENT.publish('shiomi3d/v1/dispatch/status', JSON.stringify({ active: true, ts: Date.now() }), { qos: 0 }); } catch(e) {}
@@ -12974,6 +13459,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       sendHB();
       if (dispatchHB) clearInterval(dispatchHB);
       dispatchHB = setInterval(sendHB, 3000);
+      if (typeof applyDispatchRoleUI === 'function') applyDispatchRoleUI();
       renderLineTabs();
       refreshDispatchDrivers();
       drawDispatchMap();
@@ -13014,32 +13500,51 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const bindDispCmd = (id, cmd, label) => {
       const b = document.getElementById(id);
       if (b) b.addEventListener('click', () => {
+        const viewerMode = window.__DISP_ROLE === 'viewer';
+        if (viewerMode && cmd !== 'resume') {
+          showToast('観覧モードではこの操作はできません', 'warn');
+          return;
+        }
         if (!dispSelectedId) { showToast('先に対象の列車を選択してください', 'warn'); return; }
+        if (viewerMode) {
+          const row = dispLineTrains(dispLineId).find(r => r.pid === dispSelectedId);
+          if (cmd === 'resume' && !(row && row.trouble)) {
+            showToast('運転再開はトラブル発生中の列車にのみ指示できます', 'warn');
+            return;
+          }
+        }
+        const whoLabel = viewerMode ? '📡 指令員' : '📡 製作者指令';
+        const senderName = viewerMode ? ((window.__VIEWER_DISPATCH_NAME || '指令員') + '（指令員）') : '';
         if (dispSelectedId.startsWith('sim:')) {            /* v1.9.7：支線の自動運転列車 */
           dispSimCmd(dispSelectedId, cmd);
-          appendDispatchThreadLog(dispSelectedId, '📡 指令', '自動運転列車へ「' + label + '」を指示しました', 'disp');
+          appendDispatchThreadLog(dispSelectedId, whoLabel, '自動運転列車へ「' + label + '」を指示しました', 'disp');
           refreshDispatchDrivers();
           return;
         }
         if (dispSelectedId.startsWith('ai:')) {
           execAiDispatchCmd(dispSelectedId, cmd);
-          appendDispatchThreadLog(dispSelectedId, '📡 製作者指令', 'AI列車へ「' + label + '」を指示しました', 'disp');
+          appendDispatchThreadLog(dispSelectedId, whoLabel, 'AI列車へ「' + label + '」を指示しました', 'disp');
           return;
         }
         const p = ONLINE_PLAYERS[dispSelectedId];
         const msg = '【指令】' + (p ? p.name : '') + ' へ「' + label + '」を送信しました';
-        appendDispatchThreadLog(dispSelectedId, '📡 製作者指令', msg, 'disp');
-        publishDispatchMsg({ from: 'dispatch', targetId: dispSelectedId, targetName: p ? p.name : null, cmd, text: label + 'の指令を受信しました' });
+        appendDispatchThreadLog(dispSelectedId, whoLabel, msg, 'disp');
+        publishDispatchMsg({ from: 'dispatch', targetId: dispSelectedId, targetName: p ? p.name : null, cmd, text: label + 'の指令を受信しました', senderName });
       });
     };
     bindDispCmd('dispCmdStop', 'stop', '運転抑止');
     bindDispCmd('dispCmdResume', 'resume', '運転再開');
     bindDispCmd('dispCmdPrev', 'prevStation', '一駅前まで移動');
     bindDispCmd('dispCmdNext', 'nextStation', '一駅先まで運転再開');
+    bindDispCmd('dispCmdResumeTrouble', 'resume', '運転再開');
     const dispCmdTrouble = document.getElementById('dispCmdTrouble');
     const dispTroubleSelect = document.getElementById('dispTroubleSelect');
     if (dispCmdTrouble && dispTroubleSelect) {
       dispCmdTrouble.addEventListener('click', () => {
+        if (window.__DISP_ROLE === 'viewer') {
+          showToast('観覧モードでは異常発報はできません', 'warn');
+          return;
+        }
         if (!dispSelectedId) { showToast('先に対象の列車を選択してください', 'warn'); return; }
         const reason = dispTroubleSelect.value;
         if (dispSelectedId.startsWith('sim:')) {
@@ -13067,19 +13572,22 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         if (!msg) return;
         if (!dispSelectedId) { showToast('先に1対1で話す列車を選択してください', 'warn'); return; }
         dispInput.value = '';
+        const viewerMode = window.__DISP_ROLE === 'viewer';
+        const whoLabel = viewerMode ? '📡 指令員' : '📡 製作者指令';
+        const senderName = viewerMode ? ((window.__VIEWER_DISPATCH_NAME || '指令員') + '（指令員）') : '';
         if (dispSelectedId.startsWith('sim:')) {
-          appendDispatchThreadLog(dispSelectedId, '📡 指令', msg, 'disp');
+          appendDispatchThreadLog(dispSelectedId, whoLabel, msg, 'disp');
           appendDispatchThreadLog(dispSelectedId, '🚃 自動運転', '指令を受信しました。', 'sys');
           return;
         }
         if (dispSelectedId.startsWith('ai:')) {
-          appendDispatchThreadLog(dispSelectedId, '📡 製作者指令', msg, 'disp');
+          appendDispatchThreadLog(dispSelectedId, whoLabel, msg, 'disp');
           appendDispatchThreadLog(dispSelectedId, '🤖 AI列車', '了解しました。指令に従い運行します。', 'sys');
           return;
         }
         const p = ONLINE_PLAYERS[dispSelectedId];
-        appendDispatchThreadLog(dispSelectedId, '📡 製作者指令', msg, 'disp');
-        publishDispatchMsg({ from: 'dispatch', targetId: dispSelectedId, targetName: p ? p.name : null, text: msg });
+        appendDispatchThreadLog(dispSelectedId, whoLabel, msg, 'disp');
+        publishDispatchMsg({ from: 'dispatch', targetId: dispSelectedId, targetName: p ? p.name : null, text: msg, senderName });
       });
     }
     if (btnChatClose && chatTray) {
@@ -13120,6 +13628,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 37,
+        date: '2026/12/02',
+        sender: '肉っちさん',
+        q: '司令の業務をやってみたいです。理由公式ユーチューブをみて「すごいな−やってみたいなー」と思ったからです。実技テストとか検定とか資格を取ってからやれるみたいな感じにしたら良いんじゃないんでしょうか？ぜひ検討おねがいします',
+        a: 'ご提案と公式YouTubeのご視聴、ありがとうございます！「資格を取ってから指令業務」というアイデア、とても良いと思いましたので、その形で実装しました。\n①運転時間5時間以上 ②荒らし行為なし ③「荒らし行為をしない」約束 の3つをクリアすると、アカウントごとに違う専用の指令パスワードが発行されます。\n指令所では、全路線の列車位置・運行状況・ダイヤ・トラブル状態の観覧、運転士とのチャット、トラブル発生中の列車の運転再開ができます（通常の列車への停止・速度制限などの操作はできません）。\nまずは運転士として5時間乗務して、指令員資格を取ってみてください！'
+      },
       {
         id: 36,
         date: '2026/12/01',

@@ -376,6 +376,8 @@ body.disp-monitor #gl{display:none!important}
 #viewDispatch .tid-chat{display:flex;flex-direction:column;grid-column:1/-1}
 #viewDispatch .disp-drv-row{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;padding:7px 9px;border:1px solid #17324c;background:#08121f;border-radius:9px;color:#cfe0f0;font:inherit;font-size:12px;cursor:pointer;width:100%}
 #viewDispatch .disp-drv-row.on{border-color:#fbbf24;background:#241a06;color:#fff}
+/* v2.5.2 一般指令員（観覧）モード：操作ボタンはグレーアウトではなく最初から画面に出さない */
+#viewDispatch.disp-viewer #dispCmdGrid,#viewDispatch.disp-viewer #dispTroubleBlock{display:none!important}
 </style>
 </head>
 <body>
@@ -474,6 +476,10 @@ body.disp-monitor #gl{display:none!important}
               <div id="cardDriverTime" style="font-size:16px;font-weight:800;color:#22c55e;margin-top:2px;">0分</div>
             </div>
           </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid rgba(56,189,248,0.15);padding-top:7px;font-size:12px;">
+            <span style="color:#94a3b8;">🔑 問い合わせコード: <b id="cardInquiryCode" style="color:#fbbf24;font-family:'DotGothic16',monospace;letter-spacing:0.06em;">----</b></span>
+            <button id="btnOpenQual" style="background:rgba(245,158,11,0.12);border:1px solid #f59e0b;color:#fbbf24;padding:3px 10px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;">📡 指令員資格</button>
+          </div>
         </div>
 
         <!-- 今日の運転条件（自動天気・自動ダイヤ） -->
@@ -491,7 +497,7 @@ body.disp-monitor #gl{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.5.1)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.5.2)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -534,7 +540,7 @@ body.disp-monitor #gl{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.5.1 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.5.2 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -603,6 +609,7 @@ body.disp-monitor #gl{display:none!important}
         <div class="tid-brand">
           <div class="tid-logo">総合指令所</div>
           <div class="tid-sub">SHIOMI TRAFFIC CONTROL CENTER ／ 運行管理システム TID</div>
+          <div id="dispRoleBadge" class="hide" style="font-size:11px;font-weight:800;margin-top:4px;letter-spacing:0.04em;"></div>
         </div>
         <div class="tid-clockbox">
           <div class="tid-lamp" id="tidLamp"></div>
@@ -629,12 +636,17 @@ body.disp-monitor #gl{display:none!important}
           <div class="tid-panelhead"><span>◆ 在線列車</span><span class="tid-mono" id="tidTrainCount"></span></div>
           <div id="dispDriversList" class="tid-list"></div>
           <div id="dispTargetLabel" class="tid-target">対象列車：未選択</div>
-          <div class="dt-grid">
+          <div id="dispCmdGrid" class="dt-grid">
             <button id="dispCmdStop" class="dt-btn danger">🛑 運転抑止</button>
             <button id="dispCmdResume" class="dt-btn ok">▶️ 運転再開</button>
             <button id="dispCmdPrev" class="dt-btn warn">⏮️ 一駅前へ</button>
             <button id="dispCmdNext" class="dt-btn">⏭️ 一駅先へ</button>
           </div>
+          <div id="dispViewerNote" class="hide" style="font-size:10.5px;color:#7dd3fc;line-height:1.5;margin-top:6px;padding:6px 8px;border:1px solid rgba(56,189,248,0.3);border-radius:8px;background:rgba(8,47,73,0.35);">観覧モードでは運転抑止・異常発報などの操作はできません。トラブル発生中の列車を選ぶと、下に「運転再開」だけが表示されます。</div>
+          <div id="dispViewerResume" class="hide" style="margin-top:6px;">
+            <button id="dispCmdResumeTrouble" class="dt-btn ok" style="width:100%;">▶️ 運転再開（トラブル対応）</button>
+          </div>
+          <div id="dispTroubleBlock">
           <div class="tid-sub2">◆ 異常・規制の発報</div>
           <select id="dispTroubleSelect">
             <option value="踏切支障検知装置が作動しました。直ちに安全確認を行ってください。">踏切支障検知</option>
@@ -645,6 +657,7 @@ body.disp-monitor #gl{display:none!important}
             <option value="強風規制（運転見合わせ基準）に達しました。">強風運転見合わせ</option>
           </select>
           <button id="dispCmdTrouble" class="dt-btn danger" style="width:100%">⚡ 対象列車へ異常発報</button>
+          </div>
         </aside>
         <section class="tid-panel tid-chat">
           <div class="tid-panelhead"><span>◆ 指令連絡（運転士）</span>
@@ -734,7 +747,7 @@ body.disp-monitor #gl{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.5.1)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.5.2)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・韓国語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -777,6 +790,19 @@ body.disp-monitor #gl{display:none!important}
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
       <div class="credits-box" style="text-align:left;line-height:1.7;">
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.5.2</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.5.2 (2026.12.02)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>問い合わせコードを全員に自動配布</strong>：アカウントごとに違う「SH-XXXX-XXXX」形式のコードを発行します。名前・パスワード・問い合わせコードの3つで、別の端末からも本人のアカウントと累計成績を復元できます。タイトル画面の運転士証にコードを表示し、「運転士設定」からコピーできます</li>
+            <li><strong>データ引き継ぎバックアップを追加</strong>：問い合わせコードに加えて、エンコードした「バックアップ文字列」でも復元できます。万が一サーバー側のデータが消えても、貼り付けるだけで累計走行距離・乗務時間・資格状態を戻せます（他人に見せないでください）</li>
+            <li><strong>指令員資格と限定観覧モードを実装</strong>：運転時間5時間以上・荒らし行為なし・「荒らし行為をしない」約束の3つをクリアすると、アカウントごとに違う指令パスワード（DSP-XXXXXXXX）が発行されます。指令所では運行状況の観覧、運転士とのチャット、トラブル発生中の列車の運転再開だけができ、停止・速度制限などの操作ボタンは最初から表示されません</li>
+            <li><strong>管理者モード（291129）は従来どおり</strong>：すべての指示・緊急停止・異常発報・チャットが使えるフル機能を維持しています</li>
+            <li><strong>ご意見箱の返信を更新</strong>：新しいご意見1件（指令業務・資格について）への返信を追加しました</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.5.1</span>
@@ -1675,14 +1701,14 @@ body.disp-monitor #gl{display:none!important}
 
     <!-- Driver Account / Name & Password Modal -->
     <div id="onlineModal" class="home-modal hide">
-      <div class="home-modal-box" style="max-width:440px;">
+      <div class="home-modal-box" style="max-width:440px;max-height:88vh;overflow-y:auto;">
         <div class="home-modal-header">
           <h3>👤 運転士アカウント（ログイン・登録）</h3>
           <button id="closeOnlineModal" class="modal-close">✕</button>
         </div>
         <div class="home-modal-body">
           <p style="font-size:13px; color:#94a3b8; margin:0 0 14px; line-height:1.5;">
-            プレイヤー名とパスワードを設定すると、走行距離や乗務時間が保存され、次回も引き継げます。他の人と重複する名前や不適切な言葉は使えません。
+            プレイヤー名とパスワードを設定すると、走行距離や乗務時間が保存され、次回も引き継げます。さらに「問い合わせコード」を使うと、名前・パスワード・コードの3つで別の端末からも復元できます。
           </p>
 
           <div style="background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.3); border-radius:12px; padding:12px 14px; margin-bottom:14px;">
@@ -1695,6 +1721,21 @@ body.disp-monitor #gl{display:none!important}
               <div>累計走行距離: <strong id="modalCurrentDist" style="color:#38bdf8;">0.0 km</strong></div>
               <div>累計乗務時間: <strong id="modalCurrentTime" style="color:#22c55e;">0分</strong></div>
             </div>
+          </div>
+
+          <div style="background:rgba(245,158,11,0.09); border:1px solid rgba(245,158,11,0.5); border-radius:12px; padding:11px 14px; margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:#fbbf24;font-weight:800;">🔑 あなたの問い合わせコード</span>
+              <span style="font-size:10px;color:#94a3b8;">アカウント復元用・大切に保管</span>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <div id="myInquiryCode" style="flex:1;background:#020617;border:1px solid #b45309;border-radius:8px;padding:8px 10px;font-family:'DotGothic16',monospace;font-size:16px;font-weight:800;color:#fbbf24;letter-spacing:0.08em;">SH-XXXX-XXXX</div>
+              <button id="btnCopyInquiryCode" type="button" style="background:#1e293b;border:1px solid #f59e0b;color:#fbbf24;border-radius:8px;padding:0 10px;font-size:12px;font-weight:700;cursor:pointer;">コピー</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button id="btnCopyBackup" type="button" style="flex:1;background:#0f172a;border:1px solid #475569;color:#cbd5e1;border-radius:8px;padding:6px 8px;font-size:11px;font-weight:700;cursor:pointer;">💾 引き継ぎバックアップ文字列をコピー</button>
+            </div>
+            <div style="font-size:10.5px;color:#94a3b8;line-height:1.5;margin-top:5px;">サーバーが消えても復元できる保険です。バックアップ文字列はパスワードの情報を含むため、他人に見せないでください。</div>
           </div>
 
           <div style="margin-bottom: 12px;">
@@ -1712,7 +1753,26 @@ body.disp-monitor #gl{display:none!important}
             <input type="password" id="driverPassInput" maxlength="32" placeholder="設定すると記録を保護・次回引き継ぎ"
               style="width:100%; box-sizing:border-box; padding:10px 14px; background:#0c1424; border:1px solid #475569; border-radius:10px; color:#fff; font-size:15px; outline:none;">
             <div style="font-size:11px; color:#94a3b8; margin-top:4px;">
-              ※ 既存のアカウントは正しいパスワードでログインできます。新しい名前の場合はパスワードを設定すると新規登録されます。
+              ※ 既存のアカウントは正しいパスワードでログインできます。新しい名前の場合はパスワードを設定すると新規登録されます。指令員の方は「DSP-」から始まる専用パスワードもここに入力できます。
+            </div>
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <label style="display:block; font-size:13px; font-weight:700; color:#e2e8f0; margin-bottom:6px;">
+              問い合わせコード（復元するとき・任意）：
+            </label>
+            <input type="text" id="driverInquiryInput" maxlength="12" placeholder="例: SH-AB12-CD34" autocomplete="off"
+              style="width:100%; box-sizing:border-box; padding:10px 14px; background:#0c1424; border:1px solid #b45309; border-radius:10px; color:#fbbf24; font-family:'DotGothic16',monospace; font-size:15px; font-weight:700; outline:none; text-transform:uppercase;">
+            <div style="font-size:11px; color:#94a3b8; margin-top:4px;">
+              ※ 別の端末で復元するときは、名前・パスワードと一緒にこのコードを入力してください。
+            </div>
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <button id="btnToggleBackupRestore" type="button" style="background:transparent;border:none;color:#38bdf8;font-size:12px;font-weight:700;text-decoration:underline;cursor:pointer;padding:0;">💾 バックアップ文字列から復元する</button>
+            <div id="backupRestoreBox" class="hide" style="margin-top:8px;background:rgba(15,23,42,0.9);border:1px solid #475569;border-radius:10px;padding:9px;">
+              <textarea id="backupRestoreInput" rows="3" placeholder="SHBK1-... で始まるバックアップ文字列を貼り付け" style="width:100%;box-sizing:border-box;background:#020617;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:11px;padding:8px;"></textarea>
+              <button id="btnRestoreBackup" type="button" style="width:100%;margin-top:6px;background:#1d4ed8;border:1px solid #60a5fa;color:#fff;border-radius:8px;padding:7px;font-size:12px;font-weight:700;cursor:pointer;">このバックアップから復元</button>
             </div>
           </div>
 
@@ -1721,6 +1781,34 @@ body.disp-monitor #gl{display:none!important}
           <div style="display:flex; gap:10px;">
             <button id="btnOnlineCancel" class="modal-btn" style="background:#1e293b; color:#94a3b8;">閉じる</button>
             <button id="btnOnlineProceed" class="modal-btn primary" style="background:linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color:#fff; border:1px solid #38bdf8; font-weight:700;">ログイン / 登録</button>
+          </div>
+
+          <div id="dispQualCard" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.45);border-radius:12px;padding:12px 14px;margin-top:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <span style="font-size:14px;font-weight:800;color:#fbbf24;">📡 指令員資格</span>
+              <span id="qualSummary" style="font-size:11px;font-weight:700;color:#94a3b8;">未取得</span>
+            </div>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.6;margin:6px 0 8px;">運転時間5時間以上・荒らし行為なし・「荒らし行為をしない」約束の3つをすべて満たすと、あなた専用の指令パスワードが発行されます。</div>
+            <div style="display:grid;gap:5px;font-size:12px;color:#e2e8f0;">
+              <div style="display:flex;justify-content:space-between;gap:8px;"><span>① 運転時間 5時間以上</span><b id="qualTime" style="color:#fca5a5;font-family:'DotGothic16',monospace;">0分 / 5時間</b></div>
+              <div style="display:flex;justify-content:space-between;gap:8px;"><span>② 荒らし行為なし</span><b id="qualTroll" style="color:#86efac;font-family:'DotGothic16',monospace;">0件</b></div>
+              <div style="display:flex;justify-content:space-between;gap:8px;"><span>③ 荒らし行為をしない約束</span><b id="qualPledge" style="color:#fca5a5;">未同意</b></div>
+            </div>
+            <div id="qualPledgeBox" style="margin-top:8px;background:rgba(2,6,23,0.5);border:1px solid rgba(148,163,184,0.25);border-radius:10px;padding:9px 11px;">
+              <div style="font-size:11.5px;color:#cbd5e1;line-height:1.6;">【約束】私は、指令業務において、いたずらな停止指示・無意味な連投・なりすまし・他人の運転を妨害する行為など、運転士への迷惑行為（荒らし行為）を一切行いません。指令の権限は、全員が安全に運転を楽しめるように使います。</div>
+              <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#fde68a;cursor:pointer;"><input type="checkbox" id="qualAgree" style="width:auto;"> 上記の約束を守ることに同意します</label>
+              <button id="btnAcceptPledge" type="button" style="width:100%;margin-top:8px;background:#1c1206;border:1px solid #92400e;color:#fcd34d;border-radius:9px;padding:9px 8px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">📡 約束して指令員資格を取得</button>
+              <div id="qualPledgeNote" style="font-size:10.5px;color:#94a3b8;margin-top:5px;line-height:1.5;"></div>
+            </div>
+            <div id="qualResult" class="hide" style="margin-top:8px;">
+              <div style="font-size:11.5px;color:#86efac;">🎖 指令員資格を取得済みです。あなた専用の指令パスワード：</div>
+              <div style="display:flex;gap:6px;margin-top:6px;">
+                <div id="myDispatchCode" style="flex:1;background:#020617;border:1px solid #22c55e;border-radius:8px;padding:8px 10px;font-family:'DotGothic16',monospace;font-size:15px;font-weight:800;color:#86efac;letter-spacing:0.08em;">DSP-XXXXXXXX</div>
+                <button id="btnCopyDispatchCode" type="button" style="background:#1e293b;border:1px solid #22c55e;color:#86efac;border-radius:8px;padding:0 10px;font-size:12px;font-weight:700;cursor:pointer;">コピー</button>
+              </div>
+              <button id="btnOpenDispatchNow" type="button" style="width:100%;margin-top:7px;background:#08170f;border:1px solid #166534;color:#86efac;border-radius:9px;padding:9px 8px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">📡 指令所を開く（観覧モード）</button>
+              <div style="font-size:10.5px;color:#94a3b8;margin-top:5px;line-height:1.5;">このパスワードはアカウントごとに異なります。タイトル画面の「運転士設定」→パスワード欄に入力すると、どの端末からでも指令所に入れます。他人には教えないでください。</div>
+            </div>
           </div>
         </div>
       </div>
@@ -1903,7 +1991,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=209', function() {});
+      loadScript('assets/js/game.js?v=210', function() {});
     });
   });
 })();
