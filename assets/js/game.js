@@ -13580,7 +13580,7 @@ window.__boot=boot;
         }
       } catch (e) {}
       const candidates = hasAudio
-        ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4', 'video/webm']
+        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
         : ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
       const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || 'video/webm';
       let ext = mime.includes('mp4') ? 'mp4' : 'webm';
