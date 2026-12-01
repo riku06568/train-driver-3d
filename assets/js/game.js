@@ -11255,7 +11255,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (window.ONLINE_PLAYERS) {
     for (const pid in window.ONLINE_PLAYERS) {
       const p = window.ONLINE_PLAYERS[pid];
-      if (p.s != null && (!p.line || p.line === 'loop')) {
+      if (p.s != null && !p.isPax && p.state === 'driving' && (p.line || 'loop') === (cfg.id || 'loop') && (!p.lastSeen || (Date.now() - p.lastSeen <= 15000)) && !(typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p))) {
         const [a, b] = XY(p.s);
         const pulse = 1 + 0.3 * Math.sin(Date.now() / 180);
         x.save();
@@ -11322,7 +11322,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   x.setTransform(1,0,0,1,0,0);
   x.font='500 12px '+FONT;[['#14935f','各駅停車'],['#e8731e','快速'],['#c8322b','快速特急'],['#ffd23f','主要駅']].forEach(([c,t],i)=>{x.fillStyle=c;x.fillRect(W-100,14+i*20,14,10);x.fillStyle='#cfd6e4';x.fillText(t,W-80,23+i*20);});
 
-  const onlineDriverList = Object.values(window.ONLINE_PLAYERS || {}).filter(p => p.s != null);
+  const onlineDriverList = Object.values(window.ONLINE_PLAYERS || {}).filter(p => p && p.s != null && !p.isPax && p.state === 'driving' && (p.line || 'loop') === (cfg.id || 'loop') && (!p.lastSeen || (Date.now() - p.lastSeen <= 15000)) && !(typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p)));
   if (onlineDriverList.length > 0) {
     x.save();
     x.fillStyle = 'rgba(15, 23, 42, 0.9)';
