@@ -645,7 +645,7 @@ function initOnlineClient() {
         if (topic.startsWith('shiomi3d/v1/ai/')) {
           const ap = JSON.parse(message.toString());
           if (topic === 'shiomi3d/v1/ai/state' && ap && Array.isArray(ap.trains)) {
-            window.__ONLINE_AI_SNAPSHOT = { ts: Date.now(), trains: ap.trains };
+            window.__ONLINE_AI_SNAPSHOT = { ts: Date.now(), line: ap.line || 'loop', trains: ap.trains };
             if (typeof updateStationSelectButtons === 'function') updateStationSelectButtons();
           }
           if (typeof window.handleAiPacket === 'function') window.handleAiPacket(topic, ap);
@@ -689,6 +689,12 @@ function initOnlineClient() {
   }
 }
 
+function isIdleGhostPlayer(p) {
+  if (!p) return true;
+  if ((!p.sessionTs || p.sessionTs === 0) && (p.v || 0) < 0.05 && (p.moveCount || 0) === 0 && (Date.now() - (p.firstSeen || p.lastSeen || 0) > 5000)) return true;
+  return false;
+}
+
 function handleRemotePlayerUpdate(data) {
   const mySig = getDriverSessionSig();
   if (mySig && data.id !== ONLINE_CLIENT_ID && data.accSig === mySig && (data.sessionTs || 0) > ONLINE_SESSION_TS) {
@@ -719,6 +725,9 @@ function handleRemotePlayerUpdate(data) {
       state: data.state || 'driving',
       isPax: !!data.isPax,
       lastSeen: now,
+      firstSeen: now,
+      lastMoveTs: now,
+      moveCount: (data.v || 0) > 0.05 ? 1 : 0,
       lastDoor: data.door || 'closed',
       lastHornT: data.hornT || 0,
       lastMhornT: data.mhornT || 0,
@@ -811,11 +820,16 @@ function handleRemotePlayerUpdate(data) {
     p.liv = data.liv != null ? data.liv : p.liv;
     p.twoMan = data.twoMan !== undefined ? !!data.twoMan : p.twoMan;
     p.crew = data.crew || p.crew;
+    const prevS = p.s, prevPaxS = p.paxS;
     p.state = data.state || p.state;
     p.isPax = data.isPax !== undefined ? !!data.isPax : p.isPax;
     p.lastSeen = now;
+    if ((data.v || 0) > 0.05 || (prevS != null && data.s != null && Math.abs(data.s - prevS) > 0.05) || (prevPaxS != null && data.paxS != null && Math.abs(data.paxS - prevPaxS) > 0.05)) {
+      p.moveCount = (p.moveCount || 0) + 1;
+      p.lastMoveTs = now;
+    }
 
-    if (p.isPax || p.state === 'passenger' || p.s == null) {
+    if (p.isPax || p.state === 'passenger' || p.s == null || isIdleGhostPlayer(p)) {
       if (p.tr && p.tr.grp) p.tr.grp.visible = false;
     }
   }
@@ -1550,7 +1564,11 @@ function updateOnlineHud(force) {
   const badge = document.getElementById('onlineCountBadge');
   const titleCount = document.getElementById('titleOnlineCount');
   const hudBtn = document.getElementById('btnOnlineHud');
-  const count = 1 + Object.keys(ONLINE_PLAYERS).length;
+  const activeRemoteCount = Object.keys(ONLINE_PLAYERS).filter(pid => {
+    const p = ONLINE_PLAYERS[pid];
+    return p && (!p.lastSeen || (now - p.lastSeen <= 15000)) && !isIdleGhostPlayer(p);
+  }).length;
+  const count = 1 + activeRemoteCount;
   if (badge && badge.textContent !== String(count)) badge.textContent = count;
   if (titleCount && titleCount.textContent !== String(count)) titleCount.textContent = count;
   if (hudBtn) hudBtn.classList.toggle('hide', !IS_ONLINE);
@@ -1587,6 +1605,7 @@ function updateOnlineHud(force) {
       }
       for (const pid in ONLINE_PLAYERS) {
         const p = ONLINE_PLAYERS[pid];
+        if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
         const spd = Math.round((p.v || 0) * 3.6);
         const loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
         const pLine = p.line || 'loop';
@@ -1647,6 +1666,8 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
   for (const pid in ONLINE_PLAYERS) {
     const p = ONLINE_PLAYERS[pid];
     if (!p || p.isPax || p.state !== 'driving') continue;
+    if (p.lastSeen && (Date.now() - p.lastSeen > 15000)) continue;
+    if (typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p)) continue;
     const pLine = p.line || 'loop';
     if (pLine === targetLine && p.key === serviceKey && p.s != null) {
       const d = Math.abs(mod(p.s - stPos + L / 2, L) - L / 2);
@@ -1672,8 +1693,9 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
         return { name: 'AI列車(' + (a.name || serviceKey) + ')', dist: Math.round(d) };
       }
     }
-  } else if (targetLine === 'loop' && window.__ONLINE_AI_SNAPSHOT && (Date.now() - window.__ONLINE_AI_SNAPSHOT.ts) < 30000) {    for (const a of window.__ONLINE_AI_SNAPSHOT.trains) {
-      if (!a || a.k !== serviceKey || a.s == null) continue;
+  } else if (targetLine === 'loop' && window.__ONLINE_AI_SNAPSHOT && window.__ONLINE_AI_SNAPSHOT.line === 'loop' && (Date.now() - window.__ONLINE_AI_SNAPSHOT.ts) < 30000) {
+    for (const a of window.__ONLINE_AI_SNAPSHOT.trains) {
+      if (!a || !a.k || a.k !== serviceKey || a.s == null) continue;
       const d = Math.abs(mod(a.s - stPos + L / 2, L) - L / 2);
       if (d < 1000) {
         return { name: 'AI列車(' + (a.n || serviceKey) + ')', dist: Math.round(d) };
@@ -5430,6 +5452,7 @@ for(const k of ALLK){POOL[k]=[];TR_POOL[k]=[];const nP=BRANCH?POOL_CNT:(POOL_CNT
     let tr=null;
     if(BRANCH||MINI){
       tr=buildTrain('',TK[k].dir<0,SVCLOOK[k][0],true,greenCarsFor(k),carsFor(k),B3?(KIND[k]!=='rapid'&&i%2===0):undefined,KIND[k]==='exp');
+      if(tr&&tr.grp)tr.grp.visible=false;
       setLook(tr,k);addCrew(tr,TWO);
     }
     const ai=mkAI('P'+k+i,tr,{key:k,dir:TK[k].dir,vmax:BRANCH?(LINE_ID==='branch5'?55.6:(KIND[k]==='rapid'?22:18)):VMAX[k],old:isOld});
@@ -5747,7 +5770,7 @@ function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
       if(ONLINE_CLIENT&&ONLINE_CLIENT.connected&&isAiSyncLeader()){
         /* v1.9.7：数値が欠けた列車があっても同期発信が例外で止まらないように（更新が飛んでカクつく原因） */
         const N2=x=>{const v=Number(x);return isFinite(v)?v:0;};
-        const trains=OT.filter(a=>a&&a.state!=='off').map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1)}));
+        const trains=OT.filter(a=>a&&a.state!=='off'&&!a.follower&&a.key&&TK[a.key]&&(ALLK.includes(a.key)||a.charter||a.test)).map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1)}));
         try{ONLINE_CLIENT.publish('shiomi3d/v1/ai/state',JSON.stringify({leader:ONLINE_CLIENT_ID,line:(CFG.id||'loop'),ts:Date.now(),trains}),{qos:0});}catch(e){}
       }
     }
@@ -5773,7 +5796,7 @@ function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
     if(_aiSyncT>=0.3){
       _aiSyncT=0;
       const N2=x=>{const v=Number(x);return isFinite(v)?v:0;};
-      const trains=OT.filter(a=>a&&a.state!=='off').map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1)}));
+      const trains=OT.filter(a=>a&&a.state!=='off'&&!a.follower&&a.key&&TK[a.key]&&ALLK.includes(a.key)).map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1)}));
       try{ONLINE_CLIENT.publish('shiomi3d/v1/ai/state',JSON.stringify({leader:ONLINE_CLIENT_ID,line:(CFG.id||'loop'),ts:Date.now(),trains}),{qos:0});}catch(e){}
     }
   }
@@ -7394,7 +7417,7 @@ function manualSafety(){const sg=G.sig;if(sg&&sg.asp==='R'&&sg.dist<6&&G.v>0.3&&
     }
   }
   if(G.atStation!==null){G._tascToast=false;}
-  else if(!G.isTest&&G.phase==='play'&&!PAX&&G.v>0){
+  else if(!G.isTest&&!((G.isExtra||G.isCharter)&&G.extraPass)&&G.phase==='play'&&!PAX&&G.v>0){
     const d=stopDist(G.nv),v=G.v;
     if(d>30)G._tascToast=false;
     if(d>-2&&d<450){
@@ -8283,7 +8306,7 @@ function planFrom(t0){G.plan={};let t=t0,v=G.atStation!==null?G.atStation:G.depC
 const trkSlope=()=>{const y=TK[G.key].y;return (y(G.s+2)-y(G.s-2))/4;};
 /* ================= ATO ================= */
 function atoControl(){
-  const testThrough=!!(G.isTest&&!(G.list&&G.nv>=lastStop()));
+  const testThrough=!!((G.isTest||((G.isExtra||G.isCharter)&&G.extraPass))&&!(G.list&&G.nv>=lastStop()));
   const d=testThrough?1e9:(stopDist(G.nv)+(G.atoErr||0)),v=G.v;
   let vt=(limitFor(G.key,G.s)-4)/3.6;
   for(const z of LIMITS){const en=G.dir>0?z.a:z.b,dz=G.dir*sdiff(G.s,en);if(onRapid(G.key,en))continue;if(dz>0&&dz<900)vt=Math.min(vt,Math.sqrt(Math.pow((z.v-4)/3.6,2)+2*0.55*dz));}
@@ -8808,7 +8831,8 @@ function showTripNoticeIfNeeded(){
 function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{preloadGuides();}catch(e){}if(R.kind==='staff'){startPassenger(si);return;}
   if(R.kind!=='pax'){G.load=(R.kind==='test')?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test')?0:saloonFromLoad(G.load,carsFor(R.key||'A')));},50);}
   if(R.kind==='pax'){G.route=r;startPassenger(si);return;}
-  G.route=r;G.key=R.key;G.mainKey=G.key;G.dir=TK[G.key].dir;G.isTest=(R.kind==='test');G.isExtra=(R.kind==='extra');G.isCharter=(R.kind==='charter');G.rsManual=null;
+  G.route=r;G.key=R.key;G.mainKey=G.key;G.dir=TK[G.key].dir;G.isTest=(R.kind==='test');G.isExtra=(R.kind==='extra');G.isCharter=(R.kind==='charter');G.extraPass=false;G.rsManual=null;
+  {const bEx=document.getElementById('btnExtraStopToggle');if(bEx){const showEx=!!((G.isExtra||G.isCharter)&&!PAX);bEx.classList.toggle('hide',!showEx);bEx.classList.remove('pass');bEx.textContent='🛑 各駅停車: ON';if(!bEx._bound){bEx._bound=true;bEx.onclick=()=>{if(!G||( (!G.isExtra)&&(!G.isCharter) ))return;G.extraPass=!G.extraPass;bEx.classList.toggle('pass',!!G.extraPass);bEx.textContent=G.extraPass?'⏩ 駅通過: ON':'🛑 各駅停車: ON';toast(G.extraPass?'臨時・団体：駅に停車しない（通過・自由停車）に切り替えました':'臨時・団体：駅に停車する（自動停車）に切り替えました','info');};}}}
   {const needCars=carsFor(G.key),needGreen=greenCarsFor(G.key);
     if(ownTrain.cars.length!==needCars){disposeTrain(ownTrain);ownTrain=buildTrain('普通',false,0x14935f,true,needGreen,needCars,BRANCH?OWNOLD:undefined);ownTrain.grp.traverse(o=>o.layers.set(1));if(OWNAI)OWNAI.tr=ownTrain;}}
   if(R.branch){const idx=STATIONS.filter(s=>serves(s,R.key)).map(s=>s.i);G.list=R.dir>0?idx:idx.slice().reverse();}
@@ -10524,6 +10548,10 @@ function frameBody(now){
             removeRemotePlayer(pid);
             continue;
           }
+          if (typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p)) {
+            if (p.tr && p.tr.grp) p.tr.grp.visible = false;
+            continue;
+          }
           const pLine = p.line || 'loop';
           if (pLine !== (typeof CFG !== 'undefined' && CFG ? CFG.id : 'loop')) {
             if (window.__RIDEHOOK && p.ai) window.__RIDEHOOK.ghost(p);   /* v1.9.7：乗客を降ろさず列車を停める */
@@ -10800,7 +10828,7 @@ function appShiomi(e,tab){tab=tab||'pos';e.innerHTML='<div class="tabs">'+[['pos
       for(const s2 of list){const y=Y(s2.s);x.fillStyle='#e8f0ff';x.fillRect(250,y-2,140,4);x.fillText(s2.name,320,y-8);}
       x.textAlign='left';x.fillStyle='#9fb0c8';x.fillText('↓'+(BRANCH?'下り':'外回り'),180,22);x.fillText('↑'+(BRANCH?'上り':'内回り'),400,22);
       const col=k=>KIND[k]==='ltd'?'#ff5a4a':KIND[k]==='rapid'?'#ff9d2e':'#46ff7e';
-      for(const a of OT){if(!a.key||a.state==='off')continue;const d=sdiff(s0,a.s);if(d<-50||d>span+50)continue;const xx=TK[a.key].dir>0?220:420,y=Y(a.s);x.fillStyle=col(a.key);x.beginPath();x.arc(xx,y,9,0,7);x.fill();
+      for(const a of OT){if(!a.key||a.follower||a.state==='off')continue;const d=sdiff(s0,a.s);if(d<-50||d>span+50)continue;const xx=TK[a.key].dir>0?220:420,y=Y(a.s);x.fillStyle=col(a.key);x.beginPath();x.arc(xx,y,9,0,7);x.fill();
         if(RIDE&&RIDE.a===a){x.strokeStyle='#ff2a2a';x.lineWidth=4;x.strokeRect(xx-14,y-14,28,28);}}}
     else if(tab==='crowd'){if(!st){B.innerHTML='<div class="note">駅にいないと表示できません</div>';return;}const rows=[];for(const a of OT){const t=etaTo(a,st);if(t==null)continue;rows.push([t,a]);}rows.sort((p,q)=>p[0]-q[0]);
       B.innerHTML='<div class="note">'+st.name+'駅に来る電車</div>'+rows.slice(0,8).map(([t,a])=>{const c=crowdLbl(a);return '<div class="row"><b>'+(KN[KIND[a.key]]||'普通')+'</b> '+destName(a)+'<span class="eta">'+(t<20?'まもなく':Math.round(t/60)+'分後')+'</span><span class="crowd" style="background:'+c[1]+'">'+c[0]+'</span></div>';}).join('')||'<div class="note">近くに電車がいません</div>';}
@@ -10831,7 +10859,7 @@ function appMap(e){e.innerHTML='<canvas id="mpCv" width="640" height="640"></can
   const sc=560/Math.max(mxx-mnx,mxz-mnz),X=v=>40+(v-mnx)*sc,Z=v=>40+(v-mnz)*sc;
   const draw=()=>{x.fillStyle='#e9efe4';x.fillRect(0,0,640,640);x.strokeStyle='#2f6f4f';x.lineWidth=5;x.beginPath();pts.forEach(([a,b],i)=>i?x.lineTo(X(a),Z(b)):x.moveTo(X(a),Z(b)));x.stroke();
     x.font='13px sans-serif';for(const st of STATIONS){const p=P(st.s);x.fillStyle='#fff';x.strokeStyle='#2f6f4f';x.lineWidth=2;x.beginPath();x.arc(X(p[0]),Z(p[1]),5,0,7);x.fill();x.stroke();x.fillStyle='#223';x.fillText(st.name,X(p[0])+7,Z(p[1])-6);}
-    for(const a of OT){if(!a.key||a.state==='off')continue;const p=P(a.s);x.fillStyle=KIND[a.key]==='ltd'?'#d0342c':KIND[a.key]==='rapid'?'#e8731e':'#1f9a4c';x.fillRect(X(p[0])-4,Z(p[1])-4,8,8);}
+    for(const a of OT){if(!a.key||a.follower||a.state==='off')continue;const p=P(a.s);x.fillStyle=KIND[a.key]==='ltd'?'#d0342c':KIND[a.key]==='rapid'?'#e8731e':'#1f9a4c';x.fillRect(X(p[0])-4,Z(p[1])-4,8,8);}
     const me=camera.getWorldPosition(new THREE.Vector3());x.fillStyle='#ff2a2a';x.beginPath();x.arc(X(me.x),Z(me.z),8+Math.sin(performance.now()/200)*2,0,7);x.fill();};
   draw();DEV.timer=setInterval(()=>{if(DEV.app==='map')draw();},500);}
 /* --- カメラ・写真 --- */
@@ -13067,6 +13095,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 36,
+        date: '2026/12/01',
+        sender: '運転手30番さん',
+        q: '臨時列車と団体列車、停車するかしないかのボタン追加して',
+        a: 'ご要望ありがとうございます！臨時列車・団体列車の運転中に画面右上の「🛑 各駅停車: ON / ⏩ 駅通過: ON」ボタンから、駅に自動停車するか通過（自由停車）するかをいつでも切り替えられるようにしました！'
+      },
+      {
+        id: 35,
+        date: '2026/12/01',
+        sender: '運転手30番さん',
+        q: '全路線・種別にいないはずのAI列車が居ます。バグ修正してください。',
+        a: 'ご報告ありがとうございます！駅選択画面で別路線のAI列車や接続切れ・放置状態のプレイヤーが残って表示される不具合、また支線で使われていない待機中のAI列車が3D空間に表示されていた不具合を修正しました。'
+      },
       {
         id: 34,
         date: '2026/11/30',
