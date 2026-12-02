@@ -7839,6 +7839,8 @@ function toggleATO(){
 function toggleLean(side){if(G.lean){leanBack();return;}
   if(G.phase!=='play'||(G.v>0.05&&G.crew!=='twoC')||G.walkOn){toast(G.crew==='twoC'?'乗務員室で顔を出せます':'停車中に顔を出せます','warn');return;}
   G.lean=side;G.zoom=null;G.lookY=0;G.lookP=0;camera.layers.enable(1);camera.layers.disable(2);
+  /* 外から見える複製の運転台（レイヤー1）が視界を塞ぐので、顔を出している間は隠す */
+  try{if(typeof CABATT!=='undefined'&&ownTrain&&CABATT.has(ownTrain))CABATT.get(ownTrain).forEach(g=>g.visible=false);}catch(e){}
   const lui=document.getElementById('leanUI');
   if(lui){
     const lt=lui.querySelector('.lt'),lb=document.getElementById('leanBackB');
@@ -7848,7 +7850,7 @@ function toggleLean(side){if(G.lean){leanBack();return;}
     lui.classList.remove('hide');
   }
   updLeanUI();if(G.crew==='twoC')updCondUI();toast((side<0?'左':'右')+'の窓から顔を出しました','info');}
-function leanBack(){if(!G.lean)return;G.lean=0;G.lookY=0;G.lookP=0;camera.layers.disable(1);camera.layers.enable(2);document.getElementById('leanUI').classList.add('hide');if(G.crew==='twoC')updCondUI();}
+function leanBack(){if(!G.lean)return;G.lean=0;G.lookY=0;G.lookP=0;camera.layers.disable(1);camera.layers.enable(2);document.getElementById('leanUI').classList.add('hide');try{if(typeof CABATT!=='undefined'&&ownTrain&&CABATT.has(ownTrain))CABATT.get(ownTrain).forEach(g=>g.visible=true);}catch(e){}if(G.crew==='twoC')updCondUI();}
 function updLeanUI(){const D=G.door,open=(D.state==='open'||D.state==='opening')&&D.local===G.lean,blink=Math.floor(nowMs()/400)%2===0;
   const set=(act,lvl)=>{for(const sd of [-1,1]){const B=BTN[act+sd];if(B)B.mat.color.setHex(sd!==G.lean?0x9a9a9a:lvl===2?(blink?0xffffff:0xb0b0b0):lvl===1?0xffffff:0x777777);}};
   set('lnOpen',D.state==='closed'?1:0);set('lnClose',open&&!G.promoOn?1:open?1:0);set('lnMelo',G.promoOn?2:open?1:0);}
