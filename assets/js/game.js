@@ -8795,11 +8795,14 @@ function depotSafety(){
   /* 構内は15km/h、手前の本線・引込線は40km/h */
   const lim=(G.s<2183&&G.s>DEPOT.a-20)?15:40;
   if(v*3.6>lim+3){if(!G._depSpdWarn){G._depSpdWarn=true;toast('構内制限 '+lim+'km/h：速度を落としてください','warn');}}else if(v*3.6<lim)G._depSpdWarn=false;
-  /* 停止位置の手前で自動ブレーキ（大オーバーランしないように） */
-  if(d>-2&&d<500&&v>0.15){
-    const areq=v*v/(2*Math.max(d-0.4,0.4))+9.8*trkSlope()*G.dir;
-    const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
-    if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._depBrakeWarn){G._depBrakeWarn=true;toast('停止位置：自動ブレーキ作動中','warn');}}
+  /* 停止位置の手前で自動ブレーキ（ブレーキが必要な距離に入ってから作動させる） */
+  if(d>-2&&d<600&&v>0.3){
+    const reqD=(v*v)/(2*0.55)+14;
+    if(d<reqD){
+      const areq=v*v/(2*Math.max(d-0.4,0.4))+9.8*trkSlope()*G.dir;
+      const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
+      if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._depBrakeWarn){G._depBrakeWarn=true;toast('停止位置：自動ブレーキ作動中','warn');}}
+    }else G._depBrakeWarn=false;
   }else G._depBrakeWarn=false;
   /* 停止位置との差が大きい場合は、行き過ぎても行き詰まらないよう停止位置に合わせる */
   if((d<=0.5&&v<0.4)||(d<-1.0&&v<0.4)||(d<-8)){
