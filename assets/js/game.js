@@ -8796,8 +8796,8 @@ function depotSafety(){
   const lim=(G.s<2183&&G.s>DEPOT.a-20)?15:40;
   if(v*3.6>lim+3){if(!G._depSpdWarn){G._depSpdWarn=true;toast('構内制限 '+lim+'km/h：速度を落としてください','warn');}}else if(v*3.6<lim)G._depSpdWarn=false;
   /* 停止位置の手前で自動ブレーキ（ブレーキが必要な距離に入ってから作動させる） */
-  if(d>-2&&d<600&&v>0.3){
-    const reqD=(v*v)/(2*0.55)+14;
+  if(d>-2&&d<600&&v>1.0){
+    const reqD=(v*v)/(2*0.55)+6;
     if(d<reqD){
       const areq=v*v/(2*Math.max(d-0.4,0.4))+9.8*trkSlope()*G.dir;
       const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
@@ -8805,7 +8805,7 @@ function depotSafety(){
     }else G._depBrakeWarn=false;
   }else G._depBrakeWarn=false;
   /* 停止位置との差が大きい場合は、行き過ぎても行き詰まらないよう停止位置に合わせる */
-  if((d<=0.5&&v<0.4)||(d<-1.0&&v<0.4)||(d<-8)){
+  if((d<=2.0&&d>-1.0&&v<0.5)||(d<-1.0&&v<0.5)||(d<-8)){
     if(d<-1.0)G.s=G.depotTargetS;
     G.v=0;G.mnotch=-4;G.notch=-4;updMascon();depotComplete(d<-1.0?'（停止位置を少し過ぎたため、自動で停止位置に合わせました）':'');return;
   }
