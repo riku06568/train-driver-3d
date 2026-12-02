@@ -10347,6 +10347,7 @@ function sledInfoAI(a){const dir=TK[a.key].dir,inf={v:a.v*3.6,key:a.key,at:null,
   if(a.state==='dwell'&&a.stSt){inf.at=a.stSt;inf.promo=a.doors&&a.t<13.5&&a.t>4.1;inf.stops=sledStops(a.stSt,a.key,dir,5);inf.term=!inf.stops.length;}
   return inf;}
 function sledSegs(inf){const K=SLED_KIND[KIND[inf.key]||'local']||SLED_KIND.local,AMB='#ffb347',WH='#f4efe0',DIM='#9ad7ff';
+  if(typeof G!=='undefined'&&G&&G.depotRun)return [['回送',AMB],['　Not in service',WH]];
   const dir=TK[inf.key].dir,dest=inf.dest||(BRANCH?(dir>0?STATIONS[NST-1]:STATIONS[0]):null);
   const dJ=dest?dest.name+'行':(dir>0?'外回り':'内回り'),dE=dest?'for '+enName(dest):(dir>0?'Outer Circle':'Inner Circle');
   if(!inf.at)return [[K[0],K[2]],['　'+dJ,AMB],['　　'+K[1],K[2]],['  '+dE,WH]];
@@ -13813,7 +13814,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         date: '2026/12/03',
         sender: 'すじこさん',
         q: '行き先とかを設定できるようにしてください。',
-        a: 'ご要望ありがとうございます！車両の行先を選べるようにしました。\n運転中の「🚉 乗り換え・方向幕」メニューに「🎯 行先」を追加し、「自動」のほか、汐見・朝霧橋・御影坂など主要駅から選べます（支線は終点の駅）。選んだ行先は、車両前面・側面の方向幕、車内のLCD、駅の発車案内、車内放送の「○○行き」に反映されます。設定は保存され、次回も同じ路線なら引き継がれます。'
+        a: 'ご要望ありがとうございます！車両の行先を選べるようにしました。\n運転中の「🚉 乗り換え・方向幕」メニューに「🎯 行先」を追加し、「自動」のほか、汐見・朱雀台・蒼海中央など主要駅から選べます（支線は終点の駅）。選んだ行先は、車両前面・側面の方向幕、車内のLCD、駅の発車案内、車内放送の「○○行き」に反映されます。設定は保存され、次回も同じ路線なら引き継がれます。'
       },
       {
         id: 40,
