@@ -11087,27 +11087,30 @@ function frameBody(now){
     } catch(e) {}
   }
 const ms=monStation(),side=ms?localSide(ms):0;
-  const MQ=monQuads();
-  for(const k of ['L','R']){if(!MON[k])continue;const sd=(k==='L'?-1:1)*SIDEINV;MON[k].screens.forEach((sc,h)=>{const want=side===sd&&MQ[h]?RT[k+h].texture:CANV.NS.tex;if(sc.mat.map!==want){sc.mat.map=want;sc.mat.needsUpdate=true;}});}
-  const itvPanelEl=document.getElementById('crewItvPanel');
-  const itvOpen=!!(itvPanelEl&&!itvPanelEl.classList.contains('hide'));
-  if(ms&&(!G.walkOn||itvOpen)&&!PAX&&!OWNOLD){const k=side*SIDEINV<0?'L':'R',zoomed=G.zoom==='L'||G.zoom==='R'||itvOpen;let n=0;
-    /* v2.5.1：ホームカメラ（側面モニター／ITV）の実写更新を間引く。
-       駅の手前260m〜停車中は、全景をもう1〜4回描いていたため、汐見環状線の駅接近時だけ
-       フレーム時間が跳ね上がっていた（支線の旧型車はモニター自体がないので発生しない）。
-       モニターを見ているとき（ズーム・ITV・見回し）だけ高頻度に更新し、正面を向いて運転して
-       いる間は数フレームに1枚に落とす。駅が変わった直後は1枚ずつ順に全画面を撮り直す。 */
-    if(window.__MONST!==ms){window.__MONST=ms;window.__MONC=0;}
-    const look=Math.abs(G.lookY||0),warm=(window.__MONC|0),per=zoomed?2:(look>0.5?5:14);
-    for(let q=0;q<4;q++){if(!MQ[q])continue;
-      if(warm<4){if(q!==warm)continue;}else if((frameN+q)%per!==0)continue;
-      aimCamQ(ms,MQ[q]);cullFor(monCam);renderer.setRenderTarget(RT[k+q]);renderer.render(scene,monCam);n++;}
-    window.__MONC=Math.min(4,warm+1);
-    if(n)renderer.setRenderTarget(null);}
-  if(itvOpen&&frameN%8===0){try{drawCrewItvPanel(ms,side,MQ);}catch(e){}}
+  const dispRenderOff=!!(window.__DISP&&window.__DISP.on&&!window.__DISP_NO_RENDER_OFF);
+  if(!dispRenderOff){
+    const MQ=monQuads();
+    for(const k of ['L','R']){if(!MON[k])continue;const sd=(k==='L'?-1:1)*SIDEINV;MON[k].screens.forEach((sc,h)=>{const want=side===sd&&MQ[h]?RT[k+h].texture:CANV.NS.tex;if(sc.mat.map!==want){sc.mat.map=want;sc.mat.needsUpdate=true;}});}
+    const itvPanelEl=document.getElementById('crewItvPanel');
+    const itvOpen=!!(itvPanelEl&&!itvPanelEl.classList.contains('hide'));
+    if(ms&&(!G.walkOn||itvOpen)&&!PAX&&!OWNOLD){const k=side*SIDEINV<0?'L':'R',zoomed=G.zoom==='L'||G.zoom==='R'||itvOpen;let n=0;
+      /* v2.5.1：ホームカメラ（側面モニター／ITV）の実写更新を間引く。
+         駅の手前260m〜停車中は、全景をもう1〜4回描いていたため、汐見環状線の駅接近時だけ
+         フレーム時間が跳ね上がっていた（支線の旧型車はモニター自体がないので発生しない）。
+         モニターを見ているとき（ズーム・ITV・見回し）だけ高頻度に更新し、正面を向いて運転して
+         いる間は数フレームに1枚に落とす。駅が変わった直後は1枚ずつ順に全画面を撮り直す。 */
+      if(window.__MONST!==ms){window.__MONST=ms;window.__MONC=0;}
+      const look=Math.abs(G.lookY||0),warm=(window.__MONC|0),per=zoomed?2:(look>0.5?5:14);
+      for(let q=0;q<4;q++){if(!MQ[q])continue;
+        if(warm<4){if(q!==warm)continue;}else if((frameN+q)%per!==0)continue;
+        aimCamQ(ms,MQ[q]);cullFor(monCam);renderer.setRenderTarget(RT[k+q]);renderer.render(scene,monCam);n++;}
+      window.__MONC=Math.min(4,warm+1);
+      if(n)renderer.setRenderTarget(null);}
+    if(itvOpen&&frameN%8===0){try{drawCrewItvPanel(ms,side,MQ);}catch(e){}}
+  }
   if(window.__DISP&&window.__DISP.on){ if(window.__DISP.camOn!==false&&dispCamFrame(now)) return; }
   /* v1.9.7：指令所では3Dの背景を描かない（専用画面・無音・CPU節約） */
-  if(window.__DISP&&window.__DISP.on&&!window.__DISP_NO_RENDER_OFF){ return; }
+  if(dispRenderOff){ return; }
   pbFlush();cullFor(camera);renderer.render(scene,camera);
   if(PHOTO_REQ){PHOTO_REQ=false;try{PHOTOS.unshift(renderer.domElement.toDataURL('image/jpeg',0.82));if(PHOTOS.length>40)PHOTOS.pop();}catch(e){}}}
 /* 毎フレーム：先に次のフレームを予約してから処理する。途中でエラーが起きてもゲームは止まらずに続く */
@@ -13635,6 +13638,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 38,
+        date: '2026/12/02',
+        sender: '運転手30番さん',
+        q: '司令の業務やってたらすぐエラー発生します。\nどうすればいいですか?',
+        a: 'ご報告ありがとうございます！指令所を開いている裏で、見えていない3D画面や駅モニターの重い描画処理が動き続けてしまい、端末のメモリ不足などでエラー落ちしやすくなっていたため、指令所表示中は裏の3D描画を完全に止めて軽量化する修正を行いました。\nもし最新版でもエラーが出る場合は、どの操作でどんな表示が出たか教えていただけると助かります！'
+      },
       {
         id: 37,
         date: '2026/12/02',
