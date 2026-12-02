@@ -294,6 +294,9 @@ html,body{overscroll-behavior:none}
 #btnCabRouteMap{position:fixed;top:calc(284px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(96,165,250,0.5);background:rgba(12,24,44,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#93c5fd;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:background 0.15s,transform 0.15s}
 #btnCabRouteMap.hide{display:none!important}
 #btnCabRouteMap:hover{background:rgba(30,64,175,0.95);color:#fff;transform:scale(1.02)}
+#btnLeanOut{position:fixed;top:calc(330px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(251,146,60,0.55);background:rgba(12,24,44,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fdba74;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:background 0.15s,transform 0.15s}
+#btnLeanOut.hide{display:none!important}
+#btnLeanOut:hover{background:rgba(124,45,18,0.95);color:#fff;transform:scale(1.02)}
 #btnExtraStopToggle{position:fixed;top:calc(330px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(251,191,36,0.65);background:rgba(12,24,44,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fcd34d;font:inherit;font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:background 0.15s,transform 0.15s}
 #btnExtraStopToggle.hide{display:none!important}
 #btnExtraStopToggle.pass{border-color:rgba(56,189,248,0.65);color:#7dd3fc}
@@ -322,7 +325,7 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
-body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnOnlineHud,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
+body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnOnlineHud,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
 
 /* ===== v1.9.7 総合指令所（TID風） ===== */
 body.disp-monitor{background:#04070d!important}
@@ -388,6 +391,7 @@ body.disp-monitor #gl{display:none!important}
 <button id="btnCrewMicFab" class="hide" title="乗務員マイク放送（車内・車外）">🎤 マイク</button>
 <button id="btnTransfer" class="hide" title="タイトルに戻らず、オンラインのまま別の列車・路線に乗り換え／方向幕・ダイヤの設定">🚉 乗り換え・方向幕</button>
 <button id="btnCabRouteMap" class="hide" title="運転中の路線・全駅路線図を表示">🗺️ 路線図</button>
+<button id="btnLeanOut" class="hide" title="運転席の窓から顔を出してホームや前後の線路を確認する">🪟 窓から顔を出す</button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 <button id="btnOnlineHud" class="online-hud-btn">🌐 乗務中: <span id="onlineCountBadge">1</span>名</button>
 <div id="gameTutorialHUD" class="hide">
@@ -1992,7 +1996,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=215', function() {});
+      loadScript('assets/js/game.js?v=216', function() {});
     });
   });
 })();

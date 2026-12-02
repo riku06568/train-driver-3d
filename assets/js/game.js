@@ -9204,6 +9204,9 @@ function updButtons(t){
   const open=D.state==='open'||D.state==='opening',done=open&&!pending(),pr=G.atStation!==null&&G.promoted[G.atStation];
   set('lc',done&&dl<0&&(pr||G.atStation===null)&&!G.promoOn?2:open&&dl<0?1:0);set('rc',done&&dl>0&&(pr||G.atStation===null)&&!G.promoOn?2:open&&dl>0?1:0);
   set('ato',G.ato?1:(G.phase==='play'&&D.state==='closed'&&G.v===0&&!canOpen&&!G.lean)?2:0);set('auto',G.auto?1:0);
+  /* v2.5.3：運転席でも窓から顔を出せるボタン（停車中のみ表示） */
+  const lbo=document.getElementById('btnLeanOut');
+  if(lbo){const show=G.phase==='play'&&!PAX&&!G.walkOn&&G.v<=0.05;lbo.classList.toggle('hide',!show);if(show)lbo.textContent=G.lean?'🪟 室内に戻る':'🪟 窓から顔を出す';}
 }
 /* ================= view ================= */
 const wrapA=a=>{a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI;};
@@ -9365,6 +9368,15 @@ window.__setRollSign=function(v){
   if(v==='試運転'||v==='回送'){G.load=0;if(OWNAI){OWNAI.load=0;releaseInterior(OWNAI);}salFill(0);}
   try{drawOwnDest();}catch(e){}
   try{toast(v?('🚃 方向幕を「'+v+'」にしました'):'🚃 方向幕を自動（行先表示）に戻しました','ok');}catch(e){}
+};
+/* v2.5.3：ご意見箱（鉄道大好き君さん）運転席から窓に顔を出す（HUDボタン用） */
+window.__toggleLeanOut=function(){
+  if(G.lean){leanBack();return;}
+  if(G.phase!=='play'||PAX||G.walkOn)return;
+  if(G.v>0.05){toast('停車中に顔を出せます','warn');return;}
+  const st=stOf(G.atStation!==null?G.atStation:(G.depCheck!==null?G.depCheck:G.nv));
+  const sd=(st?localSide(st)*SIDEINV:-1)||-1;
+  toggleLean(sd);
 };
 /* v2.5.3：ご意見箱（すじこさん）行先の設定。方向幕・車内LCD・放送・駅の発車案内に反映する。 */
 window.__setDest=function(v){
@@ -12322,6 +12334,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (bTascOff) bTascOff.onclick = () => { if (window.__setTasc) window.__setTasc(false); };
   if (bTascOn) bTascOn.classList.toggle('on', !!window.__TASC_ENABLED);
   if (bTascOff) bTascOff.classList.toggle('on', !window.__TASC_ENABLED);
+  const bLeanOut = document.getElementById('btnLeanOut');
+  if (bLeanOut) bLeanOut.onclick = (e) => { e.stopPropagation(); if (window.__toggleLeanOut) window.__toggleLeanOut(); };
 
   /* 意見箱フォーム送信（メールアドレス非公開・安全送信） */
   const fbForm = document.getElementById('feedbackForm');
@@ -13807,7 +13821,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         date: '2026/12/03',
         sender: '鉄道大好き君さん',
         q: '運転席にいても窓に顔を出せるようにしてほしいです よろしくお願いします',
-        a: 'ご要望ありがとうございます！本線の新しい電車の運転席でも、窓から顔を出せるようにしました。\n駅に停車中に、運転台の「🪟 窓から顔を出す」ボタンを押すと、運転席の窓の外に顔を出した視点になり、ドラッグでホームの乗降や前後の線路・信号を見回せます。「運転席に戻る」で戻れます（支線の旧型車・車掌モードでも同じように使えます）。発車すると自動で運転席に戻ります。'
+        a: 'ご要望ありがとうございます！本線の新しい電車の運転席でも、窓から顔を出せるようにしました。\n駅に停車中に、画面右上の「🪟 窓から顔を出す」ボタンを押すと、運転席の窓の外に顔を出した視点になり、ドラッグでホームの乗降や前後の線路・信号を見回せます。「室内に戻る」で戻れます（支線の旧型車・車掌モードでも同じように使えます）。発車すると自動で運転席に戻ります。'
       },
       {
         id: 41,
