@@ -212,11 +212,11 @@ html,body{overscroll-behavior:none}
 #qualRow .qd{width:100%;font-size:12.5px;line-height:1.5;opacity:.8}
 
 /* Tutorial Styles */
-#tutRow,#autoAnnRow,#mcInvRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
-#tutRow .ql,#autoAnnRow .ql,#mcInvRow .ql{font-weight:700;margin-right:4px}
-#tutRow button,#autoAnnRow button,#mcInvRow button{flex:1;min-width:80px;min-height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
-#tutRow button.on,#autoAnnRow button.on,#mcInvRow button.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
-#tutRow .qd,#autoAnnRow .qd,#mcInvRow .qd{width:100%;font-size:12.5px;line-height:1.5;opacity:.8}
+#tutRow,#autoAnnRow,#mcInvRow,#tascRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+#tutRow .ql,#autoAnnRow .ql,#mcInvRow .ql,#tascRow .ql{font-weight:700;margin-right:4px}
+#tutRow button,#autoAnnRow button,#mcInvRow button,#tascRow button{flex:1;min-width:80px;min-height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+#tutRow button.on,#autoAnnRow button.on,#mcInvRow button.on,#tascRow button.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
+#tutRow .qd,#autoAnnRow .qd,#mcInvRow .qd,#tascRow .qd{width:100%;font-size:12.5px;line-height:1.5;opacity:.8}
 
 .q-tut-btn{flex:1;height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .q-tut-btn.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
@@ -717,6 +717,7 @@ body.disp-monitor #gl{display:none!important}
       <div id="tutRow"><span class="ql">チュートリアル表示</span><button id="btnTutOff">OFF</button><button id="btnTutOn" class="on">ON</button><div class="qd" id="tutDesc">ONにすると、ゲーム中やメニュー画面に運転手順や操作説明が分かりやすく表示されます。</div></div>
       <div id="autoAnnRow" style="margin-top:12px;"><span class="ql">自動次駅放送</span><button id="btnAutoAnnOff">OFF</button><button id="btnAutoAnnOn" class="on">ON</button><div class="qd" id="autoAnnDesc">ONまたは完全オート時、発車後と駅手前600mで自動的に車内アナウンス（次は〜 / まもなく〜）を流します。</div></div>
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
+      <div id="tascRow" style="margin-top:12px;"><span class="ql">駅接近の自動ブレーキ</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。</div></div>
       <div class="help" style="margin-top:20px;">
         <h3 style="color:#fff;margin:0 0 8px;font-size:16px;">運転操作ガイド</h3>
         駅に着いたら「戸開」→ 左右のモニターで乗り降りを確認 →「乗降促進」→「戸閉」→「ATO」で次の駅へ。<br>
@@ -1991,7 +1992,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=213', function() {});
+      loadScript('assets/js/game.js?v=214', function() {});
     });
   });
 })();
