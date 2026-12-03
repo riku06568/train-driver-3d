@@ -9767,14 +9767,16 @@ function updExitWalk(dt,dx,dz){
   const t=P(W.s)[2];
   const ds=dx*Math.sin(t)-dz*Math.cos(t),doo=dx*Math.cos(t)+dz*Math.sin(t);
   const cur=exitPathAt(G,W.exU);
-  const du=ds*cur.ts+doo*cur.to,dl=ds*(-cur.to)+doo*cur.ts;
-  /* 前へ歩いているときは、折り返しの踊り場でも階段の向きに視点をゆっくり合わせる
-     （そのまま進み続けられるように。自分で見回したいときは止めれば効かない） */
-  if(W.mv.y>0.15||W.keys.KeyW||W.keys.ArrowUp){
-    const tx=cur.ts*Math.sin(t)+cur.to*Math.cos(t),tz=-cur.ts*Math.cos(t)+cur.to*Math.sin(t);
-    const ty=Math.atan2(-tx,-tz),df=wrapA(ty-W.yaw);
-    if(Math.abs(df)<2.1)W.yaw+=clamp(df,-2.2*dt,2.2*dt);
-  }
+  const step=Math.hypot(ds,doo);
+  /* 前へ歩いている間は階段の道なりに進む（折り返しの踊り場でも止まらない）。
+     視点は道の向きへゆっくり合わせる。自分で見回したいときは止めれば効かない。 */
+  const tx=cur.ts*Math.sin(t)+cur.to*Math.cos(t),tz=-cur.ts*Math.cos(t)+cur.to*Math.sin(t);
+  const ty=Math.atan2(-tx,-tz),df=wrapA(ty-W.yaw);
+  const fwd=(W.keys.KeyW||W.keys.ArrowUp||W.mv.y>0.15),back=(W.keys.KeyS||W.keys.ArrowDown||W.mv.y<-0.15);
+  let du=ds*cur.ts+doo*cur.to;
+  if(step>1e-5&&Math.abs(df)<2.2){if(fwd)du=step;else if(back)du=-step;}
+  if(fwd&&Math.abs(df)<2.2)W.yaw+=clamp(df,-1.4*dt,1.4*dt);
+  const dl=ds*(-cur.to)+doo*cur.ts;
   W.exLat=clamp(W.exLat+dl,-0.62,0.62);
   const u=W.exU+du;
   if(u<0.12){backToConcourse();return;}
