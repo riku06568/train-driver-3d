@@ -9762,7 +9762,7 @@ function updExitWalk(dt,dx,dz){
   if(W.mv.y>0.15||W.keys.KeyW||W.keys.ArrowUp){
     const tx=cur.ts*Math.sin(t)+cur.to*Math.cos(t),tz=-cur.ts*Math.cos(t)+cur.to*Math.sin(t);
     const ty=Math.atan2(-tx,-tz),df=wrapA(ty-W.yaw);
-    if(Math.abs(df)<1.4)W.yaw+=clamp(df,-2.2*dt,2.2*dt);
+    if(Math.abs(df)<2.1)W.yaw+=clamp(df,-2.2*dt,2.2*dt);
   }
   W.exLat=clamp(W.exLat+dl,-0.62,0.62);
   const u=W.exU+du;
