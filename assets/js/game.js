@@ -2538,6 +2538,9 @@ function occAt(s){s=mod(s,L);const r=[];if(!hasTrack(s)&&!BRANCH)return r;const 
   if(hasTrack(s)){const lp=near&&(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0,dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;r.push([-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0]);}
   if(s>DEPOT.a-40&&s<DEPOT.b+330)r.push([-(DEPOT.base+DEPOT.n*DEPOT.gap+14),-2]);
   for(const cp of CITYPAIRS){const cs=STATIONS[cp.ci];const uu=sdiff(cs.s-62,s);if(uu<-600||uu>600)continue;const a=cp.t1(s),b=cp.t2(s);r.push([Math.min(a,b)-3.2,Math.max(a,b)+3.2]);}
+  /* v2.5.3：駅の出口階段塔と駅前広場のまわりには建物・道路を建てない（出口が埋まらないように） */
+  {const C=concourseGeom(st),exS=C.sc+20.4;
+   if(Math.abs(sdiff(exS+3.5,s))<9.5)r.push([C.o1-13.5,C.o1+1.0]);}
   return r;}
 /* ================= renderer / scene ================= */
 const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -3273,9 +3276,12 @@ function exitSignTex(st){
 }
 function buildStationExit(c,st){
   const G=exitPathGeom(st),B=G.B,doorS=G.doorS,wallO=G.wallO;
-  const mWall=cmat(c,lam(0xe6e2d8)),mFloor=cmat(c,lam(0xbdb7a8)),mStep=cmat(c,lam(0xc9ccc9)),
-    mDark=cmat(c,lam(0x39414d)),mCeil=cmat(c,new THREE.MeshBasicMaterial({color:0xe8ecf1})),
-    mPave=cmat(c,lam(0xa8a49a)),mFence=cmat(c,lam(0x93a58c)),mSign=cmat(c,new THREE.MeshBasicMaterial({map:exitSignTex(st)}));
+  /* 階段塔の中は屋根の影で暗くなるため、照明に左右されない明るい材質にする */
+  const mWall=cmat(c,new THREE.MeshBasicMaterial({color:0xe9e5db})),mFloor=cmat(c,new THREE.MeshBasicMaterial({color:0xc3bdae})),
+    mStep=cmat(c,new THREE.MeshBasicMaterial({color:0xd2d6cd})),mRiser=cmat(c,new THREE.MeshBasicMaterial({color:0xb4b9b0})),
+    mDark=cmat(c,new THREE.MeshBasicMaterial({color:0x59616d})),mCeil=cmat(c,new THREE.MeshBasicMaterial({color:0xf1f4f7})),
+    mPave=cmat(c,new THREE.MeshBasicMaterial({color:0xb6b2a6})),mFence=cmat(c,new THREE.MeshBasicMaterial({color:0x9fb098})),
+    mSign=cmat(c,new THREE.MeshBasicMaterial({map:exitSignTex(st)}));
   const put=(w,h,d,mat,s,o,y,ry)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s,o,y));m.rotation.y=ry!=null?ry:-P(s)[2];addTo(c,m);return m;};
   const pl=(w,h,mat,s,o,y,ry)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.scale.set(w,h,1);m.position.copy(offsG(s,o,y));m.rotation.y=ry;addTo(c,m);return m;};
   const S0=doorS-1.8,S1=doorS+1.8,Owall=wallO-0.35,Ofar=G.oFar-1.05;
@@ -3303,7 +3309,7 @@ function buildStationExit(c,st){
     }
     const tilt=(dirS>0?-1:1)*Math.atan2(Math.abs(f.yA-f.yB),len);
     const g2=new THREE.Group();g2.position.copy(offsG(f.col,(f.oA+f.oB)/2,(f.yA+f.yB)/2-0.2));g2.rotation.y=-P(f.col)[2];
-    const slab=new THREE.Mesh(boxGeo(len,0.22,1.52),mStep);slab.rotation.z=tilt;g2.add(slab);addTo(c,g2);
+    const slab=new THREE.Mesh(boxGeo(len,0.22,1.52),mRiser);slab.rotation.z=tilt;g2.add(slab);addTo(c,g2);
     for(const sgn of [-1,1]){
       const g3=new THREE.Group();g3.position.copy(offsG(f.col+sgn*0.78,(f.oA+f.oB)/2,(f.yA+f.yB)/2+0.95));g3.rotation.y=-P(f.col)[2];
       const rail=new THREE.Mesh(boxGeo(len,0.06,0.06),mDark);rail.rotation.z=tilt;g3.add(rail);addTo(c,g3);
