@@ -3277,11 +3277,13 @@ function exitSignTex(st){
 function buildStationExit(c,st){
   const G=exitPathGeom(st),B=G.B,doorS=G.doorS,wallO=G.wallO;
   /* 階段塔の中は屋根の影で暗くなるため、照明に左右されない明るい材質にする */
-  const mWall=cmat(c,new THREE.MeshBasicMaterial({color:0xdde4ea})),mFloor=cmat(c,new THREE.MeshBasicMaterial({color:0x9fa6ac})),
-    mStep=cmat(c,new THREE.MeshBasicMaterial({color:0xc8ccc6})),mRiser=cmat(c,new THREE.MeshBasicMaterial({color:0xa8adaf})),
-    mNose=cmat(c,new THREE.MeshBasicMaterial({color:0x6b7480})),
-    mDark=cmat(c,new THREE.MeshBasicMaterial({color:0x59616d})),mCeil=cmat(c,new THREE.MeshBasicMaterial({color:0xf1f4f7})),
-    mPave=cmat(c,new THREE.MeshBasicMaterial({color:0xb6b2a6})),mFence=cmat(c,new THREE.MeshBasicMaterial({color:0x9fb098})),
+  /* 階段塔の中から壁・屋根が見えるように両面（DoubleSide）で描く */
+  const BS=THREE.DoubleSide;
+  const mWall=cmat(c,new THREE.MeshBasicMaterial({color:0xdde4ea,side:BS})),mFloor=cmat(c,new THREE.MeshBasicMaterial({color:0x9fa6ac,side:BS})),
+    mStep=cmat(c,new THREE.MeshBasicMaterial({color:0xc8ccc6,side:BS})),mRiser=cmat(c,new THREE.MeshBasicMaterial({color:0xa8adaf,side:BS})),
+    mNose=cmat(c,new THREE.MeshBasicMaterial({color:0x6b7480,side:BS})),
+    mDark=cmat(c,new THREE.MeshBasicMaterial({color:0x59616d,side:BS})),mCeil=cmat(c,new THREE.MeshBasicMaterial({color:0xf1f4f7,side:BS})),
+    mPave=cmat(c,new THREE.MeshBasicMaterial({color:0xb6b2a6,side:BS})),mFence=cmat(c,new THREE.MeshBasicMaterial({color:0x9fb098,side:BS})),
     mSign=cmat(c,new THREE.MeshBasicMaterial({map:exitSignTex(st)}));
   const put=(w,h,d,mat,s,o,y,ry)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s,o,y));m.rotation.y=ry!=null?ry:-P(s)[2];addTo(c,m);return m;};
   const pl=(w,h,mat,s,o,y,ry)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.scale.set(w,h,1);m.position.copy(offsG(s,o,y));m.rotation.y=ry;addTo(c,m);return m;};
