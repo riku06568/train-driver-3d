@@ -153,10 +153,11 @@ html,body{overscroll-behavior:none}
 #holdBack{pointer-events:auto;position:absolute;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:96px;height:96px;border-radius:50%;border:none;cursor:pointer;
   background:conic-gradient(#ffd23f calc(var(--p,0)*1turn),rgba(12,20,34,.85) 0);padding:6px;touch-action:none}
 #holdBack span{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#14213a;color:#fff;font:inherit;font-weight:700;font-size:13px;line-height:1.3}
-#walkUI.uihide #paxBtns,#walkUI.uihide #paxWhere,#walkUI.uihide #walkHint,#walkUI.uihide #holdBack{display:none}
+#walkUI.uihide #paxBtns,#walkUI.uihide #paxWhere,#walkUI.uihide #walkHint,#walkUI.uihide #holdBack,#walkUI.uihide #exitGoBtn{display:none}
 #paxBtns{pointer-events:auto;position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
 #paxBtns button{height:46px;padding:0 16px;border-radius:23px;border:1px solid var(--edge);background:rgba(12,20,34,.88);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 #paxWhere{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.75);color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;line-height:1.5;max-width:60vw}
+#exitGoBtn{pointer-events:auto;position:absolute;left:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--edge);background:rgba(12,20,34,.9);color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 #paxSel{position:fixed;inset:0;z-index:11;display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.9);overflow:auto;touch-action:pan-y}
 #paxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:14px}
 #paxGrid button{min-height:48px;border-radius:9px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
@@ -202,7 +203,7 @@ html,body{overscroll-behavior:none}
 #btnTitleReturn.hide{display:none!important}
 #btnTitleReturn:hover{background:rgba(28,44,72,0.95);border-color:#5a95f5;transform:scale(1.02)}
 #qualSheet{position:fixed;inset:0;z-index:41;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}#qualSheet.hide{display:none}
-#qualSheet .qbox{width:min(440px,92vw);background:#121a2a;border:1px solid var(--edge);border-radius:16px;padding:16px;color:#eef2f8}#qualSheet .qt{font-weight:800;font-size:18px;margin-bottom:10px}
+#qualSheet .qbox{width:min(440px,92vw);max-height:88vh;overflow:auto;background:#121a2a;border:1px solid var(--edge);border-radius:16px;padding:16px;color:#eef2f8}#qualSheet .qt{font-weight:800;font-size:18px;margin-bottom:10px}
 #qualSheet .qbtns{display:flex;gap:8px}#qualSheet .qbtns button{flex:1;height:58px;border-radius:12px;border:1px solid var(--edge);background:var(--panel);color:#fff;font:inherit;font-weight:800;font-size:18px;cursor:pointer}#qualSheet .qbtns button.on{border-color:#ffd23f;background:#3a2f0e;color:#ffd23f}
 #qualSheet .qd2{font-size:13px;line-height:1.6;opacity:.85;margin:10px 0}#qualSheet .qclose{width:100%;height:44px;border-radius:10px;border:0;background:#2a3550;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #qualRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
@@ -431,6 +432,30 @@ body.disp-monitor #gl{display:none!important}
     <button id="qTutOn" class="q-tut-btn on">ON</button>
   </div>
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">画面上に操作手順や次に行うことの案内を表示します</div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🔊 自動次駅放送</div>
+  <div style="display:flex;gap:8px;">
+    <button id="qAutoAnnOff" class="q-tut-btn">OFF</button>
+    <button id="qAutoAnnOn" class="q-tut-btn on">ON</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">発車後と駅手前600mで「次は〜／まもなく〜」の車内放送を自動で流します</div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🎛️ マスコン操作</div>
+  <div style="display:flex;gap:8px;font-size:12px;">
+    <button id="qMcInvOn" class="q-tut-btn" style="font-size:12.5px;">↓力行 / ↑ブレーキ</button>
+    <button id="qMcInvOff" class="q-tut-btn" style="font-size:12.5px;">↑力行 / ↓ブレーキ</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">↑↓キーと画面右のマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）</div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🛑 駅接近の自動ブレーキ</div>
+  <div style="display:flex;gap:8px;">
+    <button id="qTascOn" class="q-tut-btn on">あり</button>
+    <button id="qTascOff" class="q-tut-btn">なし</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます</div>
 </div>
 <button class="qclose" id="qualClose">閉じる</button></div></div>
 <div id="home">
@@ -1905,7 +1930,7 @@ body.disp-monitor #gl{display:none!important}
 <div id="stSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="stSelTitle">開始駅</div></div><div class="sub" id="stSelSub">開始する駅を選んでください</div>
   <div class="menu-tut-tip" style="max-width:720px;margin:0 auto 12px;">💡【チュートリアル】他列車から1km以上離れている駅をタップして乗務を開始します！</div>
   <div id="stGrid"></div><button id="stBack" class="backbtn">← 路線選択に戻る</button></div></div>
-<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
+<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
 <div id="paxSel" class="hide"><div class="wrap"><div class="brand"><div class="led">駅を移動</div></div><div class="sub">見学する駅を選んでください</div><div id="paxGrid"></div><button id="paxClose" class="backbtn">← もどる</button></div></div>
 <div id="ask" class="hide"><div class="box"><h3 id="askText"></h3><p id="askMsg"></p><div id="askBtns"></div></div></div>
 <button id="waitEnd" class="hide">待ち合わせを終わる</button>
@@ -1995,7 +2020,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=219', function() {});
+      loadScript('assets/js/game.js?v=220', function() {});
     });
   });
 })();

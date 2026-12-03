@@ -3187,6 +3187,154 @@ function guideBoard(c,st,C,B){const mw=2.85,mh=1.6,cy=B+1.4,s=C.sc-12.2,o=C.o0-7
   const face=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:guideBoardTex(st)})));face.scale.set(mw,mh,1);face.position.z=0.004;g.add(face);
   for(const px of [-mw/2+0.22,mw/2-0.22]){const post=new THREE.Mesh(boxGeo(0.08,0.68,0.08),cmat(c,lam(0x9aa1a9)));post.position.set(px,-1.14,-0.05);g.add(post);}}
 function concourseGeom(st){const o0=-12,len=46;return {sc:st.s-75,o0,o1:o0-26,len};}
+/* ===== v2.5.3：駅の出口（改札コンコースから地上へ下りる階段・駅前広場）=====
+   ご意見箱の要望：改札を出た先にある「出口の階段」を実際に歩いて地上へ降りたり、
+   地上から階段を登って改札階・ホームへ戻ったりできるようにする。
+   地上駅（コンコース高さ 約7.4m）・高架駅（同 13〜17m）・地下駅（同 マイナス7m前後）で
+   高さがまったく違うため、段数と折り返し回数は駅ごとに自動で決める。
+   歩行は階段の中心線をたどる1本の道（exitPath）として扱い、足元の高さを補間するので、
+   途中で落ちたり壁に引っかかったりしない。 */
+const EXIT_RISER=0.185, EXIT_TREAD=0.30;
+function exitPathGeom(st){
+  if(st&&st.__exG)return st.__exG;
+  const C=concourseGeom(st),B=(st.concY!=null?st.concY:CONC_Y);
+  const doorS=C.sc+20.4,wallO=C.o1;
+  const rise=Math.abs(B);
+  const nF=Math.max(2,2*Math.ceil(rise/8.4));           /* 2段または4段の折り返し */
+  const fr=rise/nF,run=fr*(EXIT_TREAD/EXIT_RISER);
+  const colA=doorS-0.85,colB=doorS+0.85;
+  const oTop=wallO-2.0,oFar=oTop-run;
+  const raw=[],flights=[],landings=[];
+  const add=(s,o,y)=>raw.push([s,o,y]);
+  add(doorS,wallO+0.95,B);                              /* コンコース側の入口 */
+  add(doorS,wallO-0.15,B);                              /* 扉の位置 */
+  add(colA,wallO-0.9,B);                                /* 上の踊り場 */
+  add(colA,oTop,B);
+  let y=B;
+  for(let f=0;f<nF;f++){
+    const col=(f%2===0)?colA:colB;
+    const oA=(f%2===0)?oTop:oFar,oB=(f%2===0)?oFar:oTop;
+    flights.push({col,oA,oB,yA:y,yB:y-fr});
+    add(col,oB,y-fr);
+    y-=fr;
+    if(f<nF-1){
+      const atFar=(f%2===0),cy=atFar?oFar:oTop;
+      landings.push({o:cy,y:y,atFar});
+      for(let k=1;k<=12;k++){
+        const th=(atFar?Math.PI:0)+Math.PI*k/12;
+        add(doorS+0.85*Math.cos(th),cy+0.85*Math.sin(th),y);
+      }
+    }
+  }
+  add(doorS+1.85,oTop,0);                               /* 地上の出口扉 */
+  add(doorS+2.8,oTop,0);                                /* 駅前広場へ */
+  /* 0.25mおきに均して、道に沿った距離（u）で位置と高さを引けるようにする */
+  const ss=[],oo=[],yy=[],cum=[0];
+  let ps=raw[0][0],po=raw[0][1],py=raw[0][2];
+  ss.push(ps);oo.push(po);yy.push(py);
+  for(let i=1;i<raw.length;i++){
+    const s2=raw[i][0],o2=raw[i][1],y2=raw[i][2];
+    const d=Math.hypot(s2-ps,o2-po),n=Math.max(1,Math.ceil(d/0.25));
+    for(let k=1;k<=n;k++){
+      const tt=k/n;
+      ss.push(ps+(s2-ps)*tt);oo.push(po+(o2-po)*tt);yy.push(py+(y2-py)*tt);
+      cum.push(cum[cum.length-1]+d/n);
+    }
+    ps=s2;po=o2;py=y2;
+  }
+  const G={ss,oo,yy,cum,total:cum[cum.length-1],B,C,doorS,wallO,oTop,oFar,colA,colB,nF,fr,run,rise,flights,landings,
+    top:{s:doorS,o:wallO+0.95},
+    doorBottom:{s:doorS+1.85,o:oTop},
+    plaza:{s0:doorS+2.05,s1:doorS+9.2,o0:wallO-0.9,o1:wallO-10.2}};
+  st.__exG=G;return G;
+}
+function exitPathAt(G,u){
+  u=clamp(u,0,G.total);
+  let lo=0,hi=G.cum.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(G.cum[mid]<=u)lo=mid;else hi=mid;}
+  const seg=(G.cum[hi]-G.cum[lo])||1,t=(u-G.cum[lo])/seg;
+  const s=G.ss[lo]+(G.ss[hi]-G.ss[lo])*t,o=G.oo[lo]+(G.oo[hi]-G.oo[lo])*t,y=G.yy[lo]+(G.yy[hi]-G.yy[lo])*t;
+  let ts=G.ss[hi]-G.ss[lo],to=G.oo[hi]-G.oo[lo];
+  const m=Math.hypot(ts,to)||1;ts/=m;to/=m;
+  return {s,o,y,ts,to};
+}
+function exitSignTex(st){
+  if(st.__exSign)return st.__exSign;
+  st.__exSign=canvasTex(512,192,(x,w,h)=>{
+    x.fillStyle='#f7f6f1';x.fillRect(0,0,w,h);
+    x.fillStyle='#12365e';x.fillRect(0,0,w,62);x.fillStyle='#14935f';x.fillRect(0,58,w,4);
+    x.fillStyle='#ffffff';x.font='700 38px '+FONT;x.textAlign='left';x.textBaseline='middle';
+    x.fillText(st.name+'駅',18,32);
+    x.textAlign='right';x.fillStyle='#cfe2ff';x.font='700 21px '+FONT;x.fillText('出口 / Exit',w-16,32);
+    x.textAlign='left';x.fillStyle='#17202b';x.font='700 25px '+FONT;x.fillText('駅前広場 / Station Square',18,105);
+    x.fillStyle='#14935f';x.font='700 21px '+FONT;x.fillText('改札・ホームへは階段を上がってください',18,152);
+  });
+  return st.__exSign;
+}
+function buildStationExit(c,st){
+  const G=exitPathGeom(st),B=G.B,doorS=G.doorS,wallO=G.wallO;
+  const mWall=cmat(c,lam(0xe6e2d8)),mFloor=cmat(c,lam(0xbdb7a8)),mStep=cmat(c,lam(0xc9ccc9)),
+    mDark=cmat(c,lam(0x39414d)),mCeil=cmat(c,new THREE.MeshBasicMaterial({color:0xe8ecf1})),
+    mPave=cmat(c,lam(0xa8a49a)),mFence=cmat(c,lam(0x93a58c)),mSign=cmat(c,new THREE.MeshBasicMaterial({map:exitSignTex(st)}));
+  const put=(w,h,d,mat,s,o,y,ry)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s,o,y));m.rotation.y=ry!=null?ry:-P(s)[2];addTo(c,m);return m;};
+  const pl=(w,h,mat,s,o,y,ry)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.scale.set(w,h,1);m.position.copy(offsG(s,o,y));m.rotation.y=ry;addTo(c,m);return m;};
+  const S0=doorS-1.8,S1=doorS+1.8,Owall=wallO-0.35,Ofar=G.oFar-1.05;
+  const yBot=Math.min(0,B)-0.7,yTop=B+3.2,doorO=G.oTop;
+  const lenO=Math.abs(Owall-Ofar);
+  /* 階段塔の側壁・奥壁・屋根（w=奥行き方向o、d=線路方向s） */
+  put(lenO,yTop-yBot,0.26,mWall,S0,(Owall+Ofar)/2,(yBot+yTop)/2);                             /* -s側の壁 */
+  put(0.26,yTop-yBot,S1-S0+0.26,mWall,doorS,Ofar,(yBot+yTop)/2);                              /* 奥の壁 */
+  put(lenO+0.4,0.3,S1-S0+0.5,mCeil,doorS,(Owall+Ofar)/2,yTop);                                /* 屋根 */
+  /* +s側の壁（地上の出口の開口をあける） */
+  {const seg=(a,b)=>{if(Math.abs(b-a)<0.06)return;put(Math.abs(b-a),yTop-yBot,0.26,mWall,S1,(a+b)/2,(yBot+yTop)/2);};
+    seg(Ofar,doorO-0.9);seg(doorO+0.9,Owall);
+    put(1.8,yTop-2.3,0.26,mWall,S1,doorO,(2.3+yTop)/2);}                                       /* 開口の上の壁 */
+  /* 上の踊り場（コンコースの床から階段塔へ） */
+  put(2.0,0.3,3.4,mFloor,doorS,wallO-1.05,B-0.15);
+  /* 各踊り場（折り返し）の床 */
+  for(const L of G.landings)put(1.95,0.3,1.95,mFloor,doorS,L.o+(L.atFar?-0.5:0.5),L.y-0.15);
+  /* 階段（踏面・蹴込み・手すり） */
+  for(const f of G.flights){
+    const dirS=Math.sign(f.oB-f.oA)||1,len=Math.abs(f.oB-f.oA);
+    const n=Math.max(3,Math.round(Math.abs(f.yA-f.yB)/EXIT_RISER)),rise=(f.yA-f.yB)/n,tread=len/n;
+    for(let i=0;i<n;i++){
+      const o=f.oA+dirS*((i+0.5)*tread),yTopStep=f.yA-rise*(i+1);
+      put(tread+0.03,0.2,1.5,mStep,f.col,o,yTopStep-0.1);
+    }
+    const tilt=(dirS>0?-1:1)*Math.atan2(Math.abs(f.yA-f.yB),len);
+    const g2=new THREE.Group();g2.position.copy(offsG(f.col,(f.oA+f.oB)/2,(f.yA+f.yB)/2-0.2));g2.rotation.y=-P(f.col)[2];
+    const slab=new THREE.Mesh(boxGeo(len,0.22,1.52),mStep);slab.rotation.z=tilt;g2.add(slab);addTo(c,g2);
+    for(const sgn of [-1,1]){
+      const g3=new THREE.Group();g3.position.copy(offsG(f.col+sgn*0.78,(f.oA+f.oB)/2,(f.yA+f.yB)/2+0.95));g3.rotation.y=-P(f.col)[2];
+      const rail=new THREE.Mesh(boxGeo(len,0.06,0.06),mDark);rail.rotation.z=tilt;g3.add(rail);addTo(c,g3);
+      for(let i=0;i<=Math.floor(len/1.6);i++){
+        const oo2=f.oA+dirS*Math.min(len,i*1.6),yy2=f.yA-rise*(Math.min(len,i*1.6)/tread);
+        const p2=new THREE.Mesh(boxGeo(0.05,0.95,0.05),mDark);p2.position.copy(offsG(f.col+sgn*0.78,oo2,yy2+0.48));addTo(c,p2);
+      }
+    }
+  }
+  /* 地上の出口扉の枠と看板 */
+  {pl(1.9,0.55,mSign,S1+0.16,doorO,3.0,faceSide(S1,1));                                         /* 壁面の出口看板 */
+    put(0.12,2.4,0.12,mDark,S1+0.02,doorO-0.95,1.2);put(0.12,2.4,0.12,mDark,S1+0.02,doorO+0.95,1.2);
+    put(1.9,0.14,0.2,mDark,S1+0.02,doorO,2.42);}
+  /* 駅前広場（地上） */
+  {const PL=G.plaza,pcs=(PL.s0+PL.s1)/2,pco=(PL.o0+PL.o1)/2,pw=PL.s1-PL.s0,pd=PL.o0-PL.o1;
+    put(pd,0.24,pw,mPave,pcs,pco,0.02);                                                         /* 敷石 */
+    put(pd,1.05,0.22,mFence,PL.s1,pco,0.52);                                                    /* +s側の柵 */
+    put(0.22,1.05,pd,mFence,pcs,PL.o1,0.52);                                                    /* 奥の柵 */
+    put(0.22,1.05,pd,mFence,pcs,PL.o0,0.52);                                                    /* 駅側の柵 */
+    /* 駅名と出口の案内板 */
+    const sgS=PL.s1-1.7,sgO=PL.o0-1.5;
+    put(0.12,2.4,0.12,mDark,sgS-0.9,sgO,1.2);put(0.12,2.4,0.12,mDark,sgS+0.9,sgO,1.2);
+    pl(3.0,1.12,mSign,sgS,sgO,2.0,faceSide(sgS,-1));
+    /* 街灯・ベンチ */
+    put(0.14,3.6,0.14,mDark,PL.s0+0.8,PL.o1+1.0,1.8);
+    put(0.7,0.16,0.34,mDark,PL.s0+0.55,PL.o1+1.0,3.62);
+    put(1.8,0.42,0.5,cmat(c,lam(0x8a6a45)),pcs-1.2,PL.o1+1.2,0.45);
+    put(0.1,0.42,0.5,mDark,pcs-0.35,PL.o1+1.2,0.62);
+  }
+}
+
 function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.concY:CONC_Y),H=3.4,om=(C.o0+C.o1)/2;
   const mWall=cmat(c,lam(0xe6e2d8)),mFloor=cmat(c,lam(0xbdb7a8)),mDark=cmat(c,lam(0x2b3038)),mTile=cmat(c,lam(0xdfe6e8)),
     mGate=cmat(c,new THREE.MeshBasicMaterial({map:gateTex})),mSt=cmat(c,lam(0xc9ccc9)),
@@ -3197,7 +3345,14 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
     m.position.copy(offsG(s,o,y));m.rotation.y=-P(s)[2]+(face||0);addTo(c,m);return m;};
   put(26,0.3,C.len,mFloor,C.sc,om,B-0.15);put(26,0.12,C.len,mCeil,C.sc,om,B+H);              // 床と天井
   for(const ds of [-C.len/2,C.len/2])put(26,H,0.25,mWall,C.sc+ds,om,B+H/2);                   // 線路方向の端の壁
-  put(0.25,H,C.len,mWall,C.sc,C.o1,B+H/2);                                                    // 奥の壁
+  /* v2.5.3：奥の壁は出口階段への扉のぶんだけ開口をあける */
+  {const exDoorS=C.sc+20.4,dGap=1.35,wallL=C.sc-C.len/2,wallR=C.sc+C.len/2;
+    const a0=wallL,b0=exDoorS-dGap,a1=exDoorS+dGap,b1=wallR;
+    if(b0-a0>0.1)put(0.25,H,b0-a0,mWall,(a0+b0)/2,C.o1,B+H/2);
+    if(b1-a1>0.1)put(0.25,H,b1-a1,mWall,(a1+b1)/2,C.o1,B+H/2);
+    put(0.25,H-2.6,dGap*2,mWall,exDoorS,C.o1,B+2.6+(H-2.6)/2);                                // 扉の上の小壁
+    sign(TEX_EXIT,exDoorS,C.o1+0.16,B+2.35,2.5,0.62);                                          // 出口の看板
+  }
   put(0.18,1.1,C.len,mWall,C.sc,C.o0,B+0.55);                                                 // ホーム側の手すり壁
   /* ホーム側はガラス板で仕切り、下のホームを見渡せるようにする */
   {const gm=cmat(c,new THREE.MeshLambertMaterial({color:0xbcd6e8,transparent:true,opacity:0.22,side:DS}));
@@ -3235,21 +3390,10 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
     put(5.4,1.0,1.2,cmat(c,lam(0xd8c9a8)),ss,C.o1+1.6,B+0.5);
     for(let q=0;q<3;q++)put(5.0,0.12,0.5,mSt,ss,C.o1+0.9,B+1.35+q*0.45);
     sign(TEX_SHOP,ss,C.o1+0.68,B+2.3,2.4,0.6,Math.PI);}
-  /* 駅の出口（改札を出て右側：+s側奥に出口階段・出入口・看板を設置） */
-  {
-    const exS = C.sc + C.len / 2 - 2.6, exO = C.o0 - 20.5;
-    sign(TEX_EXIT, exS - 1.2, exO + 2.2, B + 2.65, 2.8, 0.7);
-    sign(TEX_EXIT, C.sc + 6.0, C.o0 - 17.5, B + 2.65, 2.6, 0.65);
-    /* 出口の開口ゲート枠と地上へ降りる階段 */
-    put(4.2, 2.8, 0.35, mWall, exS + 2.2, exO, B + 1.4);
-    put(0.35, 2.8, 4.4, mWall, exS, exO - 2.2, B + 1.4);
-    put(4.2, 0.35, 4.4, mWall, exS, exO, B + 2.75);
-    for (let q = 0; q < 8; q++) {
-      put(0.5, 0.2, 2.6, mStair, exS + 0.5 + q * 0.5, exO, B - 0.1 - q * 0.2);
-    }
-    put(4.2, 1.0, 0.12, mWall, exS + 2.2, exO - 1.35, B - 0.3);
-    put(4.2, 1.0, 0.12, mWall, exS + 2.2, exO + 1.35, B - 0.3);
-  }
+  /* 駅の出口（改札を出て右側：+s側の奥に地上へ降りる階段塔と駅前広場を設置） */
+  {sign(TEX_EXIT, C.sc + 16.4, C.o0 - 17.4, B + 2.65, 2.6, 0.65);
+   sign(TEX_EXIT, C.sc + 12.0, C.o0 - 17.4, B + 2.65, 2.6, 0.65);
+   try{buildStationExit(c,st);}catch(e){console.warn(e);}}
   for(const ds of [-14,0,14])for(const oo of [C.o0-4,C.o0-16]){const lp=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({color:0xfdfcf4})));
     lp.scale.set(2.6,2.6,1);lp.position.copy(offsG(C.sc+ds,oo,B+H-0.07));lp.rotation.set(Math.PI/2,0,-P(C.sc+ds)[2]);addTo(c,lp);}
   /* ホームの階段の上から改札口（コンコース）へ渡る連絡通路 */
@@ -4319,8 +4463,10 @@ function updAvatar(dt){if(!AVG||(!PAX&&G.crew!=='twoC'))return;const g=AVG,u=g.u
       if(AV3P){const back=1.7,up=0.35,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw);camera.position.x-=fx*back;camera.position.z-=fz*back;camera.position.y+=up;camera.rotation.set(W.pitch-0.18,W.yaw,0);}
     }else if(G.walkOn){
       if(g.parent!==scene)scene.add(g);
-      const isUgWalk=!BRANCH&&(G.key==='G'||G.key==='H');
-      g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');
+      const _apw=window.__AV_POS;
+      if(_apw){g.position.copy(offsG(_apw.s,_apw.o,_apw.y));}
+      else{const isUgWalk=!BRANCH&&(G.key==='G'||G.key==='H');g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));}
+      g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');
       if(u.mode==='walk')u.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8.5+i*Math.PI)*0.5);
       g.visible=AV3P;
       if(AV3P){const back=2.8,up=0.55,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw);camera.position.x-=fx*back;camera.position.z-=fz*back;camera.position.y+=up;camera.rotation.set(W.pitch-0.18,W.yaw,0);}
@@ -4335,7 +4481,11 @@ function updAvatar(dt){if(!AVG||(!PAX&&G.crew!=='twoC'))return;const g=AVG,u=g.u
   if(RIDE&&RIDE.a&&RIDE.a.tr&&RIDE.a.tr.cars&&RIDE.a.tr.cars[RIDE.k]){const car=RIDE.a.tr.cars[RIDE.k];if(g.parent!==car)car.add(g);
     if(RIDE.seat!=null){const st=seatsOf(RIDE.a,RIDE.k)[RIDE.seat];sitPose({g},st);}
     else{const fy=greenCar()?GFLOOR[RIDE.fl]:1.16;g.position.set(RIDE.lx,fy,RIDE.lz);g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}}
-  else{if(g.parent!==scene)scene.add(g);const isUgPlat=!BRANCH&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'));g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
+  else{if(g.parent!==scene)scene.add(g);
+    const _ap=window.__AV_POS;
+    if(_ap){g.position.copy(offsG(_ap.s,_ap.o,_ap.y));}
+    else{const isUgPlat=!BRANCH&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'));g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));}
+    g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
   if(u.mode==='walk')u.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8.5+i*Math.PI)*0.5);
   g.visible=AV3P;
   if(AV3P){ /* 三人称：自分の後ろ斜め上から */
@@ -9455,7 +9605,7 @@ function enterWalk(){if(!canExit())return;leanBack();const v=G.atStation!==null?
   const [lo,hi]=platRange(st,k);W.lo=lo+0.35;W.hi=hi-0.35;W.st=st;W.area='plat';W.s=G.crew==='twoC'?condBoxS()+G.dir*3:G.s-G.dir*4; /* 車掌は最後尾から出る */W.o=clamp(base+sd*2.7,W.lo,W.hi);
   const t=P(W.s)[2],fx=-sd*Math.cos(t)-G.dir*Math.sin(t)*0.8,fz=-sd*Math.sin(t)+G.dir*Math.cos(t)*0.8;W.yaw=Math.atan2(-fx,-fz);W.pitch=0;
   G.walkOn=true;G.walkArea='plat';G.zoom=null;if(camera.parent)camera.parent.remove(camera);scene.add(camera);camera.layers.enable(1);camera.layers.disable(2);
-  document.getElementById('walkUI').classList.remove('hide');toast('ホームに出ました（完全オートでも発車しません）','info');}
+  document.getElementById('walkUI').classList.remove('hide');if(typeof setWalkAreaUI==='function')setWalkAreaUI();toast('ホームに出ました（完全オートでも発車しません）','info');}
 function enterSalWalk(){
   if(G.phase!=='play'||G.crew!=='twoC'||!ownTrain||!ownTrain.cars||!ownTrain.cars.length)return;
   if(G.walkOn&&G.walkArea==='train'){exitWalk();return;}
@@ -9524,16 +9674,24 @@ function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownT
   const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
   const sp=1.7*dt,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw),rx=Math.cos(W.yaw),rz=-Math.sin(W.yaw);
   const dx=(fx*my+rx*mx)*sp,dz=(fz*my+rz*mx)*sp,t=P(W.s)[2];
+  /* v2.5.3：出口階段・駅前広場は階段の中心線をたどる専用の歩行 */
+  if(W.area==='exit'){W.moving=m>0.1;updExitWalk(dt,dx,dz);return;}
+  if(W.area==='street'){W.moving=m>0.1;updStreetWalk(dt,dx,dz);return;}
   W.s+=dx*Math.sin(t)-dz*Math.cos(t);W.o+=dx*Math.cos(t)+dz*Math.sin(t);
   const rawS=W.s,rawO=W.o;
   if(W.area==='conc'){
-    const C=concourseGeom(W.st),B=(W.st.concY!=null?W.st.concY:CONC_Y);
-    W.s=clamp(W.s,C.sc-21,C.sc+21);W.o=clamp(W.o,C.o1+1.4,C.o0-1.0);
+    const C=concourseGeom(W.st),B=(W.st.concY!=null?W.st.concY:CONC_Y),EG=exitPathGeom(W.st);
+    const inDoor=Math.abs(W.s-EG.doorS)<1.15;
+    W.s=clamp(W.s,C.sc-21,C.sc+21);W.o=clamp(W.o,inDoor?EG.wallO+0.45:C.o1+1.4,C.o0-1.0);
+    /* 出口の扉へ歩いて入ったら階段エリアへ（そのまま階段を下りられる） */
+    if(inDoor&&W.o<=EG.wallO+0.5&&performance.now()>(W.exCool||0)){enterExitWalk(0.55);return;}
     const bob=m>0.1?Math.sin(performance.now()*0.012)*0.025:0;
     if(PAX)G.s=W.s;
-    if(PAX)updAvatar(dt);
+    window.__AV_POS={s:W.s,o:W.o,y:B};
+    if(PAX||G.crew==='twoC')updAvatar(dt);
     camera.position.copy(offsG(W.s,W.o,B+1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);return;
   }
+  window.__AV_POS=null;
   W.area='plat';W.s=clamp(W.s,W.st.s-PBof(W.st)+2,W.st.s+PF-2);W.o=clamp(W.o,W.lo,W.hi);applyHDPlayer(W);applyFencePlayer(W);
   if(PAX&&m>0.1&&paxWalkIn(rawS,rawO))return; /* 開いたドアへ歩くとそのまま乗車 */
   if(PAX)walkBump();
@@ -9541,6 +9699,96 @@ function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownT
   const bob=m>0.1?Math.sin(performance.now()*0.012)*0.025:0;
   const isUgWalk=!BRANCH&&((!PAX&&(G.key==='G'||G.key==='H'))||(PAX&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'))));
   camera.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH+(PAX?paxEye():1.55)+bob):offs(W.s,W.o,PH+(PAX?paxEye():1.55)+bob));camera.rotation.set(W.pitch,W.yaw,0);if(PAX||G.crew==='twoC')updAvatar(dt);}
+
+/* ================= 駅の出口階段・駅前広場の歩行（v2.5.3） ================= */
+function setWalkAreaUI(){
+  try{
+    const st=W.st,where=document.getElementById('paxWhere');
+    if(where){
+      if(W.area==='exit')where.innerHTML='<b>'+(st?st.name:'')+'</b>　出口の階段';
+      else if(W.area==='street')where.innerHTML='<b>'+(st?st.name:'')+'</b>　駅前広場（地上の出口）';
+      else if(W.area==='conc')where.innerHTML='<b>'+(st?st.name:'')+'</b>　改札口・コンコース';
+    }
+    const btn=document.getElementById('exitGoBtn');
+    if(btn){
+      if(W.area==='conc'){btn.textContent='🏙️ 地上の出口へ';btn.classList.remove('hide');}
+      else if(W.area==='exit'||W.area==='street'){btn.textContent='🚪 改札口へ';btn.classList.remove('hide');}
+      else btn.classList.add('hide');
+    }
+  }catch(e){}
+}
+function yawToDir(dx,dz){return Math.atan2(-dx,-dz);}
+function enterExitWalk(u){
+  const st=W.st;if(!st)return;
+  const G=exitPathGeom(st);
+  W.area='exit';W.exU=clamp(u,0.35,G.total-0.35);W.exLat=0;W.exCool=performance.now()+600;
+  const p=exitPathAt(G,W.exU);W.s=p.s;W.o=p.o;G.s=W.s;
+  const hint=document.getElementById('walkHint');
+  if(hint)hint.textContent='出口の階段：前へ進むと地上へ下ります（振り返って歩くと改札口へ戻れます）';
+  const cb=document.getElementById('concBtn');if(cb)cb.textContent='🚪 改札口へ';
+  setWalkAreaUI();
+  toast(st.name+'駅　出口の階段','info');
+}
+function backToConcourse(){
+  const st=W.st;if(!st)return;
+  const G=exitPathGeom(st);
+  W.area='conc';W.exLat=0;W.exCool=performance.now()+600;
+  W.s=G.doorS;W.o=G.wallO+0.95;
+  const tt=P(W.s)[2];W.yaw=yawToDir(Math.cos(tt),Math.sin(tt));   /* +o側（コンコースの中）を向く */
+  const cb=document.getElementById('concBtn');if(cb)cb.textContent='🚪 ホームに戻る';
+  setWalkAreaUI();
+  toast(st.name+'駅　改札口・コンコース','ok');
+}
+function enterStreetFromExit(){
+  const st=W.st;if(!st)return;
+  const G=exitPathGeom(st);
+  W.area='street';W.exLat=0;W.exCool=performance.now()+600;
+  W.s=G.plaza.s0+0.7;W.o=G.oTop;
+  const tt=P(W.s)[2];W.yaw=yawToDir(Math.sin(tt),Math.cos(tt));   /* +s側（駅前広場）を向く */
+  const hint=document.getElementById('walkHint');
+  if(hint)hint.textContent='駅前広場：駅の階段へ戻るときは出口の扉から中へ（WASD／左スティック）';
+  setWalkAreaUI();
+  toast(st.name+'駅　地上の出口（駅前広場）','ok');
+}
+function updExitWalk(dt,dx,dz){
+  const st=W.st;if(!st){exitWalk();return;}
+  const G=exitPathGeom(st);
+  const t=P(W.s)[2];
+  const ds=dx*Math.sin(t)-dz*Math.cos(t),doo=dx*Math.cos(t)+dz*Math.sin(t);
+  const cur=exitPathAt(G,W.exU);
+  const du=ds*cur.ts+doo*cur.to,dl=ds*(-cur.to)+doo*cur.ts;
+  W.exLat=clamp(W.exLat+dl,-0.62,0.62);
+  const u=W.exU+du;
+  if(u<0.12){backToConcourse();return;}
+  if(u>G.total-0.12){enterStreetFromExit();return;}
+  W.exU=clamp(u,0,G.total);
+  const p=exitPathAt(G,W.exU);
+  const s=p.s+W.exLat*(-p.to),o=p.o+W.exLat*(p.ts);
+  W.s=s;W.o=o;G.s=s;
+  const bob=W.moving?Math.sin(performance.now()*0.012)*0.022:0;
+  camera.position.copy(offsG(s,o,p.y+1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);
+  window.__AV_POS={s,o,y:p.y};
+  if(PAX||G.crew==='twoC')updAvatar(dt);
+}
+function updStreetWalk(dt,dx,dz){
+  const st=W.st;if(!st){exitWalk();return;}
+  const G=exitPathGeom(st),PL=G.plaza;
+  const t=P(W.s)[2];
+  const ds=dx*Math.sin(t)-dz*Math.cos(t),doo=dx*Math.cos(t)+dz*Math.sin(t);
+  const s=clamp(W.s+ds,PL.s0,PL.s1),o=clamp(W.o+doo,PL.o1,PL.o0);
+  /* 出口の扉へ戻ると階段を上がって改札口へ */
+  if(ds<-0.004&&Math.abs(s-(G.doorBottom.s+0.3))<1.0&&Math.abs(o-G.doorBottom.o)<1.1&&performance.now()>(W.exCool||0)){
+    W.area='exit';W.exU=G.total-0.6;W.exLat=0;W.exCool=performance.now()+600;
+    const hint=document.getElementById('walkHint');if(hint)hint.textContent='出口の階段：そのまま進むと改札口へ戻ります';
+    setWalkAreaUI();toast('階段を上がって改札口へ','info');return;
+  }
+  W.s=s;W.o=o;G.s=s;
+  const bob=W.moving?Math.sin(performance.now()*0.012)*0.022:0;
+  camera.position.copy(offsG(s,o,1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);
+  window.__AV_POS={s,o,y:0};
+  if(PAX||G.crew==='twoC')updAvatar(dt);
+}
+
 /* ================= passenger mode: walk every platform, stairs to other platforms ================= */
 let PX={plats:[],pi:0,inStair:false,skipStair:false};
 function platformsOf(st){const out=[],s=st.s-62;
@@ -9599,7 +9847,7 @@ function startPassenger(si){PAX=true;window.__PAX=true;for(const id of ['paxView
   G.walkOn=true;rig.remove(camera);scene.add(camera);camera.layers.enable(1);camera.layers.disable(2);
   document.getElementById('walkUI').classList.remove('hide');document.getElementById('holdBack').classList.add('hide');document.getElementById('paxBtns').classList.remove('hide');
   document.getElementById('walkHint').textContent=STAFF?'ホームを見回ります。列車が来たら「安全確認」、ドアが閉まったら「発車合図」':'左側スワイプで移動　右側スワイプで視点　開いたドアへ歩くと乗車　階段に入ると別のホームへ';
-  paxPlace(st,0,false);updSpawns();initAudio();initOTAudio();toast(STAFF?st.name+'駅に着任しました':st.name+'駅に来ました','info');showTripNoticeIfNeeded();}
+  paxPlace(st,0,false);updSpawns();initAudio();initOTAudio();if(typeof setWalkAreaUI==='function')setWalkAreaUI();toast(STAFF?st.name+'駅に着任しました':st.name+'駅に来ました','info');showTripNoticeIfNeeded();}
 /* ================= 駅員の仕事 ================= */
 function updStaff(dt){staffTask=null;return;if(!STAFF||RIDE||W.area==='conc'){staffTask=null;return;}
   const st=W.st,plat=PX.plats[PX.pi];if(!plat){staffTask=null;return;}
@@ -9654,10 +9902,14 @@ function enterConcourse(){/* ホームの階段から改札口・コンコース
   if(!W||!W.st)return;const st=W.st,C=concourseGeom(st);
   if(W.area==='conc')return;
   W.area='conc';W.s=C.sc+2.4;W.o=-14.2;W.yaw=Math.PI;W.pitch=0;
+  if(typeof setWalkAreaUI==='function')setWalkAreaUI();
   toast(st.name+'駅　改札口・コンコース','ok');
 }
 function leaveConcourse(){if(!W||!W.st)return;if(W.area!=='conc'){if(W.st)paxPlace(W.st,PX.pi,true);return;}
   W.area='plat';W.s=W.st.s-75;W.o=(W.lo+W.hi)/2;W.yaw+=Math.PI;
+  window.__AV_POS=null;
+  if(typeof paxWhere==='function')paxWhere();
+  if(typeof setWalkAreaUI==='function')setWalkAreaUI();
   toast('ホームに戻りました','info');}
 function nearFacility(){return null;}
 function useFacility(){const f=nearFacility();if(!f)return;
@@ -9699,6 +9951,11 @@ _on(document.getElementById('paxStation'),'click',()=>openPaxSel());
       if(W.area==='conc'){leaveConcourse();b.textContent='🚪 改札口へ';}
       else{enterConcourse();b.textContent='🚪 ホームに戻る';}});
     box.insertBefore(b,box.firstChild);}}
+/* v2.5.3：出口階段・駅前広場へのショートカット（コンコース内で表示） */
+{const eb=document.getElementById('exitGoBtn');
+  if(eb)eb.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!W.st)return;
+    if(W.area==='conc')enterExitWalk(1.0);
+    else if(W.area==='exit'||W.area==='street')backToConcourse();});}
 _on(document.getElementById('paxPlat'),'click',()=>openPlatSel());
 _on(document.getElementById('paxQuit'),'click',()=>location.href=location.pathname);
 _on(document.getElementById('paxClose'),'click',()=>{document.getElementById('paxSel').classList.add('hide');PX.inStair=false;});
@@ -12301,6 +12558,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const bOff = document.getElementById('btnAutoAnnOff'), bOn = document.getElementById('btnAutoAnnOn');
     if (bOff) bOff.classList.toggle('on', !on);
     if (bOn) bOn.classList.toggle('on', on);
+    /* v2.5.3：運転中に開く設定画面（画質シート）の同じ項目も連動 */
+    const qOff = document.getElementById('qAutoAnnOff'), qOn = document.getElementById('qAutoAnnOn');
+    if (qOff) qOff.classList.toggle('on', !on);
+    if (qOn) qOn.classList.toggle('on', on);
     if (typeof G !== 'undefined' && G) G.autoAnn = on;
     if (!silent && typeof toast === 'function') toast(on ? '🔊 自動次駅放送をONにしました' : '🔇 自動次駅放送をOFFにしました', 'info');
   };
@@ -12317,6 +12578,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const bOff = document.getElementById('btnMcInvOff'), bOn = document.getElementById('btnMcInvOn');
     if (bOff) bOff.classList.toggle('on', !inv);
     if (bOn) bOn.classList.toggle('on', inv);
+    /* v2.5.3：運転中の設定画面の同じ項目も連動 */
+    const qOff = document.getElementById('qMcInvOff'), qOn = document.getElementById('qMcInvOn');
+    if (qOff) qOff.classList.toggle('on', !inv);
+    if (qOn) qOn.classList.toggle('on', inv);
     const mu = document.getElementById('mcUp'), md = document.getElementById('mcDn');
     if (mu) mu.textContent = inv ? '▲ ブレーキ' : '▲ 加速';
     if (md) md.textContent = inv ? '▼ 加速' : '▼ ブレーキ';
@@ -12335,6 +12600,18 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (bTascOff) bTascOff.onclick = () => { if (window.__setTasc) window.__setTasc(false); };
   if (bTascOn) bTascOn.classList.toggle('on', !!window.__TASC_ENABLED);
   if (bTascOff) bTascOff.classList.toggle('on', !window.__TASC_ENABLED);
+  /* v2.5.3：運転中の設定画面（画質シート）からも同じ設定を変更できるようにする */
+  const qAutoAnnOff = document.getElementById('qAutoAnnOff'), qAutoAnnOn = document.getElementById('qAutoAnnOn');
+  if (qAutoAnnOff) qAutoAnnOff.onclick = () => setAutoAnn(false);
+  if (qAutoAnnOn) qAutoAnnOn.onclick = () => setAutoAnn(true);
+  const qMcInvOff = document.getElementById('qMcInvOff'), qMcInvOn = document.getElementById('qMcInvOn');
+  if (qMcInvOff) qMcInvOff.onclick = () => setMcInv(false);
+  if (qMcInvOn) qMcInvOn.onclick = () => setMcInv(true);
+  const qTascOff = document.getElementById('qTascOff'), qTascOn = document.getElementById('qTascOn');
+  if (qTascOn) qTascOn.onclick = () => { if (window.__setTasc) window.__setTasc(true); };
+  if (qTascOff) qTascOff.onclick = () => { if (window.__setTasc) window.__setTasc(false); };
+  if (qTascOn) qTascOn.classList.toggle('on', !!window.__TASC_ENABLED);
+  if (qTascOff) qTascOff.classList.toggle('on', !window.__TASC_ENABLED);
   const bLeanOut = document.getElementById('btnLeanOut');
   if (bLeanOut) bLeanOut.onclick = (e) => { e.stopPropagation(); if (window.__toggleLeanOut) window.__toggleLeanOut(); };
 
@@ -12719,7 +12996,11 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (btnRel1) btnRel1.addEventListener('click', () => { if (window.__reloadOtherTrains) window.__reloadOtherTrains(); });
     const btnRel2 = document.getElementById('btnReloadOtherTrainsSheet');
     if (btnRel2) btnRel2.addEventListener('click', () => { if (window.__reloadOtherTrains) window.__reloadOtherTrains(); });
-    document.getElementById('qualFab').addEventListener('click',e=>{e.stopPropagation();upd2();sh.classList.remove('hide');});
+    document.getElementById('qualFab').addEventListener('click',e=>{e.stopPropagation();upd2();
+      /* v2.5.3：開いたときにホーム画面と同じ全設定の状態をそろえる */
+      try{setAutoAnn(autoAnnEnabled,true);setMcInv(mcInvEnabled,true);}catch(_){}
+      try{if(window.__setTasc)window.__setTasc(!!window.__TASC_ENABLED,true);}catch(_){}
+      sh.classList.remove('hide');});
     document.getElementById('qualClose').addEventListener('click',()=>sh.classList.add('hide'));sh.addEventListener('click',e=>{if(e.target===sh)sh.classList.add('hide');});
     for(const ev of ['pointerdown','touchstart'])sh.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
     upd();
@@ -13797,6 +14078,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
       {
+        id: 46,
+        date: '2026/12/04',
+        sender: '運転手30番さん',
+        q: '①運転中に開ける設定を、ホーム画面の設定と同じ項目にそろえてほしいです。②駅の出口の階段を、実際に降りたり登ったりできるようにしてほしいです。',
+        a: 'ご要望ありがとうございます！2つとも対応しました。\n①運転中の設定：運転中に画面の「⚙ 画質」から開く設定画面に、ホーム画面の「設定・操作」と同じ項目をすべてそろえました。画質（最軽量〜重い）・チュートリアル表示・自動次駅放送・マスコン操作（↓力行／↑ブレーキの向き）・駅接近の自動ブレーキ（あり／なし）を、運転したまま切り替えられ、その場ですぐ反映されます。設定は保存されるので、次回も同じ設定で遊べます。\n②駅の出口：改札を出た先の出口階段を作り直し、実際に歩いて地上へ降りたり、地上から階段を登って改札口へ戻ったりできるようにしました。ホーム見学・乗客モードで「🏙️ 地上の出口へ」を押すと階段の前に進めます。地上駅・高架駅・地下駅で高さが違うため、駅ごとの高さに合わせた段数・折り返しにして、途中で落ちたり壁に引っかかったりしないようにしています。地上に出ると駅名入りの駅前広場（出口の案内板・街灯・ベンチ）があり、出口の扉から階段を上がると改札口へ戻れます。ぜひ歩いてみてください！'
+      },
+      {
         id: 45,
         date: '2026/12/03',
         sender: '肉っちさん',
@@ -14214,12 +14502,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   /* v2.5.3：ご意見箱（鉄道君さん）駅接近時の自動ブレーキ（TASC）をあり／なしで選べるように
      （宣言はスクリプト冒頭のグローバル側。値はlocalStorageに保存） */
   window.__TASC_ENABLED = TASC_ENABLED;
-  window.__setTasc = function(on){
+  window.__setTasc = function(on, silent){
     TASC_ENABLED = !!on; window.__TASC_ENABLED = TASC_ENABLED;
     try{localStorage.setItem('td_tasc', TASC_ENABLED ? '1' : '0');}catch(e){}
     const bOn=document.getElementById('btnTascOn'), bOff=document.getElementById('btnTascOff');
     if(bOn)bOn.classList.toggle('on',TASC_ENABLED); if(bOff)bOff.classList.toggle('on',!TASC_ENABLED);
-    try{toast(TASC_ENABLED?'🛑 駅接近の自動ブレーキ：あり（停止位置で自動停車）':'🛑 駅接近の自動ブレーキ：なし（自分でブレーキ）','info');}catch(e){}
+    /* v2.5.3：運転中の設定画面（画質シート）の同じ項目も連動 */
+    const qOn=document.getElementById('qTascOn'), qOff=document.getElementById('qTascOff');
+    if(qOn)qOn.classList.toggle('on',TASC_ENABLED); if(qOff)qOff.classList.toggle('on',!TASC_ENABLED);
+    try{if(!silent)toast(TASC_ENABLED?'🛑 駅接近の自動ブレーキ：あり（停止位置で自動停車）':'🛑 駅接近の自動ブレーキ：なし（自分でブレーキ）','info');}catch(e){}
   };
   window.TUTORIAL_ENABLED = TUTORIAL_ENABLED;
   function setTutorialEnabled(on) {
