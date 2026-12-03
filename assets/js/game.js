@@ -9757,6 +9757,13 @@ function updExitWalk(dt,dx,dz){
   const ds=dx*Math.sin(t)-dz*Math.cos(t),doo=dx*Math.cos(t)+dz*Math.sin(t);
   const cur=exitPathAt(G,W.exU);
   const du=ds*cur.ts+doo*cur.to,dl=ds*(-cur.to)+doo*cur.ts;
+  /* 前へ歩いているときは、折り返しの踊り場でも階段の向きに視点をゆっくり合わせる
+     （そのまま進み続けられるように。自分で見回したいときは止めれば効かない） */
+  if(W.mv.y>0.15||W.keys.KeyW||W.keys.ArrowUp){
+    const tx=cur.ts*Math.sin(t)+cur.to*Math.cos(t),tz=-cur.ts*Math.cos(t)+cur.to*Math.sin(t);
+    const ty=Math.atan2(-tx,-tz),df=wrapA(ty-W.yaw);
+    if(Math.abs(df)<1.4)W.yaw+=clamp(df,-2.2*dt,2.2*dt);
+  }
   W.exLat=clamp(W.exLat+dl,-0.62,0.62);
   const u=W.exU+du;
   if(u<0.12){backToConcourse();return;}
