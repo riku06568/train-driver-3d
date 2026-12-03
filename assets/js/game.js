@@ -3279,7 +3279,7 @@ function buildStationExit(c,st){
   const put=(w,h,d,mat,s,o,y,ry)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s,o,y));m.rotation.y=ry!=null?ry:-P(s)[2];addTo(c,m);return m;};
   const pl=(w,h,mat,s,o,y,ry)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.scale.set(w,h,1);m.position.copy(offsG(s,o,y));m.rotation.y=ry;addTo(c,m);return m;};
   const S0=doorS-1.8,S1=doorS+1.8,Owall=wallO-0.35,Ofar=G.oFar-1.05;
-  const yBot=Math.min(0,B)-0.7,yTop=B+3.2,doorO=G.oTop;
+  const yBot=Math.min(0,B)-0.7,yTop=Math.max(B,0)+3.2,doorO=G.oTop;
   const lenO=Math.abs(Owall-Ofar);
   /* 階段塔の側壁・奥壁・屋根（w=奥行き方向o、d=線路方向s） */
   put(lenO,yTop-yBot,0.26,mWall,S0,(Owall+Ofar)/2,(yBot+yTop)/2);                             /* -s側の壁 */
