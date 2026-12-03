@@ -104,8 +104,7 @@ const AV_DEF={female:false,height:170,skin:0,hair:0,hairLong:false,tails:false,t
 let AVATAR=(()=>{try{return Object.assign({},AV_DEF,JSON.parse(localStorage.getItem('td_avatar')||'{}'));}catch(e){return Object.assign({},AV_DEF);}})(); /* 乗客モードの自分の見た目 */
 let CREWSEL=(()=>{try{const v=localStorage.getItem('td_crew');return v==='twoD'||v==='twoC'?v:'one';}catch(e){return 'one';}})(); /* 快速特急の乗務：one=ワンマン twoD=ツーマン（運転士） twoC=ツーマン（車掌） */
 let QMODE=(()=>{try{const v=localStorage.getItem('td_quality');return (v==='extreme'||v==='ultralight'||v==='normal'||v==='heavy')?v:'light';}catch(e){return 'light';}})();
-/* 乱数：普段はMath.random。乗客（AI）の生成だけは、全端末で同じ人が同じ場所に出るよう
-   決められた種（シード）の擬似乱数に切り替える（withCrowdSeed）。 */
+/* 乱数：乗客生成も毎回ランダムになるよう Math.random を使用し、プール再利用時の見た目再抽選用に _crowdSeedDepth を維持する。 */
 let _RNG=Math.random;
 const rand=(a,b)=>a+_RNG()*(b-a);
 const irand=(a,b)=>Math.floor(rand(a,b+1));
@@ -114,7 +113,7 @@ function rng01(){return _RNG();}
 function hash32(str){let h=2166136261;str=String(str);for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
 function mulberry32(a){a=a>>>0;return function(){a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
 let _crowdSeedDepth=0,_crowdSeedPrev=null;
-function withCrowdSeed(key,fn){const prev=_RNG;_RNG=mulberry32(hash32(key));_crowdSeedDepth++;try{return fn();}finally{_crowdSeedDepth--;_RNG=prev;}}
+function withCrowdSeed(key,fn){const prev=_RNG;_RNG=Math.random;_crowdSeedDepth++;try{return fn();}finally{_crowdSeedDepth--;_RNG=prev;}}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -9923,7 +9922,7 @@ function pbRemove(p,reattach){const b=p.pb;if(!b)return;const r=b.members.get(p)
 function pbClear(h){const b=h&&h.userData.pb;if(!b)return;for(const q of b.members.keys()){q.pb=null;q.pbH=null;}b.members.clear();b.used=0;b.garbage=0;
   if(b.mesh){b.h.remove(b.mesh);b.mesh=null;}if(b.geo){b.geo.dispose();b.geo=null;}b.pos=b.nor=b.col=null;b.cap=0;PB_DIRTY.delete(b);} /* メモリを返す */
 function pbFlush(){for(const b of PB_DIRTY){if(b.rebuild||(b.geo&&b.garbage>0&&b.used>0&&b.garbage>=b.used*0.9))pbRebuild(b);if(b.hi>b.lo&&b.geo){for(const k of ['position','normal','color']){const at=b.geo.attributes[k];at.updateRange.offset=b.lo*3;at.updateRange.count=(b.hi-b.lo)*3;at.needsUpdate=true;}}b.lo=Infinity;b.hi=-1;}PB_DIRTY.clear();}
-function intPerson(body){body=body||pickKind();let p=INTP.find(x=>!x.used&&x.body===body);if(!p){p={g:makePerson(body==='child'?'child':null),body,used:false};INTP.push(p);}p.used=true;p.g.visible=true;p.path=null;p.sit=null;p.onDone=null;p.strapI=null;p.strapYaw=null;p.tgt=null;p.standYaw=null;return p;}
+function intPerson(body){body=body||pickKind();let p=INTP.find(x=>!x.used&&x.body===body);if(!p){p={g:makePerson(body==='child'?'child':null),body,used:false};INTP.push(p);}else{const child=body==='child';const vi=Math.floor(Math.random()*(child?NVARC:NVAR));const sc=child?(0.60+Math.random()*0.20):(0.90+Math.random()*0.16);setPersonLook(p.g,vi,child,sc);}p.used=true;p.g.visible=true;p.path=null;p.sit=null;p.onDone=null;p.strapI=null;p.strapYaw=null;p.tgt=null;p.standYaw=null;return p;}
 const mkSeats=(front,rear)=>{const o=[];for(const sg of [-1,1])for(const [a,b] of salLayout(front,rear).seats)for(let z=a+0.35;z<b-0.2;z+=0.55)o.push({x:sg*1.02,z,yaw:sg<0?Math.PI/2:-Math.PI/2,h:1.67});return o;};
 const SEATS=mkSeats(false,false),SEATS_F=mkSeats(true,false),SEATS_R=mkSeats(false,true),SEATS_FR=mkSeats(true,true);
 const standRange=car=>{const u=car.userData;if(u.green)return [-8.6,8.6]; /* グリーン車は standGreen で別扱い */const [z0,z1]=salZRange(!!u.cabF,!!u.cabR);return [Math.max(-8.6,z0+0.45),Math.min(8.6,z1-0.45)];};
@@ -9953,7 +9952,7 @@ function populateCars(a,cars){if(isNoPaxTrain(a))return;if(!_crowdSeedDepth)retu
 function populateCarsBody(a,cars){if(isNoPaxTrain(a))return;a.inside=a.inside||[];a.insideSet=a.insideSet||new Set();const perCar=Math.min(SEATS.length+standCap(),Math.max(0,Math.round((a.load||0)/Math.max(1,a.tr.cars.length))));
   const doorZs=(a.tr.cars[0]&&a.tr.cars[0].userData.green)?GDOORZ:DOORZ;
   const doorDist=z=>Math.min(...doorZs.map(d=>Math.abs(z-d)));
-  for(const k of cars){if(a.insideSet.has(k)||!a.tr.cars[k])continue;a.insideSet.add(k);const car=a.tr.cars[k],sl=carSlots(a,k),SE=seatsOf(a,k);let rs=(k*7919+a.name.charCodeAt(1)*131+7)%2147483647;const rr=()=>{rs=(rs*16807)%2147483647;return (rs-1)/2147483646;};
+  for(const k of cars){if(a.insideSet.has(k)||!a.tr.cars[k])continue;a.insideSet.add(k);const car=a.tr.cars[k],sl=carSlots(a,k),SE=seatsOf(a,k);const rr=()=>Math.random();
     const order=SE.map((v,i)=>[rr(),i]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]),maxSeat=PAX?Math.max(0,SE.length-4):SE.length,seated=Math.min(perCar,maxSeat);
     if(RESV&&RESV.a===a&&RESV.k===k&&!sl.seat[RESV.si])sl.seat[RESV.si]='RES'; /* 予約席は空けておく */
     const bl=[]; // 静止した人（まとめ描画に入れる）
