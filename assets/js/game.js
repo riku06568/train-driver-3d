@@ -9773,9 +9773,13 @@ function updExitWalk(dt,dx,dz){
   const tx=cur.ts*Math.sin(t)+cur.to*Math.cos(t),tz=-cur.ts*Math.cos(t)+cur.to*Math.sin(t);
   const ty=Math.atan2(-tx,-tz),df=wrapA(ty-W.yaw);
   const fwd=(W.keys.KeyW||W.keys.ArrowUp||W.mv.y>0.15),back=(W.keys.KeyS||W.keys.ArrowDown||W.mv.y<-0.15);
+  /* 階段の道なり方向（+1=下り）を、いま向いている向きから決める（上り下りどちらも止まらない） */
+  let sgn=W.exSgn||1;
+  if(Math.abs(df)<1.2)sgn=1;else if(Math.abs(df)>1.9)sgn=-1;
+  W.exSgn=sgn;
   let du=ds*cur.ts+doo*cur.to;
-  if(step>1e-5&&Math.abs(df)<2.2){if(fwd)du=step;else if(back)du=-step;}
-  if(fwd&&Math.abs(df)<2.2)W.yaw+=clamp(df,-1.4*dt,1.4*dt);
+  if(step>1e-5){if(fwd)du=sgn*step;else if(back)du=-sgn*step;}
+  if(fwd){const ty2=sgn>0?ty:wrapA(ty+Math.PI),df2=wrapA(ty2-W.yaw);W.yaw+=clamp(df2,-1.4*dt,1.4*dt);}
   const dl=ds*(-cur.to)+doo*cur.ts;
   W.exLat=clamp(W.exLat+dl,-0.62,0.62);
   const u=W.exU+du;
