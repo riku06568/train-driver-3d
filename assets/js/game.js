@@ -2,7 +2,7 @@
 'use strict';
 /* 動作確認用：直近のJSエラーを保持（画面には出さない） */
 window.__SHIOMI_ERRORS = window.__SHIOMI_ERRORS || [];
-window.addEventListener('error', function(e){ try { window.__SHIOMI_ERRORS.push(String((e && e.message) || e)); if (window.__SHIOMI_ERRORS.length > 20) window.__SHIOMI_ERRORS.shift(); } catch(_){} });
+window.addEventListener('error', function(e){ try { window.__SHIOMI_ERRORS.push(String((e && e.message) || e));window.__SHIOMI_ERRSTACK=(e&&e.error&&e.error.stack)||''; if (window.__SHIOMI_ERRORS.length > 20) window.__SHIOMI_ERRORS.shift(); } catch(_){} });
 window.addEventListener('unhandledrejection', function(e){ try { window.__SHIOMI_ERRORS.push('Promise: ' + String((e && e.reason && e.reason.message) || (e && e.reason) || e)); } catch(_){} });
 (function setupHiddenRecAudioHook(){
   try {
@@ -6679,7 +6679,9 @@ function autoWaitCheck(){return; /* v2.4.0：天宮高架線の快速を廃止�
   G.autoWaitSt=st.i;G.waiting={st,n:0,mine:G.key,other:G.key==='A'?'C':'D',auto:true};aiHide(FT,rand(3,7));document.getElementById('waitEnd').classList.remove('hide');
   toast('待避：後続の快速が'+(st.cls==='T'?'通過':'到着して先に発車')+'するまで待ちます','info');}
 function updFT(dt){autoWaitCheck();try{updCrew(dt);}catch(e){console.error(e);}
-  if(FT.state==='off'){if(!G.waiting)return;FT.timer-=dt;if(FT.timer<=0)ftSpawn();return;}
+  /* v2.6.3：待避していないときのフォロワー列車（FT）を完全に隠す。司令所に出ないゴースト列車の原因 */
+  if(!G.waiting){if(FT.state!=='off'||(FT.tr&&FT.tr.grp&&FT.tr.grp.visible))aiHide(FT,0);return;}
+  if(FT.state==='off'){FT.timer-=dt;if(FT.timer<=0)ftSpawn();return;}
   if(G.waiting&&FT.key===G.key){aiHide(FT,2);return;}
   aiRun(FT,dt);const rel=G.dir*sdiff(G.s,FT.s);if(rel>0&&!FT.passed){FT.passed=true;if(G.waiting&&!G.waiting.auto)toast('後続の電車が先に発車しました（'+G.waiting.n+'本目）','info');}
   if(G.waiting&&G.waiting.auto&&FT.state==='run'&&rel>40){endWaiting();} /* 快速が行ったら待避終了 */
@@ -11713,7 +11715,7 @@ function frameBody(now){
   if(window.__TRIP_NOTICE_OPEN){last=now;if(!window.__TRIP_NOTICE_RENDERED){window.__TRIP_NOTICE_RENDERED=true;try{if(typeof renderer!=='undefined'&&renderer&&scene&&camera)renderer.render(scene,camera);}catch(e){}}return;}
   updQuality(now-last);
   const dt=Math.min(0.05,(now-last)/1000);last=now;frameN++;
-  try{update(dt,now);}catch(e){LOOPERR.n++;console.error('update error',e);if(now-LOOPERR.shown>20000){LOOPERR.shown=now;try{toast('一時的な不具合を自動で回復しました','warn');}catch(_){}}} /* 更新で失敗しても描画は続ける */
+  try{update(dt,now);}catch(e){window.__LOOP_STACK=(e&&e.stack)||'';LOOPERR.n++;console.error('update error',e);if(now-LOOPERR.shown>20000){LOOPERR.shown=now;try{toast('一時的な不具合を自動で回復しました','warn');}catch(_){}}} /* 更新で失敗しても描画は続ける */
   if (IS_ONLINE && typeof scene !== 'undefined') {
     try {
       const L = (typeof CFG !== 'undefined' && CFG && CFG.L) ? CFG.L : 72000;
