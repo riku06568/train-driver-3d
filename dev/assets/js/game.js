@@ -2880,9 +2880,11 @@ function buildJuncPartner(c,j){
     jribbon(c,smp,0,[[lo,0],[lo,PH]],conc);
     jribbon(c,smp,0,[[hi,PH],[hi,0]],conc);
     jribbon(c,smp,0,[[lo+0.15,PH+0.02],[lo+0.55,PH+0.02]],jm('tactile'));
-    jribbon(c,smp,0,[[lo+0.5,PH+3.3],[hi-0.5,PH+3.3]],jm('roof'));
-    for(let i=6;i<smp.length-6;i+=10){const q=smp[i];
-      for(const o of [lo+1.3,hi-1.3]){const mm=new THREE.Mesh(boxGeo(0.22,3.3,0.22),jm('concD'));mm.position.set(q.x+q.nx*o,q.y+PH+1.65,q.z+q.nz*o);addTo(c,mm);}}
+    if(j.mode!=='und'){   /* 地下はトンネルの天井があるので屋根は架けない */
+      jribbon(c,smp,0,[[lo+0.5,PH+3.3],[hi-0.5,PH+3.3]],jm('roof'));
+      for(let i=6;i<smp.length-6;i+=10){const q=smp[i];
+        for(const o of [lo+1.3,hi-1.3]){const mm=new THREE.Mesh(boxGeo(0.22,3.3,0.22),jm('concD'));mm.position.set(q.x+q.nx*o,q.y+PH+1.65,q.z+q.nz*o);addTo(c,mm);}}
+    }
     const mid=smp[Math.round(smp.length*0.74)],om=(lo+hi)/2;
     const sg=new THREE.Mesh(UNIT_PLANE,j.signMat);sg.scale.set(2.7,0.9,1);
     sg.position.set(mid.x+mid.nx*om,mid.y+PH+2.45,mid.z+mid.nz*om);
