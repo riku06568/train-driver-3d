@@ -2831,7 +2831,7 @@ function juncMake(partId,partIdx,curIsLoop,curSt){
   const Tz=lp[1]-JUNC_SEP*Math.sin(lth)-(sn*bp[0]+cs*bp[1]);
   let toCur;
   if(curIsLoop){toCur=(x,z,nx,nz)=>[cs*x-sn*z+Tx,sn*x+cs*z+Tz,cs*nx-sn*nz,sn*nx+cs*nz];}
-  else{const c2=cs,s2=-sn;toCur=(x,z,nx,nz)=>{const X=x-Tx,Z=z-Tz;return [c2*X+s2*Z,-s2*X+c2*Z,c2*nx+s2*nz,-s2*nx+c2*nz];};}
+  else{toCur=(x,z,nx,nz)=>{const X=x-Tx,Z=z-Tz;return [cs*X+sn*Z,-sn*X+cs*Z,cs*nx+sn*nz,-sn*nx+cs*nz];};}
   const smp=[];const sA=pS-JUNC_HALF,sB=pS+95;
   for(let s=sA;s<=sB;s+=5){
     const sm=mod(s,pc.L),i=Math.floor(sm),f=sm-i;
