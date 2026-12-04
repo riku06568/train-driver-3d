@@ -2918,13 +2918,17 @@ function juncPrepare(){
 juncPrepare();
 function juncSpanLo(s){let v=0;for(const w of JUNC_WIDEN){if(w.lo==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.min(v,w.lo*k);}return v;}
 function juncSpanHi(s){let v=0;for(const w of JUNC_WIDEN){if(w.hi==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.max(v,w.hi*k);}return v;}
-function ourSpan(s){
+function ourSpan0(s){   /* 相手路線を入れる前の、この路線だけの幅（駅舎・ホーム屋根はこちらの幅で作る） */
   if(!hasTrack(s))return [-3,3];
   const st=stationNear(s),u=sdiff(st.s-62,s),sb=sepB(s),near=Math.abs(u)<95;
   const lp=near&&(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0;
   const dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;
+  return [-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0];
+}
+function ourSpan(s){
+  const b=ourSpan0(s);
   /* 接続駅では相手路線の駅まで幅を広げる（地下＝ひとつの大きなトンネル／高架＝ひとつの広い橋） */
-  return [Math.min(-3.2-lp-dv-w0-w7,juncSpanLo(s)),Math.max(sb+3.2+lp+dv+w0,juncSpanHi(s))];
+  return [Math.min(b[0],juncSpanLo(s)),Math.max(b[1],juncSpanHi(s))];
 }
 const spanLo=s=>ourSpan(s)[0],spanHi=s=>ourSpan(s)[1];
 const trenchAt=s=>{const y=Yat(s);return y<-0.25&&y>=-6.8;};
@@ -3650,7 +3654,7 @@ function buildStation(st,c){
   if(!BRANCH&&i===0){if(!rpKeys.includes('I'))rpKeys.push('I');if(!rpKeys.includes('J'))rpKeys.push('J');}
   for(const k of rpKeys){const T=TK[k],sd=T.side(st),sm=st.s+T.so-T.dir*Math.max(8,carsFor(k)*CARL-10),om=T.off(st.s)+sd*(1.72+1.15);
     buildRepeater(c,st,k,sm,om,under,MINI&&st.cls==='L');}
-  const [lo,hi]=ourSpan(sb);
+  const [lo,hi]=ourSpan0(sb);
   if(elev){stationBuilding(c,sb,lo+1,hi-1,0,Math.max(4,ys-1.6),false,true);addRoofBox(st.roofs,sb-8,sb+8,lo+1,hi-1,0,Math.max(4,ys-1.6)+0.3);}
   else if(under){ /* 地下駅：ホームの柱・天井照明・壁面の駅名サイン（トンネルの中の駅） */
     const cols=[];for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const r=platRange(st,k);cols.push((r[0]+r[1])/2);}
