@@ -13237,7 +13237,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       0x1e3a8a,0x2563eb,0x064e3b,0x78350f,0x451a03,0x581c87,0x0f172a,0x334155,0x64748b,0x831843,0x713f12,0x14532d
     ],
     AVSOCK=[0xf4f2ec,0x1b2740,0x2a2a2a,0x8a8f99,0xe08cb0],AVSHOE=[0x2a2a2a,0xc8322b,0x3f63b0,0xf2f2f2,0xe08cb0,0x6b4a2e,0x2f7f5f];
-  const SKN=SKIRT_NAMES;
+  const SKN=['タイト','プリーツ','ティアード','フレア','チェックのプリーツ','キルト','ジャンパースカート','デニム','チュール','ラップ','サスペンダー付き','キュロット','裾フリル','ボーダー','アシンメトリー','ボックスプリーツ','ペンシル','ギャザー','ハイウエスト','セーラー服','ブレザー制服','マーメイド','ゴシック','スポーティ','ミニフレア','ロングタイト'];
   const hx=c=>'#'+c.toString(16).padStart(6,'0');
   function drawAvPrev(){const c=document.getElementById('avPrev'),x=c.getContext('2d'),A=AVATAR,W2=c.width,H2=c.height;x.clearRect(0,0,W2,H2);
     x.fillStyle='#1a2236';x.fillRect(0,H2-30,W2,30);const hm=A.height/100,sc=(H2-60)/2.0*hm/1.0,cx=W2/2,fy=H2-30,u=v=>fy-v*sc/hm*(hm/1.0)*1;
