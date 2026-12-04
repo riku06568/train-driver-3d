@@ -5906,7 +5906,7 @@ function sweepPeople(dt){SWEEPT+=dt;if(SWEEPT<1.5)return;SWEEPT=0;const here=PAX
   if(G.said&&Object.keys(G.said).length>4000)G.said={};}
 function updSpawns(){
   for(const st of STATIONS){const dd=G.dir*sdiff(G.s,st.s);
-    if(PAX?Math.abs(dd)<650:(dd>-120&&dd<1100)){for(const k of KEYS){if(!serves(st,k)||st.sp[k])continue;if(G.flowV>=0&&flowSt()===st.i&&k===fkey())continue;spawnWait(st,k);}
+    if(PAX?Math.abs(dd)<650:(dd>-120&&dd<1100)){for(const k of ((B3&&st.cls==='Q')?['A','B','C','D']:KEYS)){if(!serves(st,k)||st.sp[k])continue;if(G.flowV>=0&&flowSt()===st.i&&k===fkey())continue;spawnWait(st,k);}
       if(!st.sp.idle&&st.extra.length)spawnIdle(st);}
     if((PAX?Math.abs(dd)>950:(dd<-280||dd>1500))&&Object.keys(st.sp).length){for(const p of active.slice())if(p.st===st.i)freePerson(p);st.sp={};st.staff=null;for(const k in st.wait)st.wait[k].length=0;}}
 }
@@ -7776,7 +7776,7 @@ function b3SetPlan(st,plat,turn){
   const allowed=b3Allowed(G.dir);if(!allowed.includes(plat))return;
   const mode=b3TurnMode(plat,G.dir);
   if(mode==='forced')turn=true;else if(mode==='none')turn=false;
-  G.b3={q:st.i,plat,arrDir:G.dir,arrKey:b3PlatKey(plat),turn:!!turn,depKey:b3DepKey(plat,G.dir,!!turn),depTo:(G.dir>0?'C':'D'),state:'approach',turned:false};
+  G.b3={q:st.i,plat,arrDir:G.dir,arrKey:b3PlatKey(plat),turn:!!turn,depKey:b3DepKey(plat,G.dir,!!turn),depTo:(G.dir<0?'C':'D'),state:'approach',turned:false};
   G.b3Asked=st.i;
   try{closeB3Panel();}catch(e){}
   try{toast('🚉 '+st.name+'駅は '+plat+'番線に入線します'+(turn?'（折り返し）':''),'ok');}catch(e){}
