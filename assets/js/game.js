@@ -11539,7 +11539,7 @@ function update(dt,now){
   {const hb=document.getElementById('holdBack');
     if(hb&&G.walkOn&&G.walkArea==='plat'){
       const sp=hb.querySelector('span');
-      if(sp){const nearTerm=BRANCH&&G.atStation!==null&&G.list&&G.atStation>=lastStop()&&Math.abs(sdiff(W.s,G.s-G.dir*(carsFor(G.key)*CARL-4)))<14;
+      if(sp){const b3t=!!(B3&&G.b3&&G.b3.turn&&!G.b3.turned&&G.atStation!==null&&stOf(G.atStation)===STATIONS[G.b3.q]);const nearTerm=(BRANCH&&G.atStation!==null&&G.list&&G.atStation>=lastStop()||b3t)&&Math.abs(sdiff(W.s,G.s-G.dir*(carsFor(G.key)*CARL-4)))<14;
         const txt=nearTerm?'長押しで<br>反対の運転室へ':'長押しで<br>運転室へ';
         if(sp.innerHTML!==txt)sp.innerHTML=txt;}}}
   updButtons(now);
