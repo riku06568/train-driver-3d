@@ -5398,7 +5398,7 @@ function aimCamQ(st,Q){const TK0=TK[(B3&&G.trackKey)?G.trackKey:G.key],T=TK[G.ke
 /* ================= state ================= */
 const G={s:STATIONS[0].s,v:0,notch:-4,bc:300,mr:830,comp:false,phase:'title',nv:0,atStation:0,depCheck:null,
   door:{state:'closed',frac:0,side:-1,local:-1},flowPending:false,flowV:-1,runnerPlanned:false,runnerSpawned:false,runnerT:0,
-  promoted:{},said:{},roll:0,lat:0,asked:false,promoOn:false,waiting:null,walkOn:false,hold:null,panel:'main',panelZoomed:false,auto:false,autoT:0,autoPh:'',mainKey:'A',arrKey:null,plan:{},hornT:0,clackDist:0,lastInterlock:0,lookY:0,lookP:0,zoom:null,msg:null,prevV:0,ato:false,depAt:0,trackKey:null,b3:null};
+  promoted:{},said:{},roll:0,lat:0,asked:false,promoOn:false,waiting:null,walkOn:false,hold:null,panel:'main',panelZoomed:false,auto:false,autoT:0,autoPh:'',mainKey:'A',arrKey:null,plan:{},hornT:0,clackDist:0,lastInterlock:0,lookY:0,lookP:0,zoom:null,msg:null,prevV:0,ato:false,depAt:0,trackKey:null,b3:null,autoMelTimers:[]};
 window.G = G;
 const ROUTES=SERVICES;
 let PAX=false; // passenger mode
@@ -7933,6 +7933,7 @@ function startAutoDepartMelody(st){
     }
     toast('発車メロディ「'+songName+'」を自動再生','info');
     if(typeof broadcastEvent==='function')broadcastEvent('promo',{promoN:0,promoPlay:1,promoKey:G.key,promoDir:G.dir,promoBranch:true,promoSt:st.i,stName:st.name});
+    G.autoMelTimers=G.autoMelTimers||[];
     const tm=setTimeout(()=>{
       if(G.phase!=='play'||PAX)return;
       if(!(G.door.state==='open'||G.door.state==='opening')||G.atStation===null)return;
