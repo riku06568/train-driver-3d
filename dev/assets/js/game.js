@@ -2519,7 +2519,12 @@ const rbase=s=>sepB(s)+9,lbase=()=>-9;
 function cityOff(ci,side,j,which){return s=>{const st=STATIONS[ci],u=sdiff(st.s-62,s),w=1-smooth(85,200,Math.abs(u)),dv=Math.max(0,Math.abs(u)-280);
   const t1=(side<0?lbase(s):rbase(s))+side*(6.5+j*17.5+dv*dv/500);return which===0?t1:t1+side*(4.2+6.8*w);};}
 const CITYPAIRS=[];
-for(const ci of BIG){const st=STATIONS[ci];let n=0;const sides=BRANCH?[1]:[-1,1];const jn=BRANCH?(MINI?[0,1]:[0,1,2]):[0,1];for(const side of sides)for(const j of jn){const ln=st.lines[n++];if(!ln)continue;CITYPAIRS.push({ci,side,j,line:ln,t1:cityOff(ci,side,j,0),t2:cityOff(ci,side,j,1)});}}
+/* v2.6.0：接続駅では相手路線の本物の駅を描くので、飾りの相手ホーム（都市路線）は作らない */
+const JUNC_PARTNER_NAME={38:'白峰支線',64:'紫雲地下線',81:'天宮高架線',17:'港見支線'};
+for(const ci of BIG){const st=STATIONS[ci];let n=0;const sides=BRANCH?[1]:[-1,1];const jn=BRANCH?(MINI?[0,1]:[0,1,2]):[0,1];for(const side of sides)for(const j of jn){const ln=st.lines[n++];if(!ln)continue;
+  if(!BRANCH&&JUNC_PARTNER_NAME[ci]===ln[0])continue;
+  if(BRANCH&&ci===0)continue;
+  CITYPAIRS.push({ci,side,j,line:ln,t1:cityOff(ci,side,j,0),t2:cityOff(ci,side,j,1)});}}
 const KEYS=BRANCH?['A','B']:['A','B','C','D','E','F'];
 const EXK=[];                                     // 特急は廃止
 const ALLK=(B3?['A','B']:KEYS);                                 // AI列車プール（天宮高架線は各駅停車のA/Bのみ：快速廃止）
