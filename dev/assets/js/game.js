@@ -162,7 +162,18 @@ function pickEven(pool,n){const r=[];for(let j=0;j<n;j++){r.push(pool[Math.min(p
 const JUNC_LOOP={branch:38,branch2:64,branch3:81,branch4:17}; /* 支線 → 環状線の接続駅（駅番号） */
 const PBV=135,PFV=10;                                        /* ホーム長の基準（本体のPB/PFと同じ値） */
 function vertProfile(cfg,sts){
-  const L=cfg.L||1,sec={},list=[];let n=0;
+  const L=cfg.L||1;
+  if(cfg.yAnchors&&cfg.yAnchors.length){   /* 決められた高さの点をつないで高さを作る（四嶺連絡高速線） */
+    const A=cfg.yAnchors,YA=new Float32Array(L+1);
+    for(let i=0;i<=L;i++){
+      let y=A[0][1];
+      if(i>=A[A.length-1][0])y=A[A.length-1][1];
+      else for(let k=1;k<A.length;k++){if(i<=A[k][0]){y=A[k-1][1]+(A[k][1]-A[k-1][1])*smooth(A[k-1][0],A[k][0],i);break;}}
+      YA[i]=y;
+    }
+    return {YA,sec:{}};
+  }
+  const sec={},list=[];let n=0;
   for(const z of (cfg.sections||[])){
     let a,b,r,m=null;
     if(z.between){const s1=sts[z.between[0]].s,s2=sts[z.between[1]].s;m=s1+(((s2-s1+L/2)%L+L)%L-L/2)/2;a=m-110;b=m+110;r=z.r||(z.k==='tunnel'?360:320);}
@@ -186,7 +197,17 @@ function alignJunction(cfg){
   if(Math.abs(d)>0.03)cfg.sections=(cfg.sections||[]).concat([{k:d<0?'under':'elev',a:0,b:0,h:d,r:cfg.juncRamp||1200,junc:true}]);
   return cfg;
 }
-function lineConfig(id){const c=_lineConfig(id);return c.branch?alignJunction(c):c;}
+function b5Anchors(cfg){
+  /* 四嶺連絡高速線は4つの支線の終点（奥峰・深雪・峰月・奥港）を結ぶ線。
+     その4駅の高さを、接続する支線の終点駅の高さにそろえる（=同じ駅で同じ高さ）。 */
+  const sts=layoutStations(cfg);
+  const termY=id=>{const c2=lineConfig(id),s2=layoutStations(c2);return vertProfile(c2,s2).YA[Math.floor(s2[s2.length-1].s)];};
+  const map=[[0,'branch'],[2,'branch2'],[4,'branch3'],[6,'branch4']];
+  cfg.yAnchors=map.map(([i,id])=>[sts[i].s,termY(id)]);
+  cfg.sections=[];
+  return cfg;
+}
+function lineConfig(id){const c=_lineConfig(id);if(!c.branch)return c;alignJunction(c);if(id==='branch5')b5Anchors(c);return c;}
 function _lineConfig(id){
   if(id==='branch')return {id,branch:true,L:20000,s0:2200,R:2600,names:BRANCH_NAMES,seed:777,gapBase:1350,extra:{1:260},mains:[],junction:0,
     sections:[{k:'river',between:[1,2],h:5},{k:'tunnel',between:[3,4],h:-10}],cross:[[4,5]],limits:[],trackRange:true};
@@ -2789,15 +2810,25 @@ function disposeChunk(c){const ch=CHUNKS[c];if(!ch.built)return;scene.remove(ch.
   for(const cr of CROSS)if(chunkOf(cr.s)===c){cr.arms=null;cr.lamps=null;cr.cars=null;}
   ch.g=null;ch.built=false;}
 /* ===== v2.6.0：1ワールド化（環状線と支線を同じ座標系に置く） =====
-   環状線を基準に支線の世界を同じ座標系へ置き、接続駅（白峰38・紫雲新都64・天宮81・港見17）の
-   隣に、相手路線の線路・ホーム・駅名標が「実在」するように作る。環状線から支線を見ても、
-   支線から環状線を見ても、同じ駅・同じ高さで並んで見える。
-   ・支線は環状線の-o側（内側）に、中心線どうし28m離して置く（支線の線形は内側へ曲がるので自然に離れる）
+   環状線を基準に支線の世界を同じ座標系へ置き、接続駅の隣に相手路線の線路・ホーム・駅名標が
+   「実在」するように作る。環状線から支線を見ても、支線から環状線を見ても、同じ駅・同じ高さで並ぶ。
+   ・相手はこちらの-o側に、中心線どうし28m離して置く（支線の線形は内側へ曲がるので自然に離れる）
    ・相手駅の前後210mだけ、こちらの線路の幅（ourSpan）を相手駅の奥まで広げる。
      地下ならひとつの大きなトンネル、高架ならひとつの広い橋の上に2駅が並ぶ形になり、
      相手の線路・ホームはその中に実在する（相手側の壁・天井はこちらの構造が兼ねる） */
-const JUNC_DEF={branch:{st:38},branch2:{st:64},branch3:{st:81},branch4:{st:17}};
-const JUNC_SEP=28;      /* 環状線の中心線と支線の中心線の間隔(m) */
+const JUNC_PAIRS=[
+  /* 環状線の駅 ↔ 各支線の起点駅 */
+  {a:'loop',ai:38,b:'branch',bi:0},
+  {a:'loop',ai:64,b:'branch2',bi:0},
+  {a:'loop',ai:81,b:'branch3',bi:0},
+  {a:'loop',ai:17,b:'branch4',bi:0},
+  /* 各支線の終点駅 ↔ 四嶺連絡高速線の駅（奥峰・深雪・峰月・奥港） */
+  {a:'branch',ai:5,b:'branch5',bi:0},
+  {a:'branch2',ai:14,b:'branch5',bi:2},
+  {a:'branch3',ai:39,b:'branch5',bi:4},
+  {a:'branch4',ai:3,b:'branch5',bi:6}
+];
+const JUNC_SEP=28;      /* 中心線どうしの間隔(m) */
 const JUNC_HALF=210;    /* 相手駅を作る前後の長さ(m) */
 const JUNC_LIST=[],JUNC_WIDEN=[],GLOBALM_SIGNS=[];
 const JMAT={};
@@ -2816,47 +2847,48 @@ function jribbon(c,smp,oBase,prof,mat){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
   const m=new THREE.Mesh(g,mat);addTo(c,m);return m;
 }
-/* 相手駅のデータを作る（この世界の座標に変換した線形＋駅の形） */
-function juncMake(partId,partIdx,curIsLoop,curSt){
-  const pc=lineConfig(partId);
-  const ps=layoutStations(pc);
-  const pS=ps[partIdx].s;
-  const q=genPath(pc.L,pc.R||0),qpx=q.px,qpz=q.pz,qth=q.th;
-  const qYA=vertProfile(pc,ps).YA;
-  let lp,lth,bp,bth;
-  if(curIsLoop){const i=Math.floor(curSt.s);lp=[px[i],pz[i]];lth=th[i];const j=Math.floor(pS);bp=[qpx[j],qpz[j]];bth=qth[j];}
-  else{const i=Math.floor(curSt.s);bp=[px[i],pz[i]];bth=th[i];const j=Math.floor(pS);lp=[qpx[j],qpz[j]];lth=qth[j];}
-  const phi=lth-bth,cs=Math.cos(phi),sn=Math.sin(phi);
-  const Tx=lp[0]-JUNC_SEP*Math.cos(lth)-(cs*bp[0]-sn*bp[1]);
-  const Tz=lp[1]-JUNC_SEP*Math.sin(lth)-(sn*bp[0]+cs*bp[1]);
-  let toCur;
-  if(curIsLoop){toCur=(x,z,nx,nz)=>[cs*x-sn*z+Tx,sn*x+cs*z+Tz,cs*nx-sn*nz,sn*nx+cs*nz];}
-  else{toCur=(x,z,nx,nz)=>{const X=x-Tx,Z=z-Tz;return [cs*X+sn*Z,-sn*X+cs*Z,cs*nx+sn*nz,-sn*nx+cs*nz];};}
+const JUNC_PATH={};   /* 一時的な路線データ（相手路線の線形を取るのに使う） */
+function juncLine(id){
+  if(id===LINE_ID)return {cfg:CFG,sts:STATIONS,L:L,px,pz,th,YA};
+  const cfg=lineConfig(id),sts=layoutStations(cfg),q=genPath(cfg.L,cfg.R||0);
+  return {cfg,sts,L:cfg.L,px:q.px,pz:q.pz,th:q.th,YA:vertProfile(cfg,sts).YA};
+}
+/* 相手駅のデータを作る（線形をこちらの座標へ変換してサンプル化） */
+function juncMake(partId,partIdx,curId,curSt,selfId,selfSt,selfIdx){
+  const P=juncLine(partId),M=juncLine(curId);
+  const pS=P.sts[partIdx].s, mS=M.sts[selfIdx].s;
+  const pi=Math.floor(pS),mi=Math.floor(mS);
+  const pPos=[P.px[pi],P.pz[pi]],pTh=P.th[pi];
+  const mPos=[M.px[mi],M.pz[mi]],mTh=M.th[mi];
+  const phi=mTh-pTh,cs=Math.cos(phi),sn=Math.sin(phi);
+  const Tx=mPos[0]-JUNC_SEP*Math.cos(mTh)-(cs*pPos[0]-sn*pPos[1]);
+  const Tz=mPos[1]-JUNC_SEP*Math.sin(mTh)-(sn*pPos[0]+cs*pPos[1]);
+  const toCur=(x,z,nx,nz)=>[cs*x-sn*z+Tx,sn*x+cs*z+Tz,cs*nx-sn*nz,sn*nx+cs*nz];
   const smp=[];const sA=pS-JUNC_HALF,sB=pS+95;
   for(let s=sA;s<=sB;s+=5){
-    const sm=mod(s,pc.L),i=Math.floor(sm),f=sm-i;
-    const x=qpx[i]+(qpx[i+1]-qpx[i])*f,z=qpz[i]+(qpz[i+1]-qpz[i])*f,thh=qth[i];
+    const sm=mod(s,P.L),i=Math.floor(sm),f=sm-i;
+    const x=P.px[i]+(P.px[i+1]-P.px[i])*f,z=P.pz[i]+(P.pz[i+1]-P.pz[i])*f,thh=P.th[i];
     const r=toCur(x,z,Math.cos(thh),Math.sin(thh));
-    smp.push({x:r[0],z:r[1],nx:r[2],nz:r[3],y:qYA[Math.floor(sm)],th:Math.atan2(r[3],r[2])});
+    smp.push({x:r[0],z:r[1],nx:r[2],nz:r[3],y:P.YA[Math.floor(sm)],th:Math.atan2(r[3],r[2])});
   }
   const y0=smp[Math.round(JUNC_HALF/5)].y;
   const mode=y0<-5?'und':y0>4?'elev':'gnd';
   let tracks,plats,pLo,pHi;
+  const cls=P.sts[partIdx].cls;
   if(partId==='branch4'){tracks=[0];plats=[[-6.3,-1.72]];pLo=-6.3;pHi=3.2;}
   else if(partId==='loop'){
-    const cls=ps[partIdx].cls;
     const isl=(cls==='R'||cls==='X')?1:0,wM=cls==='M'?1:0,wX=cls==='X'?1:0;
     const g=[4.2+6.8*isl,4.2+6.8*wM,4.6+6.4*wX,4.2+6.8*wM,4.2+6.8*isl];
     const oC=g[0],oE=oC+g[1],oF=oE+g[2],oD=oF+g[3],sb=oD+g[4];
     const lpp=(cls==='L'||cls==='M')?7.2:0;
     tracks=[0,oC];plats=[[-3.2-lpp,-1.72],[oC+1.72,oE-1.72]];pLo=-3.2-lpp;pHi=sb+3.2+lpp;
   }else{
-    tracks=[0,11];plats=[[1.72,9.28]];pLo=-3.2;pHi=14.2;
+    const g4=(cls==='J')?11:4.2;
+    tracks=[0,g4];plats=[[1.72,g4-1.72]];pLo=-3.2;pHi=g4+3.2;
   }
-  const curSide=curIsLoop?-1:1;
-  const nearEdge=curSide<0?pHi:pLo, farEdge=curSide<0?pLo:pHi;   /* こちらの駅に近い側／奥側 */
-  return {partId,ps,pS,curSt,smp,mode,tracks,plats,nearEdge,farEdge,curSide,
-    name:ps[partIdx].name,
+  const nearEdge=pHi, farEdge=pLo;   /* 相手はこちらの-o側に置くので、こちらに近いのは相手の+pHi側 */
+  return {partId,ps:P.sts,pS,smp,mode,tracks,plats,nearEdge,farEdge,curSide:-1,
+    name:P.sts[partIdx].name,
     lineName:(partId==='loop'?'汐見環状線':partId==='branch2'?'紫雲地下線':partId==='branch3'?'天宮高架線':partId==='branch4'?'港見支線':partId==='branch5'?'四嶺連絡高速線':'白峰支線'),
     col:(partId==='loop'?'#14935f':partId==='branch2'?'#7a3fa0':partId==='branch3'?'#2aa6d8':partId==='branch4'?'#2a5caa':partId==='branch5'?'#6b7f3a':'#5aa832')};
 }
@@ -2875,7 +2907,7 @@ function buildJuncPartner(c,j){
     for(const r of [-0.533,0.533])jribbon(c,smp,t+r,[[-0.04,0.32],[-0.04,0.45],[0.04,0.45],[0.04,0.32]],jm('rail'));
   }
   for(const pp of j.plats){
-    const a=pp[0],b=pp[1],lo=Math.min(a,b),hi=Math.max(a,b);
+    const lo=Math.min(pp[0],pp[1]),hi=Math.max(pp[0],pp[1]);
     jribbon(c,smp,0,[[lo,PH],[hi,PH]],plat);
     jribbon(c,smp,0,[[lo,0],[lo,PH]],conc);
     jribbon(c,smp,0,[[hi,PH],[hi,0]],conc);
@@ -2888,43 +2920,33 @@ function buildJuncPartner(c,j){
     const mid=smp[Math.round(smp.length*0.74)],om=(lo+hi)/2;
     const sg=new THREE.Mesh(UNIT_PLANE,j.signMat);sg.scale.set(2.7,0.9,1);
     sg.position.set(mid.x+mid.nx*om,mid.y+PH+2.45,mid.z+mid.nz*om);
-    sg.rotation.y=-mid.th+(-j.curSide)*Math.PI/2;addTo(c,sg);
+    sg.rotation.y=-mid.th+Math.PI/2;addTo(c,sg);
   }
-  /* 相手駅の両端を坑口のように閉じる（この先は相手路線のトンネル／高架が続く） */
+  /* 相手駅の両端を坑口のように閉じる */
   for(const idx of [0,smp.length-1]){const q=smp[idx];
     const w=Math.abs(j.farEdge-j.nearEdge)+2.6;
     const mm=new THREE.Mesh(boxGeo(w,7.4,1),jm('tunnel'));
     mm.position.set(q.x+q.nx*(j.nearEdge+j.farEdge)/2,q.y+3.3,q.z+q.nz*(j.nearEdge+j.farEdge)/2);
     mm.rotation.y=-q.th;addTo(c,mm);}
 }
-/* 接続駅の下ごしらえ：この世界に相手路線を置く */
+/* 接続駅の下ごしらえ */
 function juncPrepare(){
-  if(!BRANCH){
-    for(const pid in JUNC_DEF){
-      const st=STATIONS[JUNC_DEF[pid].st];
-      const j=juncMake(pid,0,true,st);
-      j.curStS=st.s;j.curSide=-1;
-      JUNC_LIST.push(j);
-      JUNC_WIDEN.push({s:st.s,lo:(j.curSide<0?(-JUNC_SEP+j.farEdge):j.farEdge)-1.5,hi:null,half:JUNC_HALF+20});
-    }
-  }else if(LINE_ID!=='branch5'){
-    const st=STATIONS[0];
-    const j=juncMake('loop',JUNC_DEF[LINE_ID].st,false,st);
-    j.curStS=st.s;j.curSide=1;
+  for(const pr of JUNC_PAIRS){
+    let partId=null,partIdx=0,selfIdx=0;
+    if(pr.a===LINE_ID){partId=pr.b;partIdx=pr.bi;selfIdx=pr.ai;}
+    else if(pr.b===LINE_ID){partId=pr.a;partIdx=pr.ai;selfIdx=pr.bi;}
+    else continue;
+    const selfSt=STATIONS[selfIdx];
+    let j;
+    try{j=juncMake(partId,partIdx,LINE_ID,selfSt,LINE_ID,selfSt,selfIdx);}catch(e){continue;}
+    j.curStS=selfSt.s;
     JUNC_LIST.push(j);
-    JUNC_WIDEN.push({s:st.s,lo:null,hi:(j.curSide>0?(JUNC_SEP+j.farEdge):j.farEdge)+1.5,half:JUNC_HALF+20});
+    JUNC_WIDEN.push({s:selfSt.s,lo:(-JUNC_SEP+j.farEdge)-1.5,hi:null,half:JUNC_HALF+20});
   }
 }
 juncPrepare();
 function juncSpanLo(s){let v=0;for(const w of JUNC_WIDEN){if(w.lo==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.min(v,w.lo*k);}return v;}
 function juncSpanHi(s){let v=0;for(const w of JUNC_WIDEN){if(w.hi==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.max(v,w.hi*k);}return v;}
-function ourSpan0(s){   /* 相手路線を入れる前の、この路線だけの幅（駅舎・ホーム屋根はこちらの幅で作る） */
-  if(!hasTrack(s))return [-3,3];
-  const st=stationNear(s),u=sdiff(st.s-62,s),sb=sepB(s),near=Math.abs(u)<95;
-  const lp=near&&(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0;
-  const dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;
-  return [-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0];
-}
 function ourSpan(s){
   const b=ourSpan0(s);
   /* 接続駅では相手路線の駅まで幅を広げる（地下＝ひとつの大きなトンネル／高架＝ひとつの広い橋） */
