@@ -3095,7 +3095,7 @@ function applyFencePlayer(W){if(!W.st)return;let keys=[];
     const checks=(!BRANCH&&W.st.i===0)?[[k,false],[k,true]]:[[k,false]];
     for(const [ck,isSid] of checks){const F=edgeFence(W.st,ck,isSid);const fl=(typeof F.line==='function')?F.line(W.s):F.line;if(Math.abs(W.o-fl)>3)continue;
       for(const [za,zb] of F.zones)if(W.s>za-0.3&&W.s<zb+0.3){const safe=fl+F.sd*0.35;if(F.sd>0){if(W.o<safe)W.o=safe;}else{if(W.o>safe)W.o=safe;}}}}}
-let CUR_ROOFS_TARGET=null;
+let CUR_ROOFS_TARGET=null,CUR_ST=null;
 function addRoofBox(target,s0,s1,o0,o1,y0,y1){
   if(!target)return;
   const sc=mod((s0+s1)/2,L),hs=Math.abs(s1-s0)/2;
@@ -3110,7 +3110,7 @@ function platform(c,s0,s1,edge,dir,wd,opts){
     const sm=(s0+s1)/2,ym=Yat(sm);addRoofBox(CUR_ROOFS_TARGET,s0+12,s1-2,ov(edge,sm)+dir*0.6,ov(edge,sm)+dir*(wd+0.4),ym-0.5,ym+5.4);}
   else strip(c,s0+4,s1-2,3,[[e(2.0),6.9],[e(2.3),6.9]],'lampU');
   fenceRun(c,s0+0.3,s1-0.3,e(wd-0.12));                                  // 向かいにホームがない側（ホームの裏）
-  const qEnd=(BRANCH&&st.cls==='Q')?1.0:0.25,qFo=(BRANCH&&st.cls==='Q')?0.62:0.15;
+  const st=CUR_ST,qEnd=(st&&BRANCH&&st.cls==='Q')?1.0:0.25,qFo=(st&&BRANCH&&st.cls==='Q')?0.62:0.15;
   fenceAcross(c,s0+qEnd,e(qFo),e(wd-qFo));fenceAcross(c,s1-qEnd,e(qFo),e(wd-qFo)); // ホームの端（Qは曲線で線路に突き出さないよう内側）
   return e;
 }
@@ -3632,6 +3632,7 @@ for(const st of STATIONS){st.extra=[];if(!st.lines)continue;
   for(const ex of st.extra)ex.mid=d=>s=>(ex.lo(s)+ex.hi(s))/2+d;}
 const KINDNAME={A:'普通',B:'普通',C:'快速',D:'快速',E:'快特',F:'快特',G:'特急',H:'特急'};
 function buildStation(st,c){
+  CUR_ST=st;
   st.roofs=[];CUR_ROOFS_TARGET=st.roofs;
   const i=st.i,s0=st.s-PBof(st),s1=st.s+PF,prevN=STATIONS[(i+NST-1)%NST].name,nextN=STATIONS[(i+1)%NST].name,sb=st.s-75;
   const pv=BRANCH&&i===0?'':prevN,nx=BRANCH&&i===NST-1?'':nextN;
