@@ -2880,16 +2880,18 @@ function juncMake(partId,partIdx,curId,curSt,selfId,selfSt,selfIdx){
   const mode=y0<-5?'und':y0>4?'elev':'gnd';
   let tracks,plats,pLo,pHi;
   const cls=P.sts[partIdx].cls;
+  /* 相手駅のうち「こちらを向いている側」のホームと線路だけを作る（駅の形は路線ごとの決まりどおり） */
   if(partId==='branch4'){tracks=[0];plats=[[-6.3,-1.72]];pLo=-6.3;pHi=3.2;}
   else if(partId==='loop'){
     const isl=(cls==='R'||cls==='X')?1:0,wM=cls==='M'?1:0,wX=cls==='X'?1:0;
     const g=[4.2+6.8*isl,4.2+6.8*wM,4.6+6.4*wX,4.2+6.8*wM,4.2+6.8*isl];
-    const oC=g[0],oE=oC+g[1],oF=oE+g[2],oD=oF+g[3],sb=oD+g[4];
-    const lpp=(cls==='L'||cls==='M')?7.2:0;
-    tracks=[0,oC];plats=[[-3.2-lpp,-1.72],[oC+1.72,oE-1.72]];pLo=-3.2-lpp;pHi=sb+3.2+lpp;
+    const oC=g[0],sb=oC+g[1]+g[2]+g[3]+g[4];
+    if(cls==='X'||cls==='R'){tracks=[0,oC];plats=[[1.72,oC-1.72]];pLo=-3.2;pHi=sb+3.2;}
+    else{tracks=[0,oC];plats=[[-10.4,-1.72]];pLo=-10.4;pHi=sb+10.4;}
+  }else if(cls==='J'){
+    tracks=[0,11];plats=[[1.72,9.28]];pLo=-3.2;pHi=14.2;
   }else{
-    const g4=(cls==='J')?11:4.2;
-    tracks=[0,g4];plats=[[1.72,g4-1.72]];pLo=-3.2;pHi=g4+3.2;
+    tracks=[0,4.2];plats=[[5.92,10.9]];pLo=-10.4;pHi=10.9;
   }
   const nearEdge=pHi, farEdge=pLo;   /* 相手はこちらの-o側に置くので、こちらに近いのは相手の+pHi側 */
   return {partId,ps:P.sts,pS,smp,mode,tracks,plats,nearEdge,farEdge,curSide:-1,
