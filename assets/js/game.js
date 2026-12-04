@@ -4359,7 +4359,7 @@ function drawOwnDest(){const nm=G.list?STATIONS[G.list[G.list.length-1]].name:''
     if(ownTrain.old)drawDestRoll(ownTrain.dk,t);else drawDest(ownTrain.dk,t);return;}
   if(!BRANCH){const lab=(SVCLOOK[G.key]?SVCLOOK[G.key][1]:'普通')+' '+(TK[G.key]&&TK[G.key].dir>0?'外回り':'内回り');
     if(ownTrain.old)drawDestRoll(ownTrain.dk,lab);else drawDest(ownTrain.dk,lab);return;}
-  if(ownTrain.old)drawDestRoll(ownTrain.dk,'普通　'+nm);
+  if(ownTrain.old)drawDestRoll(ownTrain.dk,'普通　'+nm+'行');
   else{const pre=BRANCH?(rp?'快速 ':'普通 '):(kk==='ltd'?'快特 ':kk==='exp'?'特急 ':rp?'快速 ':'普通 ');
     drawDest(ownTrain.dk,pre+nm+(BRANCH?'行':''));}}
 function drawDest(k,txt){k.txt=txt;const x=k.x;x.fillStyle='#050403';x.fillRect(0,0,256,48);
