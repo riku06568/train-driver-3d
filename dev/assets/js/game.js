@@ -1,3 +1,4 @@
+window.__DEV_OFFLINE=1;
 (function(){
 'use strict';
 /* 動作確認用：直近のJSエラーを保持（画面には出さない） */
@@ -908,6 +909,7 @@ let onlineConnectTimer = null;
 let isConnectingOnline = false;
 
 function initOnlineClient() {
+  if (window.__DEV_OFFLINE) return;
   if (window.__ONLINE_TAKEN_OVER) return;
   if (ONLINE_CLIENT && ONLINE_CLIENT.connected) return;
   if (isConnectingOnline) return;
