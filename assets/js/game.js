@@ -3308,7 +3308,7 @@ function updRepeaters(){
   const isCond=(G.phase==='play'&&!PAX&&G.crew==='twoC');
   let mode='off';
   if(isCond){
-    const ns=G.sig||nextSignal(mainAt(G.key,G.s),G.s,G.dir);
+    const ns=G.sig||nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
     if((ns&&ns.asp==='R')||miniHold()){mode='off';}
     else if((ns&&(ns.asp==='Y'||ns.asp==='YG'))||(G.door&&G.door.state!=='closed')){mode='blink';}
     else{mode='on';}
@@ -7808,6 +7808,7 @@ function b3Turn(){
   setTimeout(()=>{try{if(G.phase==='play')triggerNextStationAnnounce('next');}catch(e){}},700);
 }
 function b3WrongWay(){return !!(B3&&G&&G.b3&&G.trackKey&&TK[G.trackKey]&&TK[G.trackKey].dir!==G.dir&&G.b3.state!=='done');}
+function sigTrackKey(){return (B3&&G&&G.trackKey&&TK[G.trackKey])?G.trackKey:G.key;}
 function b3Update(dt){
   if(!B3||PAX||!G||G.phase!=='play')return;
   if(!G.b3){const q=b3StationBefore();if(q&&G.b3Asked!==q.i){G.b3Asked=q.i;openB3Panel(q);}return;}
@@ -7958,7 +7959,7 @@ function updBranchAutoMelody(dt){
   if(!G.autoMelOn){G.autoMelOn=true;G.autoMelT=0;G.autoMelFired=false;G.autoMelRed=null;}
   if(G.autoMelFired)return;
   if(atTerminus){if(G.autoMelOn){G.autoMelOn=false;clearAutoMelTimers();G.autoMelBusy=false;}return;}
-  const sg=nextSignal(mainAt(G.key,G.s),G.s,G.dir);
+  const sg=nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
   const asp=sg?sg.asp:'G';
   if(asp==='R')G.autoMelRed=true;                 /* ドアが開いている間に赤を見たら「赤だった」 */
   if(D.state!=='open')return;                     /* 開き切ってから計測開始 */
@@ -9281,7 +9282,7 @@ function atoControl(){
   let vt=(limitFor(G.key,G.s)-4)/3.6;
   for(const z of LIMITS){const en=G.dir>0?z.a:z.b,dz=G.dir*sdiff(G.s,en);if(onRapid(G.key,en))continue;if(dz>0&&dz<900)vt=Math.min(vt,Math.sqrt(Math.pow((z.v-4)/3.6,2)+2*0.55*dz));}
   if(inConn(G.key,G.s)||inConn(G.key,G.s+G.dir*250))vt=Math.min(vt,(45-3)/3.6);
-  const ns=b3WrongWay()?null:nextSignal(mainAt(G.key,G.s),G.s,G.dir);G.sig=ns;let sd=1e9;
+  const ns=b3WrongWay()?null:nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);G.sig=ns;let sd=1e9;
   if(ns){if(ns.asp==='R')sd=ns.dist-22;else if(ns.asp==='Y')vt=Math.min(vt,Math.sqrt(12.5*12.5+2*0.55*ns.dist));else if(ns.asp==='YG')vt=Math.min(vt,Math.sqrt(18*18+2*0.55*ns.dist));}
   /* 先行のAI列車・他プレイヤー列車との実距離による追突・貫通防止 */
   for(const o of OT){
@@ -9401,7 +9402,7 @@ function physics(dt){
   if(G.manual||G.manualOverride){G.notch=G.mnotch;(G.depotRun?depotSafety():manualSafety());}
   else if(G.ato&&G.door.state==='closed')atoControl();else if(!G.ato)G.notch=G.v>0?-8:-4;
   if(G.slowMode&&G.v>(G.slowMaxV||25/3.6)){G.notch=Math.min(G.notch,-3);}
-  if(!G.ato)G.sig=(G.depotRun||b3WrongWay())?null:nextSignal(mainAt(G.key,G.s),G.s,G.dir);
+  if(!G.ato)G.sig=(G.depotRun||b3WrongWay())?null:nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
   const v=G.v,closed=G.door.state==='closed';let a=0;
   const holdDep=(G.twoMan&&!G.condOK&&v<1&&(G.atStation!==null||G.depCheck!==null))||(v<1&&miniHold()); /* ツーマン：合図が出るまで力行しない */
   if(holdDep&&G.notch>0&&!G.holdToast){G.holdToast=1;toast('車掌からの合図がありません','warn');}if(!holdDep)G.holdToast=0;
