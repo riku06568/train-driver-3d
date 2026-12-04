@@ -13416,7 +13416,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
               boot(S.line||'loop',id,st.i);
               document.getElementById('loading').classList.add('hide');
             }catch(err){
-              console.error(err);
+              console.error(err);window.__BOOT_STACK=(err&&err.stack)||String(err);
               const ld=document.getElementById('loading');
               ld.style.flexDirection='column';
               ld.style.padding='20px';
