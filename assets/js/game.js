@@ -2883,9 +2883,9 @@ function juncMake(partId,partIdx,curId,curSt,selfId,selfSt,selfIdx){
   else if(partId==='loop'){
     const isl=(cls==='R'||cls==='X')?1:0,wM=cls==='M'?1:0,wX=cls==='X'?1:0;
     const g=[4.2+6.8*isl,4.2+6.8*wM,4.6+6.4*wX,4.2+6.8*wM,4.2+6.8*isl];
-    const oC=g[0],sb=oC+g[1]+g[2]+g[3]+g[4];
-    if(cls==='X'||cls==='R'){tracks=[0,oC];plats=[[1.72,oC-1.72]];pLo=-3.2;pHi=sb+3.2;}
-    else{tracks=[0,oC];plats=[[-10.4,-1.72]];pLo=-10.4;pHi=sb+10.4;}
+    const oC=g[0];
+    if(cls==='X'||cls==='R'){tracks=[0,oC];plats=[[1.72,oC-1.72]];pLo=-3.2;pHi=oC+3.2;}
+    else{tracks=[0,oC];plats=[[-10.4,-1.72]];pLo=-10.4;pHi=oC+3.2;}
   }else if(cls==='J'){
     tracks=[0,11];plats=[[1.72,9.28]];pLo=-3.2;pHi=14.2;
   }else{
@@ -2927,12 +2927,6 @@ function buildJuncPartner(c,j){
     sg.position.set(mid.x+mid.nx*om,mid.y+PH+2.45,mid.z+mid.nz*om);
     sg.rotation.y=-mid.th+Math.PI/2;addTo(c,sg);
   }
-  /* 相手駅の両端を坑口のように閉じる */
-  for(const idx of [0,smp.length-1]){const q=smp[idx];
-    const w=Math.abs(j.farEdge-j.nearEdge)+2.6;
-    const mm=new THREE.Mesh(boxGeo(w,7.4,1),jm('tunnel'));
-    mm.position.set(q.x+q.nx*(j.nearEdge+j.farEdge)/2,q.y+3.3,q.z+q.nz*(j.nearEdge+j.farEdge)/2);
-    mm.rotation.y=-q.th;addTo(c,mm);}
 }
 /* 接続駅の下ごしらえ */
 function juncPrepare(){
@@ -2954,8 +2948,8 @@ function juncSpanLo(s){let v=0;for(const w of JUNC_WIDEN){if(w.lo==null)continue
 function juncSpanHi(s){let v=0;for(const w of JUNC_WIDEN){if(w.hi==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.max(v,w.hi*k);}return v;}
 function ourSpan0(s){   /* 相手路線を入れる前の、この路線だけの幅（駅舎・ホーム屋根はこちらの幅で作る） */
   if(!hasTrack(s))return [-3,3];
-  const st=stationNear(s),u=sdiff(st.s-62,s),sb=sepB(s),near=Math.abs(u)<95;
-  const lp=near&&(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0;
+  const st=stationNear(s),u=Math.abs(sdiff(st.s-62,s)),sb=sepB(s),lpK=u<130?(1-smooth(85,130,u)):0;
+  const lp=(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2*lpK:0;
   const dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;
   return [-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0];
 }
