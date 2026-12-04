@@ -2945,6 +2945,13 @@ function juncPrepare(){
 juncPrepare();
 function juncSpanLo(s){let v=0;for(const w of JUNC_WIDEN){if(w.lo==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.min(v,w.lo*k);}return v;}
 function juncSpanHi(s){let v=0;for(const w of JUNC_WIDEN){if(w.hi==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.max(v,w.hi*k);}return v;}
+function ourSpan0(s){   /* 相手路線を入れる前の、この路線だけの幅（駅舎・ホーム屋根はこちらの幅で作る） */
+  if(!hasTrack(s))return [-3,3];
+  const st=stationNear(s),u=sdiff(st.s-62,s),sb=sepB(s),near=Math.abs(u)<95;
+  const lp=near&&(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0;
+  const dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;
+  return [-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0];
+}
 function ourSpan(s){
   const b=ourSpan0(s);
   /* 接続駅では相手路線の駅まで幅を広げる（地下＝ひとつの大きなトンネル／高架＝ひとつの広い橋） */
