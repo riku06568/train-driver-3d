@@ -380,7 +380,7 @@ body.disp-monitor #gl{display:none!important}
 #viewDispatch .tid-chat{display:flex;flex-direction:column;grid-column:1/-1}
 #viewDispatch .disp-drv-row{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;padding:7px 9px;border:1px solid #17324c;background:#08121f;border-radius:9px;color:#cfe0f0;font:inherit;font-size:12px;cursor:pointer;width:100%}
 #viewDispatch .disp-drv-row.on{border-color:#fbbf24;background:#241a06;color:#fff}
-/* v2.5.2 一般指令員（観覧）モード：操作ボタンはグレーアウトではなく最初から画面に出さない */
+/* v2.6.0 一般指令員（観覧）モード：操作ボタンはグレーアウトではなく最初から画面に出さない */
 #viewDispatch.disp-viewer #dispCmdGrid,#viewDispatch.disp-viewer #dispTroubleBlock{display:none!important}
 </style>
 </head>
@@ -526,7 +526,7 @@ body.disp-monitor #gl{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.5.2)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.6.0)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -569,7 +569,7 @@ body.disp-monitor #gl{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.5.2 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.6.0 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -777,7 +777,7 @@ body.disp-monitor #gl{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.5.2)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.6.0)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・韓国語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -822,8 +822,20 @@ body.disp-monitor #gl{display:none!important}
       <div class="credits-box" style="text-align:left;line-height:1.7;">
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-            <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.5.2</span>
-            <h3 style="color:#fff;margin:0;font-size:18px;">v2.5.2 (2026.12.02)</h3>
+            <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.6.0</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.6.0 (2026.12.04)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>環状線と支線を「同じ1つのワールド」に</strong>：環状線の高さを基準に、支線の接続駅を高架化・地下化しました。白峰支線の白峰は環状線と同じ地下13.5m、紫雲地下線の紫雲新都は同じ高架9.5m、港見支線の港見も地下13.5m、天宮高架線の天宮は地上0mです。支線の起点駅から約1.2kmかけて本来の高さへ戻ります</li>
+            <li><strong>接続駅の隣に相手路線の線路・ホームが実在します</strong>：環状線の白峰・紫雲新都・天宮・港見では、隣に支線のホームと駅名標が見えます。逆に支線からは環状線の駅が隣に見えます。地下駅はひとつの大きなトンネル、高架駅はひとつの広い橋の上に2駅が並ぶ形になり、乗り換えは同じ階でできます</li>
+            <li><strong>四嶺連絡高速線の4つの終点も同じ高さに</strong>：奥峰・深雪・峰月・奥港の4駅を、接続する支線（白峰支線・紫雲地下線・天宮高架線・港見支線）の終点と同じ高さにそろえました</li>
+            <li><strong>接続駅の飾りのホームを廃止</strong>：これまで接続駅の外側に置いていた飾りの相手ホーム（地面に浮いた板になっていました）をやめ、本物の相手駅に一本化しました</li>
+          </ul>
+        </div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.6.0</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.6.0 (2026.12.04)</h3>
           </div>
           <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
             <li><strong>問い合わせコードを全員に自動配布</strong>：アカウントごとに違う「SH-XXXX-XXXX」形式のコードを発行します。名前・パスワード・問い合わせコードの3つで、別の端末からも本人のアカウントと累計成績を復元できます。タイトル画面の運転士証にコードを表示し、「運転士設定」からコピーできます</li>
@@ -2020,7 +2032,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=220', function() {});
+      loadScript('assets/js/game.js?v=260', function() {});
     });
   });
 })();
