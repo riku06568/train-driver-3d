@@ -5886,7 +5886,7 @@ function arrive1(st,k){return withCrowdSeed(waitCastSeed(st,k)+'|arr|'+((st.arrN
 });}
 function updArrivals(dt){const here=PAX?W.s:G.s;
   for(const st of STATIONS){if(Math.abs(sdiff(here,st.s))>650||!Object.keys(st.sp).length)continue;st.arrT=st.arrT||{};
-    for(const k of KEYS){if(!serves(st,k)||!st.sp[k])continue;
+    for(const k of ((B3&&st.cls==='Q')?['A','B','C','D']:KEYS)){if(!serves(st,k)||!st.sp[k])continue;
       /* ドア開中は待機を吸い上げてすぐ乗せる */
       if(trainOpenAt(st,k))pullWaiters(st,k);
       if(physDup(st,k))continue; /* 階段から来る人は各停の列に並ぶ（共有） */
