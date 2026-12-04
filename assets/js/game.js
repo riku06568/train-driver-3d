@@ -8301,10 +8301,7 @@ function drawCrewStaf(force){
 function sigStopped(){if(G.atStation!==null||G.depCheck!==null||G.v>0.3)return false;const d=stopDist(G.nv);return !!(G.sig&&G.sig.asp==='R'&&G.sig.dist<90&&d>2.5);}
 function shouldAutoNextAnn(){
   if(typeof G === 'undefined' || !G) return false;
-  // 完全オート時はデフォルトで自動次駅放送をオン（設定画面で手動OFFにされていない限り有効）
-  if(G.auto){
-    return (G.autoAnn !== false);
-  }
+  if(typeof window !== 'undefined' && typeof window.__AUTO_ANN !== 'undefined') return !!window.__AUTO_ANN;
   return !!G.autoAnn;
 }
 function toggleAuto(){
@@ -8315,7 +8312,7 @@ function toggleAuto(){
   toast(G.auto?'完全オート ON':'完全オート OFF',G.auto?'ok':'warn',G.auto?'完全オート、開始。':'完全オート、解除。');
   if(G.auto && G.tabNextAnn && G.phase==='play' && shouldAutoNextAnn()){
     setTimeout(()=>{
-      if(G.auto && G.tabNextAnn && G.phase==='play'){
+      if(G.auto && G.tabNextAnn && G.phase==='play' && shouldAutoNextAnn()){
         triggerNextStationAnnounce(G.tabAnnMode || 'next');
         G.tabNextAnn = false;
         if(typeof drawPanel==='function') drawPanel();
@@ -9236,7 +9233,7 @@ function physics(dt){
       if (shouldAutoNextAnn() && G.annSeg !== G.nv) {
         G.annSeg = G.nv;
         setTimeout(() => {
-          if (G.tabNextAnn && G.tabAnnMode === 'next' && G.phase === 'play' && G.annSeg === G.nv) {
+          if (G.tabNextAnn && G.tabAnnMode === 'next' && G.phase === 'play' && G.annSeg === G.nv && shouldAutoNextAnn()) {
             triggerNextStationAnnounce('next');
             G.tabNextAnn = false;
             if (typeof drawPanel === 'function') drawPanel();
@@ -9253,7 +9250,7 @@ function physics(dt){
         if (typeof drawPanel === 'function') drawPanel();
         if (shouldAutoNextAnn()) {
           setTimeout(() => {
-            if (G.tabNextAnn && G.tabAnnMode === 'soon' && G.phase === 'play' && G.soonSeg === G.nv) {
+            if (G.tabNextAnn && G.tabAnnMode === 'soon' && G.phase === 'play' && G.soonSeg === G.nv && shouldAutoNextAnn()) {
               triggerNextStationAnnounce('soon');
               G.tabNextAnn = false;
               if (typeof drawPanel === 'function') drawPanel();
@@ -9670,7 +9667,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
     window.__TEST_INT=setInterval(()=>{try{if(!G||G.phase!=='play')return;if(testCount()===0)spawnTestRun();}catch(e){}},5*60000);
   }
   G.tabNextAnn=false;G.tabDepSwitched=false;G.tabAnnMode=null;G.tabDepAnnDone=false;G.tabSoonAnnDone=false;
-  G.autoAnn = (typeof autoAnnEnabled !== 'undefined') ? autoAnnEnabled : true;
+  G.autoAnn = (typeof window !== 'undefined' && typeof window.__AUTO_ANN !== 'undefined') ? !!window.__AUTO_ANN : (()=>{try{return localStorage.getItem('td_auto_ann')!=='0';}catch(e){return true;}})();
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;setLook(ownTrain,G.key);if(G.depotRun||G.list||G.isTest||G.isExtra||G.isCharter||G.rsManual)drawOwnDest();
   updChunks(G.s,true);
   if(!BRANCH&&!MINI){initSyncedAiTrains();for(const k of ALLK)for(const a of POOL[k])if(a.state!=='off'&&!a.tr)acquireAiTr(a);}
@@ -12778,6 +12775,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   let autoAnnEnabled = (()=>{try{return localStorage.getItem('td_auto_ann')!=='0';}catch(e){return true;}})();
   const setAutoAnn = (on, silent) => {
     autoAnnEnabled = on;
+    if (typeof window !== 'undefined') window.__AUTO_ANN = !!on;
     try{localStorage.setItem('td_auto_ann', on ? '1' : '0');}catch(e){}
     const bOff = document.getElementById('btnAutoAnnOff'), bOn = document.getElementById('btnAutoAnnOn');
     if (bOff) bOff.classList.toggle('on', !on);
