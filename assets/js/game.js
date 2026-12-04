@@ -2533,12 +2533,15 @@ if(!BRANCH)for(const k of ['I','J'])TRACKS.push({k,off:s2=>TK[k].off(s2),a:STATI
 if(MINI){const st=STATIONS[CFG.mini.loop];TRACKS.push({k:'B',off:sepB,a:st.s-PBof(st)-170,b:st.s+PF+170});} /* 行き違い用の線路 */
 if(B3)for(const st of STATIONS){if(st.cls!=='Q'&&st.cls!=='T')continue;const a=platMid(st)-platHalf(st)-150,b=platMid(st)+platHalf(st)+150; /* 副本線（分岐して戻る） */
   TRACKS.push({k:'SA',off:s=>-sidDev(s),a,b});TRACKS.push({k:'SB',off:s=>sepB(s)+sidDev(s),a,b});}
-/* v2.6.3：天宮高架線 2面4線駅の前後（天宮寄り・反対寄り）の両渡り線を描画。
-   A↔C（左の島の副本線と中線）・B↔D（右の島）・C↔D（中線どうしのシーサスクロッシング）。 */
-if(B3)for(const st of STATIONS){if(st.cls!=='Q')continue;const A=s=>-sidDev(s),Cc=s=>0,Dd=s=>sepB(s),Bb=s=>sepB(s)+sidDev(s),s0=st.s;
-  const seg=(a,b,oa,ob)=>{if(a<1||b>L-1)return;TRACKS.push({k:'XB',cross:true,a,b,off:s=>{const t=clamp((s-a)/Math.max(1,b-a),0,1);return oa(s)+(ob(s)-oa(s))*t;}});};
-  for(const [a,b] of [[s0-520,s0-200],[s0+200,s0+520]]){seg(a,b,A,Cc);seg(a,b,Bb,Dd);}
-  for(const [a,b] of [[s0-350,s0-150],[s0+150,s0+350]])seg(a,b,Cc,Dd);}
+/* v2.6.4：天宮高架線 2面4線駅の前後（天宮寄り・反対寄り）の両渡り線。
+   4番線A・3番線C は駅の外では同じ1本の線路、1番線B・2番線D も同じ1本の線路なので、
+   駅の両端に C↔D の渡り線を1本ずつ置けば、どの番線からでも反対側の番線へ渡れる。
+   以前は A↔C・B↔D という「駅の外では同じ位置の線路どうしをつなぐ」線を重ねて描いていたため、
+   本線の上に線路・枕木が二重に重なって見えていた（両渡り線がおかしい原因）。 */
+if(B3)for(const st of STATIONS){if(st.cls!=='Q')continue;const s0=st.s,Cc=s=>TK.C.off(s),Dd=s=>TK.D.off(s);
+  const seg=(a,b,oa,ob)=>{if(a<1||b>L-1)return;TRACKS.push({k:'XB',cross:true,a,b,off:s=>{const t=smooth(a,b,s);return oa(s)+(ob(s)-oa(s))*t;}});};
+  seg(s0-360,s0-200,Cc,Dd); /* 天宮寄り：C→D */
+  seg(s0+200,s0+360,Dd,Cc); /* 反対寄り：D→C */}
 for(const cp of CITYPAIRS){const st=STATIONS[cp.ci];TRACKS.push({k:'E2',off:cp.t1,a:st.s-662,b:st.s+538});TRACKS.push({k:'E2',off:cp.t2,a:st.s-662,b:st.s+538});}
 if(BRANCH&&!MINI){const mk=(a,b,rev)=>({k:'X',off:s=>sepB(s)*clamp(rev?(b-s)/(b-a):(s-a)/(b-a),0,1),a,b});const s0=STATIONS[0],sN=STATIONS[NST-1];
   TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,false));TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,true)); /* 両渡り（シーサスクロッシング） */
@@ -2569,6 +2572,8 @@ const serves=(st,k)=>{if(DIASH==='change'&&!BRANCH){
   /* 変更ダイヤ：快速が特急並みの停車駅になる。特急は常に汐見駅と主要駅のみ */
   if(k==='C'||k==='D')return st.cls==='M'||st.cls==='X'||(st.cls==='R'&&st.i%2===0);
   if(k==='G'||k==='H')return st.i===0||st.cls==='M';}
+  /* v2.6.4：天宮高架線の2面4線駅では中線（C・D）にもホームがあるので、そこにも乗客を並べる */
+  if(B3&&st&&st.cls==='Q'&&(k==='C'||k==='D'))return true;
   return k==='A'||k==='B'?true:(k==='C'||k==='D')?(BRANCH?false:st.cls!=='L'):(k==='E'||k==='F')?(st.cls==='M'||st.cls==='X'):(k==='G'||k==='H')?(!BRANCH&&(st.i===0||st.cls==='M')):(k==='I'||k==='J')?(!BRANCH&&st.i===0):false;};
 const KIND={A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local'};
 const PARTNER={A:'C',C:'A',B:'D',D:'B'};
@@ -7707,7 +7712,11 @@ const lastStop=()=>G.list?G.list.length-1:Infinity;
 /* ===== v2.6.3：天宮高架線 2面4線駅（Q）の番線選択・中線入線・折り返し =====
    1番線＝B（天宮行きの通過線）／2番線＝D（天宮行きの中線）／3番線＝C（峰月行きの中線）／4番線＝A（峰月行きの通過線）。
    天宮行きは1・2・3番線、峰月行きは2・3・4番線から選べる。1/4番線はそのまま進行、
-   3番線（天宮行き）・2番線（峰月行き）は必ず折り返し、2番線（天宮行き）・3番線（峰月行き）は折り返すかそのままかを選べる。 */
+   3番線（天宮行き）・2番線（峰月行き）は必ず折り返し、2番線（天宮行き）・3番線（峰月行き）は折り返すかそのままかを選べる。
+   v2.6.4：折り返しは終点駅とまったく同じ仕組み（ホームに出て反対側の先頭車両の運転室に戻ると折り返す＝turnaround）に統一。
+   入線・出発時の転線は、駅の両端に描いた C↔D の両渡り線（B3_X0〜B3_X1）の上を通るようにした。 */
+const B3_X0=200,B3_X1=360; /* 両渡り線（C↔D）の区間：駅中心から200〜360m */
+function b3SideKey(k){return (k==='A'||k==='C')?'L':'R';} /* 駅の外で同じ線路になる組：A=C（左）、B=D（右） */
 function b3PlatKey(plat){return ({1:'B',2:'D',3:'C',4:'A'})[plat]||null;}
 function b3Allowed(dir){return dir<0?[1,2,3]:[2,3,4];}
 function b3Through(dir){return dir<0?1:4;}
@@ -7722,19 +7731,27 @@ function b3OffFor(k,s){return TK[k]?TK[k].off(s):0;}
 function b3OwnOff(s,base){
   const b=G&&G.b3;if(!B3||!b||b.state==='done')return base;
   const st=STATIONS[b.q];if(!st)return base;
-  if(b.state==='approach'||b.state==='at'){
-    const d=b.arrDir||G.dir,u=d*(st.s-s);
-    const target=b3OffFor(b.arrKey,s);
-  if(u>520)return base;
-    if(u>200)return target+(base-target)*smooth(200,520,u);
-    return target;
+  if(b.state==='approach'){
+    /* 駅の手前：駅から200〜360mの区間で、いま走っている線路（A／B）から入線する番線（A〜D）へ渡る。
+       A=C・B=D なので、左右が同じ側なら転線なし、反対側なら C↔D の両渡り線の上を渡る。 */
+    const u=(b.arrDir||G.dir)*(st.s-s);
+    if(u>B3_X1)return base;
+    if(u>B3_X0){
+      const from=base,to=b3OffFor(b.arrKey,s);
+      if(b3SideKey(G.key)===b3SideKey(b.arrKey))return to; /* 同じ側：そのまま線路が分かれるだけ */
+      return to+(from-to)*smooth(B3_X0,B3_X1,u);
+    }
+    return b3OffFor(b.arrKey,s);
   }
-  if(b.state==='depart'){
-    const d2=-(b.arrDir||G.dir),u2=d2*(st.s-s);
-    const from=b3OffFor(b.turnFrom||b.arrKey,s),to=b3OffFor(b.depKey||b.arrKey,s);
-    if(u2<=120)return from;
-    if(u2>=420)return to;
-    return from+(to-from)*smooth(120,420,u2);
+  if(b.state==='at'||b.state==='depart'){
+    /* 駅を出るとき：駅を出て200〜360mでもとの線路（折り返したときは反対方面の線路）へ
+       両渡り線の上を通って戻る。停車中・出発直後は入線した番線の線路のまま。 */
+    const u2=G.dir*(s-st.s);
+    const from=b3OffFor(b.arrKey,s);
+    const to=b.turned?b3OffFor(b.depTo||b.arrKey,s):base;
+    if(u2<B3_X0)return from;
+    if(u2<=B3_X1)return from+(to-from)*smooth(B3_X0,B3_X1,u2);
+    return to;
   }
   return base;
 }
@@ -7759,7 +7776,7 @@ function b3SetPlan(st,plat,turn){
   const allowed=b3Allowed(G.dir);if(!allowed.includes(plat))return;
   const mode=b3TurnMode(plat,G.dir);
   if(mode==='forced')turn=true;else if(mode==='none')turn=false;
-  G.b3={q:st.i,plat,arrDir:G.dir,arrKey:b3PlatKey(plat),turn:!!turn,depKey:b3DepKey(plat,G.dir,!!turn),state:'approach',turned:false};
+  G.b3={q:st.i,plat,arrDir:G.dir,arrKey:b3PlatKey(plat),turn:!!turn,depKey:b3DepKey(plat,G.dir,!!turn),depTo:(G.dir>0?'C':'D'),state:'approach',turned:false};
   G.b3Asked=st.i;
   try{closeB3Panel();}catch(e){}
   try{toast('🚉 '+st.name+'駅は '+plat+'番線に入線します'+(turn?'（折り返し）':''),'ok');}catch(e){}
@@ -7787,25 +7804,8 @@ function openB3Panel(st){
   const a=document.getElementById('b3Auto');if(a)a.onclick=()=>b3SetPlan(st,b3Through(G.dir),false);
   el.querySelectorAll('[data-b3p]').forEach(b=>b.onclick=()=>b3SetPlan(st,+b.dataset.b3p,b.dataset.b3t==='1'));
 }
-function b3Turn(){
-  const b=G.b3;if(!b||!B3||b.turned)return;
-  const st=STATIONS[b.q],oldDir=G.dir;if(!st)return;
-  b.turned=true;b.turnFrom=G.trackKey||b.arrKey;b.depKey=b3DepKey(b.plat,oldDir,true);b.state='depart';
-  G.key=({A:'B',B:'A'})[G.key]||G.key;G.mainKey=G.key;G.dir=-oldDir;
-  G.list=(G.list||[]).slice().reverse();
-  G.s=mod(G.s-oldDir*(carsFor(G.key)*CARL),L);
-  const idx=G.list.indexOf(b.q);G.atStation=idx>=0?idx:0;G.nv=G.atStation;G.depCheck=null;G.v=0;G.flowV=G.atStation;G.flowPending=false;G.lastDepSt=null;
-  G.route=LINE_ID==='branch3'?(G.dir>0?'b3u':'b3d'):G.route;
-  G.trackKey=b.depKey;
-  ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;try{drawOwnDest();}catch(e){}
-  if(OWNAI&&OWNAI.insideSet)releaseInterior(OWNAI);
-  try{ownTrain.cars.reverse();ownTrain.rev=!ownTrain.rev;addLights(ownTrain);}catch(e){}
-  try{relayoutLean();}catch(e){}
-  const lsNew=localSide(st);
-  if(G.door&&(G.door.state==='open'||G.door.state==='opening')){G.door.local=lsNew;G.door.side=lsNew*G.dir;try{setDoors(ownTrain,G.door.side,G.door.frac);}catch(e){}}
-  else{G.door={state:'closed',frac:0,side:-1,local:-1};try{setDoors(ownTrain,-1,0);}catch(e){}}
-  try{toast('🔁 '+st.name+'駅で折り返しました → '+(G.dir>0?'峰月':'天宮')+'行き','ok');}catch(e){}
-  setTimeout(()=>{try{if(G.phase==='play')triggerNextStationAnnounce('next');}catch(e){}},700);
+function b3Turn(){ /* 折り返しは終点駅と同じ turnaround() を使う（ここは旧・自動折り返しの入口） */
+  const b=G.b3;if(!b||!B3||b.turned)return;try{turnaround();}catch(e){}
 }
 function b3WrongWay(){return !!(B3&&G&&G.b3&&G.trackKey&&TK[G.trackKey]&&TK[G.trackKey].dir!==G.dir&&G.b3.state!=='done');}
 function sigTrackKey(){return (B3&&G&&G.trackKey&&TK[G.trackKey])?G.trackKey:G.key;}
@@ -7814,8 +7814,9 @@ function b3Update(dt){
   if(!G.b3){const q=b3StationBefore();if(q&&G.b3Asked!==q.i){G.b3Asked=q.i;openB3Panel(q);}return;}
   const b=G.b3,st=STATIONS[b.q];if(!st)return;
   if(b.state==='approach'&&!G.trackKey&&G.atStation===null&&Math.abs(sdiff(G.s,st.s))<560)G.trackKey=b.arrKey;
-  if(b.state==='approach'&&G.atStation!==null&&stOf(G.atStation)===st){b.state='at';G.trackKey=b.arrKey;}
-  if(b.state==='at'&&b.turn&&!b.turned&&G.v<0.05){b.turnTimer=(b.turnTimer||0)+dt;if(b.turnTimer>1.1){try{b3Turn();}catch(e){}}}
+  if(b.state==='approach'&&G.atStation!==null&&stOf(G.atStation)===st){b.state='at';G.trackKey=b.arrKey;
+    /* v2.6.4：折り返しは終点駅と同じ。ホームに出て反対側の先頭車両の運転室へ移動してもらう */
+    if(b.turn&&!b.turned&&!b.told){b.told=true;try{toast('🔁 折り返し：扉を開けてホームに出て、反対側の先頭車両の運転室へ移動してください','info');}catch(e){}}}
   if((b.state==='depart'||b.state==='at')&&Math.abs(sdiff(G.s,st.s))>720){b.state='done';G.trackKey=null;G.b3=null;G.b3Asked=null;}
 }
 
@@ -8340,11 +8341,17 @@ function broadcast(n,sys){if(G.phase!=='play')return;if(annDeadhead()){toast('�
   toast('放送：'+tag,'info');setTimeout(()=>playGuide(soundKey),900);} /* チャイムの後に声 */
 function turnaround(){
   const oldDir=G.dir,st0=STATIONS[G.list[G.list.length-1]];
+  /* v2.6.4：天宮高架線の2面4線駅での折り返しも、終点駅とまったく同じこの処理で行う。
+     列車は入線した番線（C／D）の線路に泊まったまま、運転台と進行方向だけを反対にする。 */
+  const b3t=(B3&&G.b3&&G.b3.turn&&!G.b3.turned)?G.b3:null;
   const nk={A:'B',B:'A',C:'D',D:'C',E:'F',F:'E',G:'H',H:'G'}[G.key]||'A';G.key=nk;G.mainKey=nk;G.dir=TK[nk].dir;G.list=G.list.slice().reverse();G.said={};G.asked=false;
-  const st=STATIONS[G.list[0]]||st0;
+  const st=b3t?STATIONS[b3t.q]:(STATIONS[G.list[0]]||st0);
+  if(b3t)G.trackKey=b3t.arrKey;
   /* 電車をワープさせず、今の最後尾の先頭位置を新しい先頭位置にする */
   G.s=mod(G.s-oldDir*(carsFor(G.key)*CARL),L);
-  G.v=0;G.atStation=0;G.nv=1;G.depCheck=null;G.lastDepSt=null;G.flowV=(G.flowV>=0?0:-1);G.depAt=G.s;
+  let atI=0;
+  if(b3t){const i=G.list.indexOf(b3t.q);atI=i>=0?i:0;}
+  G.v=0;G.atStation=atI;G.nv=atI+1;G.depCheck=null;G.lastDepSt=null;G.flowV=(G.flowV>=0?atI:-1);G.depAt=G.s;
   G.route=Object.keys(SERVICES).find(id=>SERVICES[id].line===CFG.id&&SERVICES[id].key===nk&&SERVICES[id].kind==='branch')||(nk==='A'?'bu':'bd');
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;drawOwnDest();planFrom(nowMs()+20000);
   if(OWNAI&&OWNAI.insideSet)releaseInterior(OWNAI);ownTrain.cars.reverse();ownTrain.rev=!ownTrain.rev;addLights(ownTrain);relayoutLean(); /* 最後尾だった車両が先頭に */
@@ -8356,6 +8363,7 @@ function turnaround(){
   }else{
     G.door={state:'closed',frac:0,side:-1,local:-1};G.flowPending=false;setDoors(ownTrain,G.door.side,0);
   }
+  if(b3t){b3t.turned=true;b3t.depFrom=b3t.arrKey;b3t.depTo=(G.dir>0?'C':'D');b3t.state='depart';}
   const b=boundFor();toast('折り返し → '+b.jn+'（発車メロディを鳴らして発車できます）','ok');setTimeout(()=>sayJE('折り返し、'+b.ja+'です。','This train is now '+b.en+'.'),300);
 }
 /* 手動運転（港見支線・手動切替）：マスコン・ブレーキ。停止信号の直前で止まらないとATSの非常ブレーキ */
@@ -8383,13 +8391,13 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
   }
   const lim=(limitFor(G.key,G.s)||99);if(G.v*3.6>lim+5){if(!G.ovT||nowMs()-G.ovT>4000){G.ovT=nowMs();toast('速度超過（制限 '+lim+'km/h）','warn');}}updMascon();}
 function beepATS(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=880;g.gain.setValueAtTime(0.15,t);g.gain.setValueAtTime(0,t+0.6);o.connect(g);g.connect(master);o.start(t);o.stop(t+0.65);}
-function setMNotch(n){if(!G.manual&&!G.manualOverride)return;if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しの準備中です','warn');return;}if(n>0&&G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}G.mnotch=clamp(n,-8,5);if(G.door&&G.door.state!=='closed'&&G.mnotch>0){G.mnotch=0;toast('扉を閉めてから発車してください','warn');}updMascon();}
+function setMNotch(n){if(!G.manual&&!G.manualOverride)return;if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}if(n>0&&G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}G.mnotch=clamp(n,-8,5);if(G.door&&G.door.state!=='closed'&&G.mnotch>0){G.mnotch=0;toast('扉を閉めてから発車してください','warn');}updMascon();}
 function updMascon(){const e=document.getElementById('mascon');if(!e)return;e.classList.toggle('hide',(!G.manual&&!G.manualOverride)||G.walkOn||G.lean||G.phase!=='play');const n=G.mnotch;
   const lb=document.getElementById('mcVal');if(lb){lb.textContent=n>0?'P'+n:n===0?'N':n===-8?'EB':'B'+(-n);lb.style.color=n>0?'#7fe3a0':n===0?'#fff':'#ff8a80';}
   const sp=document.getElementById('mcSpd');if(sp)sp.textContent=Math.round(G.v*3.6)+' km/h';}
 function toggleATO(){
   if(G.phase!=='play')return;
-  if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しの準備中です','warn');return;}
+  if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}
   if(G.depotRun){toast('入庫作業は手動運転です（マスコンで操作してください）','warn');return;}
   if(G.manual){toast('港見支線は手動運転です（マスコンで加速、ブレーキで減速）','info');return;}
   if(G.twoMan&&!G.condOK&&G.v<1&&(G.atStation!==null||G.depCheck!==null)&&!G.ato){toast('車掌からの合図がありません（ブザーを待ってください）','warn');return;}
@@ -10097,9 +10105,10 @@ function exitWalk(){if(!G.walkOn)return;
   const wasPlat=G.walkArea==='plat',wS=W.s;
   G.walkOn=false;G.walkArea=null;if(camera.parent)camera.parent.remove(camera);rig.add(camera);camera.layers.disable(1);camera.layers.enable(2);camera.position.copy(EYE_L.p);G.lookY=0;G.lookP=0;
   document.getElementById('walkUI').classList.add('hide');W.ptr.clear();W.mv.x=W.mv.y=0;
-  /* 終点：反対側の先頭車両の運転室の近くで長押し → 折り返して反対の運転室へ */
+  /* 終点・2面4線駅の折り返し：反対側の先頭車両の運転室の近くで長押し → 折り返して反対の運転室へ */
   let turned=false;
-  if(wasPlat&&BRANCH&&G.atStation!==null&&G.list&&G.atStation>=lastStop()){
+  const b3turnStop=!!(B3&&G.b3&&G.b3.turn&&!G.b3.turned&&G.atStation!==null&&stOf(G.atStation)===STATIONS[G.b3.q]);
+  if(wasPlat&&G.atStation!==null&&((BRANCH&&G.list&&G.atStation>=lastStop())||b3turnStop)){
     const rearS=G.s-G.dir*(carsFor(G.key)*CARL-4);
     if(Math.abs(sdiff(wS,rearS))<12){turnaround();turned=true;}
   }
