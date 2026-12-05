@@ -2576,6 +2576,9 @@ const serves=(st,k)=>{if(DIASH==='change'&&!BRANCH){
   if(B3&&st&&st.cls==='Q'&&(k==='C'||k==='D'))return true;
   return k==='A'||k==='B'?true:(k==='C'||k==='D')?(BRANCH?false:st.cls!=='L'):(k==='E'||k==='F')?(st.cls==='M'||st.cls==='X'):(k==='G'||k==='H')?(!BRANCH&&(st.i===0||st.cls==='M')):(k==='I'||k==='J')?(!BRANCH&&st.i===0):false;};
 const KIND={A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local'};
+/* v2.6.7：天宮高架線は快速を廃止して各駅停車のみ。2面4線駅の中線（C・D）も「普通」として扱い、
+   発車標・案内板・乗客モードののりば表示に「快速」が残らないようにする（快速の乗り場があったというご報告）。 */
+if(B3){KIND.C='local';KIND.D='local';}
 const PARTNER={A:'C',C:'A',B:'D',D:'B'};
 const partnerAt=(st,k)=>isM(st)?({C:'E',E:'C',D:'F',F:'D'})[k]:PARTNER[k]; // who arrives across the island
 const PLATNO={A:1,C:2,E:3,F:4,D:5,B:6,I:13,J:14};
@@ -6348,29 +6351,46 @@ function buildCameraFans(heavy,posS,nearList){
   const add=(s,o,y,ry,kind)=>{try{const p=cameraFanMesh(kind);p.position.copy(offs(s,o,y));p.rotation.y=ry;p.layers.mask=1;grp.add(p);}catch(e){}};
   const list=(nearList&&nearList.length)?nearList.map(i=>STATIONS[i]).filter(Boolean):STATIONS;
   const baseS=(posS==null)?(G?G.s:STATIONS[0].s):posS;
+  /* v2.6.7：人が実際に立つ位置（s）でのホーム端を毎回求める。
+     2面4線（Q）・通過線（T）の駅は、駅の中心から離れると副本線が本線へ寄って
+     島の幅が変わるため、駅中心の値で置くと端の人が線路側にはみ出していた。 */
+  const rangeAt=(st,k,s)=>{let r=null;try{r=platRange(st,k);}catch(e){return null;}
+    if(BRANCH&&(st.cls==='Q'||st.cls==='T')){const dv=sidDev(s),q=(k==='A'||k==='C');
+      if(st.cls==='Q')return q?[-dv+1.72,-1.72]:[sepB(s)+1.72,sepB(s)+dv-1.72];
+      return q?[-dv-7.2,-dv-1.72]:[sepB(s)+dv+1.72,sepB(s)+dv+7.2];}
+    return r;};
+  /* その位置の線路の中心（撮り鉄を線路の上に置かないための判定） */
+  const railOffs=s=>{const a=[];for(const k of ['A','B','C','D','E','F','G','H','I','J'])if(TK[k]){try{a.push(TK[k].off(s));}catch(e){}}
+    for(const t of TRACKS){if(t.yard||t.cross)continue;if(t.a!=null&&s<t.a)continue;if(t.b!=null&&s>t.b)continue;try{a.push(ov(t.off,s));}catch(e){}}
+    for(const cp of CITYPAIRS){try{a.push(cp.t1(s),cp.t2(s));}catch(e){}}
+    return a;};
+  const offTrack=(s,o)=>railOffs(s).every(t=>Number.isFinite(t)&&Math.abs(t-o)>3.1);
+  /* ホーム上の立ち位置：線路側の端から内側へ入れる（線路へのはみ出し・めり込みを防ぐ） */
+  const platSpot=(st,key,s,inset)=>{const rr=rangeAt(st,key,s);if(!rr)return null;
+    const lo=Math.min(rr[0],rr[1]),hi=Math.max(rr[0],rr[1]),w=hi-lo;if(w<1.3)return null;
+    const base=TK[key]?TK[key].off(s):(lo+hi)/2;const toP=Math.sign((lo+hi)/2-base)||1;
+    const edge=toP>0?lo:hi;let o=edge+toP*Math.min(inset,Math.max(0.5,w-0.95));
+    o=clamp(o,lo+0.45,hi-0.45);
+    return Number.isFinite(o)?{o,toP}:null;};
   for(const st of list){
-    const key=physKey((B3&&G.trackKey)?G.trackKey:'A',st.s);let r=null;try{r=platRange(st,key);}catch(e){continue;}
-    if(!r&&key!=='A'){try{r=platRange(st,'A');}catch(e){}}
-    if(!r)continue;
-    const base=TK[key]?TK[key].off(st.s):0;
-    const nearEdge=Math.abs(r[0]-base)<Math.abs(r[1]-base)?r[0]:r[1];
-    const toPlat=Math.sign(((r[0]+r[1])/2-base))||1;
+    const key=physKey((B3&&G.trackKey)?G.trackKey:'A',st.s);
     const sMin=st.s-PBof(st)+3.5,sMax=st.s+PF-3.5;
     const major=isMajorStation(st);
     for(const side of [-1,1]){
       const sEnd=side<0?sMin:sMax,t=P(sEnd)[2];
-      const facing=toPlat>0?(-t-Math.PI/2):(-t+Math.PI/2); /* 線路の方を向く */
       const n=heavy?(major?5:3):(major?2:1);
       for(let j=0;j<n;j++){
-        const o=nearEdge+toPlat*(1.0+0.42*(j%3))-side*0.35*(j%2);
-        add(clamp(sEnd-side*(j*1.6),sMin,sMax),o,PH,facing+(j%2?0.18:-0.12),j%5===4?'raise':'stand');
+        const s=clamp(sEnd-side*(j*1.6),sMin,sMax),sp=platSpot(st,key,s,0.85+0.42*(j%3));if(!sp)continue;
+        const facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2); /* 線路の方を向く */
+        add(s,sp.o,PH,facing+(j%2?0.18:-0.12),j%5===4?'raise':'stand');
       }
-      if(heavy){const ln=major?2:1;for(let j=0;j<ln;j++)add(clamp(sEnd-side*(1.0+j*2.8),sMin,sMax),nearEdge,PH,facing,'lean');}
+      if(heavy){const ln=major?2:1;for(let j=0;j<ln;j++){const s=clamp(sEnd-side*(1.0+j*2.8),sMin,sMax),sp=platSpot(st,key,s,1.05);
+        if(sp){const facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2);add(s,sp.o,PH,facing,'lean');}}}
     }
-    if(heavy||major){ /* ホームドア・柵から身を乗り出して撮る */
+    if(heavy||major){ /* ホームドア・柵から身を乗り出して撮る（体が線路側へ出ない位置） */
       const n=heavy?(major?3:2):1,mid=platMid(st);
-      for(let j=0;j<n;j++){const s=clamp(mid+[-6.3,0,6.3][j%3]+(j>2?1.3:0),sMin,sMax);const t=P(s)[2];const facing=toPlat>0?(-t-Math.PI/2):(-t+Math.PI/2);
-        add(s,nearEdge,PH,facing,'lean');}
+      for(let j=0;j<n;j++){const s=clamp(mid+[-6.3,0,6.3][j%3]+(j>2?1.3:0),sMin,sMax),sp=platSpot(st,key,s,1.0);
+        if(sp){const t=P(s)[2],facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2);add(s,sp.o,PH,facing,'lean');}}
     }
   }
   if(heavy){ /* 線路沿いの撮影地にも三脚・カメラを置く（地上区間のみ） */
@@ -6378,7 +6398,11 @@ function buildCameraFans(heavy,posS,nearList){
       const s=mod(baseS+i*380+(BRANCH?0:0),L);
       if(!hasTrack(s)||Math.abs(Yat(s))>0.35)continue;
       if(STATIONS.some(st=>Math.abs(sdiff(platMid(st),s))<platHalf(st)+20))continue;
-      const o=(TK.A?TK.A.o:0)+9.8,t=P(s)[2];
+      /* v2.6.7：一番外側の線路から十分離れた空き地へ（以前は線路と同じ位置に立っていた） */
+      let o=0;try{const rs=railOffs(s);o=Math.max(...rs.filter(Number.isFinite))+8.0;}catch(e){continue;}
+      for(let g=0;g<10&&!offTrack(s,o);g++)o+=2.5;
+      if(!offTrack(s,o))continue;
+      const t=P(s)[2];
       add(s,o,0,-t-Math.PI/2,i%3===0?'tripod':'stand');
       if(i%2===0)add(s-6,o+1.4,0,-t-Math.PI/2,'raise');
     }
@@ -10372,8 +10396,8 @@ function platformsOf(st){const out=[],s=st.s-62;
   /* 側方ホームの階段は縁から3.4m内側（建設コードと同じ） */
   const sideStair=(lo,hi,towardNeg)=>towardNeg?Math.max(lo,hi)-3.4:Math.min(lo,hi)+3.4;
   if(MINI&&st.cls==='L'){add('のりば　'+nm('A')+'／'+nm('B'),['A','B'],platRange(st,'A'));}
-  else if(BRANCH&&st.cls==='Q'){const kA=serves(st,'C')?['A','C']:['A'],kB=serves(st,'D')?['D','B']:['B'];
-    add('1・2番線　'+nm('A')+'（各停・快速）',kA,platRange(st,'A'));add('3・4番線　'+nm('B')+'（快速・各停）',kB,platRange(st,'B'));}
+  else if(BRANCH&&st.cls==='Q'){const kA=serves(st,'C')?['A','C']:['A'],kB=serves(st,'D')?['D','B']:['B'];const kdTxt=B3?'各停':'各停・快速';
+    add('1・2番線　'+nm('A')+'（'+kdTxt+'）',kA,platRange(st,'A'));add('3・4番線　'+nm('B')+'（'+kdTxt+'）',kB,platRange(st,'B'));}
   else if(st.cls==='L'||st.cls==='T'&&BRANCH||(BRANCH&&st.cls!=='J'&&st.cls!=='I')){
     const rA=platRange(st,'A'),rB=platRange(st,'B');
     add((BRANCH?'1':PLATNO.A)+'番線　'+nm('A'),BRANCH&&serves(st,'C')?['A','C']:['A'],rA,sideStair(rA[0],rA[1],true));
@@ -11479,9 +11503,10 @@ function drawLED(led,k){const x=k.x,now=nowMs(),st=led.st,W=1024,H=288,ph=Math.f
   for(const a of OT){if(!a.key||a.state==='off')continue;const ak=physKey(a.key,st.s);if(!led.keys.includes(ak))continue;
     if(a.state==='dwell'&&a.stSt===st){list.push({D:0,key:a.key,dir:a.dir,dwell:true,dep:a.t<9.5&&a.t>3.0,tm:!!a.twoMan});continue;}
     const D=a.dir*sdiff(a.s,st.s+TK[a.key].so);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:a.key,dir:a.dir,tm:!!a.twoMan});}
-  if(!PAX&&G.phase==='play'){const ok=physKey(G.key,st.s);if(led.keys.includes(ok)){
-    if(G.atStation!==null&&stOf(G.atStation)===st)list.push({D:0,key:G.key,dir:G.dir,dwell:true,dep:!!G.promoOn,own:true,tm:!!G.twoMan});
-    else if(stOf(G.nv)===st){const D=stopDist(G.nv);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:G.key,dir:G.dir,own:true,tm:!!G.twoMan});}}}
+  if(!PAX&&G.phase==='play'){/* v2.6.7：天宮高架線の2面4線駅で中線（C・D）に入線しているときは、その番線の発車標にも自列車を出す */
+    const ok=(B3&&G.trackKey&&st.cls==='Q')?G.trackKey:physKey(G.key,st.s);if(led.keys.includes(ok)){
+    if(G.atStation!==null&&stOf(G.atStation)===st)list.push({D:0,key:ok,dir:G.dir,dwell:true,dep:!!G.promoOn,own:true,tm:!!G.twoMan});
+    else if(stOf(G.nv)===st){const D=stopDist(G.nv);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:ok,dir:G.dir,own:true,tm:!!G.twoMan});}}}
   list.sort((p,q)=>p.D-q.D);
   const spd=kk=>BRANCH?(LINE_ID==='branch5'?48:KIND[kk]==='rapid'?16:14):({local:15,rapid:19,ltd:24,exp:22})[KIND[kk]]||15;
   const rows=list.slice(0,3).map(e=>{const sec=e.D/spd(e.key)+(e.D>0?10:0),kd=KIND[e.key]||'local';
@@ -11489,7 +11514,7 @@ function drawLED(led,k){const x=k.x,now=nowMs(),st=led.st,W=1024,H=288,ph=Math.f
     return {e,t:now+sec*1000,kd,dest:dvo,cars:carsFor(e.key),gc:BRANCH?[]:greenCarsFor(e.key),min:Math.max(1,Math.round(sec/60)),soon:!e.dwell&&e.D<430};});
   { /* 3本先まで：まだ遠くて見えない電車は汐見駅ダイヤ（環状線）または運転間隔から時刻を出す */
     const last={};for(const r of rows)last[r.e.key]=Math.max(last[r.e.key]||0,r.t);let guard=0;
-    while(rows.length<3&&guard++<12){let best=null;for(const k of led.keys){if(!serves(st,k))continue;const h=hdwSec(k);if(h>7200)continue;const t=(!BRANCH&&st.i===0&&SHIOMI_TT[k])?nextShiomiDepMs(k,Math.max(now,(last[k]||now)+60000)):(last[k]||now)+h*1000;if(!best||t<best.t)best={k,t};}
+    while(rows.length<3&&guard++<12){let best=null;for(const k of led.keys){if(!serves(st,k))continue;if(B3&&(k==='C'||k==='D'))continue;/* v2.6.7：天宮高架線の中線は列車が来ないので、先の発車予測を出さない */const h=hdwSec(k);if(h>7200)continue;const t=(!BRANCH&&st.i===0&&SHIOMI_TT[k])?nextShiomiDepMs(k,Math.max(now,(last[k]||now)+60000)):(last[k]||now)+h*1000;if(!best||t<best.t)best={k,t};}
       if(!best)break;last[best.k]=best.t;const sec=(best.t-now)/1000;
       rows.push({e:{D:1e9,key:best.k,dir:TK[best.k].dir,tm:KIND[best.k]==='ltd'&&Math.floor(best.t/(hdwSec(best.k)*1000))%2===1},t:best.t,kd:KIND[best.k]||'local',dest:ledDestOf(st,best.k,TK[best.k].dir),cars:carsFor(best.k),gc:BRANCH?[]:greenCarsFor(best.k),min:Math.max(1,Math.round(sec/60)),soon:false});}
     rows.sort((a2,b2)=>a2.t-b2.t);rows.length=Math.min(rows.length,3);}
@@ -14734,6 +14759,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 51,
+        date: '2026/12/06',
+        sender: '名無し運転士さん',
+        q: '謎に天宮高架線の2面4線の駅で、削除されたはずの快速の乗り場があった',
+        a: 'ご報告ありがとうございます！天宮高架線の2面4線駅で、中線（2・3番線）の案内が「快速」のまま残っていた不具合を修正しました。\n天宮高架線は快速を廃止して各駅停車のみになっているため、2面4線駅の1〜4番線すべてを「普通」として表示するようにしました。駅の発車案内ディスプレイ・改札前の構内案内板・乗客モードののりば表示のどこにも「快速」は出ません。\n中線（2・3番線）に入線したときも、その番線の発車標に普通列車として案内が出るようにしています。ぜひ確認してみてください！'
+      },
       {
         id: 50,
         date: '2026/12/05',
