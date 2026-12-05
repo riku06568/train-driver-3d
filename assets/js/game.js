@@ -13301,9 +13301,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const pfSet=(txt,col)=>{if(!pfStatus)return;pfStatus.style.color=col||'#38bdf8';pfStatus.textContent=txt;};
       if(pfFrame)pfFrame.addEventListener('load',()=>{
         if(!pfPosted)return;pfPosted=false;
-        pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
-        const m=document.getElementById('pfMessage');if(m)m.value='';
-        ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
+        let done=false;
+        try{const d=pfFrame.contentDocument;done=!!(d&&d.getElementById&&d.getElementById('fbDone'));}catch(e){done=false;}
+        if(done){
+          pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
+          const m=document.getElementById('pfMessage');if(m)m.value='';
+          ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
+        }else{
+          pfSet('送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
+        }
         if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
       });
       pfForm.addEventListener('submit',(e)=>{
