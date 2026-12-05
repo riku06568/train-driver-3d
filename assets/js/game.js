@@ -13329,6 +13329,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           }else pfSet(msg||'送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
         };
         const hasFile=(()=>{for(const inp of pfForm.querySelectorAll('input[type=file]'))if((inp.files||[]).length)return true;return false;})();
+        /* 空のファイル欄は送信しない（FormSubmitが空のファイル項目で添付を落とすことがあるため） */
+        pfForm.querySelectorAll('input[type=file]').forEach(inp=>{if(!(inp.files||[]).length)inp.disabled=true;});
         if(hasFile){
           /* 添付があるときは通常のフォーム送信（multipart/form-data）。FormSubmitはこの方式でないとファイルが届かない。 */
           pfPosted=true;pfForm.submit();
