@@ -13332,9 +13332,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         /* 空のファイル欄は送信しない（FormSubmitが空のファイル項目で添付を落とすことがあるため） */
         pfForm.querySelectorAll('input[type=file]').forEach(inp=>{if(!(inp.files||[]).length)inp.disabled=true;});
         if(hasFile){
-          /* 添付があるときは通常のフォーム送信（multipart/form-data）。FormSubmitはこの方式でないとファイルが届かない。 */
-          pfPosted=true;pfForm.submit();
-          setTimeout(()=>{if(!pfPosted)return;pfPosted=false;done(false);},25000);
+          /* 添付があるときは通常のフォーム送信（multipart/form-data）を別タブへ。
+             FormSubmitはこの方式でないとファイルが届かない。 */
+          pfPosted=true;
+          const oldTarget=pfForm.target;
+          pfForm.target='_blank';
+          pfForm.submit();
+          setTimeout(()=>{pfForm.target=oldTarget;},800);
+          setTimeout(()=>{done(true);},1500);
           return;
         }
         const fd=new FormData(pfForm);
