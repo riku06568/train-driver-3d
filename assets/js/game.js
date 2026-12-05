@@ -13313,14 +13313,31 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
       });
       pfForm.addEventListener('submit',(e)=>{
-        if(!pfMsg()){e.preventDefault();pfSet('ご意見・ご相談を入力してください。','#ef4444');return;}
+        e.preventDefault();
+        if(!pfMsg()){pfSet('ご意見・ご相談を入力してください。','#ef4444');return;}
         let total=0;
         for(const inp of pfForm.querySelectorAll('input[type=file]')){for(const f of (inp.files||[]))total+=f.size;}
-        if(total>10*1024*1024){e.preventDefault();pfSet('添付ファイルは合計10MBまでです。数を減らすか、小さい画像にしてください。','#ef4444');return;}
-        pfPosted=true;
+        if(total>10*1024*1024){pfSet('添付ファイルは合計10MBまでです。数を減らすか、小さい画像にしてください。','#ef4444');return;}
         pfSet('送信しています…','#38bdf8');
         if(pfBtn){pfBtn.disabled=true;pfBtn.textContent='送信中...';}
-        setTimeout(()=>{if(pfBtn&&pfBtn.disabled){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}},9000);
+        const done=(ok,msg)=>{
+          if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
+          if(ok){
+            pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
+            const m=document.getElementById('pfMessage');if(m)m.value='';
+            ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
+          }else pfSet(msg||'送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
+        };
+        const fd=new FormData(pfForm);
+        fetch('https://formsubmit.co/ajax/77c0266b3c001f710fb0460bf4ef7d9e',{method:'POST',headers:{'Accept':'application/json'},body:fd})
+          .then(r=>r.json()).then(d=>{
+            if(String(d&&d.success)==='true')done(true);
+            else done(false,(d&&d.message)?('送信できませんでした：'+d.message):null);
+          })
+          .catch(()=>{ /* 通信エラー時は通常のフォーム送信（添付ファイル対応）に切り替える */
+            pfPosted=true;pfForm.submit();
+            setTimeout(()=>{if(!pfPosted)return;pfPosted=false;done(false);},20000);
+          });
       });
     }
   }
