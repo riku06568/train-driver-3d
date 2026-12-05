@@ -13328,16 +13328,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
             ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
           }else pfSet(msg||'送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
         };
+        const hasFile=(()=>{for(const inp of pfForm.querySelectorAll('input[type=file]'))if((inp.files||[]).length)return true;return false;})();
+        if(hasFile){
+          /* 添付があるときは通常のフォーム送信（multipart/form-data）。FormSubmitはこの方式でないとファイルが届かない。 */
+          pfPosted=true;pfForm.submit();
+          setTimeout(()=>{if(!pfPosted)return;pfPosted=false;done(false);},25000);
+          return;
+        }
         const fd=new FormData(pfForm);
         fetch('https://formsubmit.co/ajax/77c0266b3c001f710fb0460bf4ef7d9e',{method:'POST',headers:{'Accept':'application/json'},body:fd})
           .then(r=>r.json()).then(d=>{
             if(String(d&&d.success)==='true')done(true);
             else done(false,(d&&d.message)?('送信できませんでした：'+d.message):null);
           })
-          .catch(()=>{ /* 通信エラー時は通常のフォーム送信（添付ファイル対応）に切り替える */
-            pfPosted=true;pfForm.submit();
-            setTimeout(()=>{if(!pfPosted)return;pfPosted=false;done(false);},20000);
-          });
+          .catch(()=>{ pfPosted=true;pfForm.submit(); setTimeout(()=>{if(!pfPosted)return;pfPosted=false;done(false);},25000); });
       });
     }
   }
