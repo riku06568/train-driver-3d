@@ -6349,25 +6349,26 @@ function buildCameraFans(heavy,posS,nearList){
   const baseS=(posS==null)?(G?G.s:STATIONS[0].s):posS;
   for(const st of list){
     const key=physKey((B3&&G.trackKey)?G.trackKey:'A',st.s);let r=null;try{r=platRange(st,key);}catch(e){continue;}
+    if(!r&&key!=='A'){try{r=platRange(st,'A');}catch(e){}}
     if(!r)continue;
     const base=TK[key]?TK[key].off(st.s):0;
     const nearEdge=Math.abs(r[0]-base)<Math.abs(r[1]-base)?r[0]:r[1];
     const toPlat=Math.sign(((r[0]+r[1])/2-base))||1;
-    const half=Math.max(7,Math.min(PBof(st)/2-4,68));
+    const sMin=st.s-PBof(st)+3.5,sMax=st.s+PF-3.5;
     const major=isMajorStation(st);
     for(const side of [-1,1]){
-      const sEnd=st.s+side*half,t=P(sEnd)[2];
+      const sEnd=side<0?sMin:sMax,t=P(sEnd)[2];
       const facing=toPlat>0?(-t-Math.PI/2):(-t+Math.PI/2); /* 線路の方を向く */
       const n=heavy?(major?5:3):(major?2:1);
       for(let j=0;j<n;j++){
         const o=nearEdge+toPlat*(1.0+0.42*(j%3))-side*0.35*(j%2);
-        add(sEnd-side*(j*1.6),o,PH,facing+(j%2?0.18:-0.12),j%5===4?'raise':'stand');
+        add(clamp(sEnd-side*(j*1.6),sMin,sMax),o,PH,facing+(j%2?0.18:-0.12),j%5===4?'raise':'stand');
       }
-      if(heavy){const ln=major?2:1;for(let j=0;j<ln;j++)add(sEnd-side*(1.0+j*2.8),nearEdge,PH,facing,'lean');}
+      if(heavy){const ln=major?2:1;for(let j=0;j<ln;j++)add(clamp(sEnd-side*(1.0+j*2.8),sMin,sMax),nearEdge,PH,facing,'lean');}
     }
     if(heavy||major){ /* ホームドア・柵から身を乗り出して撮る */
-      const n=heavy?(major?3:2):1;
-      for(let j=0;j<n;j++){const s=st.s+[-6.3,0,6.3][j%3]+(j>2?1.3:0);const t=P(s)[2];const facing=toPlat>0?(-t-Math.PI/2):(-t+Math.PI/2);
+      const n=heavy?(major?3:2):1,mid=platMid(st);
+      for(let j=0;j<n;j++){const s=clamp(mid+[-6.3,0,6.3][j%3]+(j>2?1.3:0),sMin,sMax);const t=P(s)[2];const facing=toPlat>0?(-t-Math.PI/2):(-t+Math.PI/2);
         add(s,nearEdge,PH,facing,'lean');}
     }
   }
@@ -6375,7 +6376,7 @@ function buildCameraFans(heavy,posS,nearList){
     for(let i=-6;i<=6;i++){
       const s=mod(baseS+i*380+(BRANCH?0:0),L);
       if(!hasTrack(s)||Math.abs(Yat(s))>0.35)continue;
-      if(STATIONS.some(st=>Math.abs(sdiff(st.s,s))<PBof(st)+20))continue;
+      if(STATIONS.some(st=>Math.abs(sdiff(platMid(st),s))<platHalf(st)+20))continue;
       const o=(TK.A?TK.A.o:0)+9.8,t=P(s)[2];
       add(s,o,0,-t-Math.PI/2,i%3===0?'tripod':'stand');
       if(i%2===0)add(s-6,o+1.4,0,-t-Math.PI/2,'raise');
