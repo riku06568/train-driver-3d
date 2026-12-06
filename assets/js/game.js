@@ -3486,6 +3486,200 @@ function exitSignTex(st){
   });
   return st.__exSign;
 }
+/* ================= v2.6.9：駅前の街歩き・駅前バス停 ================= */
+/* 出口階段を降りた駅前広場から、街側（歩道・側道）へ歩ける範囲。
+   駅前広場の先の街区は「駅前広場」として建物のない平地になっているので、その中を散策できる。 */
+function streetGeom(st){
+  if(st.__stG)return st.__stG;
+  const G=exitPathGeom(st),PL=G.plaza,doorS=G.doorS;
+  try{
+  const stopS=PL.s0+5.4;
+  let roadC=roadOff(stopS,-1,1),ownRoad=false;
+  /* 街の側道が駅前広場のすぐ先にあるときはそれを使い、無い/離れすぎているときは広場の先に駅前通りを作る */
+  if(!cityHere(stopS)||!(roadC<PL.o1-17&&roadC>PL.o1-54)){roadC=PL.o1-30;ownRoad=true;}
+  const stopO=roadC+CITY.RW/2+2.0;
+  const blk=Math.floor((stopS-CITY.PH0)/CITY.BL)*CITY.BL+CITY.PH0;
+  let sMin=Math.max(blk+CITY.RW/2+2.5,doorS-95),sMax=Math.min(blk+CITY.BL-CITY.RW/2-2.5,doorS+95);
+  /* 駅前広場そのものは必ず歩けるようにする（街区の端に駅がある場合の保険） */
+  sMin=Math.min(sMin,PL.s0+0.2);sMax=Math.max(sMax,PL.s1-0.2);
+  if(sMax-sMin<30){sMin=doorS-45;sMax=doorS+45;}
+  const sea=isSea(stopS,stopO);
+  const O={doorS:doorS,plazaS0:PL.s0,plazaS1:PL.s1,fenceO:PL.o1,plazaO0:PL.o0,
+    gap0:PL.s0+1.6,gap1:PL.s0+4.6,sMin:sMin,sMax:sMax,oMin:stopO-2.3,oMax:PL.o0-0.3,
+    stopS:stopS,stopO:stopO,roadO:roadC,ownRoad:ownRoad,busOK:!sea};
+  if(sea){O.oMin=PL.o1-2.6;O.sMin=PL.s0+0.4;O.sMax=PL.s1-0.3;O.busOK=false;}
+  st.__stG=O;return O;
+  }catch(e){
+    /* 何かあっても従来どおり駅前広場の中だけ歩けた状態に戻す */
+    const O={doorS:G.doorS,plazaS0:PL.s0,plazaS1:PL.s1,fenceO:PL.o1,plazaO0:PL.o0,
+      gap0:PL.s0+1.6,gap1:PL.s0+4.6,sMin:PL.s0,sMax:PL.s1,oMin:PL.o1,oMax:PL.o0,
+      stopS:PL.s0+5.4,stopO:PL.o1-20,roadO:PL.o1-26.5,ownRoad:false,busOK:false};
+    st.__stG=O;return O;
+  }
+}
+/* 当たり判定（簡易）：矩形に入っていたら一番近い辺へ押し出す */
+function streetPush(s,o,box){
+  if(s>box[0]-0.3&&s<box[1]+0.3&&o>box[2]-0.3&&o<box[3]+0.3){
+    const d0=s-(box[0]-0.3),d1=(box[1]+0.3)-s,d2=(box[3]+0.3)-o,d3=o-(box[2]-0.3),m=Math.min(d0,d1,d2,d3);
+    if(m===d0)s=box[0]-0.3;else if(m===d1)s=box[1]+0.3;else if(m===d2)o=box[3]+0.3;else o=box[2]-0.3;
+  }
+  return [s,o];
+}
+/* バス停の標識（丸い標識＋駅名板） */
+function busStopSignTex(st){
+  return canvasTex(256,320,function(x,w,h){
+    x.clearRect(0,0,w,h);
+    x.fillStyle='#f7f6f1';x.beginPath();x.arc(w/2,92,86,0,Math.PI*2);x.fill();
+    x.strokeStyle='#12365e';x.lineWidth=10;x.stroke();
+    x.fillStyle='#14935f';x.beginPath();x.arc(w/2,92,70,0,Math.PI*2);x.fill();
+    x.fillStyle='#ffffff';x.fillRect(w/2-44,66,88,46);
+    x.fillStyle='#14935f';x.fillRect(w/2-36,74,30,22);x.fillRect(w/2+6,74,30,22);
+    x.fillStyle='#12365e';x.beginPath();x.arc(w/2-26,116,9,0,Math.PI*2);x.fill();x.beginPath();x.arc(w/2+26,116,9,0,Math.PI*2);x.fill();
+    x.fillStyle='#12365e';x.fillRect(8,190,w-16,104);
+    x.fillStyle='#ffffff';x.font='700 32px '+FONT;x.textAlign='center';x.textBaseline='middle';
+    x.fillText(st.name+'駅前',w/2,222);
+    x.fillStyle='#9fd0ff';x.font='700 19px '+FONT;x.fillText('バス停 / Bus Stop',w/2,262);
+  });
+}
+/* 時刻表 */
+function busTimetableTex(st){
+  return canvasTex(256,360,function(x,w,h){
+    x.fillStyle='#f8f7f2';x.fillRect(0,0,w,h);
+    x.fillStyle='#12365e';x.fillRect(0,0,w,54);
+    x.fillStyle='#ffffff';x.font='700 23px '+FONT;x.textAlign='center';x.textBaseline='middle';
+    x.fillText(st.name+'駅前',w/2,21);
+    x.fillStyle='#9fd0ff';x.font='700 15px '+FONT;x.fillText('時刻表 / Timetable',w/2,43);
+    x.textAlign='left';x.fillStyle='#1b2634';x.font='700 15px '+FONT;x.textBaseline='middle';
+    x.fillText('時',10,74);x.fillText('平日',58,74);x.fillText('土休日',166,74);
+    x.strokeStyle='#c8cdd4';x.beginPath();x.moveTo(0,86);x.lineTo(w,86);x.stroke();
+    x.font='500 14px '+FONT;
+    for(let k=0;k<15;k++){
+      const y2=104+k*16,a=(k*7+3)%60,b=(k*13+25)%60,c=(k*5+41)%60;
+      x.fillStyle='#2b3038';x.fillText(String(6+k),10,y2);
+      x.fillStyle='#1b2634';x.fillText((a<10?'0':'')+a+'  '+(b<10?'0':'')+b+'  '+(c<10?'0':'')+c,54,y2);
+      x.fillStyle='#4a5662';x.fillText(((b+8)%60<10?'0':'')+((b+8)%60)+'  '+((c+8)%60<10?'0':'')+((c+8)%60),164,y2);
+    }
+    x.fillStyle='#8a929a';x.font='500 11px '+FONT;x.fillText('汐見交通バス（架空）',8,h-8);
+  });
+}
+/* 行先案内板 */
+function busGuideTex(st){
+  const nx=STATIONS[(st.i+1)%NST].name,pv=STATIONS[(st.i+NST-1)%NST].name;
+  return canvasTex(512,180,function(x,w,h){
+    x.fillStyle='#f8f7f2';x.fillRect(0,0,w,h);
+    x.fillStyle='#14935f';x.fillRect(0,0,w,46);
+    x.fillStyle='#ffffff';x.font='700 24px '+FONT;x.textAlign='left';x.textBaseline='middle';
+    x.fillText('バス のりば案内',14,24);
+    x.fillStyle='#c8f5d8';x.font='700 16px '+FONT;x.textAlign='right';x.fillText(st.name+'駅前',w-14,24);
+    x.textAlign='left';x.fillStyle='#17202b';x.font='700 19px '+FONT;
+    x.fillText('1番のりば　'+nx+'駅・市役所方面',18,82);
+    x.fillText('　　　　　　'+pv+'団地・総合病院方面',18,118);
+    x.fillStyle='#4a5662';x.font='500 15px '+FONT;
+    x.fillText('2番のりば　汐見台・中央公園方面',18,156);
+  });
+}
+/* 駅前のバス停（標柱・屋根・ベンチ・時刻表・行先案内） */
+function buildBusStop(c,st,G){
+  const O=streetGeom(st);if(!O.busOK)return;
+  const S=O.stopS,Oo=O.stopO;
+  const mPost=cmat(c,lam(0x8a949e)),mDark=cmat(c,lam(0x2b3038)),mRoof=cmat(c,lam(0x2f7f5f)),
+    mBench=cmat(c,lam(0x9b6b3f)),mPad=cmat(c,new THREE.MeshBasicMaterial({color:0xb9b4a8,side:DS}));
+  const g=new THREE.Group();g.position.copy(offsG(S,Oo,0));g.rotation.y=-P(S)[2];addTo(c,g);
+  const add=function(w,h,d,mat,x,y,z){const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.set(x,y,z);g.add(m);return m;};
+  /* 舗装（歩道と広場をつなぐ） */
+  add(4.8,0.1,7.4,mPad,0.6,0.05,0);
+  /* 街の道路がない駅は、駅前広場の先に短い駅前通り（側道）をつくる */
+  if(O.ownRoad){
+    const mAs=cmat(c,lam(0x4a4e54)),mWh=cmat(c,new THREE.MeshBasicMaterial({color:0xdfe3e6})),mSw=cmat(c,lam(0x9a9c98));
+    const dx=O.roadO-Oo;   /* 停車位置から見た道路中心（ローカルx） */
+    add(9,0.06,240,mAs,dx,0.09,0);
+    add(2.2,0.16,240,mSw,dx-5.6,0.14,0);add(2.2,0.16,240,mSw,dx+5.6,0.14,0);
+    for(let z2=-108;z2<=108;z2+=9)add(0.16,0.07,3.2,mWh,dx,0.13,z2);
+  }
+  /* 屋根と支柱（+xが駅側＝奥、-xが道路側） */
+  const roof=add(2.8,0.14,5.2,mRoof,0.5,2.62,0);roof.rotation.z=-0.055;
+  for(const z2 of [-2.2,2.2])add(0.12,2.5,0.12,mPost,1.7,1.27,z2);
+  /* ベンチ */
+  add(0.42,0.09,2.2,mBench,1.2,0.46,0);
+  add(0.09,0.5,2.2,mBench,1.42,0.72,0);
+  for(const z2 of [-1,1])add(0.3,0.42,0.08,mDark,1.2,0.22,z2);
+  /* 標柱（丸い標識） */
+  const pole=new THREE.Mesh(boxGeo(0.1,2.7,0.1),mDark);pole.position.set(-0.5,1.35,-3.1);g.add(pole);
+  const sgn=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:busStopSignTex(st),transparent:true,alphaTest:0.35,side:DS}));
+  sgn.scale.set(0.86,1.08,1);sgn.position.set(-0.5,2.05,-3.14);g.add(sgn);
+  /* 時刻表 */
+  const tt=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:busTimetableTex(st),side:DS}));
+  tt.scale.set(0.86,1.2,1);tt.position.set(1.18,1.35,1.3);tt.rotation.y=-Math.PI/2;g.add(tt);
+  const ttf=new THREE.Mesh(boxGeo(0.06,1.34,1.0),mDark);ttf.position.set(1.24,1.35,1.3);g.add(ttf);
+  /* 行先案内 */
+  const gd=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:busGuideTex(st),side:DS}));
+  gd.scale.set(2.1,0.74,1);gd.position.set(1.16,2.02,-0.7);gd.rotation.y=-Math.PI/2;g.add(gd);
+}
+/* 路線バス（駅前の側道を走り、ときどきバス停に停車する） */
+var BUSV={grp:null,st:null,ph:'off',s:0,t:0,cv:null};
+function busMake(){
+  const g=new THREE.Group();
+  const white=lam(0xf2f4f0),green=lam(0x1f7a52),dark=lam(0x1b1d20),red=lam(0xc8322b),
+    glass=new THREE.MeshPhongMaterial({color:0x22303c,shininess:80,side:DS});
+  const body=new THREE.Mesh(boxGeo(2.4,1.9,10.2),white);body.position.y=1.75;g.add(body);
+  const low=new THREE.Mesh(boxGeo(2.46,0.55,10.24),green);low.position.y=0.62;g.add(low);
+  const roof=new THREE.Mesh(boxGeo(2.26,0.22,9.9),white);roof.position.y=2.79;g.add(roof);
+  for(const sx of [-1.21,1.21]){const w2=new THREE.Mesh(boxGeo(0.05,0.9,8.4),glass);w2.position.set(sx,2.0,0.2);g.add(w2);}
+  const fw=new THREE.Mesh(boxGeo(2.1,1.15,0.06),glass);fw.position.set(0,1.92,5.12);g.add(fw);
+  const rw=new THREE.Mesh(boxGeo(2.1,0.95,0.06),glass);rw.position.set(0,1.92,-5.12);g.add(rw);
+  /* 前面・側面の行先表示 */
+  const cv=mkCanvas(512,96);BUSV.cv=cv;
+  const dm=new THREE.MeshBasicMaterial({map:cv.tex,side:DS});
+  const d1=new THREE.Mesh(UNIT_PLANE,dm);d1.scale.set(1.9,0.36,1);d1.position.set(0,2.62,5.16);g.add(d1);
+  const d2=new THREE.Mesh(UNIT_PLANE,dm);d2.scale.set(1.5,0.28,1);d2.position.set(1.24,2.42,-1.8);d2.rotation.y=Math.PI/2;g.add(d2);
+  /* ドア（駅側） */
+  const dr=new THREE.Mesh(boxGeo(0.06,1.5,1.05),glass);dr.position.set(1.23,1.55,3.3);g.add(dr);
+  const dr2=new THREE.Mesh(boxGeo(0.06,1.5,0.95),glass);dr2.position.set(1.23,1.55,-2.6);g.add(dr2);
+  /* ヘッドライト・テールランプ */
+  for(const sx of [-0.78,0.78]){
+    const hl=new THREE.Mesh(boxGeo(0.42,0.2,0.06),new THREE.MeshBasicMaterial({color:0xfff4d8}));hl.position.set(sx,0.92,5.13);g.add(hl);
+    const tl=new THREE.Mesh(boxGeo(0.36,0.24,0.06),new THREE.MeshBasicMaterial({color:0xd8261a}));tl.position.set(sx,1.02,-5.13);g.add(tl);
+  }
+  /* 車輪 */
+  const wg=new THREE.CylinderGeometry(0.5,0.5,0.32,12);
+  for(const z2 of [-3.4,3.3])for(const sx of [-1.1,1.1]){
+    const wh=new THREE.Mesh(wg,dark);wh.rotation.z=Math.PI/2;wh.position.set(sx,0.5,z2);g.add(wh);
+  }
+  /* 行先幕（前面上部） */
+  g.visible=false;scene.add(g);BUSV.grp=g;
+  return g;
+}
+function busSetDest(st){
+  const cv=BUSV.cv;if(!cv)return;
+  const x=cv.x,w=cv.w,h=cv.h;
+  x.fillStyle='#0b1526';x.fillRect(0,0,w,h);
+  x.fillStyle='#ffb020';x.font='700 46px '+FONT;x.textAlign='center';x.textBaseline='middle';
+  x.fillText(st.name+'駅前',w/2,h/2);
+  cv.tex.needsUpdate=true;
+}
+function updRoadBus(dt,st){
+  const O=streetGeom(st);
+  if(!O.busOK){if(BUSV.grp)BUSV.grp.visible=false;return;}
+  if(!BUSV.grp)busMake();
+  if(BUSV.st!==st){BUSV.st=st;BUSV.ph='run';BUSV.s=O.stopS+110;BUSV.t=0;busSetDest(st);}
+  const grp=BUSV.grp;
+  if(BUSV.ph==='wait'){BUSV.t-=dt;grp.visible=false;if(BUSV.t<=0){BUSV.ph='run';BUSV.s=O.stopS+170;}return;}
+  grp.visible=true;
+  /* 駅側の車線を -s 方向（日本の左側通行）に走ってきて、バス停に停車する */
+  const d=BUSV.s-O.stopS;
+  if(BUSV.ph==='run'){
+    const v=d>40?11:clamp(d*0.55,0.9,11);BUSV.s-=v*dt;
+    if(BUSV.s<=O.stopS){BUSV.s=O.stopS;BUSV.ph='dwell';BUSV.t=8;}
+  }else if(BUSV.ph==='dwell'){
+    BUSV.t-=dt;if(BUSV.t<=0)BUSV.ph='go';
+  }else{
+    const v=Math.min(12,3+(O.stopS-BUSV.s)*0.35);BUSV.s-=v*dt;
+    if(BUSV.s<O.stopS-(O.ownRoad?112:230)){BUSV.ph='wait';BUSV.t=16;grp.visible=false;return;}
+  }
+  const o=O.roadO+2.1,rp=roadPose(BUSV.s,o,-1);
+  grp.position.set(rp.x,0.08,rp.z);grp.rotation.y=rp.yaw;
+}
+
 function buildStationExit(c,st){
   const G=exitPathGeom(st),B=G.B,doorS=G.doorS,wallO=G.wallO;
   /* 階段塔の中は屋根の影で暗くなるため、照明に左右されない明るい材質にする */
@@ -3544,7 +3738,20 @@ function buildStationExit(c,st){
   {const PL=G.plaza,pcs=(PL.s0+PL.s1)/2,pco=(PL.o0+PL.o1)/2,pw=PL.s1-PL.s0,pd=PL.o0-PL.o1;
     put(pd,0.24,pw,mPave,pcs,pco,0.02);                                                         /* 敷石 */
     put(pd,1.05,0.22,mFence,PL.s1,pco,0.52);                                                    /* +s側の柵 */
-    put(0.22,1.05,pd,mFence,pcs,PL.o1,0.52);                                                    /* 奥の柵 */
+    /* v2.6.9：奥の柵は街へ出られる開口部（約3m）をあけて2本に分ける（海に面する駅は閉じたまま） */
+    const SG=streetGeom(st);
+    if(SG.busOK){
+      const gA=SG.gap0,gB=SG.gap1;
+      put(0.22,1.05,gA-(PL.s0-0.9),mFence,((PL.s0-0.9)+gA)/2,PL.o1,0.52);
+      put(0.22,1.05,(PL.s1+0.9)-gB,mFence,(gB+(PL.s1+0.9))/2,PL.o1,0.52);
+      put(0.16,1.3,0.16,mDark,gA,PL.o1,0.65);put(0.16,1.3,0.16,mDark,gB,PL.o1,0.65);
+      pl(2.6,0.62,cmat(c,new THREE.MeshBasicMaterial({map:canvasTex(320,76,function(x,w,h){
+        x.fillStyle='#12365e';x.fillRect(0,0,w,h);x.fillStyle='#14935f';x.fillRect(0,h-5,w,5);
+        x.fillStyle='#ffffff';x.font='700 30px '+FONT;x.textAlign='center';x.textBaseline='middle';
+        x.fillText('街へ・バス停 →',w/2,h/2-2);}),side:DS})),((gA+gB)/2),PL.o1,2.15,faceSide((gA+gB)/2,1));
+    }else{
+      put(0.22,1.05,pd,mFence,pcs,PL.o1,0.52);
+    }
     put(0.22,1.05,pd,mFence,pcs,PL.o0,0.52);                                                    /* 駅側の柵 */
     /* 駅名と出口の案内板 */
     const sgS=PL.s1-1.7,sgO=PL.o0-1.5;
@@ -3553,9 +3760,11 @@ function buildStationExit(c,st){
     /* 街灯・ベンチ */
     put(0.14,3.6,0.14,mDark,PL.s0+0.8,PL.o1+1.0,1.8);
     put(0.7,0.16,0.34,mDark,PL.s0+0.55,PL.o1+1.0,3.62);
-    put(1.8,0.42,0.5,cmat(c,lam(0x8a6a45)),pcs-1.2,PL.o1+1.2,0.45);
-    put(0.1,0.42,0.5,mDark,pcs-0.35,PL.o1+1.2,0.62);
+    put(1.8,0.42,0.5,cmat(c,lam(0x8a6a45)),PL.s1-1.3,PL.o1+1.2,0.45);
+    put(0.1,0.42,0.5,mDark,PL.s1-2.15,PL.o1+1.2,0.62);
   }
+  /* v2.6.9：駅前のバス停（標柱・屋根・ベンチ・時刻表・行先案内） */
+  try{buildBusStop(c,st,G);}catch(e){console.warn(e);}
 }
 
 function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.concY:CONC_Y),H=3.4,om=(C.o0+C.o1)/2;
@@ -10263,6 +10472,7 @@ function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownT
   /* v2.5.3：出口階段・駅前広場は階段の中心線をたどる専用の歩行 */
   if(W.area==='exit'){W.moving=m>0.1;updExitWalk(dt,dx,dz);return;}
   if(W.area==='street'){W.moving=m>0.1;updStreetWalk(dt,dx,dz);return;}
+  if(BUSV.grp&&BUSV.grp.visible)BUSV.grp.visible=false;   /* v2.6.9：街歩き以外では駅前のバスを隠す */
   W.s+=dx*Math.sin(t)-dz*Math.cos(t);W.o+=dx*Math.cos(t)+dz*Math.sin(t);
   const rawS=W.s,rawO=W.o;
   if(W.area==='conc'){
@@ -10292,7 +10502,7 @@ function setWalkAreaUI(){
     const st=W.st,where=document.getElementById('paxWhere');
     if(where){
       if(W.area==='exit')where.innerHTML='<b>'+(st?st.name:'')+'</b>　出口の階段';
-      else if(W.area==='street')where.innerHTML='<b>'+(st?st.name:'')+'</b>　駅前広場（地上の出口）';
+      else if(W.area==='street')where.innerHTML='<b>'+(st?st.name:'')+'</b>　駅前広場・駅前通り（街）';
       else if(W.area==='conc')where.innerHTML='<b>'+(st?st.name:'')+'</b>　改札口・コンコース';
     }
     const btn=document.getElementById('exitGoBtn');
@@ -10328,11 +10538,11 @@ function backToConcourse(){
 function enterStreetFromExit(){
   const st=W.st;if(!st)return;
   const G=exitPathGeom(st);
-  W.area='street';W.exLat=0;W.exCool=performance.now()+600;
-  W.s=G.plaza.s0+0.7;W.o=G.oTop;
+  W.area='street';W.exLat=0;W.exCool=performance.now()+600;W.bsNote=false;
+  W.s=G.plaza.s0+0.9;W.o=G.oTop;
   const tt=P(W.s)[2];W.yaw=yawToDir(Math.sin(tt),Math.cos(tt));   /* +s側（駅前広場）を向く */
   const hint=document.getElementById('walkHint');
-  if(hint)hint.textContent='駅前広場：駅の階段へ戻るときは出口の扉から中へ（WASD／左スティック）';
+  if(hint)hint.textContent='駅前広場：柵の開口部（バス停側）から街の歩道へ出られます。改札口へは出口の扉から中へ（WASD／左スティック）';
   setWalkAreaUI();
   toast(st.name+'駅　地上の出口（駅前広場）','ok');
 }
@@ -10371,20 +10581,47 @@ function updExitWalk(dt,dx,dz){
 }
 function updStreetWalk(dt,dx,dz){
   const st=W.st;if(!st){exitWalk();return;}
-  const G=exitPathGeom(st),PL=G.plaza;
+  const G=exitPathGeom(st),SB=streetGeom(st);
   const t=P(W.s)[2];
   const ds=dx*Math.sin(t)-dz*Math.cos(t),doo=dx*Math.cos(t)+dz*Math.sin(t);
-  const s=clamp(W.s+ds,PL.s0,PL.s1),o=clamp(W.o+doo,PL.o1,PL.o0);
+  let s=W.s+ds,o=W.o+doo;
   /* 出口の扉へ戻ると階段を上がって改札口へ */
-  if(ds<-0.004&&Math.abs(s-(G.doorBottom.s+0.3))<1.0&&Math.abs(o-G.doorBottom.o)<1.1&&performance.now()>(W.exCool||0)){
+  if(ds<-0.004&&Math.abs(s-(G.doorBottom.s+0.3))<1.1&&Math.abs(o-G.doorBottom.o)<1.25&&performance.now()>(W.exCool||0)){
     W.area='exit';W.exU=G.total-0.6;W.exLat=0;W.exCool=performance.now()+600;
     const hint=document.getElementById('walkHint');if(hint)hint.textContent='出口の階段：そのまま進むと改札口へ戻ります';
     setWalkAreaUI();toast('階段を上がって改札口へ','info');return;
+  }
+  /* 駅前広場から街の歩道・側道まで歩ける範囲（v2.6.9） */
+  s=clamp(s,SB.sMin,SB.sMax);o=clamp(o,SB.oMin,SB.oMax);
+  /* 駅前広場の柵は開口部（街への出口）だけ通れる。開口部の柱にもめり込まない */
+  const f=SB.fenceO,inGap=(s>SB.gap0+0.4&&s<SB.gap1-0.4);
+  if(!inGap){
+    if(W.o>=f&&o<f+0.32)o=f+0.32;
+    else if(W.o<f&&o>f-0.32)o=f-0.32;
+  }else if(Math.abs(o-f)<0.9){
+    s=clamp(s,SB.gap0+0.4,SB.gap1-0.4);
+  }
+  /* 柵の内側（駅側）は駅前広場より手前へは入れない */
+  if(o>f-0.32&&s<SB.plazaS0+0.3)s=SB.plazaS0+0.3;
+  /* 階段塔・バス停（ベンチ・支柱）へのめり込みを防ぐ */
+  const tw=streetPush(s,o,[G.doorS-2.1,G.doorS+2.1,G.oFar-1.4,-38.2]);
+  s=tw[0];o=tw[1];
+  if(SB.busOK){
+    const b=streetPush(s,o,[SB.stopS-2.4,SB.stopS+2.4,SB.stopO+0.55,SB.stopO+2.1]);
+    s=b[0];o=b[1];
+    const p1=streetPush(s,o,[SB.stopS+2.7,SB.stopS+3.5,SB.stopO-0.85,SB.stopO-0.1]);
+    s=p1[0];o=p1[1];
   }
   W.s=s;W.o=o;G.s=s;
   const bob=W.moving?Math.sin(performance.now()*0.012)*0.022:0;
   camera.position.copy(offsG(s,o,1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);
   window.__AV_POS={s,o,y:0};
+  /* 駅前の路線バス（タイミングが合うとバス停に停車・発車） */
+  try{updRoadBus(dt,st);}catch(e){}
+  /* バス停に近づいたら一度だけ案内 */
+  if(SB.busOK&&!W.bsNote&&Math.abs(s-SB.stopS)<3.2&&Math.abs(o-SB.stopO)<3.4){
+    W.bsNote=true;toast('バス停「'+st.name+'駅前」','info');
+  }
   if(PAX||G.crew==='twoC')updAvatar(dt);
 }
 
@@ -14766,6 +15003,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 53,
+        date: '2026/12/06',
+        sender: '運転手30番さん',
+        q: '階段降りたら街に出れて駅前にバス停作ってください',
+        a: 'ご要望ありがとうございます！駅の出口階段を降りたあと、駅前広場の柵の開口部から街の歩道・側道へ出て散策できるようにし、駅前に「〇〇駅前」のバス停（屋根・ベンチ・時刻表・行先案内つき）を設置しました！タイミングが合うと路線バスがバス停に停まる様子も見られます。ぜひ降りて歩いてみてください！'
+      },
       {
         id: 52,
         date: '2026/12/06',
