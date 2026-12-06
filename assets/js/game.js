@@ -3581,9 +3581,21 @@ function busGuideTex(st){
 /* 駅前のバス停（標柱・屋根・ベンチ・時刻表・行先案内） */
 function buildBusStop(c,st,G){
   const O=streetGeom(st);if(!O.busOK)return;
-  const S=O.stopS,Oo=O.stopO;
+  const S=O.stopS,Oo=O.stopO,PL=G.plaza;
   const mPost=cmat(c,lam(0x8a949e)),mDark=cmat(c,lam(0x2b3038)),mRoof=cmat(c,lam(0x2f7f5f)),
     mBench=cmat(c,lam(0x9b6b3f)),mPad=cmat(c,new THREE.MeshBasicMaterial({color:0xb9b4a8,side:DS}));
+  /* 夜でも見える明るい舗装（駅前広場からバス停までの歩道） */
+  const mWalk=cmat(c,new THREE.MeshBasicMaterial({color:0x8f8c84,side:DS}));
+  const putc=function(w,h,d,mat,s2,o2,y){const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s2,o2,y));m.rotation.y=-P(s2)[2];addTo(c,m);return m;};
+  putc(Math.abs(PL.o1-Oo)+1.8,0.08,4.8,mWalk,(PL.o1+Oo)/2,S-2.2,0.11);
+  putc(3.0,0.1,44,mWalk,Oo-2.5,S,0.12);
+  /* 歩道の街灯 */
+  for(const ds2 of [-9,9]){
+    const s2=S+ds2,o2=Oo-2.9;
+    putc(0.1,4.2,0.1,mDark,s2,o2,2.1);
+    putc(0.9,0.12,0.24,mDark,s2,o2-0.45,4.2);
+    putc(0.44,0.12,0.2,cmat(c,new THREE.MeshBasicMaterial({color:0xfff3d0})),s2,o2-0.78,4.12);
+  }
   const g=new THREE.Group();g.position.copy(offsG(S,Oo,0));g.rotation.y=-P(S)[2];addTo(c,g);
   const add=function(w,h,d,mat,x,y,z){const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.set(x,y,z);g.add(m);return m;};
   /* 舗装（歩道と広場をつなぐ） */
