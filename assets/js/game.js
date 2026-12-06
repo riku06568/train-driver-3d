@@ -2110,7 +2110,8 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
       }
     }
   } else if (targetLine === 'loop') {
-    const cntMap = { A:8, B:8, C:6, D:6, E:4, F:4 };
+    /* v2.6.8：環状線のAI列車を増便（各停8→10・快速6→8・快特4→6、合計36→48本） */
+    const cntMap = { A:10, B:10, C:8, D:8, E:6, F:6 };
     const allK = ['A','B','C','D','E','F'];
     const cnt = cntMap[serviceKey] || 0;
     const kIdx = allK.indexOf(serviceKey);
@@ -6235,7 +6236,7 @@ function addCustomCrew(tr,two,avatar,crewMode){if(!tr||!tr.cars||tr.crew)return;
   const drv=new THREE.Mesh(drvGeo,upperMat);drv.position.set(XE,1.83-0.84,ZE+0.3-CARHALF);drv.rotation.y=Math.PI;c0.add(drv);tr.crew.push(drv);
   if(two){const cd=new THREE.Mesh(condGeo,upperMat);cd.position.set(0.35,1.16,CARHALF-1.35);cd.rotation.y=-0.6;if(condScale!==1)cd.scale.set(condScale,condScale,condScale);cL.add(cd);tr.crew.push(cd);}
   for(const m of tr.crew)m.layers.mask=c0.layers.mask;}
-const POOL_CNT_MAP={A:8,B:8,C:6,D:6,E:4,F:4};
+const POOL_CNT_MAP={A:10,B:10,C:8,D:8,E:6,F:6}; /* v2.6.8：環状線のAI列車を36本→48本へ増便 */
 const POOL_CNT=BRANCH?(LINE_ID==='branch4'?1:LINE_ID==='branch'?2:LINE_ID==='branch2'?4:LINE_ID==='branch3'?2:4):16; /* v2.5.3：紫雲地下線はご意見箱（運転手30番さん）の増便要望で3→4（+2本） */
 const TR_POOL={};
 for(const k of ALLK){POOL[k]=[];TR_POOL[k]=[];const nP=BRANCH?POOL_CNT:(POOL_CNT_MAP[k]||4);
@@ -14765,6 +14766,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 52,
+        date: '2026/12/06',
+        sender: '名無し運転士さん',
+        q: '環状線の3複線にもっと車両数を増やしてほしいです そっちのほうが運転してて楽しいかなと...',
+        a: 'ご意見ありがとうございます！環状線（三複線）を走るAI列車の本数を増やしました（各停8→10本・快速6→8本・快特4→6本、合計36本→48本）。前より並走やすれ違いが増えているので、ぜひ運転してみてください！'
+      },
       {
         id: 51,
         date: '2026/12/06',
