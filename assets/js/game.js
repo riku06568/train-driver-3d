@@ -3617,15 +3617,21 @@ function buildBusStop(c,st,G){
   for(const z2 of [-1,1])add(0.3,0.42,0.08,mDark,1.2,0.22,z2);
   /* 標柱（丸い標識） */
   const pole=new THREE.Mesh(boxGeo(0.1,2.7,0.1),mDark);pole.position.set(-0.5,1.35,-3.1);g.add(pole);
-  const sgn=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:busStopSignTex(st),transparent:true,alphaTest:0.35,side:DS}));
+  const sgn=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:busStopSignTex(st),transparent:true,alphaTest:0.35,side:DS})));
   sgn.scale.set(0.86,1.08,1);sgn.position.set(-0.5,2.05,-3.14);g.add(sgn);
-  /* 時刻表 */
-  const tt=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:busTimetableTex(st),side:DS}));
-  tt.scale.set(0.86,1.2,1);tt.position.set(1.18,1.35,1.3);tt.rotation.y=-Math.PI/2;g.add(tt);
-  const ttf=new THREE.Mesh(boxGeo(0.06,1.34,1.0),mDark);ttf.position.set(1.24,1.35,1.3);g.add(ttf);
-  /* 行先案内 */
-  const gd=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:busGuideTex(st),side:DS}));
-  gd.scale.set(2.1,0.74,1);gd.position.set(1.16,2.02,-0.7);gd.rotation.y=-Math.PI/2;g.add(gd);
+  /* 時刻表（道路側と駅側の両方から読めるように2枚） */
+  const ttMat=cmat(c,new THREE.MeshBasicMaterial({map:busTimetableTex(st)}));
+  const tt=new THREE.Mesh(UNIT_PLANE,ttMat);
+  tt.scale.set(0.86,1.2,1);tt.position.set(1.17,1.35,1.3);tt.rotation.y=-Math.PI/2;g.add(tt);
+  const tt2=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:ttMat.map})));
+  tt2.scale.set(0.86,1.2,1);tt2.position.set(1.26,1.35,1.3);tt2.rotation.y=Math.PI/2;g.add(tt2);
+  const ttf=new THREE.Mesh(boxGeo(0.05,1.34,1.0),mDark);ttf.position.set(1.215,1.35,1.3);g.add(ttf);
+  /* 行先案内（両面） */
+  const gdMat=cmat(c,new THREE.MeshBasicMaterial({map:busGuideTex(st)}));
+  const gd=new THREE.Mesh(UNIT_PLANE,gdMat);
+  gd.scale.set(2.1,0.74,1);gd.position.set(1.12,2.02,-0.7);gd.rotation.y=-Math.PI/2;g.add(gd);
+  const gd2=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:gdMat.map})));
+  gd2.scale.set(2.1,0.74,1);gd2.position.set(1.2,2.02,-0.7);gd2.rotation.y=Math.PI/2;g.add(gd2);
 }
 /* 路線バス（駅前の側道を走り、ときどきバス停に停車する） */
 var BUSV={grp:null,st:null,ph:'off',s:0,t:0,cv:null};
