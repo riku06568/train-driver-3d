@@ -11728,6 +11728,19 @@ const LK={local:['普通','Local','#1b8a4b'],rapid:['快速','Rapid','#e56b1a'],
 function ledCond(x,t,x0,y,maxW){const w=x.measureText(t).width;if(w<=maxW){x.fillText(t,x0,y);return;}x.save();x.translate(x0,y);x.scale(maxW/w,1);x.fillText(t,0,0);x.restore();}
 function ledDestOf(st,key,dir){if(BRANCH){const d=dir>0?STATIONS[NST-1]:STATIONS[0];return {ja:d.name+'行',en:'for '+enName(d),st:d};}
   for(let q=1;q<NST;q++){const s2=STATIONS[mod(st.i+dir*q,NST)];if(s2.big)return {ja:s2.name+'方面',en:'for '+enName(s2),st:s2};}return {ja:'',en:'',st:null};}
+/* v2.6.10：他プレイヤー列車の方向幕テキスト（「普通 天宮行」「汐見 外回り」など）を発車案内の行先表示に整える */
+function peerDest(st,key,dir,txt){const fb=ledDestOf(st,key,dir);
+  let t=String(txt||'').replace(/\s+/g,' ').trim();
+  if(!t)return fb;
+  t=t.replace(/^(快速特急|快速|特急|各駅停車|普通|ワンマン)\s+/,'');
+  if(!t)return fb;
+  if(t==='回送')return {ja:'回送',en:'Out of service',st:null};
+  if(t==='試運転')return {ja:'試運転',en:'Test run',st:null};
+  if(t==='団体')return {ja:'団体',en:'Charter',st:null};
+  if(t.indexOf('臨時')===0)return {ja:'臨時',en:'Extra',st:null};
+  if(/行$/.test(t)){const nm=t.replace(/\s*(外回り|内回り)?\s*行$/,'');const mt=STATIONS.filter(s2=>s2.name===nm)[0];return {ja:nm+'行',en:mt?'for '+enName(mt):fb.en,st:mt||null};}
+  for(const s2 of STATIONS){if(s2&&s2.name&&t.indexOf(s2.name)>=0)return {ja:s2.name+'行',en:'for '+enName(s2),st:s2};}
+  return {ja:t,en:fb.en,st:null};}
 function tickerDraw(k,segs){const key=segs.map(g=>g[0]).join('');if(k.msg===key)return;k.msg=key;const x=k.tk.x,W=2048,H=48;
   const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0e1b30');bg.addColorStop(1,'#09111f');
   x.fillStyle=bg;x.fillRect(0,0,W,H);x.fillStyle='#1f3558';x.fillRect(0,0,W,2);
@@ -11736,6 +11749,33 @@ function tickerDraw(k,segs){const key=segs.map(g=>g[0]).join('');if(k.msg===key)
   if(P>W)sx=W/P;else{n=Math.floor(W/P);per=W/n;}
   for(let i=0;i<n;i++){x.save();x.translate(i*per+48,H/2+1);x.scale(sx,1);let cx=0;for(const g of segs){x.fillStyle=g[1];x.fillText(g[0],cx,0);cx+=x.measureText(g[0]).width;}x.restore();}
   k.tk.tex.offset.x=0;k.tk.tex.needsUpdate=true;}
+/* v2.6.10：駅の発車案内に出す列車の一覧（AI列車・オンラインの他プレイヤー列車・自分の列車）を組み立てる。
+   自列車は停車中の駅と次の1駅だけでなく、先9km圏内の停車駅すべてに出す（AI列車と同じ扱い）。 */
+function ledTrains(led){const st=led.st,list=[];
+  for(const a of OT){if(!a.key||a.state==='off')continue;const ak=physKey(a.key,st.s);if(!led.keys.includes(ak))continue;
+    if(a.state==='dwell'&&a.stSt===st){list.push({D:0,key:a.key,dir:a.dir,dwell:true,dep:a.t<9.5&&a.t>3.0,tm:!!a.twoMan});continue;}
+    const D=a.dir*sdiff(a.s,st.s+TK[a.key].so);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:a.key,dir:a.dir,tm:!!a.twoMan});}
+  /* オンラインで同じ路線を走っている他プレイヤーの列車（乗客モードの人は除外。15秒以上更新のない放置接続も除外） */
+  if(IS_ONLINE&&window.ONLINE_PLAYERS){const pnow=Date.now();
+    for(const pid in ONLINE_PLAYERS){const pp=ONLINE_PLAYERS[pid];
+      if(!pp||pp.isPax||pp.state!=='driving'||pp.s==null||!pp.key||!TK[pp.key])continue;
+      if((pp.line||'loop')!==(CFG.id||'loop'))continue;
+      if(pp.lastSeen&&pnow-pp.lastSeen>15000)continue;
+      if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(pp))continue;
+      const pk=physKey(pp.key,st.s);if(!led.keys.includes(pk))continue;
+      if(!serves(st,pp.key))continue;
+      const pdir=pp.dir||1,ps=(typeof pp.smoothS==='number'&&isFinite(pp.smoothS))?pp.smoothS:pp.s;
+      if(Math.abs(sdiff(ps,st.s))<110&&Math.abs(pp.v||0)<2)list.push({D:0,key:pk,dir:pdir,dwell:true,dep:pp.door==='closing',peer:true,destText:pp.dest||'',tm:!!pp.twoMan});
+      else{const D=pdir*sdiff(ps,st.s+TK[pp.key].so);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:pk,dir:pdir,peer:true,destText:pp.dest||'',tm:!!pp.twoMan});}
+    }}
+  if(!PAX&&G.phase==='play'){/* v2.6.7：天宮高架線の2面4線駅で中線（C・D）に入線しているときは、その番線の発車標にも自列車を出す */
+    const ok=(B3&&G.trackKey&&st.cls==='Q')?G.trackKey:physKey(G.key,st.s);if(led.keys.includes(ok)){
+    if(G.atStation!==null&&stOf(G.atStation)===st)list.push({D:0,key:ok,dir:G.dir,dwell:true,dep:!!G.promoOn,own:true,tm:!!G.twoMan});
+    else if(stOf(G.nv)===st){const D=stopDist(G.nv);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:ok,dir:G.dir,own:true,tm:!!G.twoMan});}
+    else{const stp=BRANCH?(!G.list||G.list.indexOf(st.i)>=0):serves(st,G.key);
+      const D=G.dir*sdiff(G.s,st.s+TK[G.key].so);
+      if(stp&&D>60&&D<9000)list.push({D:D,key:ok,dir:G.dir,own:true,tm:!!G.twoMan});}}}
+  list.sort((p,q)=>p.D-q.D);return list;}
 function drawLED(led,k){const x=k.x,now=nowMs(),st=led.st,W=1024,H=288,ph=Math.floor(now/4500)%2,blink=Math.floor(now/500)%2===0;
   /* 高精細フルカラー液晶（LCD）発車案内ディスプレイ */
   const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0f1c32');bg.addColorStop(1,'#09111f');
@@ -11754,19 +11794,11 @@ function drawLED(led,k){const x=k.x,now=nowMs(),st=led.st,W=1024,H=288,ph=Math.f
   x.fillText(ph?st.name+'駅　発車案内':enName(st)+' Departures',148,28);
   x.textAlign='right';x.font='700 28px '+FONT;x.fillStyle='#cfe3ff';
   x.fillText(hms(now),W-18,28);x.textAlign='left';
-  /* 列車の一覧（自分の電車も含む） */
-  const list=[];
-  for(const a of OT){if(!a.key||a.state==='off')continue;const ak=physKey(a.key,st.s);if(!led.keys.includes(ak))continue;
-    if(a.state==='dwell'&&a.stSt===st){list.push({D:0,key:a.key,dir:a.dir,dwell:true,dep:a.t<9.5&&a.t>3.0,tm:!!a.twoMan});continue;}
-    const D=a.dir*sdiff(a.s,st.s+TK[a.key].so);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:a.key,dir:a.dir,tm:!!a.twoMan});}
-  if(!PAX&&G.phase==='play'){/* v2.6.7：天宮高架線の2面4線駅で中線（C・D）に入線しているときは、その番線の発車標にも自列車を出す */
-    const ok=(B3&&G.trackKey&&st.cls==='Q')?G.trackKey:physKey(G.key,st.s);if(led.keys.includes(ok)){
-    if(G.atStation!==null&&stOf(G.atStation)===st)list.push({D:0,key:ok,dir:G.dir,dwell:true,dep:!!G.promoOn,own:true,tm:!!G.twoMan});
-    else if(stOf(G.nv)===st){const D=stopDist(G.nv);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:ok,dir:G.dir,own:true,tm:!!G.twoMan});}}}
-  list.sort((p,q)=>p.D-q.D);
+  /* 列車の一覧（自分の電車・他プレイヤーの電車も含む） */
+  const list=ledTrains(led);
   const spd=kk=>BRANCH?(LINE_ID==='branch5'?48:KIND[kk]==='rapid'?16:14):({local:15,rapid:19,ltd:24,exp:22})[KIND[kk]]||15;
   const rows=list.slice(0,3).map(e=>{const sec=e.D/spd(e.key)+(e.D>0?10:0),kd=KIND[e.key]||'local';
-    const dvo=(e.own&&G.destManual!=null&&STATIONS[G.destManual])?{ja:STATIONS[G.destManual].name+'行',en:'for '+enName(STATIONS[G.destManual]),st:STATIONS[G.destManual]}:ledDestOf(st,e.key,TK[e.key].dir);
+    const dvo=(e.peer&&e.destText)?peerDest(st,e.key,e.dir,e.destText):((e.own&&G.destManual!=null&&STATIONS[G.destManual])?{ja:STATIONS[G.destManual].name+'行',en:'for '+enName(STATIONS[G.destManual]),st:STATIONS[G.destManual]}:ledDestOf(st,e.key,TK[e.key].dir));
     return {e,t:now+sec*1000,kd,dest:dvo,cars:carsFor(e.key),gc:BRANCH?[]:greenCarsFor(e.key),min:Math.max(1,Math.round(sec/60)),soon:!e.dwell&&e.D<430};});
   { /* 3本先まで：まだ遠くて見えない電車は汐見駅ダイヤ（環状線）または運転間隔から時刻を出す */
     const last={};for(const r of rows)last[r.e.key]=Math.max(last[r.e.key]||0,r.t);let guard=0;
@@ -12815,7 +12847,7 @@ window.__T={
   }).catch(e=>String(e)),
   annState:()=>({playing:annPlaying, queued:annQ.length, cached:annMergeCache.size}),
   annPlay:(urls)=>{ try{ playAnnQueue(urls); return true; }catch(e){ return String(e); } },
-  AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel};
+  AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest};
 }
 /* ================= home screen (before the world is built) ================= */
 // audio must be started inside the user's tap (iOS / Chrome autoplay rules)
@@ -15021,6 +15053,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 55,
+        date: '2026/12/07',
+        sender: '運転手30番さん',
+        q: 'プレイヤーが運転している列車を電光掲示板に反映させて',
+        a: 'ご意見ありがとうございます！プレイヤーが運転している列車も駅の電光掲示板（発車案内）に反映されるようにしました。自分の列車が先の方の駅の発車案内にも表示されるほか、オンラインで同じ路線を走っている他のプレイヤーの列車も到着順・種別・行先付きで電光掲示板に出るようになっています。ぜひホームで見てみてください！'
+      },
+      {
+        id: 54,
+        date: '2026/12/07',
+        sender: '運転手30番さん',
+        q: '夕映から峰月を結ぶ路線作って',
+        a: 'ご意見ありがとうございます！夕映駅（汐見環状線）と峰月駅（天宮高架線・四嶺連絡線）を結ぶ路線は、今後の路線拡張の候補として検討します。新しい路線は線路・駅・信号・ダイヤや放送を一から作る必要があるためすぐには難しいですが、貴重なご意見として参考にさせていただきます！'
+      },
       {
         id: 53,
         date: '2026/12/06',
