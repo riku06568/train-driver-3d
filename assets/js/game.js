@@ -6434,7 +6434,7 @@ function auditTrainMeshes(){
 }
 window.__TRAIN_AUDIT=function(){
   const line=(typeof CFG!=='undefined'&&CFG&&CFG.id)||'loop';
-  const ot=[];for(const a of OT){if(!a||!a.key)continue;ot.push({name:a.name,key:a.key,dir:a.dir,state:a.state,vis:!!a.vis,trVis:!!(a.tr&&a.tr.grp&&a.tr.grp.visible),s:+((a.s||0).toFixed?.(1)||0),follower:!!a.follower});}
+  const ot=[];for(const a of OT){if(!a||!a.key)continue;ot.push({name:a.name,key:a.key,dir:a.dir,state:a.state,vis:!!a.vis,trVis:!!(a.tr&&a.tr.grp&&a.tr.grp.visible),s:+(typeof (a.s||0).toFixed==='function'?(a.s||0).toFixed(1):0),follower:!!a.follower});}
   const online=Object.values(window.ONLINE_PLAYERS||{}).map(p=>({id:p.id,name:p.name,state:p.state,line:p.line,key:p.key,trVis:!!(p.tr&&p.tr.grp&&p.tr.grp.visible),seenAgo:Date.now()-(p.lastSeen||0)}));
   const visOnLine=ot.filter(a=>a.state!=='off'&&a.trVis&&!a.follower).length;
   return {line,ot,online,own:!!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.grp&&ownTrain.grp.visible),visOnLine};
@@ -13226,7 +13226,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const fbEmailInput = document.getElementById('fbEmail');
   if (fbForm) {
     const syncFbEmailField = () => {
-      const wantMail = fbForm.querySelector('input[name="fbMailReply"]:checked')?.value === '希望する';
+      const checkedMail = fbForm.querySelector('input[name="fbMailReply"]:checked');
+      const wantMail = checkedMail ? checkedMail.value === '希望する' : false;
       if (fbEmailWrap) fbEmailWrap.style.display = wantMail ? 'block' : 'none';
       if (fbEmailInput) fbEmailInput.required = wantMail;
     };
@@ -13243,12 +13244,17 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const btn = document.getElementById('fbSubmitBtn');
       const status = document.getElementById('fbStatus');
       const name = document.getElementById('fbName').value.trim() || '名無し運転士';
-      const gender = document.getElementById('fbGender')?.value || '未回答';
-      const age = document.getElementById('fbAge')?.value.trim() || '未回答';
-      const publishReply = fbForm.querySelector('input[name="fbPublish"]:checked')?.value || '希望する';
-      const mailReply = fbForm.querySelector('input[name="fbMailReply"]:checked')?.value || '希望しない';
-      const replyEmail = mailReply === '希望する' ? (fbEmailInput?.value.trim() || '') : 'なし';
-      const priorityReply = fbForm.querySelector('input[name="fbPriority"]:checked')?.value || '希望しない';
+      const elGender = document.getElementById('fbGender');
+      const gender = elGender ? elGender.value : '未回答';
+      const elAge = document.getElementById('fbAge');
+      const age = elAge ? (elAge.value.trim() || '未回答') : '未回答';
+      const elPub = fbForm.querySelector('input[name="fbPublish"]:checked');
+      const publishReply = elPub ? elPub.value : '希望する';
+      const elMail = fbForm.querySelector('input[name="fbMailReply"]:checked');
+      const mailReply = elMail ? elMail.value : '希望しない';
+      const replyEmail = mailReply === '希望する' ? (fbEmailInput ? fbEmailInput.value.trim() : '') : 'なし';
+      const elPri = fbForm.querySelector('input[name="fbPriority"]:checked');
+      const priorityReply = elPri ? elPri.value : '希望しない';
       const message = document.getElementById('fbMessage').value.trim();
       if (!message) return;
       if (mailReply === '希望する' && !replyEmail) {
