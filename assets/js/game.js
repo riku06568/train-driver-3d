@@ -3587,8 +3587,8 @@ function buildBusStop(c,st,G){
   /* 夜でも見える明るい舗装（駅前広場からバス停までの歩道） */
   const mWalk=cmat(c,new THREE.MeshBasicMaterial({color:0x8f8c84,side:DS}));
   const putc=function(w,h,d,mat,s2,o2,y){const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s2,o2,y));m.rotation.y=-P(s2)[2];addTo(c,m);return m;};
-  putc(Math.abs(PL.o1-Oo)+1.8,0.08,4.8,mWalk,(PL.o1+Oo)/2,S-2.2,0.11);
-  putc(3.0,0.1,44,mWalk,Oo-2.5,S,0.12);
+  putc(Math.abs(PL.o1-Oo)+1.8,0.08,4.8,mWalk,S-2.2,(PL.o1+Oo)/2,0.11);
+  putc(3.0,0.1,44,mWalk,S,Oo-2.5,0.12);
   /* 歩道の街灯 */
   for(const ds2 of [-9,9]){
     const s2=S+ds2,o2=Oo-2.9;
