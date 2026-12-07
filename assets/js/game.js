@@ -5276,7 +5276,7 @@ if(!OWNOLD)for(const [k,sx] of [['WL',-1],['WR',1]]){const g=new THREE.Group();g
   cbox(0.40,0.016,0.03,CM.accentDim,0,-0.145,-0.004,g);
   const p=cplane(0.38,0.222,basic(CANV2[k].tex),0,0,0.001,g);p.userData.act='mon'+k;INTER.push(p);MON[k]={g,w:0.38,h:0.222,screens:[{p}]};}
 const LEANB={};
-if(OWNOLD||CONDV)for(const [k,x,ry] of [['L',-1.335,Math.PI/2],['R',1.335,-Math.PI/2]]){const g=new THREE.Group();g.position.set(x,2.45,1.5);g.rotation.y=ry;cab.add(g);cbox(0.3,0.2,0.02,CM.frame,0,0,-0.012,g);
+if(OWNOLD||CONDV)for(const [k,x,ry] of [['L',-1.335,Math.PI/2],['R',1.335,-Math.PI/2]]){const g=new THREE.Group();g.position.set(x,2.08,1.5);g.rotation.y=ry;cab.add(g);cbox(0.3,0.2,0.02,CM.frame,0,0,-0.012,g);
   const tex=canvasTex(256,160,(c,w,h)=>{c.fillStyle='#7a4a12';c.fillRect(0,0,w,h);c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.font='700 32px '+FONT;c.fillText('窓から顔を出す',w/2,58);c.font='500 19px '+FONT;c.fillStyle='#ffe2b0';c.fillText('乗降確認・戸閉・発車メロディ',w/2,104);});
   const p=cplane(0.28,0.175,new THREE.MeshBasicMaterial({map:tex}),0,0,0.001,g);p.userData.act='lean'+k;INTER.push(p);LEANB[k]=g;}
 function drawExitBtn(k,f,ok){const E=EXITB[k];const key=Math.round(f*40)+(ok?100:0);if(E.last===key)return;E.last=key;const x=E.kc.x;
