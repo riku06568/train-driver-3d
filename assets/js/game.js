@@ -6567,8 +6567,8 @@ function cameraFanMesh(kind){
   const cam=new THREE.Mesh(boxGeo(0.22,0.15,0.28),lam(0x14161a));cam.position.set(0,1.52,0.3);p.add(cam);
   const lens=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.065,0.18,10),lam(0x2b2f36));lens.rotation.x=Math.PI/2;lens.position.set(0,1.52,0.47);p.add(lens);
   if(kind==='raise'){cam.position.set(0,1.80,0.24);lens.position.set(0,1.80,0.41);}
-  if(kind==='lean'){ /* ホームドア・柵から身を乗り出す：足元を軸に上体を前に倒す */
-    const g=new THREE.Group();p.rotation.x=0.52;p.position.set(0,0,0.16);g.add(p);return g;}
+  if(kind==='lean'){ /* 身を乗り出して体が斜めにめり込むのを防ぐため直立で構える */
+    cam.position.set(0,1.56,0.28);lens.position.set(0,1.56,0.45);}
   if(kind==='tripod'){ /* 三脚にカメラを据えて構える */
     for(const [dx,dz] of [[0,-0.22],[-0.2,0.16],[0.2,0.16]]){const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.02,1.25,6),lam(0x2b2f36));leg.position.set(dx,0.62,dz);leg.rotation.z=dx*0.25;leg.rotation.x=-dz*0.25;p.add(leg);}
     cam.position.set(0,1.28,0.12);lens.position.set(0,1.28,0.29);
@@ -6612,17 +6612,12 @@ function buildCameraFans(heavy,posS,nearList){
       const sEnd=side<0?sMin:sMax,t=P(sEnd)[2];
       const n=heavy?(major?5:3):(major?2:1);
       for(let j=0;j<n;j++){
-        const s=clamp(sEnd-side*(j*1.6),sMin,sMax),sp=platSpot(st,key,s,0.85+0.42*(j%3));if(!sp)continue;
+        const s=clamp(sEnd-side*(j*1.6),sMin,sMax),sp=platSpot(st,key,s,1.35+0.35*(j%3));if(!sp)continue;
         const facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2); /* 線路の方を向く */
         add(s,sp.o,PH,facing+(j%2?0.18:-0.12),j%5===4?'raise':'stand');
       }
-      if(heavy){const ln=major?2:1;for(let j=0;j<ln;j++){const s=clamp(sEnd-side*(1.0+j*2.8),sMin,sMax),sp=platSpot(st,key,s,1.05);
-        if(sp){const facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2);add(s,sp.o,PH,facing,'lean');}}}
-    }
-    if(heavy||major){ /* ホームドア・柵から身を乗り出して撮る（体が線路側へ出ない位置） */
-      const n=heavy?(major?3:2):1,mid=platMid(st);
-      for(let j=0;j<n;j++){const s=clamp(mid+[-6.3,0,6.3][j%3]+(j>2?1.3:0),sMin,sMax),sp=platSpot(st,key,s,1.0);
-        if(sp){const t=P(s)[2],facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2);add(s,sp.o,PH,facing,'lean');}}
+      if(heavy){const ln=major?2:1;for(let j=0;j<ln;j++){const s=clamp(sEnd-side*(1.0+j*2.8),sMin,sMax),sp=platSpot(st,key,s,1.45);
+        if(sp){const facing=sp.toP>0?(-t-Math.PI/2):(-t+Math.PI/2);add(s,sp.o,PH,facing,'raise');}}}
     }
   }
   if(heavy){ /* 線路沿いの撮影地にも三脚・カメラを置く（地上区間のみ） */
@@ -8640,8 +8635,19 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
   if(!PAX&&G.phase==='play'&&G.v>0.3&&G.mnotch>-8){
     for(const o of OT){
       if(!o||o.state==='off'||!o.key||!sameTrack(o,G.key,G.s,G.dir))continue;
-      const dd=G.dir*sdiff(G.s,o.s)-(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
-      if(dd>0&&dd<110){G.mnotch=-8;toast('ATS 動作：先行列車接近のため非常ブレーキ','warn');beepATS();updMascon();return;}
+      const dd=G.dir*sdiff(G.s,o.s),cg=dd-(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
+      if(dd>=-5&&cg<110){G.mnotch=-8;toast('ATS 動作：先行列車接近のため非常ブレーキ','warn');beepATS();updMascon();return;}
+    }
+    if(IS_ONLINE&&window.ONLINE_PLAYERS){
+      const curLine=(typeof CFG!=='undefined'&&CFG)?CFG.id:'loop';
+      for(const pid in ONLINE_PLAYERS){
+        const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;
+        if(op.lastSeen&&(Date.now()-op.lastSeen>15000))continue;
+        if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(op))continue;
+        const od=TK[op.key]?TK[op.key].dir:1;if(od!==G.dir||!sameTrack({key:G.key,dir:G.dir},op.key,op.s,od))continue;
+        const dd=G.dir*sdiff(G.s,op.s),cg=dd-(op.nCar||carsFor(op.key))*CARL;
+        if(dd>=-5&&cg<110){G.mnotch=-8;toast('ATS 動作：先行列車接近のため非常ブレーキ','warn');beepATS();updMascon();return;}
+      }
     }
   }
   if(G.atStation!==null){G._tascToast=false;}
@@ -9653,15 +9659,17 @@ function atoControl(){
   for(const o of OT){
     if(!o||o.state==='off'||!o.key||!sameTrack({key:G.key,dir:G.dir},o.key,o.s,o.dir))continue;
     const dd=G.dir*sdiff(G.s,o.s);const prevLen=(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
-    const cg=dd-prevLen;if(dd>0&&cg<350){sd=Math.min(sd,Math.max(0,cg-26));if(cg<=28)vt=0;if(o.state==='dwell'&&o.t>6&&!o.dispHold&&!o.troubleActive){o.t=Math.min(o.t,6);o.forceDep=true;}}
+    const cg=dd-prevLen;if(dd>=-5&&cg<350){sd=Math.min(sd,Math.max(0,cg-26));if(cg<=28)vt=0;if(o.state==='dwell'&&o.t>6&&!o.dispHold&&!o.troubleActive){o.t=Math.min(o.t,6);o.forceDep=true;}}
   }
   if(IS_ONLINE&&window.ONLINE_PLAYERS){
     const curLine=(typeof CFG!=='undefined'&&CFG)?CFG.id:'loop';
     for(const pid in ONLINE_PLAYERS){
       const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;
+      if(op.lastSeen&&(Date.now()-op.lastSeen>15000))continue;
+      if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(op))continue;
       const od=TK[op.key]?TK[op.key].dir:1;if(od!==G.dir||!sameTrack({key:G.key,dir:G.dir},op.key,op.s,od))continue;
       const dd=G.dir*sdiff(G.s,op.s);const prevLen=(op.nCar||carsFor(op.key))*CARL;
-      const cg=dd-prevLen;if(dd>0&&cg<350){sd=Math.min(sd,Math.max(0,cg-26));if(cg<=28)vt=0;}
+      const cg=dd-prevLen;if(dd>=-5&&cg<350){sd=Math.min(sd,Math.max(0,cg-26));if(cg<=28)vt=0;}
     }
   }
   const tgt=Math.min(d,sd);const vs=Math.sqrt(2*0.7*Math.max(tgt-0.1,0));let n;
