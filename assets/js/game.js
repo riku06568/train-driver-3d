@@ -5809,7 +5809,7 @@ function startFlows(st,k,frontS,train){
 }
 function startFlowsBody(st,k,frontS,train){
   if(k==='G'||k==='H')return {a:0,b:0}; /* 特急の地下ホームは乗降の列を作らない（地下駅の空間を優先） */
-  const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k),doors=doorList(frontS,(own&&B3)?(G.dir<0):(TO.dir<0),gc,NC),ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
+  const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k),flipFlow=own?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TO.dir<0)),doors=doorList(frontS,flipFlow,gc,NC),ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
   const last=!!G.list&&stOf(G.list.length-1)===st,lastAI=BRANCH&&train&&train!=='OWN'&&((train.dir>0&&st.i===NST-1)||(train.dir<0&&st.i===0));
   const major=isMajorStation(st);
   const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
@@ -6099,8 +6099,9 @@ function pullWaitersBody(st,k,train){
   if(train==='OWN'&&G.noBoard)return 0; /* 戸閉めを押した後だけ打ち切り（満員でもドアへ向かう） */
   const list=st.wait[k];if(!list||!list.length)return 0;
   const T=TK[k],okey=(train==='OWN'&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,sd=TO.side(st),base=TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k);
-  const frontS=train==='OWN'?(st.s+sdiff(st.s,G.s)):(st.s+T.so);
-  const doors=doorList(frontS,(train==='OWN'&&B3)?(G.dir<0):(TK[k].dir<0),gc,NC),ls=train==='OWN'?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):((sd*(train.tr?trSgn(train.tr):1))||sd);
+  const frontS=train==='OWN'?(st.s+sdiff(st.s,G.s)):(train&&train.s!=null?(st.s+sdiff(st.s,train.s)):(st.s+T.so));
+  const flipPull=train==='OWN'?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TK[k].dir<0));
+  const doors=doorList(frontS,flipPull,gc,NC),ls=train==='OWN'?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):((sd*(train.tr?trSgn(train.tr):1))||sd);
   let n=0;
   for(const p of list.slice()){if(p.kind!=='wait')continue;
     if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);const ds=doors[p.j]||doors[0];
