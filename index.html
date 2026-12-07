@@ -2163,7 +2163,9 @@ body.disp-monitor #gl{display:none!important}
 
       /* ---- 送信方式ごとの実行 ---- */
       function aoSlug(s) {
-        var t = String(s || '').replace(/[^0-9A-Za-z\u3040-\u30ff\u4e00-\u9faf_-]/g, '');
+        /* StorageのキーはASCIIのみ（日本語はInvalidKeyになる）。日本語は通知メール側で伝える。 */
+        var t = String(s || '').replace(/[^0-9A-Za-z_-]/g, '');
+        t = t.replace(/_{2,}/g, '_');
         return t.slice(0, 24) || 'audio';
       }
       function aoNotifyText(name, scene, comment, where) {
@@ -2204,7 +2206,7 @@ body.disp-monitor #gl{display:none!important}
           },
           body: blob
         }).then(function (r) {
-          if (!r.ok) { return r.text().then(function (t) { cb(false, 'upload ' + r.status + ' ' + String(t).slice(0, 120)); }); }
+          if (!r.ok) { return r.text().then(function (t) { try { console.warn('audio upload', r.status, String(t).slice(0, 200)); } catch (e0) { } cb(false, 'アップロードに失敗しました（コード ' + r.status + '）'); }); }
           postFormSubmitJson(name, scene, comment, AO_SUPA_BUCKET + '/' + path, function () { cb(true); });
         }).catch(function (e) { cb(false, 'network ' + (e && e.message ? e.message : '')); });
       }
