@@ -2201,20 +2201,15 @@ body.disp-monitor #gl{display:none!important}
         add('保存先', where);
         add('message', aoNotifyText(name, scene, comment, where));
         document.body.appendChild(form);
-        var done = false;
-        frame.onload = function () {
-          if (done) return;
-          done = true;
-          try { form.parentNode.removeChild(form); } catch (e) { }
-          cb(true);
-        };
         try {
           form.submit();
         } catch (e) {
           cb(false, 'notify');
           return;
         }
-        setTimeout(function () { if (!done) { done = true; cb(true); } }, 15000);
+        /* 送信は開始できた。フォームは送信が終わるまで残す（すぐ消すと送信が取り消されることがある）。 */
+        setTimeout(function () { try { form.parentNode.removeChild(form); } catch (e) { } }, 20000);
+        setTimeout(function () { cb(true); }, 800);
       }
       function sendSupabase(blob, name, scene, comment, cb) {
         if (!AO_SUPA_URL || !AO_SUPA_KEY) { cb(false, 'not-configured'); return; }
@@ -2268,21 +2263,14 @@ body.disp-monitor #gl{display:none!important}
         if (!attached) { cb(false, 'no-datatransfer'); return; }
         form.appendChild(input);
         document.body.appendChild(form);
-        var armed = false, finished = false;
-        frame.onload = function () {
-          if (!armed || finished) return;
-          finished = true;
-          try { form.parentNode.removeChild(form); } catch (e) { }
-          cb(true);
-        };
         try {
-          armed = true;
           form.submit();
         } catch (e) {
           cb(false, 'submit');
           return;
         }
-        setTimeout(function () { if (!finished) { finished = true; cb(true); } }, 20000);
+        setTimeout(function () { try { form.parentNode.removeChild(form); } catch (e) { } }, 30000);
+        setTimeout(function () { cb(true); }, 1200);
       }
 
       function readBase64(blob, cb) {
