@@ -2176,20 +2176,45 @@ body.disp-monitor #gl{display:none!important}
           '保存先: ' + where;
         return msg;
       }
-      function postFormSubmitJson(name, scene, comment, where, cb) {
-        fetch(AO_NOTIFY, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify({
-            _subject: '【汐見環状線3D】音声提供が届きました (' + (name || '名無し運転士') + 'さん)',
-            '送信元': '汐見環状線3D 音声提供コーナー',
-            'ニックネーム': name || '名無し運転士',
-            '使いたい場面': scene,
-            'コメント': comment || '（なし）',
-            '保存先': where,
-            'message': aoNotifyText(name, scene, comment, where)
-          })
-        }).then(function (r) { return r.text(); }).then(function () { cb(true); }).catch(function () { cb(false); });
+      /* 通知は FormSubmit の通常フォーム送信（隠しiframe宛）で行う。
+         fetch(AJAX)はCloudflareの確認に止められることがあるため、既存の非公開ご意見箱と同じ方式にする。 */
+      function postFormSubmitNotify(name, scene, comment, where, cb) {
+        var frame = document.getElementById('aoNotifyFrame');
+        if (!frame) {
+          frame = document.createElement('iframe');
+          frame.id = 'aoNotifyFrame'; frame.name = 'aoNotifyFrame';
+          frame.style.display = 'none'; frame.src = 'about:blank';
+          document.body.appendChild(frame);
+        }
+        var form = document.createElement('form');
+        form.method = 'POST'; form.action = AO_FORMSUBMIT_FORM;
+        form.enctype = 'multipart/form-data'; form.target = 'aoNotifyFrame';
+        form.style.display = 'none';
+        function add(n, v) { var i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; form.appendChild(i); }
+        add('_subject', '【汐見環状線3D】音声提供が届きました (' + (name || '名無し運転士') + 'さん)');
+        add('_template', 'table');
+        add('_captcha', 'false');
+        add('送信元', '汐見環状線3D 音声提供コーナー');
+        add('ニックネーム', name || '名無し運転士');
+        add('使いたい場面', scene);
+        add('コメント', comment || '（なし）');
+        add('保存先', where);
+        add('message', aoNotifyText(name, scene, comment, where));
+        document.body.appendChild(form);
+        var done = false;
+        frame.onload = function () {
+          if (done) return;
+          done = true;
+          try { form.parentNode.removeChild(form); } catch (e) { }
+          cb(true);
+        };
+        try {
+          form.submit();
+        } catch (e) {
+          cb(false, 'notify');
+          return;
+        }
+        setTimeout(function () { if (!done) { done = true; cb(true); } }, 15000);
       }
       function sendSupabase(blob, name, scene, comment, cb) {
         if (!AO_SUPA_URL || !AO_SUPA_KEY) { cb(false, 'not-configured'); return; }
@@ -2207,7 +2232,7 @@ body.disp-monitor #gl{display:none!important}
           body: blob
         }).then(function (r) {
           if (!r.ok) { return r.text().then(function (t) { try { console.warn('audio upload', r.status, String(t).slice(0, 200)); } catch (e0) { } cb(false, 'アップロードに失敗しました（コード ' + r.status + '）'); }); }
-          postFormSubmitJson(name, scene, comment, AO_SUPA_BUCKET + '/' + path, function () { cb(true); });
+          postFormSubmitNotify(name, scene, comment, AO_SUPA_BUCKET + '/' + path, function () { cb(true); });
         }).catch(function (e) { cb(false, 'network ' + (e && e.message ? e.message : '')); });
       }
       function sendFormSubmitForm(blob, name, scene, comment, cb) {
