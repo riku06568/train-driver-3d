@@ -5267,7 +5267,7 @@ const TP={w:0.27,h:0.15};
     MON.T={g,screens:[]};}}
 const EXITB={};
 for(const [k,x,ry] of [['L',-1.335,Math.PI/2],['R',1.335,-Math.PI/2]]){const kc=mkCanvas(256,160);const mat=new THREE.MeshBasicMaterial({map:kc.tex});
-  const g=new THREE.Group();g.position.set(x,2.45,1.95);g.rotation.y=ry;cab.add(g);cbox(0.3,0.2,0.02,CM.frame,0,0,-0.012,g);
+  const g=new THREE.Group();g.position.set(x,2.45,2.37);g.rotation.y=ry;cab.add(g);cbox(0.3,0.2,0.02,CM.frame,0,0,-0.012,g);
   const p=cplane(0.28,0.175,mat,0,0,0.001,g);p.userData.act='exit'+k;INTER.push(p);EXITB[k]={kc,mat,last:-1};}
 /* ===== 新形車両（v1.9.0）：側面のデジタル表示パネル（左＝駅・時刻案内／右＝車両情報TIMS） ===== */
 const CANV2={WL:mkCanvas(640,384),WR:mkCanvas(640,384)};
@@ -6060,8 +6060,11 @@ function updPeople(dt){sweepStranded();
       if(p.kind==='board'||p.kind==='runner'){requeue(p);continue;}
       else if(p.kind!=='jam'){p.path.length=0;p._stuckT=0;}}
     if(p.trackO!==-99&&p.st>=0){const stP=STATIONS[p.st],prP=stP&&p.flow?platRange(stP,p.flow):null;
+      if(stP){const relS=sdiff(stP.s,p.s),sLo=-PBof(stP)+0.8,sHi=PF-0.8;
+        if(relS<sLo)p.s=mod(stP.s+sLo,L);else if(relS>sHi)p.s=mod(stP.s+sHi,L);}
       if(prP){const loP=Math.min(prP[0],prP[1])+0.35,hiP=Math.max(prP[0],prP[1])-0.35;
-        const canCross=(p.kind==='board'||p.kind==='runner'||p.kind==='jam')?(p.train&&boardOpen(p)):(p.kind==='alight'&&Math.abs(p.o-p.trackO)<1.75&&stP&&trainOpenAt(stP,physKey(p.flow,stP.s)));
+        const nearDoor=p.doorS!=null&&Math.abs(sdiff(p.s,p.doorS))<1.2;
+        const canCross=(p.kind==='board'||p.kind==='runner'||p.kind==='jam')?(nearDoor&&p.train&&boardOpen(p)):(p.kind==='alight'&&nearDoor&&Math.abs(p.o-p.trackO)<1.75&&stP&&trainOpenAt(stP,physKey(p.flow,stP.s)));
         if(!canCross)p.o=clamp(p.o,loP,hiP);}}
     applyHDCollision(p);posePerson(p,moving);}
 }
