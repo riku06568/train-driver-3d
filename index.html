@@ -2211,19 +2211,26 @@ body.disp-monitor #gl{display:none!important}
         setTimeout(function () { try { form.parentNode.removeChild(form); } catch (e) { } }, 20000);
         setTimeout(function () { cb(true); }, 800);
       }
+      function b64utf8(s) {
+        try { return btoa(unescape(encodeURIComponent(String(s)))); } catch (e) { return ''; }
+      }
       function sendSupabase(blob, name, scene, comment, cb) {
         if (!AO_SUPA_URL || !AO_SUPA_KEY) { cb(false, 'not-configured'); return; }
         var ext = extFor(blob.type, aoFileName);
         var path = Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '_' + aoSlug(name) + '_' + aoSlug(scene) + '.' + ext;
+        /* ファイル名はASCIIのみだが、ニックネーム・場面・コメントはメタデータにも残す（ダッシュボードで確認できるように） */
+        var meta = b64utf8(JSON.stringify({ sender: name || '名無し運転士', scene: scene, comment: comment || '' }));
+        var hdrs = {
+          'Authorization': 'Bearer ' + AO_SUPA_KEY,
+          'apikey': AO_SUPA_KEY,
+          'Content-Type': blob.type || 'application/octet-stream',
+          'cache-control': 'max-age=0',
+          'x-upsert': 'false'
+        };
+        if (meta) hdrs['x-metadata'] = meta;
         fetch(AO_SUPA_URL + '/storage/v1/object/' + AO_SUPA_BUCKET + '/' + path, {
           method: 'POST',
-          headers: {
-            'Authorization': 'Bearer ' + AO_SUPA_KEY,
-            'apikey': AO_SUPA_KEY,
-            'Content-Type': blob.type || 'application/octet-stream',
-            'cache-control': 'max-age=0',
-            'x-upsert': 'false'
-          },
+          headers: hdrs,
           body: blob
         }).then(function (r) {
           if (!r.ok) { return r.text().then(function (t) { try { console.warn('audio upload', r.status, String(t).slice(0, 200)); } catch (e0) { } cb(false, 'アップロードに失敗しました（コード ' + r.status + '）'); }); }
