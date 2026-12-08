@@ -647,6 +647,20 @@ body.disp-monitor #xmasBadge{display:none!important}
             <span class="m-desc">走行距離や感想をワンタップでポストして紹介</span>
           </div>
         </button>
+        <div id="giftCodeBox" style="background:rgba(15,23,42,0.86);border:1px solid rgba(251,191,36,0.42);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 4px 16px rgba(0,0,0,0.28);">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:20px;line-height:1;">🎁</span>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:13.5px;font-weight:800;color:#fde68a;">ギフトコード</div>
+              <div style="font-size:11px;color:#94a3b8;">特別なコードを入力すると何かが起こります</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="giftCodeInput" type="text" inputmode="numeric" autocomplete="off" placeholder="ギフトコードを入力..." style="flex:1;min-width:0;background:rgba(2,6,23,0.82);border:1px solid rgba(148,163,184,0.35);border-radius:10px;padding:9px 12px;color:#f8fafc;font-size:14px;font-weight:700;outline:none;" />
+            <button id="btnGiftCodeSubmit" type="button" style="background:linear-gradient(135deg,#f59e0b,#d97706);border:none;border-radius:10px;padding:9px 16px;color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(245,158,11,0.35);">入力</button>
+          </div>
+          <div id="giftCodeMsg" style="font-size:11.5px;color:#fca5a5;min-height:16px;display:none;"></div>
+        </div>
       </div>
 
       <div class="footer-note">車内放送音声：全路線・全駅事前録音音声（Nanami Neural TTS）</div>
@@ -2856,6 +2870,404 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   });
 }
+</script>
+<div id="giftMovieModal" style="display:none;position:fixed;inset:0;z-index:999999;background:#020617;align-items:center;justify-content:center;flex-direction:column;padding:12px;">
+  <div style="position:relative;width:100%;max-width:960px;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;border:1px solid rgba(251,191,36,0.45);box-shadow:0 24px 64px rgba(0,0,0,0.85);">
+    <canvas id="giftMovieCanvas" width="1280" height="720" style="width:100%;height:100%;display:block;"></canvas>
+    <div id="giftMovieEndBar" style="display:none;position:absolute;inset:auto 0 18px 0;justify-content:center;gap:12px;padding:0 16px;">
+      <button id="btnGiftMovieReplay" type="button" style="background:linear-gradient(135deg,#f59e0b,#d97706);border:none;border-radius:10px;padding:10px 20px;color:#fff;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 16px rgba(245,158,11,0.45);">🔁 もう一度見る</button>
+      <button id="btnGiftMovieCloseEnd" type="button" style="background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.45);border-radius:10px;padding:10px 20px;color:#f8fafc;font-size:14px;font-weight:800;cursor:pointer;">✕ 閉じる</button>
+    </div>
+    <button id="btnGiftMovieClose" type="button" style="position:absolute;top:12px;right:12px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.4);color:#e2e8f0;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px);">✕ 閉じる</button>
+  </div>
+</div>
+<script>
+(function(){
+  var inp = document.getElementById('giftCodeInput');
+  var btn = document.getElementById('btnGiftCodeSubmit');
+  var msg = document.getElementById('giftCodeMsg');
+  var modal = document.getElementById('giftMovieModal');
+  var cvs = document.getElementById('giftMovieCanvas');
+  var endBar = document.getElementById('giftMovieEndBar');
+  var btnClose = document.getElementById('btnGiftMovieClose');
+  var btnCloseEnd = document.getElementById('btnGiftMovieCloseEnd');
+  var btnReplay = document.getElementById('btnGiftMovieReplay');
+  if(!inp || !btn || !modal || !cvs) return;
+
+  var ctx = cvs.getContext('2d');
+  var rafId = 0;
+  var ac = null;
+  var audioNodes = [];
+  var running = false;
+
+  function stopAudio(){
+    for(var i=0;i<audioNodes.length;i++){
+      try{ audioNodes[i].stop(); }catch(e){}
+      try{ audioNodes[i].disconnect(); }catch(e){}
+    }
+    audioNodes = [];
+    if(ac){ try{ ac.close(); }catch(e){} ac = null; }
+  }
+
+  function playSpecialAudio(){
+    stopAudio();
+    var AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if(!AudioCtx) return;
+    try{ ac = new AudioCtx(); }catch(e){ return; }
+    if(ac.state === 'suspended'){ try{ ac.resume(); }catch(e){} }
+    var now = ac.currentTime;
+    var master = ac.createGain();
+    master.gain.setValueAtTime(0.28, now);
+    master.connect(ac.destination);
+
+    function note(freq, t0, dur, type, vol){
+      try{
+        var o = ac.createOscillator();
+        var g = ac.createGain();
+        o.type = type || 'sine';
+        o.frequency.setValueAtTime(freq, now + t0);
+        g.gain.setValueAtTime(0.0001, now + t0);
+        g.gain.exponentialRampToValueAtTime(vol || 0.2, now + t0 + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + t0 + dur);
+        o.connect(g); g.connect(master);
+        o.start(now + t0); o.stop(now + t0 + dur + 0.05);
+        audioNodes.push(o);
+      }catch(e){}
+    }
+
+    // シーン1: 発車チャイム風の澄んだアルペジオ
+    var intro = [523.25, 659.25, 783.99, 1046.50, 987.77, 1046.50];
+    for(var i=0;i<intro.length;i++) note(intro[i], 0.3 + i*0.28, 1.4, 'triangle', 0.16);
+    // 温かなパッド和音
+    note(261.63, 0.2, 5.0, 'sine', 0.12);
+    note(329.63, 0.2, 5.0, 'sine', 0.10);
+    note(392.00, 0.2, 5.0, 'sine', 0.10);
+
+    // シーン2: 鉄道のジョイント音＋壮大なメロディ (4s〜11s)
+    var mel = [
+      [523.25, 4.2, 0.6], [587.33, 4.7, 0.6], [659.25, 5.2, 1.0],
+      [783.99, 6.2, 0.7], [659.25, 6.8, 0.7], [587.33, 7.4, 0.9],
+      [523.25, 8.3, 0.6], [659.25, 8.9, 0.6], [783.99, 9.5, 1.2],
+      [1046.50, 10.6, 1.8]
+    ];
+    for(var j=0;j<mel.length;j++) note(mel[j][0], mel[j][1], mel[j][2], 'triangle', 0.18);
+    note(196.00, 4.0, 6.5, 'sine', 0.14);
+    note(246.94, 4.0, 6.5, 'sine', 0.10);
+    note(293.66, 4.0, 6.5, 'sine', 0.10);
+
+    // ジョイント音 (タタン・タタン)
+    for(var jt=4.3; jt<10.5; jt+=0.9){
+      note(110, jt, 0.06, 'square', 0.05);
+      note(95, jt+0.12, 0.06, 'square', 0.04);
+    }
+
+    // シーン3: 花火＆フィナーレ (11s〜17s)
+    var fwTimes = [11.2, 12.1, 13.0, 13.9, 14.8];
+    for(var k=0;k<fwTimes.length;k++){
+      var ft = fwTimes[k];
+      note(220 - k*12, ft, 0.35, 'sawtooth', 0.09);
+      note(880 + k*110, ft + 0.25, 0.7, 'sine', 0.07);
+      note(1318.5, ft + 0.28, 0.8, 'triangle', 0.06);
+    }
+    var fin = [523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98];
+    for(var m=0;m<fin.length;m++) note(fin[m], 14.5 + m*0.22, 2.5, 'sine', 0.15);
+  }
+
+  function startMovie(){
+    running = true;
+    modal.style.display = 'flex';
+    endBar.style.display = 'none';
+    playSpecialAudio();
+
+    var stars = [];
+    for(var i=0;i<160;i++){
+      stars.push({ x: Math.random()*1280, y: Math.random()*540, r: Math.random()*2.2+0.5, sp: Math.random()*2+0.5, ph: Math.random()*6.28 });
+    }
+    var tunnel = [];
+    for(var i=0;i<90;i++){
+      tunnel.push({ a: Math.random()*6.283, d: Math.random()*0.9+0.05, sp: Math.random()*0.6+0.4, c: i%3===0 ? '#38bdf8' : (i%3===1 ? '#fbbf24' : '#f472b6') });
+    }
+    var fireworks = [
+      { t: 11.2, x: 260, y: 190, col: '#fbbf24' },
+      { t: 12.1, x: 980, y: 170, col: '#38bdf8' },
+      { t: 13.0, x: 640, y: 140, col: '#f472b6' },
+      { t: 13.9, x: 420, y: 220, col: '#34d399' },
+      { t: 14.8, x: 860, y: 200, col: '#fde047' }
+    ];
+    var startT = performance.now();
+    var DURATION = 18.0;
+
+    function frame(nowMs){
+      if(!running) return;
+      var t = (nowMs - startT) / 1000;
+      var W = 1280, H = 720;
+
+      // 背景グラデーション（時間経過で宇宙→夕暮れ→美しい夜空へ）
+      var bg = ctx.createLinearGradient(0, 0, 0, H);
+      if(t < 4.0){
+        bg.addColorStop(0, '#020617');
+        bg.addColorStop(1, '#0f172a');
+      } else if(t < 10.5){
+        var p = Math.min(1, (t - 4.0) / 6.5);
+        bg.addColorStop(0, p < 0.5 ? '#0c1445' : '#060d26');
+        bg.addColorStop(0.58, p < 0.5 ? '#7c2d12' : '#1e1b4b');
+        bg.addColorStop(1, '#09111f');
+      } else {
+        bg.addColorStop(0, '#020617');
+        bg.addColorStop(0.65, '#0b1533');
+        bg.addColorStop(1, '#0f172a');
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // 星空
+      var starAlpha = t < 4.0 ? Math.min(1, t/1.5) : 1;
+      for(var i=0;i<stars.length;i++){
+        var st = stars[i];
+        var tw = 0.45 + 0.55 * Math.sin(t * st.sp * 2 + st.ph);
+        ctx.fillStyle = 'rgba(255,255,255,' + (starAlpha * tw).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // シーン1 (0〜4.2s): 光のトンネル＆タイトル登場
+      if(t < 4.5){
+        var fade1 = t < 3.6 ? 1 : Math.max(0, 1 - (t - 3.6)/0.9);
+        ctx.save();
+        ctx.globalAlpha = fade1;
+        for(var i=0;i<tunnel.length;i++){
+          var p = tunnel[i];
+          var d = (p.d + t * p.sp * 0.5) % 1.0;
+          var r = d * 760;
+          var x = W/2 + Math.cos(p.a) * r;
+          var y = H/2 + Math.sin(p.a) * r * 0.65;
+          ctx.fillStyle = p.c;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.5 + d*4.5, 0, Math.PI*2);
+          ctx.fill();
+        }
+        var sc = Math.min(1, t / 1.2);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '800 22px sans-serif';
+        ctx.fillText('★ SPECIAL GIFT MOVIE ★', W/2, H/2 - 58);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 ' + Math.round(54 * (0.9 + 0.1*sc)) + 'px sans-serif';
+        ctx.shadowColor = 'rgba(56,189,248,0.85)';
+        ctx.shadowBlur = 24;
+        ctx.fillText('汐見環状線 3D', W/2, H/2 + 8);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#93c5fd';
+        ctx.font = '700 22px sans-serif';
+        ctx.fillText('SHIOMI LOOP LINE 3D — SPECIAL EDITION', W/2, H/2 + 54);
+        ctx.restore();
+      }
+
+      // シーン2 (3.8〜11.5s): 富士のシルエットと海辺の高架橋を走る電車
+      if(t >= 3.8 && t < 18.0){
+        var envAlpha = t < 4.6 ? (t - 3.8)/0.8 : (t > 16.5 ? Math.max(0, 1-(t-16.5)/1.5) : 1);
+        ctx.save();
+        ctx.globalAlpha = envAlpha;
+
+        // 海面
+        ctx.fillStyle = '#071426';
+        ctx.fillRect(0, 500, W, 220);
+        // 海面の光の反射
+        for(var r=0;r<16;r++){
+          var ry = 512 + r*11;
+          var rw = 120 + Math.sin(t*2 + r)*45;
+          ctx.fillStyle = 'rgba(251,191,36,0.10)';
+          ctx.fillRect(W*0.65 - rw/2, ry, rw, 3);
+        }
+
+        // 遠くの山（富士山シルエット）
+        ctx.fillStyle = '#0d1b38';
+        ctx.beginPath();
+        ctx.moveTo(640, 500);
+        ctx.lineTo(830, 320);
+        ctx.lineTo(875, 320);
+        ctx.lineTo(1060, 500);
+        ctx.closePath();
+        ctx.fill();
+        // 雪化粧
+        ctx.fillStyle = 'rgba(226,232,240,0.42)';
+        ctx.beginPath();
+        ctx.moveTo(830, 320);
+        ctx.lineTo(875, 320);
+        ctx.lineTo(905, 355);
+        ctx.lineTo(868, 344);
+        ctx.lineTo(852, 360);
+        ctx.lineTo(828, 346);
+        ctx.lineTo(800, 355);
+        ctx.closePath();
+        ctx.fill();
+
+        // 街のビル群シルエット
+        ctx.fillStyle = '#091124';
+        for(var b=0;b<28;b++){
+          var bx = b*48;
+          var bh = 40 + ((b*37)%95);
+          ctx.fillRect(bx, 500 - bh, 42, bh);
+          ctx.fillStyle = 'rgba(253,224,71,0.35)';
+          for(var wy=500-bh+10;wy<490;wy+=14){
+            if((b+wy)%3!==0) ctx.fillRect(bx+8, wy, 6, 6);
+            if((b*2+wy)%4!==0) ctx.fillRect(bx+24, wy, 6, 6);
+          }
+          ctx.fillStyle = '#091124';
+        }
+
+        // 高架橋
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 470, W, 24);
+        ctx.fillStyle = '#0f172a';
+        for(var p=0;p<10;p++){
+          ctx.fillRect(60 + p*135, 494, 24, 226);
+        }
+        // 架線柱
+        ctx.fillStyle = '#334155';
+        for(var k=0;k<8;k++){
+          ctx.fillRect(90 + k*170, 385, 6, 85);
+          ctx.fillRect(78 + k*170, 392, 30, 4);
+        }
+        ctx.strokeStyle = 'rgba(148,163,184,0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, 395); ctx.lineTo(W, 395); ctx.stroke();
+
+        // 走行する8両編成の電車
+        var trainElapsed = Math.max(0, t - 3.8);
+        var trainX = -960 + (trainElapsed * 215) % (W + 1950);
+        var carW = 104, carH = 38, gap = 6;
+        for(var c=0;c<8;c++){
+          var cx = trainX - c*(carW + gap);
+          var cy = 430;
+          // 車体
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(cx, cy, carW, carH);
+          // 緑帯（汐見環状線カラー）
+          ctx.fillStyle = '#14935f';
+          ctx.fillRect(cx, cy+19, carW, 7);
+          // 屋根
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(cx+2, cy-3, carW-4, 4);
+          // 窓の明かり
+          ctx.fillStyle = '#fef08a';
+          for(var w=0;w<4;w++){
+            ctx.fillRect(cx+10+w*23, cy+7, 15, 10);
+          }
+          // 先頭ヘッドライト
+          if(c === 0){
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.moveTo(cx+carW, cy+26);
+            ctx.lineTo(cx+carW+190, cy-10);
+            ctx.lineTo(cx+carW+190, cy+52);
+            ctx.closePath();
+            var hg = ctx.createLinearGradient(cx+carW, 0, cx+carW+190, 0);
+            hg.addColorStop(0, 'rgba(254,249,195,0.65)');
+            hg.addColorStop(1, 'rgba(254,249,195,0)');
+            ctx.fillStyle = hg;
+            ctx.fill();
+          }
+          // 最後尾テールライト
+          if(c === 7){
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(cx-3, cy+24, 4, 6);
+          }
+        }
+        ctx.restore();
+      }
+
+      // シーン3 (11.0s〜): 打ち上げ花火
+      for(var f=0;f<fireworks.length;f++){
+        var fw = fireworks[f];
+        if(t >= fw.t && t < fw.t + 3.2){
+          var age = t - fw.t;
+          if(age < 0.28){
+            var ry = 460 - (460 - fw.y) * (age / 0.28);
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(fw.x, ry, 3.5, 0, Math.PI*2); ctx.fill();
+          } else {
+            var burst = age - 0.28;
+            var alpha = Math.max(0, 1 - burst / 2.4);
+            var radius = burst * 95;
+            for(var p=0;p<32;p++){
+              var ang = (p / 32) * Math.PI * 2;
+              var px = fw.x + Math.cos(ang) * radius;
+              var py = fw.y + Math.sin(ang) * radius + burst * burst * 16;
+              ctx.fillStyle = fw.col;
+              ctx.globalAlpha = alpha;
+              ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI*2); ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+
+      // シーン4 (11.8s〜): スペシャルメッセージ
+      if(t >= 11.8){
+        var ma = Math.min(1, (t - 11.8) / 1.2);
+        ctx.save();
+        ctx.globalAlpha = ma;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '800 24px sans-serif';
+        ctx.fillText('🎁 GIFT CODE 20120717 UNLOCKED', W/2, 185);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 46px sans-serif';
+        ctx.shadowColor = 'rgba(251,191,36,0.75)';
+        ctx.shadowBlur = 22;
+        ctx.fillText('いつも運転してくれてありがとう！', W/2, 248);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 22px sans-serif';
+        ctx.fillText('これからも汐見環状線 3D の旅をお楽しみください', W/2, 298);
+        ctx.restore();
+      }
+
+      // 下部プログレスバー
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(0, H-4, W, 4);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, H-4, W * Math.min(1, t / DURATION), 4);
+
+      if(t >= DURATION){
+        endBar.style.display = 'flex';
+        running = false;
+        return;
+      }
+      rafId = requestAnimationFrame(frame);
+    }
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function closeMovie(){
+    running = false;
+    if(rafId) cancelAnimationFrame(rafId);
+    stopAudio();
+    modal.style.display = 'none';
+  }
+
+  function handleSubmit(){
+    var val = String(inp.value || '').trim();
+    if(val === '20120717'){
+      msg.style.display = 'none';
+      msg.textContent = '';
+      startMovie();
+    } else {
+      msg.style.display = 'block';
+      msg.textContent = val ? 'コードが違います' : 'ギフトコードを入力してください';
+    }
+  }
+
+  btn.addEventListener('click', handleSubmit);
+  inp.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); handleSubmit(); }
+  });
+  btnClose.addEventListener('click', closeMovie);
+  btnCloseEnd.addEventListener('click', closeMovie);
+  btnReplay.addEventListener('click', startMovie);
+})();
 </script>
 </body>
 </html>
