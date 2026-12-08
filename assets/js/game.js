@@ -13784,33 +13784,6 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (qTascOff) qTascOff.onclick = () => { if (window.__setTasc) window.__setTasc(false); };
   if (qTascOn) qTascOn.classList.toggle('on', !!window.__TASC_ENABLED);
   if (qTascOff) qTascOff.classList.toggle('on', !window.__TASC_ENABLED);
-  /* v2.6.12：自動運転モード（手動／完全オート／到着時だけ自動）の切り替え */
-  const bindDriveMode=(id,m)=>{const b=document.getElementById(id);if(b)b.onclick=function(){if(window.__setDriveMode)window.__setDriveMode(m);};};
-  bindDriveMode('btnDriveManual','manual');bindDriveMode('btnDriveAuto','auto');bindDriveMode('btnDriveArrive','arrive');
-  bindDriveMode('qDriveManual','manual');bindDriveMode('qDriveAuto','auto');bindDriveMode('qDriveArrive','arrive');
-  try{if(window.__syncDriveModeUI)window.__syncDriveModeUI();}catch(e){}
-  /* v2.6.12：期間限定イベントの案内（開催中だけ表示。期間外は自動で通常表示） */
-  (function(){
-    try{
-      const evs=(window.__EVENTS_ACTIVE||[]);
-      const badge=document.getElementById('xmasBadge');
-      const banner=document.getElementById('xmasTitleBanner');
-      const desc=document.getElementById('eventDesc');
-      if(!evs.length){
-        if(badge)badge.classList.add('hide');
-        if(banner)banner.classList.add('hide');
-        if(desc)desc.innerHTML='現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。';
-        return;
-      }
-      const e=evs[0];
-      if(badge){badge.textContent=e.icon+' '+e.name+'開催中（'+e.until+'）';badge.classList.remove('hide');}
-      if(banner){const n=document.getElementById('xmasTitleName'),p=document.getElementById('xmasTitlePeriod');
-        if(n)n.textContent=e.icon+' '+e.name+'開催中';
-        if(p)p.textContent='12月1日〜'+e.until+'　ラッピング列車・車内液晶がクリスマス仕様になります';
-        banner.classList.remove('hide');}
-      if(desc)desc.innerHTML=e.icon+' <b>'+e.name+'</b>を開催中です（'+e.until+'）。期間が終わると自動で通常の姿に戻ります。';
-    }catch(e){}
-  })();
   const bLeanOut = document.getElementById('btnLeanOut');
   if (bLeanOut) bLeanOut.onclick = (e) => { e.stopPropagation(); if (window.__toggleLeanOut) window.__toggleLeanOut(); };
 
