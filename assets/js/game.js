@@ -7257,7 +7257,7 @@ const GUIDE_URI = {
   tab_wait: "assets/audio/ann/guide_tab_wait.mp3",
   tab_depart: "assets/audio/ann/guide_tab_depart.mp3",
   tab_doors: "assets/audio/ann/guide_tab_doors.mp3",
-  tab_manners: "assets/audio/ann/guide_tab_manners.mp3"
+  tab_manners: "assets/audio/ann/guide_tab_manners.mp3?v=20261209b"
 };
 let guideAudio=null,guideTimer=0;
 /* v1.9.8：戸締め放送（「ドアが閉まります」）の再生終了時刻。放送が終わったらすぐ戸閉する／液晶を赤点滅させるのに使う */
@@ -9577,7 +9577,7 @@ function buildAnnouncementData(st, mode){
         {isLtd:false,chimeType:'branch2pt'});
     }
     if(isSoon){
-      return finish([A('brs_thanks_ja.mp3'),A('ja_mamonaku.mp3'),stPartJa(st),A('ja_desu.mp3'),exJa,dJa,A('brs_nearest_ja.mp3'),
+      return finish([A('brs_thanks_ja.mp3'),A('ja_mamonaku.mp3'),stPartJa(st),A('ja_desu.mp3'),exJa,dJa,A('brs_nearest_ja.mp3?v=20261209b'),
                      A('brs_thanks_en.mp3'),A('brs_soon_en.mp3'),stPartEn(st),exEn,dEn,A('brs_nearest_en.mp3')],
         'ご乗車ありがとうございました。まもなく'+nm+'です。出口は'+sideJa+'側です。ホーム側全てのドアが開きます。お近くのドアよりお降りください。（英語放送）',
         {isLtd:false,chimeType:'branch2pt'});
