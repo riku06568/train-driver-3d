@@ -353,6 +353,49 @@ const SERVICES={lo:{key:'A',name:'各駅停車　外回り',short:'各停 外回
    設定・操作画面で切り替え、localStorage（td_tasc）に保存する。 */
 let TASC_ENABLED=(()=>{try{return localStorage.getItem('td_tasc')!=='0';}catch(e){return true;}})();
 window.__TASC_ENABLED=TASC_ENABLED;
+/* ===== 自動運転モード（手動／完全オート／到着時だけ自動） =====
+   タイトル画面の「設定・操作」と、運転中の画質・設定シートの両方から切り替えられる。
+   選んだモードは localStorage に保存し、次の乗務（startRoute）から反映する。
+   ※この関数群はワールド生成より前に置く（タイトル画面から設定できるように）。 */
+const DRIVE_MODES=['manual','auto','arrive'];
+let DRIVE_MODE='manual';
+try{const v=localStorage.getItem('td_drive_mode');if(DRIVE_MODES.indexOf(v)>=0)DRIVE_MODE=v;}catch(e){}
+function worldReady(){try{return !!(G&&G.phase);}catch(e){return false;}}
+function applyDriveMode(){
+  try{
+    if(!worldReady()||PAX)return;
+    if(G.crew==='twoC')return;                       /* ツーマン（車掌）は運転士が運転する */
+    if(G.depotRun||G.manual){G.auto=false;G.arriveAuto=false;return;}
+    if(DRIVE_MODE==='auto'&&!BRANCH){G.auto=true;G.arriveAuto=false;}
+    else if(DRIVE_MODE==='arrive'){G.auto=false;G.arriveAuto=true;}
+    else{G.auto=false;G.arriveAuto=false;}
+    G.autoPh='';G.autoT=0;
+  }catch(e){}
+}
+function syncDriveModeUI(){
+  const p=function(id,on){const b=document.getElementById(id);if(b)b.classList.toggle('on',!!on);};
+  p('btnDriveManual',DRIVE_MODE==='manual');p('btnDriveAuto',DRIVE_MODE==='auto');p('btnDriveArrive',DRIVE_MODE==='arrive');
+  p('qDriveManual',DRIVE_MODE==='manual');p('qDriveAuto',DRIVE_MODE==='auto');p('qDriveArrive',DRIVE_MODE==='arrive');
+}
+function setDriveMode(m,silent){
+  if(DRIVE_MODES.indexOf(m)<0)m='manual';
+  DRIVE_MODE=m;
+  try{localStorage.setItem('td_drive_mode',m);}catch(e){}
+  applyDriveMode();syncDriveModeUI();
+  if(!silent&&worldReady()){
+    try{
+      if(G.manual||G.depotRun){
+        toast('この路線は手動運転です（自動運転モードは本線・支線のATO区間で使えます）','info');
+      }else if(m==='auto'&&BRANCH){
+        toast('支線に完全オートはありません（到着時だけ自動は使えます）','warn');
+      }else{
+        toast(m==='auto'?'🤖 自動運転モード：完全オート（ドア開閉・発車まで自動）':m==='arrive'?'🚄 自動運転モード：到着時だけ自動（駅200m手前〜停車まで）':'🎮 自動運転モード：手動（すべて自分で操作）','info');
+      }
+    }catch(e){}
+  }
+}
+window.__setDriveMode=setDriveMode;window.__syncDriveModeUI=syncDriveModeUI;window.__getDriveMode=function(){return DRIVE_MODE;};
+
 /* ===== 運転条件（天候・ダイヤ・車庫出庫）=====
    タイトル画面のモーダルで選んだ内容は window.__WEATHER / __DIASH / __DEPOT_START に入る。
    以前はJSの読み込み時に一度だけ読んで固定していたため、選んでもゲームに反映されなかった。
@@ -10422,41 +10465,6 @@ function showTripNoticeIfNeeded(){
     btnOk.onclick=()=>{stopTripNoticeAudio();mod.style.display='none';window.__TRIP_NOTICE_OPEN=false;};
   }
 }
-/* ===== 自動運転モード：手動／完全オート／到着時だけ自動 =====
-   設定画面（タイトル）と運転中の設定シートの両方から切り替えられ、localStorageに保存する。 */
-const DRIVE_MODES=['manual','auto','arrive'];
-let DRIVE_MODE='manual';
-try{const v=localStorage.getItem('td_drive_mode');if(DRIVE_MODES.indexOf(v)>=0)DRIVE_MODE=v;}catch(e){}
-function applyDriveMode(){
-  if(PAX)return;
-  if(G.crew==='twoC')return;                       /* ツーマン（車掌）は運転士が運転する */
-  if(G.depotRun||G.manual){G.auto=false;G.arriveAuto=false;return;}
-  if(DRIVE_MODE==='auto'&&!BRANCH){G.auto=true;G.arriveAuto=false;}
-  else if(DRIVE_MODE==='arrive'){G.auto=false;G.arriveAuto=true;}
-  else{G.auto=false;G.arriveAuto=false;}
-  G.autoPh='';G.autoT=0;
-}
-function syncDriveModeUI(){
-  const p=function(id,on){const b=document.getElementById(id);if(b)b.classList.toggle('on',!!on);};
-  p('btnDriveManual',DRIVE_MODE==='manual');p('btnDriveAuto',DRIVE_MODE==='auto');p('btnDriveArrive',DRIVE_MODE==='arrive');
-  p('qDriveManual',DRIVE_MODE==='manual');p('qDriveAuto',DRIVE_MODE==='auto');p('qDriveArrive',DRIVE_MODE==='arrive');
-}
-function setDriveMode(m,silent){
-  if(DRIVE_MODES.indexOf(m)<0)m='manual';
-  DRIVE_MODE=m;
-  try{localStorage.setItem('td_drive_mode',m);}catch(e){}
-  applyDriveMode();syncDriveModeUI();
-  if(!silent){
-    if(G.manual||G.depotRun){
-      toast('この路線は手動運転です（自動運転モードは本線・支線のATO区間で使えます）','info');
-    }else if(m==='auto'&&BRANCH){
-      toast('支線に完全オートはありません（到着時だけ自動は使えます）','warn');
-    }else{
-      toast(m==='auto'?'🤖 自動運転モード：完全オート（ドア開閉・発車まで自動）':m==='arrive'?'🚄 自動運転モード：到着時だけ自動（駅200m手前〜停車まで）':'🎮 自動運転モード：手動（すべて自分で操作）','info');
-    }
-  }
-}
-window.__setDriveMode=setDriveMode;window.__syncDriveModeUI=syncDriveModeUI;window.__getDriveMode=function(){return DRIVE_MODE;};
 function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{preloadGuides();}catch(e){}if(R.kind==='staff'){startPassenger(si);return;}
   G.depotRun=(R.kind==='depot'); /* v2.5.3：入庫作業（車庫へ入る回送だけの仕事） */
   if(R.kind!=='pax'){G.load=(R.kind==='test'||G.depotRun)?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test'||G.depotRun)?0:saloonFromLoad(G.load,carsFor(R.key||'A')));},50);}
@@ -13767,7 +13775,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       if(badge){badge.textContent=e.icon+' '+e.name+'開催中（'+e.until+'）';badge.classList.remove('hide');}
       if(banner){const n=document.getElementById('xmasTitleName'),p=document.getElementById('xmasTitlePeriod');
         if(n)n.textContent=e.icon+' '+e.name+'開催中';
-        if(p)p.textContent='12月1日〜'+e.until+'　ラッピング列車・車内液晶がクリスマス仕様になります';
+        if(p)p.textContent=(e.sm===12?('12月'+e.sd+'日〜12月'+e.ed+'日'):e.period)+'　ラッピング列車・車内液晶がクリスマス仕様になります';
         banner.classList.remove('hide');}
       if(desc)desc.innerHTML=e.icon+' <b>'+e.name+'</b>を開催中です（'+e.until+'）。期間が終わると自動で通常の姿に戻ります。';
     }catch(e){}
