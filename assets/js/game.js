@@ -37,6 +37,65 @@ function _hashStr(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.cha
 function _rng01(seed){let t=(seed+0x6D2B79F5)>>>0;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;}
 function _ymd(d){return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();}
 function seasonOfDate(d){const m=d.getMonth()+1;return (m===12||m<=2)?'winter':m<=5?'spring':m<=8?'summer':'autumn';}
+/* ===== 期間限定イベント制度（毎年くり返し） =====
+   イベントは「開始日〜終了日」を持ち、その期間だけ自動で全機能へ反映される。
+   期間外（12/26〜11/30）は何も飾らず、これまでどおりの通常仕様に戻る。
+   ※Android 10などの古いブラウザ向け：?. / ?? / replaceAll は使わない */
+const EVENT_DEFS=[
+  {id:'xmas',name:'クリスマスイベント',icon:'🎄',sm:12,sd:1,em:12,ed:25,period:'12/1〜12/25',until:'12/25まで'}
+];
+function eventActive(e,d){d=d||new Date();const md=(d.getMonth()+1)*100+d.getDate();return md>=e.sm*100+e.sd&&md<=e.em*100+e.ed;}
+function activeEvents(){
+  try{if(typeof window!=='undefined'&&window.__EVENT_FORCE!=null){const f=String(window.__EVENT_FORCE);return EVENT_DEFS.filter(function(e){return f.indexOf(e.id)>=0;});}}catch(e){}
+  return EVENT_DEFS.filter(function(e){return eventActive(e);});
+}
+const EVENTS_ACTIVE=activeEvents();
+const XMAS=EVENTS_ACTIVE.some(function(e){return e.id==='xmas';});
+window.__EVENTS_ACTIVE=EVENTS_ACTIVE;window.__XMAS=XMAS;
+/* ===== クリスマスの絵（車体ラッピング・車内液晶で共用） ===== */
+function xmasFlake(x,px,py,r,col,al){
+  x.save();x.globalAlpha=al==null?1:al;x.strokeStyle=col||'#ffffff';x.lineWidth=Math.max(1,r*0.17);x.lineCap='round';
+  for(let i=0;i<6;i++){const a2=i*Math.PI/3,ca=Math.cos(a2),sa=Math.sin(a2);
+    x.beginPath();x.moveTo(px,py);x.lineTo(px+ca*r,py+sa*r);x.stroke();
+    const bx=px+ca*r*0.62,by=py+sa*r*0.62;
+    for(const s2 of [-0.8,0.8]){x.beginPath();x.moveTo(bx,by);x.lineTo(bx+Math.cos(a2+s2)*r*0.34,by+Math.sin(a2+s2)*r*0.34);x.stroke();}}
+  x.restore();
+}
+function xmasStar(x,px,py,r,col){
+  x.save();x.fillStyle=col||'#f4c95d';x.beginPath();
+  for(let i=0;i<10;i++){const a2=-Math.PI/2+i*Math.PI/5,rr=(i%2)?r*0.45:r,ux=px+Math.cos(a2)*rr,uy=py+Math.sin(a2)*rr;if(i===0)x.moveTo(ux,uy);else x.lineTo(ux,uy);}
+  x.closePath();x.fill();x.restore();
+}
+function xmasTree(x,px,py,s){
+  x.save();x.fillStyle='#5b3a1f';x.fillRect(px-s*0.05,py-s*0.05,s*0.10,s*0.16);
+  for(let L=0;L<3;L++){const y0=py-L*s*0.26,hh=s*(0.42-L*0.05),ww=s*(0.42-L*0.075);
+    const g=x.createLinearGradient(px-ww,0,px+ww,0);g.addColorStop(0,'#0a4a28');g.addColorStop(0.45,'#0f8a48');g.addColorStop(1,'#17b25c');
+    x.fillStyle=g;x.beginPath();x.moveTo(px,y0-hh);x.lineTo(px+ww,y0);x.lineTo(px-ww,y0);x.closePath();x.fill();}
+  xmasStar(x,px,py-s*0.96,s*0.13,'#ffd75e');
+  const orbs=[[-0.15,0.20,'#ffd75e'],[0.13,0.33,'#ff5d5d'],[-0.02,0.47,'#8fd8ff'],[0.19,0.56,'#ffd75e'],[-0.20,0.62,'#ff5d5d'],[0.04,0.72,'#ffffff']];
+  for(const o of orbs){x.fillStyle=o[2];x.beginPath();x.arc(px+o[0]*s,py-o[1]*s,s*0.030,0,7);x.fill();}
+  x.restore();
+}
+function xmasBow(x,px,py,s){
+  x.save();x.strokeStyle='#c99a2e';x.lineWidth=1.4;
+  const loop=function(dx,rot){x.save();x.translate(px+dx,py);x.rotate(rot);
+    const g=x.createLinearGradient(-s*0.16,0,s*0.16,0);g.addColorStop(0,'#c99a2e');g.addColorStop(0.5,'#f7dfa0');g.addColorStop(1,'#c99a2e');
+    x.fillStyle=g;x.beginPath();x.ellipse(0,0,s*0.15,s*0.095,0,0,7);x.fill();x.stroke();x.restore();};
+  loop(-s*0.14,-0.45);loop(s*0.14,0.45);
+  x.fillStyle='#e0284a';x.beginPath();x.arc(px,py,s*0.05,0,7);x.fill();
+  x.fillStyle='#f4c95d';x.beginPath();x.moveTo(px-s*0.035,py+s*0.04);x.lineTo(px-s*0.13,py+s*0.24);x.lineTo(px-s*0.02,py+s*0.21);x.closePath();x.fill();
+  x.beginPath();x.moveTo(px+s*0.035,py+s*0.04);x.lineTo(px+s*0.13,py+s*0.24);x.lineTo(px+s*0.02,py+s*0.21);x.closePath();x.fill();
+  x.restore();
+}
+function xmasGoldText(x,txt,px,py,size,maxW){
+  x.save();x.textAlign='center';x.textBaseline='middle';let fs=size;
+  x.font='900 '+fs+'px '+FONT;
+  while(fs>6&&x.measureText(txt).width>maxW){fs-=1;x.font='900 '+fs+'px '+FONT;}
+  x.lineJoin='round';x.lineWidth=Math.max(2,fs*0.20);x.strokeStyle='#5a070e';x.strokeText(txt,px,py);
+  const g=x.createLinearGradient(0,py-fs*0.62,0,py+fs*0.62);g.addColorStop(0,'#fff6cf');g.addColorStop(0.45,'#f7d36a');g.addColorStop(1,'#d9a520');
+  x.fillStyle=g;x.fillText(txt,px,py);
+  x.restore();return fs;
+}
 const SEASON_KANJI={winter:'冬',spring:'春',summer:'夏',autumn:'秋'};
 /* 季節ごとの出現確率（合計1.0）。冬は雪、夏は霧・雨が増える */
 const WX_SEASON={
@@ -4352,6 +4411,122 @@ const DLED=mkCanvas(512,274),DLED_R=mkCanvas(512,274),ADS=mkCanvas(512,274);TM.i
 const DLED2=mkCanvas(640,240);TM.iledW=new THREE.MeshBasicMaterial({map:DLED2.tex,side:DS});
 /* 支線の古い電車：ドア上の電光掲示板（流れる文字）とドア開閉予告灯（ランプ） */
 const OLED=mkCanvas(768,80);TM.ioled=new THREE.MeshBasicMaterial({map:OLED.tex,side:THREE.FrontSide});
+/* ===== クリスマス仕様の車内液晶：背景（雪・ツリー・リース・ガーランド） =====
+   毎フレーム描き直さず、背景は1回だけ描いておいて貼る（軽い・全車両共通）。 */
+const XMAS_UI=(function(){
+  if(!XMAS)return null;
+  function bg(W,H,thin){
+    const k=mkCanvas(W,H),x=k.x;
+    const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a2f20');g.addColorStop(0.55,'#07202e');g.addColorStop(1,'#2c0810');
+    x.fillStyle=g;x.fillRect(0,0,W,H);
+    let sd=20261201;const rnd=function(){sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff;};
+    const N=Math.round(W*H/2600);
+    for(let i=0;i<N;i++){const px2=rnd()*W,py2=rnd()*H,r=0.6+rnd()*2.0;x.globalAlpha=0.10+rnd()*0.30;x.fillStyle='#eaf6ff';x.beginPath();x.arc(px2,py2,r,0,7);x.fill();}
+    x.globalAlpha=1;
+    /* 下辺：雪の丘 */
+    x.fillStyle='rgba(230,244,255,0.13)';x.beginPath();x.moveTo(0,H);
+    for(let px2=0;px2<W;px2+=W/6){x.quadraticCurveTo(px2+W/12,H-H*0.10,px2+W/6,H-H*0.02);}
+    x.lineTo(W,H);x.closePath();x.fill();
+    /* 左：もみの木のシルエット */
+    x.save();x.globalAlpha=0.30;const ts=Math.min(H*0.62,thin?H*0.9:999);xmasTree(x,W*(thin?0.035:0.055),H*0.96,ts);x.restore();
+    /* 右：リース */
+    x.save();x.globalAlpha=thin?0.22:0.26;const rr=Math.min(H*0.17,30),RX=W-(thin?24:H*0.07),RY=thin?H*0.52:Math.max(H*0.22,rr+8);
+    x.strokeStyle='#2f7d4f';x.lineWidth=rr*0.34;x.beginPath();x.arc(RX,RY,rr,0,7);x.stroke();
+    for(let i=0;i<8;i++){const a2=i*Math.PI/4;x.fillStyle=i%2?'#e63946':'#ffd75e';x.beginPath();x.arc(RX+Math.cos(a2)*rr,RY+Math.sin(a2)*rr,rr*0.14,0,7);x.fill();}
+    x.restore();
+    /* 上辺：ガーランド（緑＋金） */
+    const gh=Math.max(7,H*0.05);
+    x.fillStyle='rgba(16,120,66,0.92)';x.fillRect(0,0,W,gh);
+    x.fillStyle='#f4c95d';for(let px2=0;px2<W;px2+=26){x.beginPath();x.arc(px2+13,gh*0.62,2.2,0,7);x.fill();}
+    x.fillRect(0,gh,W,1.6);
+    return k;
+  }
+  return {inf:bg(512,274,false),wide:bg(640,240,false),oled:bg(768,80,true)};
+})();
+/* ===== クリスマスラッピング（イベント期間中だけ全列車の車体を飾る） =====
+   車体の外板に、窓とドアの位置をくり抜いたラッピングを重ねる。
+   本線・全支線・AI列車・他プレイヤー列車・車両基地・街中の列車まで同じテクスチャを使う。 */
+const XMAS_WRAP=(function(){
+  if(!XMAS)return null;
+  const W=1024,H=256,GOLD='#f4c95d',SNOW='#f7faf9';
+  function make(greenMode,withDoors){
+    const k=mkCanvas(W,H),x=k.x;
+    const topY=greenMode?4.46:3.40,botY=1.00,sp=topY-botY;
+    const asp=(sp/256)/(19.4/1024);                 /* 縦横の比率（絵がつぶれないように） */
+    const yOf=function(y){return (topY-y)/sp*256;};
+    const xOf=function(z){return (z+9.7)/19.4*1024;};
+    const cut=function(z0,z1,y0,y1){x.clearRect(xOf(z0),yOf(y1),xOf(z1)-xOf(z0),yOf(y0)-yOf(y1));};
+    const dec=function(fn,px,py){x.save();x.translate(px,py);x.scale(1,asp);fn();x.restore();};
+    /* 地色：クリスマスレッド（つやのある斜めの光沢入り） */
+    const bg=x.createLinearGradient(0,0,0,256);bg.addColorStop(0,'#d21b28');bg.addColorStop(0.55,'#c1121f');bg.addColorStop(1,'#8b0c15');
+    x.fillStyle=bg;x.fillRect(0,0,W,256);
+    x.save();x.globalAlpha=0.055;x.fillStyle='#ffffff';
+    for(let q=-256;q<W+256;q+=68){x.beginPath();x.moveTo(q,0);x.lineTo(q+24,0);x.lineTo(q+24-256,256);x.lineTo(q-256,256);x.closePath();x.fill();}
+    x.restore();
+    /* 窓より上：深緑の帯＋金のライン＋雪の結晶・星 */
+    const ubT=greenMode?4.46:3.40,ubB=greenMode?3.86:3.06;
+    const ug=x.createLinearGradient(0,yOf(ubT),0,yOf(ubB));ug.addColorStop(0,'#13924f');ug.addColorStop(0.55,'#0f6b3a');ug.addColorStop(1,'#0a4726');
+    x.fillStyle=ug;x.fillRect(0,yOf(ubT),W,yOf(ubB)-yOf(ubT));
+    x.fillStyle=GOLD;x.fillRect(0,yOf(ubB)-2.5,W,2.5);x.fillRect(0,yOf(ubT),W,2);
+    const ubMid=(yOf(ubT)+yOf(ubB))/2,ubH=Math.max(8,yOf(ubB)-yOf(ubT));
+    for(let i=0;i<24;i++){xmasFlake(x,14+i*43,ubMid,Math.min(8,ubH*0.30),'#eaf7f0',0.8);}
+    for(let i=0;i<12;i++){xmasStar(x,36+i*86,ubMid,4.2,'#ffe89a');}
+    /* 雪の積もった足元（白い帯） */
+    const gT=greenMode?1.34:1.22;
+    x.fillStyle=SNOW;x.fillRect(0,yOf(gT),W,256-yOf(gT));
+    x.fillStyle='#e8f1f2';x.fillRect(0,yOf(gT),W,2.5);
+    x.fillStyle='#ffffff';x.beginPath();x.moveTo(0,256);
+    for(let px=0;px<W;px+=34){x.quadraticCurveTo(px+17,246,px+34,255);}
+    x.lineTo(W,256);x.closePath();x.fill();
+    /* MERRY CHRISTMAS のロゴと飾り */
+    if(greenMode){
+      dec(function(){xmasGoldText(x,'MERRY CHRISTMAS',0,0,116,760);},511,yOf(2.58));
+      dec(function(){xmasBow(x,0,0,84);},xOf(-6.35),yOf(3.00));
+      dec(function(){xmasBow(x,0,0,84);},xOf(6.35),yOf(3.00));
+      dec(function(){xmasTree(x,0,0,150);},xOf(-8.95),yOf(1.20));
+      dec(function(){xmasTree(x,0,0,150);},xOf(8.95),yOf(1.20));
+    }else{
+      dec(function(){xmasGoldText(x,'MERRY',0,0,150,236);},xOf(-3.15),yOf(1.86));
+      dec(function(){xmasGoldText(x,'CHRISTMAS',0,0,150,250);},xOf(3.15),yOf(1.86));
+      dec(function(){xmasGoldText(x,'2026',0,0,70,120);},xOf(3.15),yOf(1.36));
+      dec(function(){xmasTree(x,0,0,120);},xOf(-8.30),yOf(1.15));
+      dec(function(){xmasTree(x,0,0,120);},xOf(8.30),yOf(1.15));
+      dec(function(){xmasBow(x,0,0,76);},xOf(-3.15),yOf(2.20));
+      dec(function(){xmasBow(x,0,0,76);},xOf(3.15),yOf(2.20));
+    }
+    /* 雪の結晶をちりばめる（窓の間の柱にも） */
+    const flakes=[[-9.35,2.66,0.55],[-6.75,2.9,0.42],[-4.6,2.72,0.5],[-1.7,2.68,0.45],[1.7,2.7,0.5],[4.6,2.75,0.45],[6.75,2.68,0.4],[9.35,2.9,0.55],
+      [-7.0,1.62,0.5],[-1.9,1.55,0.42],[1.9,1.58,0.45],[7.0,1.6,0.5],[-4.8,3.24,0.4],[4.8,3.24,0.42]];
+    for(const f of flakes){dec(function(){xmasFlake(x,0,0,34,  '#ffffff',f[2]);},xOf(f[0]),yOf(f[1]));}
+    /* 窓とドアをくり抜く（ガラスと戸の部分はラッピングを貼らない） */
+    if(greenMode){
+      for(let z=-4.9;z<=4.95;z+=1.05){cut(z-0.42,z+0.42,1.30,2.06);cut(z-0.42,z+0.42,3.12,3.90);}
+      if(withDoors){for(const dz of [-7.6,7.6])cut(dz-0.67,dz+0.67,1.06,3.07);}
+    }else{
+      for(const wz of [[-9.1,-7.3],[-5.3,-1.0],[1.0,5.3],[7.3,9.1]])cut(wz[0]-0.03,wz[1]+0.03,2.25,3.07);
+      if(withDoors){for(const dz of [-6.3,0,6.3])cut(dz-0.67,dz+0.67,1.06,3.07);}
+    }
+    k.tex.needsUpdate=true;
+    return k;
+  }
+  /* 前面：金の縁取りに「MERRY CHRISTMAS」と小さなツリー */
+  function front(){
+    const k=mkCanvas(512,64),x=k.x;
+    const g=x.createLinearGradient(0,0,0,64);g.addColorStop(0,'#13924f');g.addColorStop(0.5,'#0d7a44');g.addColorStop(1,'#0a4726');
+    x.fillStyle=g;x.fillRect(0,0,512,64);
+    x.fillStyle=GOLD;x.fillRect(0,0,512,3);x.fillRect(0,61,512,3);
+    xmasFlake(x,30,32,14,'#eaf7f0',0.9);xmasFlake(x,482,32,14,'#eaf7f0',0.9);
+    xmasTree(x,74,56,34);xmasTree(x,438,56,34);
+    xmasGoldText(x,'MERRY CHRISTMAS',256,34,34,330);
+    k.tex.needsUpdate=true;
+    return k;
+  }
+  return {N:make(false,true),G:make(true,true),S:make(false,false),F:front()};
+})();
+if(XMAS_WRAP){
+  const wmat=function(k){return new THREE.MeshLambertMaterial({map:k.tex,transparent:false,alphaTest:0.45,side:DS,emissive:0x333333,emissiveMap:k.tex});};
+  TM.wrapN=wmat(XMAS_WRAP.N);TM.wrapG=wmat(XMAS_WRAP.G);TM.wrapS=wmat(XMAS_WRAP.S);TM.wrapF=wmat(XMAS_WRAP.F);
+}
 TM.ilampL=new THREE.MeshBasicMaterial({color:0x3a0e0a,side:DS});TM.ilampR=new THREE.MeshBasicMaterial({color:0x3a0e0a,side:DS});
 const OLDI={iwall:TM.iwall.clone(),iseat:TM.iseat.clone(),ifloor:TM.ifloor.clone()}; /* 古い電車の車内：化粧板クリーム・座席えんじ・床茶色 */
 OLDI.iwall.color.setHex(0xe2d8bd);OLDI.iwall.emissive.setHex(0xe2d8bd);OLDI.iseat.color.setHex(0x8a3e36);OLDI.iseat.emissive.setHex(0x8a3e36);
@@ -4432,6 +4607,8 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat){
       for(const bd of BANDS)for(const [p0,p1] of pierSpansG(a,b,WZ)){pl('body',p1-p0,bd[1]-bd[0],X,(bd[0]+bd[1])/2,(p0+p1)/2,ry);if(!green)pl('band',p1-p0,bd[1]-bd[0],X+sg*0.002,(bd[0]+bd[1])/2,(p0+p1)/2,ry);}
       if(!green){pl('band',b-a,0.16,X+sg*0.002,3.13,mid2,ry);} /* 窓上のダークバンド（窓ガラス部分は抜いて透明にする） */
       pl('liv1',b-a,0.16,X+sg*0.003,green?2.35:2.1,mid2,ry);}
+    /* クリスマスラッピング（期間限定イベント）：外板の上に重ねる */
+    if(XMAS_WRAP)pl(green?'wrapG':(staticDoors?'wrapS':'wrapN'),19.4,green?3.46:2.40,X+sg*0.0063,green?2.73:2.20,0,ry);
     pl('liv2',19.4,0.06,X+sg*0.003,green?4.05:3.18,0,ry);
     for(const [a,b] of WZ)for(const bd of BANDS){const h2=bd[1]-bd[0],c2=(bd[0]+bd[1])/2,mid=(a+b)/2,fx=sg*1.38;
       pl('glass',b-a,h2,X+sg*0.004,c2,mid,ry);
@@ -4564,7 +4741,8 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat){
       box('mask',2.34,0.5,0.26,0,0.70,z+dir*0.15);                      /* スカート */
       box('dark',0.44,0.34,0.5,0,0.99,z+dir*0.33);                      /* 連結器カバー */
     }
-    pl('liv1',2.8,0.12,0,2.1,z+dir*0.146,ry);};
+    pl('liv1',2.8,0.12,0,2.1,z+dir*0.146,ry);
+    if(XMAS_WRAP)pl('wrapF',2.72,0.34,0,1.34,z+dir*0.150,ry);};
   if(front)cabEnd(-1,true);else box('dark',1.1,2.2,0.5,0,2.2,-9.95);
   if(rear)cabEnd(1,false);else box('dark',1.1,2.2,0.5,0,2.2,9.95);
   const out={};for(const k in parts)out[k]=mergeGeos(parts[k]);TPL[key]=out;return out;
@@ -5634,7 +5812,7 @@ function aimCamQ(st,Q){const TK0=TK[(B3&&G.trackKey)?G.trackKey:G.key],T=TK[G.ke
 /* ================= state ================= */
 const G={s:STATIONS[0].s,v:0,notch:-4,bc:300,mr:830,comp:false,phase:'title',nv:0,atStation:0,depCheck:null,
   door:{state:'closed',frac:0,side:-1,local:-1},flowPending:false,flowV:-1,runnerPlanned:false,runnerSpawned:false,runnerT:0,
-  promoted:{},said:{},roll:0,lat:0,asked:false,promoOn:false,waiting:null,walkOn:false,hold:null,panel:'main',panelZoomed:false,auto:false,autoT:0,autoPh:'',mainKey:'A',arrKey:null,plan:{},hornT:0,clackDist:0,lastInterlock:0,lookY:0,lookP:0,zoom:null,msg:null,prevV:0,ato:false,depAt:0,trackKey:null,b3:null,autoMelTimers:[]};
+  promoted:{},said:{},roll:0,lat:0,asked:false,promoOn:false,waiting:null,walkOn:false,hold:null,panel:'main',panelZoomed:false,auto:false,autoT:0,autoPh:'',mainKey:'A',arrKey:null,plan:{},hornT:0,clackDist:0,lastInterlock:0,lookY:0,lookP:0,zoom:null,msg:null,prevV:0,ato:false,depAt:0,trackKey:null,b3:null,autoMelTimers:[],arriveAuto:false,arrAutoFor:null};
 window.G = G;
 const ROUTES=SERVICES;
 let PAX=false; // passenger mode
@@ -8801,7 +8979,7 @@ function toggleAuto(){
   if(G.depotRun){toast('入庫作業は手動運転です（マスコンで操作してください）','warn');return;}
   if(G.crew==='twoC'){toast('車掌乗務中は運転士が運転します','info');return;}
   if(BRANCH){toast('支線の電車に完全オートはありません','warn');return;}
-  G.auto=!G.auto;G.autoPh='';G.autoT=0;
+  G.auto=!G.auto;G.autoPh='';G.autoT=0;if(G.auto){G.arriveAuto=false;G.arrAutoFor=null;}try{if(typeof syncDriveModeUI==='function')syncDriveModeUI();}catch(e){}
   toast(G.auto?'完全オート ON':'完全オート OFF',G.auto?'ok':'warn',G.auto?'完全オート、開始。':'完全オート、解除。');
   if(G.auto && G.tabNextAnn && G.phase==='play' && shouldAutoNextAnn()){
     setTimeout(()=>{
@@ -9683,6 +9861,25 @@ function atoControl(){
   G.notch=n;
 }
 
+/* ===== 到着時だけ自動運転：駅の200m手前から停車するまでだけ自動（ATO）に任せる =====
+   発車〜駅間は手動、ドア操作・次の発車も手動のまま。停車するとATOは自動で解除される。 */
+function updArrivalAuto(){
+  if(!G.arriveAuto||G.phase!=='play'||G.auto)return;
+  if(G.depotRun||G.manual||G.crew==='twoC'||G.waiting||G.walkOn)return;
+  if(G.ato||G.atStation!==null||G.depCheck!==null)return;
+  if(G.v<0.4)return;
+  const d=stopDist(G.nv);
+  const need=(G.v*G.v)/(2*1.05)+25;                    /* 200mで止まれない速度なら、止まれる距離から始める */
+  const trig=Math.max(200,need);
+  if(!(d>1.0&&d<=trig))return;
+  if(G.arrAutoFor===G.nv)return;                       /* 同じ駅では一度だけ（停車後に再起動しない） */
+  G.arrAutoFor=G.nv;
+  G.manualOverride=false;
+  G.atoErr=BRANCH?(Math.random()<0.5?-1:1)*rand(0.3,1.3):0; /* 支線のATOは少しだけ精度が悪い */
+  G.ato=true;
+  if(d<=200)toast('駅200m手前：到着自動運転 ON → '+stOf(G.nv).name,'ok','駅200メートル手前。到着自動運転、開始します。');
+  else toast('速度が高いため早めに：到着自動運転 ON → '+stOf(G.nv).name,'ok','速度が高いため、止まれる位置から到着自動運転を開始します。');
+}
 /* ================= full auto mode ================= */
 function updAuto(dt){if(!G.auto||G.phase!=='play'||G.waiting||G.walkOn)return;G.autoT+=dt;const D=G.door;
   if(G.twoMan){if(G.askOpen)hideAsk(); /* ツーマン：ドアと乗降促進は車掌。運転士は合図を待って発車 */
@@ -9926,7 +10123,8 @@ function drawSpeed(){
   x.fillText(closed?'戸閉':({open:'戸開',opening:'開扉',closing:'閉扉'})[G.door.state],353,268);
   x.fillStyle=G.ato?'#1d4d3a':'#14202e';x.fillRect(402,244,92,34);x.fillStyle=G.ato?'#7cf0b0':'#48627a';x.fillText('ATO',448,268);
   x.fillStyle=G.auto?'#3b2a5e':'#14202e';x.fillRect(310,284,86,26);x.fillStyle=G.auto?'#d8bdf5':'#48627a';x.font='700 16px '+FONT;x.fillText('完全自動',353,303);
-  x.fillStyle='#0b1c2c';x.fillRect(402,284,92,26);x.fillStyle='#9fd8ff';x.font='700 16px '+FONT;x.fillText(G.twoMan?'ツーマン':'ワンマン',448,303);
+  x.fillStyle=G.arriveAuto?'#123a4d':'#0b1c2c';x.fillRect(402,284,92,26);x.fillStyle=G.arriveAuto?'#7ee7ff':'#9fd8ff';x.font='700 16px '+FONT;x.fillText(G.arriveAuto?'到着自動':(G.twoMan?'ツーマン':'ワンマン'),448,303);
+  if(G.arriveAuto){x.fillStyle='#7ee7ff';x.font='600 10px '+FONT;x.textAlign='center';x.fillText('200m〜停車',448,240);x.textAlign='left';}
   /* 下段：マスコン段と次駅 */
   x.textAlign='left';
   const NB=[5,4,3,2,1,0,-1,-2,-3,-4,-5,-6,-7,-8],bw=496/NB.length;
@@ -10224,6 +10422,41 @@ function showTripNoticeIfNeeded(){
     btnOk.onclick=()=>{stopTripNoticeAudio();mod.style.display='none';window.__TRIP_NOTICE_OPEN=false;};
   }
 }
+/* ===== 自動運転モード：手動／完全オート／到着時だけ自動 =====
+   設定画面（タイトル）と運転中の設定シートの両方から切り替えられ、localStorageに保存する。 */
+const DRIVE_MODES=['manual','auto','arrive'];
+let DRIVE_MODE='manual';
+try{const v=localStorage.getItem('td_drive_mode');if(DRIVE_MODES.indexOf(v)>=0)DRIVE_MODE=v;}catch(e){}
+function applyDriveMode(){
+  if(PAX)return;
+  if(G.crew==='twoC')return;                       /* ツーマン（車掌）は運転士が運転する */
+  if(G.depotRun||G.manual){G.auto=false;G.arriveAuto=false;return;}
+  if(DRIVE_MODE==='auto'&&!BRANCH){G.auto=true;G.arriveAuto=false;}
+  else if(DRIVE_MODE==='arrive'){G.auto=false;G.arriveAuto=true;}
+  else{G.auto=false;G.arriveAuto=false;}
+  G.autoPh='';G.autoT=0;
+}
+function syncDriveModeUI(){
+  const p=function(id,on){const b=document.getElementById(id);if(b)b.classList.toggle('on',!!on);};
+  p('btnDriveManual',DRIVE_MODE==='manual');p('btnDriveAuto',DRIVE_MODE==='auto');p('btnDriveArrive',DRIVE_MODE==='arrive');
+  p('qDriveManual',DRIVE_MODE==='manual');p('qDriveAuto',DRIVE_MODE==='auto');p('qDriveArrive',DRIVE_MODE==='arrive');
+}
+function setDriveMode(m,silent){
+  if(DRIVE_MODES.indexOf(m)<0)m='manual';
+  DRIVE_MODE=m;
+  try{localStorage.setItem('td_drive_mode',m);}catch(e){}
+  applyDriveMode();syncDriveModeUI();
+  if(!silent){
+    if(G.manual||G.depotRun){
+      toast('この路線は手動運転です（自動運転モードは本線・支線のATO区間で使えます）','info');
+    }else if(m==='auto'&&BRANCH){
+      toast('支線に完全オートはありません（到着時だけ自動は使えます）','warn');
+    }else{
+      toast(m==='auto'?'🤖 自動運転モード：完全オート（ドア開閉・発車まで自動）':m==='arrive'?'🚄 自動運転モード：到着時だけ自動（駅200m手前〜停車まで）':'🎮 自動運転モード：手動（すべて自分で操作）','info');
+    }
+  }
+}
+window.__setDriveMode=setDriveMode;window.__syncDriveModeUI=syncDriveModeUI;window.__getDriveMode=function(){return DRIVE_MODE;};
 function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{preloadGuides();}catch(e){}if(R.kind==='staff'){startPassenger(si);return;}
   G.depotRun=(R.kind==='depot'); /* v2.5.3：入庫作業（車庫へ入る回送だけの仕事） */
   if(R.kind!=='pax'){G.load=(R.kind==='test'||G.depotRun)?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test'||G.depotRun)?0:saloonFromLoad(G.load,carsFor(R.key||'A')));},50);}
@@ -10240,6 +10473,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   /* 乗務（ここで前回、上の停車駅リストの設定を壊していた → ツーマンで発車しない・別の駅に出る原因） */
   G.manual=(MINI&&!PAX)||G.depotRun;G.mnotch=-4;setTimeout(()=>{updMascon();if(G.depotRun)toast('入庫作業：手動運転です。右のマスコン（Q加速／Zブレーキ）で車庫へ進みます','info');else if(G.manual)toast('港見支線は手動運転：右のマスコンで加速（Q）・ブレーキ（Z）','info');},1200);
   G.crew=(R&&(R.kind==='ltd'||R.kind==='local'||R.line==='branch3')&&!PAX)?CREWSEL:'one';G.twoMan=G.crew!=='one';G.condOK=false;G.cPh='';G.cT=0;
+  G.arrAutoFor=null;applyDriveMode();
   if(G.crew==='twoC'){G.auto=true;setTimeout(()=>{try{buildAvatar();}catch(e){}},0);setTimeout(()=>toast('ツーマン（車掌）：最後尾の乗務員室に乗務します。車内巡回・ITVモニタ・ドアやメロディ操作が使えます','info'),2500);}
   else if(G.crew==='twoD')setTimeout(()=>toast('ツーマン（運転士）：ドア・乗降促進・放送は車掌。ブザー（合図）が鳴ったら発車できます','info'),2500);
   const st=STATIONS[si];G.arrKey=null;
@@ -10284,6 +10518,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   }else{
   const b=boundFor(); if(!window.__DISP_MONITOR) setTimeout(()=>sayJE('ご乗車ありがとうございます。この電車は、'+lineJa()+'、'+b.ja+'です。','Thank you for riding the '+R.en+'. This train is '+b.en+'.'),1800);
   toast(R.name+'　'+b.jn+'　乗り降りを見て、促進・戸閉・ATOで出発','info');
+  if(XMAS&&!window.__XMAS_TOASTED){window.__XMAS_TOASTED=true;setTimeout(function(){if(G.phase==='play'&&!PAX)toast('🎄 クリスマスイベント開催中（12/25まで）：ラッピング列車で運転します','ok');},4200);}
   brWelcomeIfOrigin(4200);
   if(!G.list&&(st.cls==='M'||st.i===0))setTimeout(()=>{if(G.atStation===G.nv)askStation(st,true);},2600);
   }
@@ -11335,8 +11570,7 @@ function drawOLED(dt){if(!BRANCH)return;const inf=curTrainInfo(),x=OLED.x,W=768,
   else msg='ご乗車ありがとうございます。';
   x.font='700 34px '+FONT;if(msg!==OLS.msg){OLS.msg=msg;OLS.w=x.measureText(msg).width;OLS.x=W;}
   OLS.x-=dt*115;if(OLS.x<-OLS.w)OLS.x=W;
-  const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0e1b30');bg.addColorStop(1,'#09111f');
-  x.fillStyle=bg;x.fillRect(0,0,W,H);
+  if(XMAS_UI){x.drawImage(XMAS_UI.oled.c,0,0);}else{const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0e1b30');bg.addColorStop(1,'#09111f');x.fillStyle=bg;x.fillRect(0,0,W,H);}
   x.fillStyle=inf?('#'+inf.col.toString(16).padStart(6,'0')):'#2e8b57';x.fillRect(0,0,10,H);
   x.fillStyle='#eef5ff';x.textBaseline='middle';x.textAlign='left';x.fillText(msg,OLS.x,H/2);
   OLED.tex.needsUpdate=true;}
@@ -11369,11 +11603,11 @@ function drawDoorWarn(cv,txt){const x=cv.x,W=cv.w||512,H=cv.h||274,nowp=performa
 
 function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
   if(doorWarnOn()){drawDoorWarn(DLED,'ドアが閉まります');drawDoorWarn(DLED_R,'ドアが閉まります');return;}
-  x.fillStyle='#0a1422';x.fillRect(0,0,W,H);
+  if(XMAS_UI){x.drawImage(XMAS_UI.inf.c,0,0);}else{x.fillStyle='#0a1422';x.fillRect(0,0,W,H);}
   const line=BRANCH?(LINE_ID==='branch2'?'紫雲地下線':LINE_ID==='branch3'?'天宮高架線':LINE_ID==='branch4'?'港見支線':LINE_ID==='branch5'?'四嶺連絡高速線':'白峰支線'):'汐見環状線',kind=inf?inf.kind:'',col=inf?'#'+inf.col.toString(16).padStart(6,'0'):'#14935f';
   const tm=RIDE?!!(RIDE.a&&RIDE.a.twoMan):(!PAX&&!!G.twoMan);
   const destTxt=(!PAX&&G.destManual!=null&&STATIONS[G.destManual])?('　'+STATIONS[G.destManual].name+'行'):'';
-  x.fillStyle=col;x.fillRect(0,0,W,46);x.fillStyle='#fff';x.textBaseline='middle';fitText(x,line+'　'+kind+destTxt+'　'+(tm?'ツーマン':'ワンマン'),14,24,340,26,'700');
+  x.fillStyle=col;x.fillRect(0,0,W,46);if(XMAS){x.fillStyle='#f4c95d';x.fillRect(0,46,W,2);}x.fillStyle='#fff';x.textBaseline='middle';fitText(x,line+'　'+kind+destTxt+'　'+(tm?'ツーマン':'ワンマン'),14,24,340,26,'700');
   x.textAlign='right';x.font='700 24px '+FONT;x.fillText(hms(nowMs()),W-14,24);x.textAlign='left';
   if(!inf){x.fillStyle='#9fb0c8';fitText(x,'ご乗車ありがとうございます',W/2,150,W-40,24,'500','center');DLED.tex.needsUpdate=true;return;}
   const st=inf.at||inf.next;if(!st){DLED.tex.needsUpdate=true;return;}
@@ -11410,12 +11644,12 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
     x.fillStyle='#e8eef6';const words=tip.split('');let ln='',y=162;
     for(const ch of words){if(x.measureText(ln+ch).width>W-70&&ln.length>6){fitText(x,ln,W/2,y,W-50,24,'500','center');y+=34;ln='';}ln+=ch;}
     if(ln)fitText(x,ln,W/2,y,W-50,24,'500','center');}
-  x.fillStyle=col;x.fillRect(0,H-46,W,46);x.fillStyle='#fff';
+  x.fillStyle=col;x.fillRect(0,H-46,W,46);if(XMAS){x.fillStyle='#f4c95d';x.fillRect(0,H-48,W,2);}x.fillStyle='#fff';
   fitText(x,inf.at?'まもなく発車します':(sd<0?'左側':'右側')+'のドアが開きます　Doors open on the '+(sd<0?'left':'right'),W/2,H-23,W-24,24,'700','center');
   for(let q=0;q<5;q++){x.fillStyle=q===page?'#fff':'rgba(255,255,255,.35)';x.beginPath();x.arc(W-70+q*14,H-38,4,0,Math.PI*2);x.fill();}
   
   /* 右画面（DLED_R）：この先の停車駅一覧・路線図・乗換案内 */
-  {const rx=DLED_R.x;rx.fillStyle='#0a1422';rx.fillRect(0,0,W,H);
+  {const rx=DLED_R.x;if(XMAS_UI){rx.drawImage(XMAS_UI.inf.c,0,0);}else{rx.fillStyle='#0a1422';rx.fillRect(0,0,W,H);}
     rx.fillStyle=col;rx.fillRect(0,0,W,46);rx.fillStyle='#fff';rx.textBaseline='middle';
     fitText(rx,'この先の停車駅　Stops ahead',14,24,340,24,'700');
     rx.textAlign='right';rx.font='700 22px '+FONT;rx.fillText(hms(nowMs()),W-14,24);rx.textAlign='left';
@@ -11436,23 +11670,23 @@ DLED.tex.needsUpdate=true;}
 /* 新形車両：ドア上のワイド画面（トレインビジョン・640×240） */
 function drawWidePanel(){const x=DLED2.x,W=640,H=240,inf=curTrainInfo();
   if(doorWarnOn()){drawDoorWarn(DLED2,'ドアが閉まります');return;}
-  x.fillStyle='#071120';x.fillRect(0,0,W,H);x.textBaseline='middle';
+  if(XMAS_UI){x.drawImage(XMAS_UI.wide.c,0,0);}else{x.fillStyle='#071120';x.fillRect(0,0,W,H);}x.textBaseline='middle';
   const line=BRANCH?(LINE_ID==='branch2'?'紫雲地下線':LINE_ID==='branch3'?'天宮高架線':LINE_ID==='branch4'?'港見支線':LINE_ID==='branch5'?'四嶺連絡高速線':'白峰支線'):'汐見環状線';
   const kind=inf?inf.kind:'',col=inf?'#'+inf.col.toString(16).padStart(6,'0'):'#14935f';
-  x.fillStyle=col;x.fillRect(0,0,W,34);
+  x.fillStyle=col;x.fillRect(0,0,W,34);if(XMAS){x.fillStyle='#f4c95d';x.fillRect(0,34,W,2);}
   x.fillStyle='#fff';fitText(x,line+'　　'+kind+((!PAX&&G.destManual!=null&&STATIONS[G.destManual])?('　'+STATIONS[G.destManual].name+'行'):''),12,18,340,20,'700');
   x.textAlign='right';x.font='700 20px '+FONT;x.fillText(hms(nowMs()),W-12,18);x.textAlign='left';
   if(!inf){x.fillStyle='#9fb0c8';fitText(x,'ご乗車ありがとうございます',W/2,130,W-40,22,'500','center');DLED2.tex.needsUpdate=true;return;}
   const st=inf.at||inf.next;if(!st){DLED2.tex.needsUpdate=true;return;}
   const sd=TK[inf.key].side(st)*inf.dir;
-  x.fillStyle='#0d1e34';x.fillRect(0,34,400,H-34);
+  x.fillStyle=XMAS?'rgba(6,26,18,0.52)':'#0d1e34';x.fillRect(0,34,400,H-34);
   x.fillStyle='#7fd7ff';fitText(x,inf.at?'ただいま　Now at':'次は　Next',16,58,240,18,'500');
   x.fillStyle='#fff';fitText(x,st.name,16,104,300,52,'700');
   x.fillStyle='#bcd6f0';fitText(x,st.kana,18,142,300,22,'500');
   const tl=transferLines(st).map(l=>l[0]);
   x.fillStyle='#ffd23f';fitText(x,'のりかえ　'+(tl.length?tl.join('・'):'—'),16,172,330,18,'500');
   x.fillStyle='#8fd6ff';fitText(x,(sd<0?'左側':'右側')+'のドアが開きます',16,202,330,18,'500');
-  x.fillStyle='#0a1626';x.fillRect(400,34,W-400,H-34);
+  x.fillStyle=XMAS?'rgba(8,16,26,0.60)':'#0a1626';x.fillRect(400,34,W-400,H-34);
   x.fillStyle=col;x.fillRect(400,34,6,H-34);
   x.fillStyle='#9fb0c8';fitText(x,'この先の停車駅',414,55,200,16,'500');
   const rows=etaList(4);
@@ -11574,6 +11808,7 @@ const ADSYS=[
   {tag:'エコ',h1:'省エネ運転に',h2:'ご協力ください',sub:'こまめな力行・早めの制動',brand:'汐見メトロ 運転部',c1:'#0a3326',c2:'#03110c',ac:'#7ee0a8',art:'leaf'},
   {tag:'きっぷ',h1:'汐見一日',h2:'乗車券',sub:'環状線と4支線が1日乗り放題',brand:'汐見メトロ',c1:'#122a4a',c2:'#050d18',ac:'#8fd6ff',art:'ticket'}
 ];
+if(XMAS)ADSYS.unshift({tag:'イベント',h1:'メリークリスマス',h2:'12/25まで開催',sub:'クリスマスラッピング列車が走っています',brand:'汐見環状線 3D',c1:'#5c0a12',c2:'#1a0306',ac:'#ffd75e',art:'xmas'});
 function _adRGBA(hex,a){const h=hex.replace('#','');const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return 'rgba('+r+','+g+','+b+','+a+')';}
 function adArt(x,kind,cx,cy,r,ac,t){x.save();x.translate(cx,cy);x.lineCap='round';x.lineJoin='round';
   x.strokeStyle=ac;x.fillStyle=ac;
@@ -11596,6 +11831,7 @@ function adArt(x,kind,cx,cy,r,ac,t){x.save();x.translate(cx,cy);x.lineCap='round
   else if(kind==='dots'){for(let gy=-1;gy<=1;gy++)for(let gx=-2;gx<=2;gx++){const d=Math.sin(t*2+gx*0.6+gy*0.9)*0.5+0.5;x.globalAlpha=0.35+0.6*d;x.beginPath();x.arc(gx*r*0.30,gy*r*0.30,r*0.055+r*0.03*d,0,7);x.fill();}x.globalAlpha=1;}
   else if(kind==='wave'){x.lineWidth=5;for(let k=0;k<3;k++){x.globalAlpha=0.45+k*0.25;x.beginPath();for(let q=-r;q<=r;q+=6){const yy=k*r*0.26-r*0.26+Math.sin(q/r*3+t*2.4+k)*r*0.12;q===-r?x.moveTo(q,yy):x.lineTo(q,yy);}x.stroke();}x.globalAlpha=1;}
   else if(kind==='leaf'){x.beginPath();x.ellipse(0,0,r*0.45,r*0.72,Math.PI/5,0,7);x.fill();x.strokeStyle='#03110c';x.lineWidth=4;x.beginPath();x.moveTo(-r*0.30,r*0.42);x.lineTo(r*0.30,-r*0.42);x.stroke();}
+  else if(kind==='xmas'){xmasTree(x,0,r*0.72,r*1.24);xmasStar(x,-r*0.62,-r*0.52,r*0.20,'#ffe89a');xmasStar(x,r*0.66,-r*0.34,r*0.15,'#ffe89a');xmasFlake(x,r*0.58,r*0.34,r*0.22,'#eaf7f0',0.9);xmasFlake(x,-r*0.66,r*0.26,r*0.16,'#eaf7f0',0.8);}
   else{x.lineWidth=4;x.setLineDash([9,7]);x.strokeRect(-r*0.82,-r*0.42,r*1.64,r*0.84);x.setLineDash([]);x.globalAlpha=0.7;x.fillRect(-r*0.60,-r*0.12,r*0.55,r*0.24);x.globalAlpha=1;}
   x.restore();}
 function drawAds(){const x=ADS.x,W=512,H=274,now=performance.now()/1000;
@@ -11625,6 +11861,10 @@ function drawAds(){const x=ADS.x,W=512,H=274,now=performance.now()/1000;
   x.textAlign='right';x.fillStyle=_adRGBA('#ffffff',0.55);x.fillText((idx+1)+' / '+ADSYS.length, W-12, H-11);
   x.textAlign='left';x.fillStyle=_adRGBA(A.ac,0.95);x.fillRect(0,H-3,W*p,3);
   x.fillStyle=_adRGBA('#ffffff',0.12);x.fillRect(W*p,H-3,W-W*p,3);
+  if(XMAS){ /* クリスマス仕様：上のガーランドと雪の結晶で縁取る */
+    x.fillStyle='rgba(16,120,66,0.92)';x.fillRect(0,0,W,13);
+    x.fillStyle='#f4c95d';for(let px=6;px<W;px+=26){x.beginPath();x.arc(px,10,2,0,7);x.fill();}
+    xmasFlake(x,12,7,5.5,'#eaf7f0',0.95);xmasFlake(x,W-12,7,5.5,'#eaf7f0',0.95);}
   ADS.tex.needsUpdate=true;}
 
 _on(document.getElementById('paxSit'),'click',()=>{if(RIDE&&RIDE.seat!=null)standUp();else sitDown();});
@@ -11877,7 +12117,7 @@ function update(dt,now){
   envT+=dt;if(envT>3){envT=0;updEnv();}
   clkT+=dt;if(clkT>0.5){clkT=0;drawClock();}
   if(G.phase==='play'&&!PAX){
-    physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAsk(dt);updAuto(dt);
+    updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAsk(dt);updAuto(dt);
     if (typeof recordDrivingProgress === 'function') {
       const curSpd = Math.abs(G.v || 0);
       recordDrivingProgress((curSpd / 3600) * dt, dt);
@@ -13505,6 +13745,33 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (bTascOff) bTascOff.onclick = () => { if (window.__setTasc) window.__setTasc(false); };
   if (bTascOn) bTascOn.classList.toggle('on', !!window.__TASC_ENABLED);
   if (bTascOff) bTascOff.classList.toggle('on', !window.__TASC_ENABLED);
+  /* v2.6.12：自動運転モード（手動／完全オート／到着時だけ自動）の切り替え */
+  const bindDriveMode=(id,m)=>{const b=document.getElementById(id);if(b)b.onclick=function(){if(window.__setDriveMode)window.__setDriveMode(m);};};
+  bindDriveMode('btnDriveManual','manual');bindDriveMode('btnDriveAuto','auto');bindDriveMode('btnDriveArrive','arrive');
+  bindDriveMode('qDriveManual','manual');bindDriveMode('qDriveAuto','auto');bindDriveMode('qDriveArrive','arrive');
+  try{if(window.__syncDriveModeUI)window.__syncDriveModeUI();}catch(e){}
+  /* v2.6.12：期間限定イベントの案内（開催中だけ表示。期間外は自動で通常表示） */
+  (function(){
+    try{
+      const evs=(window.__EVENTS_ACTIVE||[]);
+      const badge=document.getElementById('xmasBadge');
+      const banner=document.getElementById('xmasTitleBanner');
+      const desc=document.getElementById('eventDesc');
+      if(!evs.length){
+        if(badge)badge.classList.add('hide');
+        if(banner)banner.classList.add('hide');
+        if(desc)desc.innerHTML='現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。';
+        return;
+      }
+      const e=evs[0];
+      if(badge){badge.textContent=e.icon+' '+e.name+'開催中（'+e.until+'）';badge.classList.remove('hide');}
+      if(banner){const n=document.getElementById('xmasTitleName'),p=document.getElementById('xmasTitlePeriod');
+        if(n)n.textContent=e.icon+' '+e.name+'開催中';
+        if(p)p.textContent='12月1日〜'+e.until+'　ラッピング列車・車内液晶がクリスマス仕様になります';
+        banner.classList.remove('hide');}
+      if(desc)desc.innerHTML=e.icon+' <b>'+e.name+'</b>を開催中です（'+e.until+'）。期間が終わると自動で通常の姿に戻ります。';
+    }catch(e){}
+  })();
   /* v2.5.3：運転中の設定画面（画質シート）からも同じ設定を変更できるようにする */
   const qAutoAnnOff = document.getElementById('qAutoAnnOff'), qAutoAnnOn = document.getElementById('qAutoAnnOn');
   if (qAutoAnnOff) qAutoAnnOff.onclick = () => setAutoAnn(false);
@@ -13517,6 +13784,33 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (qTascOff) qTascOff.onclick = () => { if (window.__setTasc) window.__setTasc(false); };
   if (qTascOn) qTascOn.classList.toggle('on', !!window.__TASC_ENABLED);
   if (qTascOff) qTascOff.classList.toggle('on', !window.__TASC_ENABLED);
+  /* v2.6.12：自動運転モード（手動／完全オート／到着時だけ自動）の切り替え */
+  const bindDriveMode=(id,m)=>{const b=document.getElementById(id);if(b)b.onclick=function(){if(window.__setDriveMode)window.__setDriveMode(m);};};
+  bindDriveMode('btnDriveManual','manual');bindDriveMode('btnDriveAuto','auto');bindDriveMode('btnDriveArrive','arrive');
+  bindDriveMode('qDriveManual','manual');bindDriveMode('qDriveAuto','auto');bindDriveMode('qDriveArrive','arrive');
+  try{if(window.__syncDriveModeUI)window.__syncDriveModeUI();}catch(e){}
+  /* v2.6.12：期間限定イベントの案内（開催中だけ表示。期間外は自動で通常表示） */
+  (function(){
+    try{
+      const evs=(window.__EVENTS_ACTIVE||[]);
+      const badge=document.getElementById('xmasBadge');
+      const banner=document.getElementById('xmasTitleBanner');
+      const desc=document.getElementById('eventDesc');
+      if(!evs.length){
+        if(badge)badge.classList.add('hide');
+        if(banner)banner.classList.add('hide');
+        if(desc)desc.innerHTML='現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。';
+        return;
+      }
+      const e=evs[0];
+      if(badge){badge.textContent=e.icon+' '+e.name+'開催中（'+e.until+'）';badge.classList.remove('hide');}
+      if(banner){const n=document.getElementById('xmasTitleName'),p=document.getElementById('xmasTitlePeriod');
+        if(n)n.textContent=e.icon+' '+e.name+'開催中';
+        if(p)p.textContent='12月1日〜'+e.until+'　ラッピング列車・車内液晶がクリスマス仕様になります';
+        banner.classList.remove('hide');}
+      if(desc)desc.innerHTML=e.icon+' <b>'+e.name+'</b>を開催中です（'+e.until+'）。期間が終わると自動で通常の姿に戻ります。';
+    }catch(e){}
+  })();
   const bLeanOut = document.getElementById('btnLeanOut');
   if (bLeanOut) bLeanOut.onclick = (e) => { e.stopPropagation(); if (window.__toggleLeanOut) window.__toggleLeanOut(); };
 

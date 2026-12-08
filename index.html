@@ -382,6 +382,26 @@ body.disp-monitor #gl{display:none!important}
 #viewDispatch .disp-drv-row.on{border-color:#fbbf24;background:#241a06;color:#fff}
 /* v2.6.0 一般指令員（観覧）モード：操作ボタンはグレーアウトではなく最初から画面に出さない */
 #viewDispatch.disp-viewer #dispCmdGrid,#viewDispatch.disp-viewer #dispTroubleBlock{display:none!important}
+/* ===== 期間限定イベント（クリスマス） ===== */
+#xmasBadge{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(10px + env(safe-area-inset-left,0px));z-index:20;display:flex;align-items:center;gap:6px;
+  height:28px;padding:0 11px;border-radius:14px;border:1px solid #f4c95d;background:linear-gradient(135deg,rgba(140,12,21,0.92),rgba(12,86,50,0.92));
+  color:#ffe9b0;font:inherit;font-weight:800;font-size:11px;box-shadow:0 4px 14px rgba(0,0,0,0.45);pointer-events:none;letter-spacing:.02em}
+#xmasBadge.hide{display:none!important}
+body.disp-monitor #xmasBadge{display:none!important}
+#xmasTitleBanner{margin:0 0 12px;padding:12px 16px;border-radius:14px;text-align:left;color:#fff;
+  background:linear-gradient(135deg,rgba(140,12,21,0.92),rgba(12,86,50,0.92));border:1px solid rgba(244,201,93,0.75);
+  box-shadow:0 6px 20px rgba(0,0,0,0.35),inset 0 1px 0 rgba(255,255,255,0.18)}
+#xmasTitleBanner.hide{display:none!important}
+#xmasTitleBanner .xt-name{font-size:15px;font-weight:900;color:#ffe9b0;letter-spacing:.04em}
+#xmasTitleBanner .xt-sub{font-size:12px;color:#f4f9f4;opacity:.94;margin-top:4px;line-height:1.55}
+#driveModeRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+#driveModeRow .ql{font-weight:700;margin-right:4px}
+#driveModeRow button{flex:1;min-width:80px;min-height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+#driveModeRow button.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
+#driveModeRow .qd{width:100%;font-size:12.5px;line-height:1.55;opacity:.85}
+#driveModeRow .qd b{color:#fbbf24}
+#eventRow .ql{font-weight:700;margin-right:4px}
+#eventRow .qd{font-size:12.5px;line-height:1.5;opacity:.85}
 </style>
 </head>
 <body>
@@ -395,6 +415,8 @@ body.disp-monitor #gl{display:none!important}
 <button id="btnLeanOut" class="hide" title="運転席の窓から顔を出してホームや前後の線路を確認する">🪟 窓から顔を出す</button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 <button id="btnOnlineHud" class="online-hud-btn">🌐 乗務中: <span id="onlineCountBadge">1</span>名</button>
+<!-- 期間限定イベント（クリスマス）開催中の表示 -->
+<div id="xmasBadge" class="hide">🎄 クリスマスイベント開催中（〜12/25）</div>
 <div id="gameTutorialHUD" class="hide">
   <div class="tut-hud-step" id="tutHudStep">💡 運転ガイド</div>
   <div class="tut-hud-desc" id="tutHudDesc">説明が表示されます</div>
@@ -457,6 +479,15 @@ body.disp-monitor #gl{display:none!important}
   </div>
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます</div>
 </div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🤖 自動運転モード</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
+    <button id="qDriveManual" class="q-tut-btn on" style="font-size:12.5px;">手動</button>
+    <button id="qDriveArrive" class="q-tut-btn" style="font-size:12.5px;">到着時だけ自動</button>
+    <button id="qDriveAuto" class="q-tut-btn" style="font-size:12.5px;">完全オート</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">「到着時だけ自動」は駅200m手前〜停車までだけ自動運転。発車・駅間・ドアは手動のままです</div>
+</div>
 <button class="qclose" id="qualClose">閉じる</button></div></div>
 <div id="home">
   <div id="homeBg"></div>
@@ -517,6 +548,15 @@ body.disp-monitor #gl{display:none!important}
           <span id="dailyCondText" style="color:#e2e8f0;">読み込み中…</span>
         </div>
 
+        <!-- 期間限定イベント（クリスマス） -->
+        <div id="xmasTitleBanner" class="hide">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="xmasTitleName" class="xt-name">🎄 クリスマスイベント開催中</span>
+            <span style="background:#f4c95d;color:#5a070e;font-size:11px;font-weight:900;padding:2px 9px;border-radius:999px;">期間限定</span>
+          </div>
+          <div id="xmasTitlePeriod" class="xt-sub">12月1日〜12/25　ラッピング列車・車内液晶がクリスマス仕様になります</div>
+        </div>
+
         <!-- チュートリアル設定＆最新版更新バッジ -->
         <div style="background:rgba(15,23,42,0.88);border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:8px 14px;margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -526,7 +566,7 @@ body.disp-monitor #gl{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.6.11)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.6.12)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -569,7 +609,7 @@ body.disp-monitor #gl{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.6.11 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.6.12 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -761,6 +801,8 @@ body.disp-monitor #gl{display:none!important}
       <div id="autoAnnRow" style="margin-top:12px;"><span class="ql">自動次駅放送</span><button id="btnAutoAnnOff">OFF</button><button id="btnAutoAnnOn" class="on">ON</button><div class="qd" id="autoAnnDesc">ONまたは完全オート時、発車後と駅手前600mで自動的に車内アナウンス（次は〜 / まもなく〜）を流します。</div></div>
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
       <div id="tascRow" style="margin-top:12px;"><span class="ql">駅接近の自動ブレーキ</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。</div></div>
+      <div id="driveModeRow" style="margin-top:12px;"><span class="ql">自動運転モード</span><button id="btnDriveManual" class="on">手動</button><button id="btnDriveArrive">到着時だけ自動</button><button id="btnDriveAuto">完全オート</button><div class="qd" id="driveModeDesc"><b>到着時だけ自動</b>：発車から駅間は手動のまま、次の駅まで<b>200m</b>を切ったところから停車するまでだけ自動運転（ATO）になります。停車すると自動で解除され、ドア操作・次の発車はまた手動です。<br>設定は次の乗務から反映されます（運転中に切り替えたときも、その場で反映されます）。</div></div>
+      <div id="eventRow" style="margin-top:12px;"><span class="ql">期間限定イベント</span><div class="qd" id="eventDesc">現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。</div></div>
       <div class="help" style="margin-top:20px;">
         <h3 style="color:#fff;margin:0 0 8px;font-size:16px;">運転操作ガイド</h3>
         駅に着いたら「戸開」→ 左右のモニターで乗り降りを確認 →「乗降促進」→「戸閉」→「ATO」で次の駅へ。<br>
@@ -791,7 +833,7 @@ body.disp-monitor #gl{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.6.11)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.6.12)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・韓国語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -833,6 +875,18 @@ body.disp-monitor #gl{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#e11d48;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.6.12</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.6.12 (2026.12.08)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🎄 クリスマスイベント開催中（12月25日まで）</strong>：毎年12月1日〜12月25日のあいだ、自動でクリスマス仕様になる「期間限定イベント」を追加しました。期間が終わると何も操作しなくても通常の姿に戻ります。開催中はタイトル画面と画面右上に「🎄 クリスマスイベント開催中（〜12/25）」と表示されます</li>
+            <li><strong>全列車をクリスマスラッピングに</strong>：自分の列車・AI列車・他のプレイヤーの列車・車両基地や街中の列車まで、本線と全支線のすべての車両を赤と緑と金のクリスマスラッピングにしました。車体側面に「MERRY CHRISTMAS」のロゴ・雪の結晶・クリスマスツリー・リボン、前面にも金の飾り帯が入ります（グリーン車・古い形式の車両もそれぞれの形に合わせてあります）</li>
+            <li><strong>車内の液晶をクリスマス仕様に</strong>：ドア上の液晶・座席上の液晶・ワイド画面・支線の電光掲示板・車内広告まで、雪の舞う背景にガーランド・ツリー・リース・クリスマスの広告をあしらいました。次駅案内や停車駅・のりかえ・時刻などの文字はこれまでどおり読めるようにしています</li>
+            <li><strong>🤖 新しい自動運転モード「到着時だけ自動」</strong>：設定・操作（と運転中の画質・設定シート）の「自動運転モード」で、これまでの「手動」「完全オート」に加えて「到着時だけ自動」を選べるようにしました。次の駅まで残り200mを切ったところで自動運転（ATO）に切り替わり、停止位置にぴたりと停めるまで自動で運転します。停車すると自動で解除され、ドアの開閉・乗降促進・次の発車は手動に戻ります（勝手にドアを開けたり発車したりしません）。切り替わったときは「駅200m手前：到着自動運転 ON」と表示されます</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f472b6;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.6.11</span>
@@ -2716,7 +2770,7 @@ body.disp-monitor #gl{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261207g', function() {});
+      loadScript('assets/js/game.js?v=20261208a', function() {});
     });
   });
 })();
