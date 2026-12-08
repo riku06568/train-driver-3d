@@ -2626,7 +2626,9 @@ if(B3)for(const st of STATIONS){if(st.cls!=='Q'&&st.cls!=='T')continue;const a=p
 if(B3)for(const st of STATIONS){if(st.cls!=='Q')continue;const s0=st.s,Cc=s=>TK.C.off(s),Dd=s=>TK.D.off(s);
   const seg=(a,b,oa,ob)=>{if(a<1||b>L-1)return;TRACKS.push({k:'XB',cross:true,a,b,off:s=>{const t=smooth(a,b,s);return oa(s)+(ob(s)-oa(s))*t;}});};
   seg(s0-360,s0-200,Cc,Dd); /* 天宮寄り：C→D */
-  seg(s0+200,s0+360,Dd,Cc); /* 反対寄り：D→C */}
+  seg(s0-360,s0-200,Dd,Cc); /* 天宮寄り：D→C（両渡り線） */
+  seg(s0+200,s0+360,Dd,Cc); /* 反対寄り：D→C */
+  seg(s0+200,s0+360,Cc,Dd); /* 反対寄り：C→D（両渡り線） */}
 for(const cp of CITYPAIRS){const st=STATIONS[cp.ci];TRACKS.push({k:'E2',off:cp.t1,a:st.s-662,b:st.s+538});TRACKS.push({k:'E2',off:cp.t2,a:st.s-662,b:st.s+538});}
 if(BRANCH&&!MINI){const mk=(a,b,rev)=>({k:'X',off:s=>sepB(s)*clamp(rev?(b-s)/(b-a):(s-a)/(b-a),0,1),a,b});const s0=STATIONS[0],sN=STATIONS[NST-1];
   TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,false));TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,true)); /* 両渡り（シーサスクロッシング） */
@@ -6548,7 +6550,7 @@ function aiRun(a,dt){
         const prevLen=(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
         if(dd>0){const cg=dd-prevLen;if(cg<clearGap){clearGap=cg;leadAi=o;}}
       }
-      if(!PAX&&G.dir===a.dir&&sameTrack(a,G.key,G.s,G.dir)){
+      if(!PAX&&!b3OwnInMidSid()&&G.dir===a.dir&&sameTrack(a,G.key,G.s,G.dir)){
         const dd=a.dir*sdiff(a.s,G.s);
         const prevLen=(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars?ownTrain.cars.length:carsFor(G.key))*CARL;
         if(dd>0){const cg=dd-prevLen;if(cg<clearGap){clearGap=cg;leadAi=null;}}
@@ -6584,7 +6586,7 @@ function aiRun(a,dt){
       a._emerGap=(clearGap<=45);
       a._hardStop=(clearGap<=22);
       /* 詰まり・デッドロック解消：先頭列車が長時間停車して後続が止まり続けている場合は先行の待機を切り上げる */
-      const nearOwnWait=!PAX&&(Math.abs(sdiff(G.s,a.s))<=350||(G.turnOcc&&Math.abs(sdiff(G.turnOcc.frontS,a.s))<=350));
+      const nearOwnWait=!PAX&&!b3OwnInMidSid()&&(Math.abs(sdiff(G.s,a.s))<=350||(G.turnOcc&&Math.abs(sdiff(G.turnOcc.frontS,a.s))<=350));
       if(vt<0.3&&a.v<0.25){
         a._jamWaitT=(a._jamWaitT||0)+dt;
         if(a._jamWaitT>10&&leadAi&&leadAi.state==='dwell'){leadAi.t=Math.min(leadAi.t,3);leadAi.hold=Math.max(leadAi.hold||0,999);leadAi.forceDep=true;}
@@ -7178,7 +7180,7 @@ function updShin(dt){const sh=SHIN.find(x=>Math.abs(sdiff(G.s,x.st.s))<3200);for
   T.tr.grp.visible=true;for(let k=0;k<T.tr.cars.length;k++){const c=T.tr.cars[k];const cu=u-T.dir*(c.len/2);
     c.g.position.copy(F.cen).addScaledVector(F.dir,cu).addScaledVector(lat,x);c.g.position.y=sh.H+0.35;c.g.rotation.y=Math.atan2(-F.dir.x,-F.dir.z)+(T.dir>0?Math.PI:0);u-=T.dir*(c.len+0.8);}}}
 function updSignals(){for(const k in OCC)OCC[k].clear();
-  if(!PAX){markTrain(G.key,G.s,G.dir);if(G.turnOcc&&OCC[sigKey(G.turnOcc.key)])markTrain(G.turnOcc.key,G.turnOcc.frontS,G.turnOcc.dir);}for(const a of OT)if(a.key&&OCC[sigKey(a.key)]&&a.state!=='off')markTrain(a.key,a.s,a.dir);
+  if(!PAX){if(!b3OwnInMidSid())markTrain(G.key,G.s,G.dir);if(G.turnOcc&&OCC[sigKey(G.turnOcc.key)])markTrain(G.turnOcc.key,G.turnOcc.frontS,G.turnOcc.dir);}for(const a of OT)if(a.key&&OCC[sigKey(a.key)]&&a.state!=='off')markTrain(a.key,a.s,a.dir);
   if(IS_ONLINE&&window.ONLINE_PLAYERS){
     const curLine=(typeof CFG!=='undefined'&&CFG)?CFG.id:'loop';
     for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;if(OCC[sigKey(op.key)])markTrain(op.key,op.s,op.dir||1);if(op.turnOcc&&op.turnOcc.key&&OCC[sigKey(op.turnOcc.key)])markTrain(op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir||1);}
@@ -8281,6 +8283,14 @@ function b3Turn(){ /* 折り返しは終点駅と同じ turnaround() を使う�
   const b=G.b3;if(!b||!B3||b.turned)return;try{turnaround();}catch(e){}
 }
 function b3WrongWay(){return !!(B3&&G&&G.b3&&G.trackKey&&TK[G.trackKey]&&TK[G.trackKey].dir!==G.dir&&G.b3.state!=='done');}
+function b3OwnInMidSid(){
+  if(!B3||PAX||!G||!G.b3||G.b3.state==='done')return false;
+  if(G.b3.arrKey!=='C'&&G.b3.arrKey!=='D')return false;
+  const st=STATIONS[G.b3.q];if(!st)return false;
+  if(G.b3.state==='at')return true;
+  if(G.b3.state==='depart')return G.dir*sdiff(st.s,G.s)<B3_X0;
+  return ((G.b3.arrDir||G.dir)*sdiff(G.s,st.s))<(B3_X0-carsFor(G.key)*CARL);
+}
 function sigTrackKey(){return (B3&&G&&G.trackKey&&TK[G.trackKey])?G.trackKey:G.key;}
 function b3Update(dt){
   if(!B3||PAX||!G||G.phase!=='play')return;
@@ -8822,7 +8832,7 @@ function turnaround(){
   if(b3t)G.trackKey=b3t.arrKey;
   /* 電車をワープさせず、今の最後尾の先頭位置を新しい先頭位置にする */
   G.s=mod(G.s-oldDir*(carsFor(G.key)*CARL),L);
-  G.turnOcc={key:oldKey,dir:oldDir,frontS:oldS,stS:st.s,len:carsFor(oldKey)*CARL};
+  G.turnOcc=b3t?null:{key:oldKey,dir:oldDir,frontS:oldS,stS:st.s,len:carsFor(oldKey)*CARL};
   let atI=0;
   if(b3t){const i=G.list.indexOf(b3t.q);atI=i>=0?i:0;}
   G.v=0;G.atStation=atI;G.nv=atI+1;G.depCheck=null;G.lastDepSt=null;G.flowV=(G.flowV>=0?atI:-1);G.depAt=G.s;
