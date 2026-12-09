@@ -2935,6 +2935,16 @@ function platTex(){
     x.fillStyle='#f6d743';x.beginPath();x.arc(w/2,h/2+24,30,0,6.3);x.fill();
     x.fillStyle='#c0392b';x.font='700 26px '+FONT;x.fillText('非常',w/2,h/2+16);x.fillText('停止',w/2,h/2+42);
   }),1,1);
+  PTEX.evac=texR(canvasTex(128,64,(x,w,h)=>{
+    x.fillStyle='#0b7a3b';x.fillRect(0,0,w,h);
+    x.fillStyle='#eafff2';x.beginPath();x.arc(30,20,5,0,6.3);x.fill();
+    x.fillRect(26,26,8,12);x.fillRect(22,38,6,14);x.fillRect(32,38,6,14);
+    x.fillRect(30,26,16,5);
+    x.beginPath();x.moveTo(100,32);x.lineTo(78,20);x.lineTo(78,44);x.closePath();x.fill();
+    x.fillStyle='#ffffff';x.font='700 15px '+FONT;x.textAlign='center';x.textBaseline='middle';
+    x.fillText('非常口',52,56);
+  }),1,1);
+  PTEX.evacM=new THREE.MeshBasicMaterial({map:PTEX.evac,side:DS});
   MATS.plat.map=PTEX.pave;MATS.platWall.map=PTEX.wall;MATS.tactile.map=PTEX.tactile;
   MATS.tactileLine.map=PTEX.tactileLine;MATS.cop.map=PTEX.cop;MATS.gapRubber.map=PTEX.rubber;
   MATS.tileWall.map=PTEX.tile;IMATS.hcol.map=PTEX.hcol;IMATS.vend.map=PTEX.vend;IMATS.bin.map=PTEX.bin;IMATS.sos.map=PTEX.sos;
@@ -3023,7 +3033,7 @@ function finalizeChunk(c){const ch=CHUNKS[c];
   ch.b=null;ch.inst=null;}
 let GLOBALM=null;
 function globalMats(){if(GLOBALM)return GLOBALM;GLOBALM=new Set();const add=o=>{if(!o)return;for(const k in o){const m=o[k];if(m&&m.isMaterial)GLOBALM.add(m);}};
-  add(MATS);add(IMATS);add(TM);add(CM);add(OLDI);for(const k in JMAT)GLOBALM.add(JMAT[k]);for(const mm of GLOBALM_SIGNS)GLOBALM.add(mm);for(const m of [clockMat,upperMat,SLED_OFF,OLDBODY,hdGlassMat,hdFrameMat,hdWarnMat,...Object.values(HD_LCD_MATS),...Object.values(HD_LAMP_MATS)])if(m)GLOBALM.add(m);return GLOBALM;}
+  add(MATS);add(IMATS);add(TM);add(CM);add(OLDI);for(const k in JMAT)GLOBALM.add(JMAT[k]);for(const mm of GLOBALM_SIGNS)GLOBALM.add(mm);for(const m of [clockMat,upperMat,SLED_OFF,OLDBODY,hdGlassMat,hdSteelMat,hdBandMat,HD_STICKER,...Object.values(HD_LCD_MATS),...Object.values(HD_LAMP_MATS)])if(m)GLOBALM.add(m);return GLOBALM;}
 function disposeChunk(c){const ch=CHUNKS[c];if(!ch.built)return;scene.remove(ch.g);ch.ibox=null;ch.sph=undefined;
   const GM=globalMats(),seenM=new Set();
   ch.g.traverse(o=>{if(o.geometry&&!SHARED.has(o.geometry))o.geometry.dispose();if(o.isInstancedMesh&&o.dispose)o.dispose();
@@ -3190,12 +3200,37 @@ function trussStrip(c,s0,s1,o,y0,y1){const pos=[],uv=[],idx=[];let row=0;
   addTo(c,new THREE.Mesh(g,MATS.truss));}
 const PORTALS=[];{let prev=inTunnel(0);for(let s=2;s<L;s+=2){const t=inTunnel(s);if(t!==prev)PORTALS.push(s);prev=t;}}
 /* ================= textures and signs ================= */
+/* v2.7.0：駅名標をJR東日本風に（駅ナンバリング・ラインカラー帯・漢字＋ひらがな＋ローマ字・前後の駅名） */
+const LINECODE=BRANCH?({branch:'SR',branch2:'SU',branch3:'AM',branch4:'MT',branch5:'SL'}[LINE_ID]||'BR'):'SK';
+const LINECOL_SIGN=BRANCH?({branch:'#15803d',branch2:'#7a3fa0',branch3:'#0284c7',branch4:'#2a5caa',branch5:'#6b7f3a'}[LINE_ID]||'#15803d'):'#14935f';
+const _signCache=new Map();
 function signTex(st,prev,next,sub){
-  return canvasTex(512,170,(x,w,h)=>{
-    x.fillStyle='#f6f4ee';x.fillRect(0,0,w,h);x.fillStyle='#1d1d1d';x.textAlign='center';x.textBaseline='middle';
-    x.font='700 64px '+FONT;x.fillText(st.name,w/2,56);x.font='500 22px '+FONT;x.fillStyle='#555';x.fillText(sub||st.kana,w/2,104);
-    x.fillStyle=sub?'#444':'#14935f';x.fillRect(0,130,w,40);x.fillStyle='#fff';x.font='500 22px '+FONT;
-    x.textAlign='left';if(prev)x.fillText('← '+prev,14,151);x.textAlign='right';if(next)x.fillText(next+' →',w-14,151);});
+  const key=LINE_ID+'|'+st.i+'|'+prev+'|'+next+'|'+(sub||'');
+  if(_signCache.has(key))return _signCache.get(key);
+  const tex=canvasTex(480,168,(x,w,h)=>{
+    x.fillStyle='#f8f9f4';x.fillRect(0,0,w,h);
+    x.fillStyle=LINECOL_SIGN;x.fillRect(0,0,w,9);
+    /* 駅ナンバリング（ラインカラー地に路線記号＋番号） */
+    x.fillStyle=LINECOL_SIGN;x.fillRect(12,20,84,84);
+    x.fillStyle='#ffffff';x.textAlign='center';x.textBaseline='middle';
+    x.font='700 24px '+FONT;x.fillText(LINECODE,54,42);
+    x.font='800 42px '+FONT;x.fillText(('0'+(st.i+1)).slice(-2),54,80);
+    /* 駅名・ひらがな・ローマ字 */
+    x.fillStyle='#16181c';x.font='800 64px '+FONT;
+    fitText(x,st.name,306,66,296,64,'800','center');
+    x.fillStyle='#3b4048';x.font='600 23px '+FONT;
+    fitText(x,st.yomi,306,110,296,23,'600','center');
+    x.fillStyle='#6b7280';x.font='500 19px '+FONT;
+    fitText(x,st.kana,306,138,296,19,'500','center');
+    /* 下段：前後の駅名と路線名 */
+    x.fillStyle='#123b2f';x.fillRect(0,148,w,20);
+    x.fillStyle='#ffffff';x.textAlign='left';x.font='600 14px '+FONT;
+    if(prev)x.fillText('← '+prev,10,158);
+    x.textAlign='right';if(next)x.fillText(next+' →',w-10,158);
+    x.textAlign='center';x.fillStyle='#bfe3d2';x.font='600 12px '+FONT;
+    x.fillText(sub||LINENAME,w/2,158);
+  });
+  _signCache.set(key,tex);SHARED.add(tex);return tex;
 }
 const _ttCache=new Map();
 function timetableTex(st,dir,sub){
@@ -3422,7 +3457,7 @@ function hdStickerTex(){return canvasTex(320,112,(x,w,h)=>{
   x.fillText('ドアに寄りかからないでください',w/2,98);
 });}
 let HD_STICKER=null;
-const HD_STICKER_GEO=new THREE.PlaneGeometry(0.98,0.36);
+const HD_STICKER_GEO=new THREE.PlaneGeometry(0.98,0.36);SHARED.add(HD_STICKER_GEO);
 function mkHdLcdTex(title,sub,bg,accent,alert){return canvasTex(384,112,(x,w,h)=>{
   x.fillStyle=bg;x.fillRect(0,0,w,h);
   x.fillStyle=accent;x.fillRect(0,0,w,10);
@@ -4133,7 +4168,10 @@ function addLEDs(c,st,o,dir,keys,kind){if(BRANCH&&(st.i===0||st.i===NST-1))keys=
   for(let i=0;i<n;i++){let s2=a+(i+0.5)*len/n;if(Math.abs(s2-sb)<8)s2=sb+(s2>=sb?8:-8); /* 階段とぶつからないように少しずらす */
     s2=clamp(s2,st.s-PBof(st)+4,st.s+PF-4);addLED(c,st,s2,o,dir,keys,kind);}}
 function addLED(c,st,s,o,dir,keys,kind){const t=P(s)[2],g=new THREE.Group();g.position.copy(offs(s,ov(o,s),3.55));g.rotation.y=-t+(dir<0?Math.PI:0);addTo(c,g);
+  const bez=new THREE.Mesh(boxGeo(2.16,0.72,0.11),lam(0x0b0d10));g.add(bez);
   const cs=new THREE.Mesh(boxGeo(2.05,0.62,0.16),lam(0x1b1d20));g.add(cs);
+  for(const hx of [-0.7,0.7]){const rod=new THREE.Mesh(boxGeo(0.045,0.5,0.045),IMATS.pole);rod.position.set(hx,0.58,0);g.add(rod);}
+  const hb=new THREE.Mesh(boxGeo(1.62,0.07,0.07),IMATS.pole);hb.position.set(0,0.83,0);g.add(hb);
   const mat=cmat(c,new THREE.MeshBasicMaterial({map:ledIdle}));for(const r of [0,Math.PI]){const p=new THREE.Mesh(UNIT_PLANE,mat);p.scale.set(1.94,0.535,1);p.rotation.y=r;p.position.z=r?-0.085:0.085;g.add(p);}
   /* 下段：流れる案内（テロップ） */
   const tmat=cmat(c,new THREE.MeshBasicMaterial({color:0x0b1526}));const TH=0.535*48/288;
@@ -4195,6 +4233,13 @@ function buildStation(st,c){
   for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const F=edgeFence(st,k,false);for(const [za,zb] of F.zones)fenceRun(c,za,zb,F.line);if(!BRANCH&&i===0){const Fs=edgeFence(st,k,true);for(const [za,zb] of Fs.zones)fenceRun(c,za,zb,Fs.line);}} /* ドアの来ない線路側 */
   if(BRANCH&&(i===0||i===NST-1)){const sb2=i===0?TRK0+3:TRK1-3;const os=[0,sepB(sb2)];for(const o of os){inst(c,'bumper',sb2,o,0.75,2.4,0.9,0.7);inst(c,'bumper',sb2+(i===0?-0.6:0.6),o,0.45,2.6,0.25,0.5);}
     if(LINE_ID==='branch2'&&i===NST-1){const ew=new THREE.Mesh(boxGeo(12,7.5,1.2),cmat(c,MATS.tunnel));ew.position.copy(offsG(TRK1+4,sepB(TRK1+4)*0.5,Yat(TRK1+4)+3.75));ew.rotation.y=-P(TRK1+4)[2];addTo(c,ew);}} /* 車止め・深雪終点壁 */
+  /* 停止位置目標（運転士から見えるホーム端の両数標識） */
+  for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){
+    const T=TK[k],sd=T.side(st),flip=T.dir<0,fr=st.s+T.so,len=carsFor(k)*CARL;
+    const sn=flip?fr:fr-len,om=T.off(sn)+sd*(1.72+0.34);
+    plane(c,cmat(c,new THREE.MeshBasicMaterial({map:stopTexFor(carsFor(k)),side:DS})),0.6,0.76,sn,om,PH+1.5,-P(sn)[2]);
+    const pl=new THREE.Mesh(boxGeo(0.07,1.15,0.07),IMATS.fpost);pl.position.copy(offs(sn,om,PH+0.58));addTo(c,pl);
+  }
   if(!BRANCH)for(const k of ['E','F','A','B'])if(serves(st,k)){const T=TK[k],sd=T.side(st),sm=st.s+T.so-T.dir*(carsFor(k)*CARL-6),om=T.off(st.s)+sd*(1.72+1.3); /* 車掌用：最後尾の横（発車メロディ箱＋ホームITVモニタ） */
     if(k==='E'||k==='F'){inst(c,'fpost',sm,om,PH+0.6,0.07,1.2,0.07);inst(c,'melo',sm,om,PH+1.28,0.2,0.26,0.12);}
     inst(c,'fpost',sm-T.dir*1.4,om,PH+1.8,0.06,3.6,0.06);
@@ -4214,6 +4259,18 @@ function buildStation(st,c){
     if(!cols.length)cols.push((lo+hi)/2);
     for(const o of cols){for(let s2=s0+6;s2<s1-2;s2+=13)inst(c,'pillar',s2,o,PH+(6.8-PH)/2,0.5,6.8-PH,0.5);
       for(let s2=s0+9;s2<s1-3;s2+=16)inst(c,'tlamp',s2,o,6.6);}
+    /* 地下駅らしさ：壁面タイル・天井ダクト・防煙垂れ壁・避難誘導灯 */
+    const wLo=lo-0.87,wHi=hi+0.87;
+    strip(c,s0+2,s1-2,4,[[wLo,0.30],[wLo,3.40]],'tileWall');
+    strip(c,s0+2,s1-2,4,[[wHi,0.30],[wHi,3.40]],'tileWall');
+    strip(c,s0+2,s1-2,4,[[wLo,3.40],[wHi,3.40]],'concD');
+    const smC=(s0+s1)/2;
+    for(const o of [wLo+1.2,wHi-1.2]){const d2=new THREE.Mesh(boxGeo(0.44,0.44,Math.max(4,s1-s0-24)),cmat(c,lam(0x9aa2ab)));
+      d2.position.copy(offsG(smC,o,6.45));d2.rotation.y=-P(smC)[2];addTo(c,d2);}
+    for(let s2=s0+8;s2<s1-4;s2+=40)inst(c,'smoke',s2,(wLo+wHi)/2,6.0,Math.abs(wHi-wLo)-0.8,1.35,0.10);
+    for(let s2=s0+14;s2<s1-6;s2+=26){
+      plane(c,cmat(c,new THREE.MeshBasicMaterial({map:PTEX.evac,side:DS})),0.52,0.26,s2,wLo+0.02,2.55,faceSide(s2,1));
+      plane(c,cmat(c,new THREE.MeshBasicMaterial({map:PTEX.evac,side:DS})),0.52,0.26,s2,wHi-0.02,2.55,faceSide(s2,-1));}
     const sgn=cmat(c,new THREE.MeshBasicMaterial({map:signTex(st,pv,nx,st.kana),side:THREE.FrontSide}));
     const tt1=cmat(c,new THREE.MeshBasicMaterial({map:timetableTex(st,1),side:THREE.FrontSide}));
     const tt2=cmat(c,new THREE.MeshBasicMaterial({map:timetableTex(st,-1),side:THREE.FrontSide}));
