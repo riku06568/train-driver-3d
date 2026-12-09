@@ -267,11 +267,11 @@ function b5Anchors(cfg){
 }
 function lineConfig(id){const c=_lineConfig(id);if(!c.branch)return c;alignJunction(c);if(id==='branch5')b5Anchors(c);return c;}
 function _lineConfig(id){
-  if(id==='branch')return {id,branch:true,L:20000,s0:2200,R:2600,names:BRANCH_NAMES,seed:777,gapBase:1350,extra:{1:260},mains:[],junction:0,
+  if(id==='branch')return {id,branch:true,L:20000,s0:2200,R:2600,names:BRANCH_NAMES,seed:777,gapBase:1350,extra:{1:260},mains:[],junction:0,islSet:[1,3], /* 途中駅1・3を島式（全6駅のうち2駅） */
     sections:[{k:'river',between:[1,2],h:5},{k:'tunnel',between:[3,4],h:-10}],cross:[[4,5]],limits:[],trackRange:true};
   /* 紫雲地下線：v2.4.0で駅間距離を1kmに統一して作り直し（全15駅・起点から終点まで1,000m間隔）
      深雪駅の先はトンネルが続くため、線路全長には余裕（約2.4km）を持たせている */
-  if(id==='branch2')return {id,branch:true,L:19000,s0:2600,R:4400,names:B2_NAMES,seed:9181,gapList:Array(15).fill(1000),extra:{},mains:[],junction:0,
+  if(id==='branch2')return {id,branch:true,L:19000,s0:2600,R:4400,names:B2_NAMES,seed:9181,gapList:Array(15).fill(1000),extra:{},mains:[],junction:0,islSet:[1,3,5,7,9,11,13], /* 途中駅1・3・5・7・9・11・13を島式（全15駅のうち7駅） */
     sections:[{k:'under',a:0,b:14,h:-14}],cross:[],limits:[],trackRange:true};
   if(id==='branch4')return {id,branch:true,mini:{loop:2,coast:[1,2],port:1},ncar:3,L:16000,s0:1800,R:1500,names:B4_NAMES.split('|').map(x=>x.split(',')),seed:4421,gapBase:1750,extra:{1:350},mains:[],junction:0,isl:false,
     sections:[],cross:[[2,3]],limits:[],trackRange:true}; /* 港見支線：単線・3両・港前で行き違い */
@@ -283,7 +283,7 @@ function _lineConfig(id){
       gapList:[13450,13450,9650,9650,11500,11500],extra:{},mains:[],junction:0,isl:false,
       sections:[{k:'elev',a:1,b:2,h:8}],cross:[[4,5]],limits:[],trackRange:true};}
   if(id==='branch3')return {id,branch:true,b3:true,L:58000,s0:2400,R:3000,names:B3_NAMES,seed:3307,gapBase:1250,extra:{0:1000},mains:[],junction:0,
-    q:[10,15,20,30],t:[],isl:false,rapidStops:[0,5,10,11,16,20,23,27,30,34,35,36,37,38,39], /* 10・15（虹ヶ浜）・20・30駅＝2面4線 */
+    q:[10,15,20,30],t:[],islSet:[1,3,5,7,9,11,13,17,19,21,23,25,27,29,31,33,35,37], /* 途中駅のうち18駅を島式（2面4線の10・15・20・30は除く） */rapidStops:[0,5,10,11,16,20,23,27,30,34,35,36,37,38,39], /* 10・15（虹ヶ浜）・20・30駅＝2面4線 */
     sections:[{k:'elev',a:1,b:14,h:10},{k:'elev',a:22,b:31,h:10},{k:'elev',a:33,b:38,h:10}],cross:[],limits:[],trackRange:true};
   const n=LOOP_NAMES.length,nonMain=[...Array(n).keys()].filter(i=>!MAINS.includes(i));
   let X=pickEven(nonMain,29);if(!X.includes(0)){X.sort((a,b)=>a-b);X[0]=0;}
@@ -312,7 +312,7 @@ function layoutStations(cfg){
   if(!cfg.L)cfg.L=Math.round(sum/1000)*1000;
   const scale=cfg.branch?1:cfg.L/sum;let s=cfg.s0;const st=[];
   for(let k=0;k<n;k++){const [name,yomi,kana]=cfg.names[k];
-    const cls=cfg.mini?(k===cfg.mini.loop?'I':'L'):cfg.branch?(k===cfg.junction?'J':(cfg.q&&cfg.q.includes(k))?'Q':(cfg.t&&cfg.t.includes(k))?'T':(cfg.isl!==false&&k===Math.floor(n/2))?'I':'L'): /* I＝島式の途中駅 Q＝2面4線 T＝通過線あり */cfg.mains.includes(k)?'M':cfg.X.includes(k)?'X':cfg.R2.includes(k)?'R':'L';
+    const cls=cfg.mini?(k===cfg.mini.loop?'I':'L'):cfg.branch?(k===cfg.junction?'J':(cfg.q&&cfg.q.includes(k))?'Q':(cfg.t&&cfg.t.includes(k))?'T':((cfg.islSet?cfg.islSet.indexOf(k)>=0:(cfg.isl!==false&&k===Math.floor(n/2))))?'I':'L'): /* I＝島式の途中駅 Q＝2面4線 T＝通過線あり */cfg.mains.includes(k)?'M':cfg.X.includes(k)?'X':cfg.R2.includes(k)?'R':'L';
     st.push({i:k,name,yomi,kana,s:mod(s,cfg.L),cls});s+=gaps[k]*scale;}
   return st;
 }
@@ -4256,7 +4256,7 @@ function buildStation(st,c){
   const [lo,hi]=ourSpan0(sb);
   if(elev){stationBuilding(c,sb,lo+1,hi-1,0,Math.max(4,ys-1.6),false,true);addRoofBox(st.roofs,sb-8,sb+8,lo+1,hi-1,0,Math.max(4,ys-1.6)+0.3);}
   else if(under){ /* 地下駅：ホームの柱・天井照明・壁面の駅名サイン（トンネルの中の駅） */
-    const cols=[];for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const r=platRange(st,k);cols.push((r[0]+r[1])/2);}
+    const cols=[];for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const r=platRange(st,k),c0=(r[0]+r[1])/2;if(!cols.some(v=>Math.abs(v-c0)<0.5))cols.push(c0);} /* 島式はA/Bで同じ中央なので柱を二重に作らない */
     if(!cols.length)cols.push((lo+hi)/2);
     for(const o of cols){for(let s2=s0+6;s2<s1-2;s2+=13)inst(c,'pillar',s2,o,PH+(6.8-PH)/2,0.5,6.8-PH,0.5);
       for(let s2=s0+9;s2<s1-3;s2+=16)inst(c,'tlamp',s2,o,6.6);}
