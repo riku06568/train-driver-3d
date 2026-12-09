@@ -2138,7 +2138,7 @@ function branchAiSeeds(lineId,sts,trk0,trk1){
   /* 支線のAI列車の初期位置（起動時も駅選択時も同じ計算を使う） */
   const rushNow=(()=>{const h=ttHourOf(nowMs());return (h>=6&&h<9)||(h>=17&&h<21);})();
   const span=Math.max(500,trk1-trk0);
-  const per=lineId==='branch'?(rushNow?2:1):lineId==='branch2'?4:lineId==='branch3'?2:4; /* v2.5.3：紫雲地下線は3→4（増便） */
+  const per=lineId==='branch'?1:lineId==='branch2'?(rushNow?2:1):lineId==='branch3'?2:2; /* 間隔にゆとりを持たせる */
   const total=lineId==='branch'?per:per*2;
   const out=[];
   for(let i=0;i<total;i++){
@@ -4280,11 +4280,11 @@ function buildStation(st,c){
   for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const F=edgeFence(st,k,false);for(const [za,zb] of F.zones)fenceRun(c,za,zb,F.line);if(!BRANCH&&i===0){const Fs=edgeFence(st,k,true);for(const [za,zb] of Fs.zones)fenceRun(c,za,zb,Fs.line);}} /* ドアの来ない線路側 */
   if(BRANCH&&(i===0||i===NST-1)){const sb2=i===0?TRK0+3:TRK1-3;const os=[0,sepB(sb2)];for(const o of os){inst(c,'bumper',sb2,o,0.75,2.4,0.9,0.7);inst(c,'bumper',sb2+(i===0?-0.6:0.6),o,0.45,2.6,0.25,0.5);}
     if(LINE_ID==='branch2'&&i===NST-1){const ew=new THREE.Mesh(boxGeo(12,7.5,1.2),cmat(c,MATS.tunnel));ew.position.copy(offsG(TRK1+4,sepB(TRK1+4)*0.5,Yat(TRK1+4)+3.75));ew.rotation.y=-P(TRK1+4)[2];addTo(c,ew);}} /* 車止め・深雪終点壁 */
-  /* 停止位置目標（運転士から見えるホーム端の両数標識） */
+  /* 停止位置目標（運転士から見えるホーム端の両数標識：進行方向に合わせて表を向ける） */
   for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){
     const T=TK[k],sd=T.side(st),flip=T.dir<0,fr=st.s+T.so,len=carsFor(k)*CARL;
     const sn=flip?fr:fr-len,om=T.off(sn)+sd*(1.72+0.34);
-    plane(c,cmat(c,new THREE.MeshBasicMaterial({map:stopTexFor(carsFor(k)),side:DS})),0.6,0.76,sn,om,PH+1.5,-P(sn)[2]);
+    plane(c,cmat(c,new THREE.MeshBasicMaterial({map:stopTexFor(carsFor(k)),side:THREE.FrontSide})),0.6,0.76,sn,om,PH+1.5,-P(sn)[2]+(flip?Math.PI:0));
     const pl=new THREE.Mesh(boxGeo(0.07,1.15,0.07),IMATS.fpost);pl.position.copy(offs(sn,om,PH+0.58));addTo(c,pl);
   }
   if(!BRANCH)for(const k of ['E','F','A','B'])if(serves(st,k)){const T=TK[k],sd=T.side(st),sm=st.s+T.so-T.dir*(carsFor(k)*CARL-6),om=T.off(st.s)+sd*(1.72+1.3); /* 車掌用：最後尾の横（発車メロディ箱＋ホームITVモニタ） */
@@ -7324,7 +7324,7 @@ function tryStationSpawn(k,d,minD,maxD){
 
 function hdwSec(k){const h=hourNow(),kd=KIND[k]||'local',rush=isRushHour(),night=h>=22||h<5.5;
   if(!svcRunningAt(k,nowMs()))return 99999;
-  const base=!BRANCH?({local:360,rapid:420,ltd:900,exp:600}[kd]||360):(LINE_ID==='branch5'?(rush?12:night?30:20)*60:(rush?2.5:night?8:4)*60);
+  const base=!BRANCH?({local:480,rapid:600,ltd:1080,exp:720}[kd]||480):(LINE_ID==='branch5'?(rush?15:night?32:22)*60:(rush?5:night?10:7)*60);
   return base*ttReductionF(k,h);}
 function spacingNow(k){const kd=KIND[k]||'local',v=BRANCH?(LINE_ID==='branch5'?54:(kd==='rapid'?14:11)):({local:13,rapid:17,ltd:22,exp:19})[kd]||13;
   return hdwSec(k)*v*(B3&&!PAX&&TK[k].dir!==G.dir?0.5:1);} /* 天宮支線：対向列車は2倍 */
@@ -7364,6 +7364,7 @@ function initSyncedAiTrains(){
     if(!vps.length){_brAiInit=false;return;}   /* v2.8.0：深夜の運休時間帯は支線のAI列車0本 */
     if(_brAiInit)return;_brAiInit=true;
     for(const v of vps){
+      if(!PAX&&G.phase==='play'&&sameTrack({key:v.key,dir:TK[v.key].dir},G.key,v.s,G.dir))continue; /* プレイヤーと同じ線はプレイヤー専用にし、反対線をAI列車専用にする */
       const pool=POOL[v.key];if(!pool)continue;
       const a=pool.find(x=>x.state==='off');if(!a)continue;
       let pos=mod(v.s,L);
@@ -7381,6 +7382,7 @@ function initSyncedAiTrains(){
   for(const k of ALLK){
     const pool=POOL[k];if(!pool||!pool.length)continue;
     if(!svcRunningAt(k,nowL)){TT_ENDED[k]=0;continue;}   /* v2.8.0：運休時間帯はAI列車を置かない */
+    if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir))continue; /* プレイヤーと同じ線はAIを出さず、反対線をAI専用にする */
     if(hourNow()<23)TT_ENDED[k]=0;
     const list=vpsL.filter(v=>v.key===k);
     /* 23時台の減便：運用を終えた電車（減便・終電）は補充しない */
@@ -7539,6 +7541,7 @@ function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
     POOLT[k]=(POOLT[k]||0)-dt;
     if(!on)continue;
     if(!svcRunning(k))continue; /* v2.8.0：運休時間帯は新しいAI列車を出さない */
+    if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir))continue; /* プレイヤーの線にはAI列車を出さず、反対線をAI専用にする */
     const free=pool.find(a=>a.state==='off');if(!free)continue;
     const act=pool.filter(a=>a.state!=='off');
     if(LINE_ID==='branch'&&bCap<99){let tot=0;for(const kk of ALLK)for(const aa of POOL[kk])if(aa.state!=='off')tot++;if(tot>=bCap)continue;}
