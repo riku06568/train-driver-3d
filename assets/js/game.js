@@ -9793,7 +9793,7 @@ function buildAnnouncementData(st, mode){
         ?('本日も紫雲地下線をご利用いただきまして、ありがとうございました。'+st.name+'、'+st.name+'。終点です。'+trStr+'お忘れ物のないよう、ご注意ください。'+sideStr+'側の扉が開きます。ご注意ください。（英語放送）')
         :(st.name+'、'+st.name+'。'+sideStr+'側の扉が開きます。ご注意ください。（英語放送）');
     }
-    return finish([base+'_ja.mp3',base+'_en.mp3'],text,{isLtd:false,chimeType:'branch2pt'});
+    return finish([base+'_ja.mp3?v=20261209h',base+'_en.mp3?v=20261209h'],text,{isLtd:false,chimeType:'branch2pt'}); /* 2026-12-09：島式化で差し替えた音声を確実に読み直す */
   }
 
   if(BRANCH){
