@@ -2836,12 +2836,75 @@ const trussTex=canvasTex(256,128,(x,w,h)=>{x.clearRect(0,0,w,h);x.strokeStyle='#
   x.moveTo(0,6);x.lineTo(w,6);x.moveTo(0,h-6);x.lineTo(w,h-6);x.moveTo(0,h-6);x.lineTo(w/2,6);x.lineTo(w,h-6);x.moveTo(w/2,6);x.lineTo(w/2,h-6);x.stroke();});
 trussTex.wrapS=THREE.RepeatWrapping;
 const armTex=canvasTex(128,16,(x,w,h)=>{for(let i=0;i<8;i++){x.fillStyle=i%2?'#111':'#f2c12e';x.fillRect(i*16,0,16,h);}});
+/* ===== v2.7.0：ホーム床・点字ブロック・縁石・コンクリートの質感（プロシージャルCanvasテクスチャ） =====
+   strip() が返すUVはメートル単位なので、テクスチャの repeat で実寸のタイル寸法を決める。
+   関東の駅のホーム（御影石調の角タイル＋目地、ホーム端の笠石、黄色い点字ブロック）を参考にした。 */
+function texRepeat(t,rx,ry){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;}
+const paveTex=(()=>{const t=canvasTex(256,256,(x,w,h)=>{
+  x.fillStyle='#b6b1a5';x.fillRect(0,0,w,h);const cell=64;
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+    const c=190+((i*7+j*11)%4)*4;
+    x.fillStyle='rgb('+c+','+(c-5)+','+(c-16)+')';x.fillRect(i*cell+1,j*cell+1,cell-2,cell-2);
+    x.fillStyle='rgba(255,255,255,0.10)';x.fillRect(i*cell+2,j*cell+2,cell-4,3);}
+  x.strokeStyle='rgba(96,90,79,0.55)';x.lineWidth=2;
+  for(let i=0;i<=4;i++){x.beginPath();x.moveTo(i*cell,0);x.lineTo(i*cell,h);x.moveTo(0,i*cell);x.lineTo(w,i*cell);x.stroke();}
+  for(let i=0;i<300;i++){const a=(i*37)%100;x.fillStyle=a<50?'rgba(74,68,58,0.10)':'rgba(255,255,255,0.09)';
+    x.fillRect((i*73)%w,(i*151)%h,1.7,1.7);}
+  for(let i=0;i<5;i++){const gx=(i*97)%w,gy=(i*61)%h,r=14+((i*29)%26);
+    const g=x.createRadialGradient(gx,gy,0,gx,gy,r);g.addColorStop(0,'rgba(88,80,66,0.11)');g.addColorStop(1,'rgba(88,80,66,0)');
+    x.fillStyle=g;x.fillRect(gx-r,gy-r,r*2,r*2);}
+});return texRepeat(t,0.5,0.5);})();
+const platWallTex=(()=>{const t=canvasTex(128,128,(x,w,h)=>{
+  x.fillStyle='#7d786d';x.fillRect(0,0,w,h);
+  for(let i=0;i<200;i++){x.fillStyle=(i%3)?'rgba(255,255,255,0.05)':'rgba(30,26,20,0.06)';x.fillRect((i*41)%w,(i*67)%h,2,2);}
+  x.fillStyle='rgba(40,36,30,0.28)';x.fillRect(0,60,w,3);x.fillRect(0,124,w,3);
+  x.fillStyle='rgba(255,255,255,0.06)';x.fillRect(0,0,w,2);
+});return texRepeat(t,0.5,0.5);})();
+/* 警告ブロック（点状）：0.3m角に5×5の点 */
+const tactileTex=(()=>{const t=canvasTex(128,128,(x,w,h)=>{
+  x.fillStyle='#e8c23a';x.fillRect(0,0,w,h);
+  x.fillStyle='rgba(120,96,10,0.22)';x.fillRect(0,h-3,w,3);x.fillRect(w-3,0,3,h);
+  for(let j=0;j<5;j++)for(let i=0;i<5;i++){const cx=13+i*26,cy=13+j*26;
+    x.fillStyle='#c9a52c';x.beginPath();x.arc(cx,cy+1.5,7.5,0,6.3);x.fill();
+    x.fillStyle='#f2d45c';x.beginPath();x.arc(cx,cy,7,0,6.3);x.fill();}
+});return texRepeat(t,1/0.3,1/0.3);})();
+/* 誘導ブロック（棒状）：進行方向に連続する4本のバー */
+const tactileLineTex=(()=>{const t=canvasTex(128,128,(x,w,h)=>{
+  x.fillStyle='#e8c23a';x.fillRect(0,0,w,h);
+  for(let i=0;i<4;i++){const bx=12+i*28;
+    x.fillStyle='#b99a26';x.fillRect(bx,2,14,h-4);
+    x.fillStyle='#f2d45c';x.fillRect(bx+1,2,11,h-5);}
+});return texRepeat(t,1/0.3,1/0.6);})();
+const copTex=(()=>{const t=canvasTex(128,64,(x,w,h)=>{
+  x.fillStyle='#c9c5bb';x.fillRect(0,0,w,h);
+  for(let i=0;i<90;i++){x.fillStyle=(i%2)?'rgba(255,255,255,0.07)':'rgba(70,64,56,0.07)';x.fillRect((i*43)%w,(i*29)%h,2,2);}
+  x.fillStyle='rgba(60,56,48,0.25)';x.fillRect(0,h-2,w,2);
+});return texRepeat(t,0.5,0.5);})();
+const gapRubberTex=(()=>{const t=canvasTex(32,32,(x,w,h)=>{
+  x.fillStyle='#2a2a2c';x.fillRect(0,0,w,h);
+  x.fillStyle='#3b3b3f';for(let i=0;i<4;i++)x.fillRect(0,i*8+1,w,3);
+});return texRepeat(t,4,4);})();
+/* 地下駅の壁タイル（クリーム色の300角タイル） */
+const tileWallTex=(()=>{const t=canvasTex(256,256,(x,w,h)=>{
+  x.fillStyle='#ded8c8';x.fillRect(0,0,w,h);
+  const cell=64;
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++){const c=228+((i*5+j*3)%3)*6;
+    x.fillStyle='rgb('+c+','+(c-4)+','+(c-18)+')';x.fillRect(i*cell+1,j*cell+1,cell-2,cell-2);
+    x.fillStyle='rgba(255,255,255,0.25)';x.fillRect(i*cell+2,j*cell+2,cell-4,2);}
+  x.strokeStyle='rgba(150,140,120,0.55)';x.lineWidth=2;
+  for(let i=0;i<=4;i++){x.beginPath();x.moveTo(i*cell,0);x.lineTo(i*cell,h);x.moveTo(0,i*cell);x.lineTo(w,i*cell);x.stroke();}
+});return texRepeat(t,1/1.2,1/1.2);})();
 const MATS={
   ballast:new THREE.MeshLambertMaterial({color:0x6d655e,side:DS}),
   rail:new THREE.MeshPhongMaterial({color:0x9aa0a8,specular:0xffffff,shininess:80,side:DS}),
-  plat:new THREE.MeshLambertMaterial({color:0xa19c91,side:DS}),
-  platWall:new THREE.MeshLambertMaterial({color:0x767166,side:DS}),
-  tactile:new THREE.MeshLambertMaterial({color:0xe8c23a,side:DS}),
+  plat:new THREE.MeshLambertMaterial({map:paveTex,side:DS}),
+  platWall:new THREE.MeshLambertMaterial({map:platWallTex,side:DS}),
+  tactile:new THREE.MeshLambertMaterial({map:tactileTex,side:DS}),
+  tactileLine:new THREE.MeshLambertMaterial({map:tactileLineTex,side:DS}),
+  cop:new THREE.MeshLambertMaterial({map:copTex,side:DS}),
+  gapRubber:new THREE.MeshLambertMaterial({map:gapRubberTex,side:DS}),
+  innerline:new THREE.MeshLambertMaterial({color:0x4a463f,side:DS}),
+  tileWall:new THREE.MeshLambertMaterial({map:tileWallTex,side:DS}),
   white:new THREE.MeshLambertMaterial({color:0xf2efe6,side:DS}),
   roof:new THREE.MeshLambertMaterial({color:0x5c616a,side:DS}),
   lamp:new THREE.MeshLambertMaterial({color:0xcfcfcf,emissive:0xfff4d8,emissiveIntensity:0,side:DS}),
@@ -2875,7 +2938,7 @@ Object.assign(IMATKEY,{house:'house',roof:'roof',field:'field',trunk:'trunk',lea
 const GROUNDK=new Set(['bldA','bldB','tree','pier','lightTower','streetLamp','house','roof','field','trunk','leaf']);
 
 
-for(const t of [winTexA,winLitTexA,winTexB,winLitTexB,houseTex,houseLitTex,fieldTex,facadeTex,trussTex,armTex,fenceTex])SHARED.add(t);for(const g of Object.values(IGEO))SHARED.add(g);
+for(const t of [winTexA,winLitTexA,winTexB,winLitTexB,houseTex,houseLitTex,fieldTex,facadeTex,trussTex,armTex,fenceTex,paveTex,platWallTex,tactileTex,tactileLineTex,copTex,gapRubberTex,tileWallTex])SHARED.add(t);for(const g of Object.values(IGEO))SHARED.add(g);
 const WIREMAT=new THREE.LineBasicMaterial({color:0x2a2622});
 /* ================= chunks (built lazily around the train) ================= */
 const CH=500,NCH=Math.round(L/CH);
@@ -2883,9 +2946,13 @@ const CHUNKS=[];for(let c=0;c<NCH;c++)CHUNKS.push({g:null,b:null,inst:null,mats:
 const chunkOf=s=>Math.floor(mod(s,L)/CH)%NCH;
 for(const g of Object.values(geoCache))SHARED.add(g);SHARED.add(UNIT_PLANE);
 function strip(c,s0,s1,step,prof,mat,allAbs,dy){
-  const ch=CHUNKS[c];if(!ch.b)return;const b=ch.b[mat]||(ch.b[mat]={pos:[],idx:[]}),n=prof.length,base=b.pos.length/3;let row=0;
+  const ch=CHUNKS[c];if(!ch.b)return;const b=ch.b[mat]||(ch.b[mat]={pos:[],idx:[],uv:[]}),n=prof.length,base=b.pos.length/3;let row=0;
+  const ub=b.uv||(b.uv=[]);
   for(let s=s0;;s+=step){if(s>s1)s=s1;const p=P(s),cx=Math.cos(p[2]),sz=Math.sin(p[2]),ty=Yat(s)+(dy||0);
-    for(const it of prof){const oo=ov(it[0],s),yy=ov(it[1],s)+((allAbs||it[2])?0:ty);b.pos.push(p[0]+cx*oo,yy,p[1]+sz*oo);}
+    let dd=0,po=null,py=null;
+    for(const it of prof){const oo=ov(it[0],s),yy=ov(it[1],s)+((allAbs||it[2])?0:ty);
+      if(po!==null){const ddx=oo-po,ddy=yy-py,dl=Math.sqrt(ddx*ddx+ddy*ddy);if(dl>0)dd+=dl;}
+      po=oo;py=yy;b.pos.push(p[0]+cx*oo,yy,p[1]+sz*oo);ub.push(dd,s);}
     if(row>0)for(let k=0;k<n-1;k++){const a=base+(row-1)*n+k,bb=a+n;b.idx.push(a,a+1,bb,a+1,bb+1,bb);}
     row++;if(s>=s1)break;}
 }
@@ -2894,7 +2961,7 @@ function cmat(c,m){CHUNKS[c].mats.push(m);return m;}
 function addTo(c,o){CHUNKS[c].g.add(o);return o;}
 const _ibv=new THREE.Vector3();
 function finalizeChunk(c){const ch=CHUNKS[c];
-  for(const k in ch.b){const d=ch.b[k];if(!d.idx.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));g.setIndex(d.idx);g.computeVertexNormals();ch.g.add(new THREE.Mesh(g,MATS[k]));}
+  for(const k in ch.b){const d=ch.b[k];if(!d.idx.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));if(d.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(d.uv,2));g.setIndex(d.idx);g.computeVertexNormals();ch.g.add(new THREE.Mesh(g,MATS[k]));}
   for(const k in ch.inst){const arr=ch.inst[k];const im=new THREE.InstancedMesh(IGEO[k],IMATS[IMATKEY[k]],arr.length);im.frustumCulled=false;const gk=GROUNDK.has(k);
     const ib=ch.ibox||(ch.ibox=new THREE.Box3());
     arr.forEach((a,i)=>{dummy.position.copy(gk?offsG(a[0],a[1],a[2]):offs(a[0],a[1],a[2]));{const m=Math.max(a[3],a[4],a[5])+1;ib.expandByPoint(_ibv.copy(dummy.position).addScalar(m));ib.expandByPoint(_ibv.copy(dummy.position).addScalar(-m));}dummy.rotation.set(0,-P(a[0])[2]+a[7],0);dummy.scale.set(a[3],a[4],a[5]);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix);if(a[6])im.setColorAt(i,a[6]);});
