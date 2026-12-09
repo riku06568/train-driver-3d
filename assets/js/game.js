@@ -2136,7 +2136,7 @@ function updateOnlineHud(force) {
 
 function branchAiSeeds(lineId,sts,trk0,trk1){
   /* 支線のAI列車の初期位置（起動時も駅選択時も同じ計算を使う） */
-  const rushNow=(()=>{const h=new Date().getHours()+new Date().getMinutes()/60;return (h>=6&&h<9)||(h>=17&&h<21);})();
+  const rushNow=(()=>{const h=ttHourOf(nowMs());return (h>=6&&h<9)||(h>=17&&h<21);})();
   const span=Math.max(500,trk1-trk0);
   const per=lineId==='branch'?(rushNow?2:1):lineId==='branch2'?4:lineId==='branch3'?2:4; /* v2.5.3：紫雲地下線は3→4（増便） */
   const total=lineId==='branch'?per:per*2;
@@ -2193,31 +2193,20 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
       }
     }
   } else if (targetLine === 'loop') {
-    /* v2.6.8：環状線のAI列車を増便（各停8→10・快速6→8・快特4→6、合計36→48本） */
-    const cntMap = { A:10, B:10, C:8, D:8, E:6, F:6 };
-    const allK = ['A','B','C','D','E','F'];
-    const cnt = cntMap[serviceKey] || 0;
-    const kIdx = allK.indexOf(serviceKey);
-    const dir = (serviceKey === 'A' || serviceKey === 'C' || serviceKey === 'E') ? 1 : -1;
-    const s0 = (cfg && cfg.s0 != null) ? cfg.s0 : 2000;
-    for (let i = 0; i < cnt; i++) {
-      const pos = mod(s0 + dir * ((i * (L / cnt)) + (kIdx * 420)), L);
-      const d = Math.abs(mod(pos - stPos + L / 2, L) - L / 2);
-      if (d < 1000) {
-        return { name: 'AI列車(P' + serviceKey + i + ')', dist: Math.round(d) };
-      }
+    /* v2.8.0：時刻連動（いまの時計でのAI列車の仮想位置。運休時間帯は0本） */
+    for (const v of virtualAiPositions(targetLine, Date.now())) {
+      if (v.key !== serviceKey) continue;
+      const d = Math.abs(mod(v.s - stPos + L / 2, L) - L / 2);
+      if (d < 1000) return { name: 'AI列車(' + serviceKey + ')', dist: Math.round(d) };
     }
   } else if (targetLine !== 'branch4') {
-    /* 支線：起動時と同じ初期配置のAI列車を1kmブロックに反映 */
-    const sts2 = layoutStations(cfg);
-    const trk0 = sts2[0].s - 151, trk1 = sts2[sts2.length - 1].s + 26;
-    const cars = cfg.ncar || 6;
-    const so = serviceKey === 'B' ? -(cars * 20.2 + 2) : 0;
+    /* v2.8.0：支線も時刻連動の仮想位置（運休時間帯は0本）でブロックを判定 */
+    const so = (typeof TK !== 'undefined' && TK[serviceKey]) ? (TK[serviceKey].so || 0) : 0;
     const pSt = st.s + so;
-    for (const sd of branchAiSeeds(targetLine, sts2, trk0, trk1)) {
-      if (sd.key !== serviceKey) continue;
-      const d = Math.abs(sd.s - pSt);
-      if (d < 1000) return { name: 'AI列車(' + sd.key + ')', dist: Math.round(d) };
+    for (const v of virtualAiPositions(targetLine, Date.now())) {
+      if (v.key !== serviceKey) continue;
+      const d = Math.abs(mod(v.s - pSt + L / 2, L) - L / 2);
+      if (d < 1000) return { name: 'AI列車(' + v.key + ')', dist: Math.round(d) };
     }
   }
   return null;
@@ -2536,15 +2525,17 @@ const CROSS=CFG.cross.map(([a,b])=>({s:mod(STATIONS[a].s+sdiff(STATIONS[a].s,STA
 const DEPOT=BRANCH?{a:-1e9,b:-1e9,base:14,n:0,gap:5}:{a:STATIONS[0].s-62-2570,b:STATIONS[0].s-62-920,base:16,n:28,gap:5.2};
 function freqF(h){if(h<0.5)return 0.35;if(h<4.5)return 0.08;if(h<6)return 0.3;if(h<7)return 0.7;if(h<9)return 1;if(h<16)return 0.55;if(h<17)return 0.75;if(h<19.5)return 1;if(h<22)return 0.65;return 0.35;}
 function peopleF(h){
-  /* 朝ラッシュ 6–9時・夕ラッシュ 17–21時をピーク。階段付近が過密になりすぎない適正倍率に調整 */
+  /* 朝ラッシュ 6–9時・夕ラッシュ 17–21時をピーク。夜（21–23時）は昼間より多く、深夜はほとんどいない。
+     v2.8.0：時間帯別の人数（ラッシュ超多い／昼普通／夜多い／深夜ほぼ0） */
   let m=0,e=0;
   if(h>=5&&h<6)m=2.5*(h-5);
   else if(h>=6&&h<9)m=2.5;
   else if(h>=9&&h<10.5)m=2.5*(10.5-h)/1.5;
   if(h>=16&&h<17)e=2.4*(h-16);
   else if(h>=17&&h<21)e=2.4;
-  else if(h>=21&&h<22.5)e=2.4*(22.5-h)/1.5;
-  const base=h<5?0.12:h<6?0.35:h>=22.5?0.4:h>=21?0.85:1.35;
+  else if(h>=21&&h<23)e=1.9;
+  else if(h>=23&&h<23.5)e=1.9*(23.5-h)/0.5;
+  const base=h<4.5?0.05:h<5?0.10:h<6?0.35:h>=23.5?0.10:h>=22?1.3:1.35;
   return Math.max(base,m,e);}
 const hourNow=()=>{const d=new Date(nowMs());return d.getHours()+d.getMinutes()/60;};
 
@@ -6234,6 +6225,7 @@ function spawnOneWait(st,k,doors,list,q,already,pReuse){ /* already=true: 最初
 }
 function spawnWait(st,k){if(st.sp[k])return;return withCrowdSeed(waitCastSeed(st,k),()=>spawnWaitBody(st,k));}
 function spawnWaitBody(st,k){if(st.sp[k])return;if(physDup(st,k)){st.sp[k]=true;return;} /* 列は各停と共有 */
+  if(!svcRunning(k)&&!playerSvcPresence(st,k))return; /* v2.8.0：運休時間帯は乗客0 */
   const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k)),q={},list=st.wait[k]||(st.wait[k]=[]);
   const major=isMajorStation(st);
   /* 主要駅はホームにたくさん待機、それ以外の駅は少なめ */
@@ -6276,7 +6268,8 @@ function startFlowsBody(st,k,frontS,train){
   /* 主要駅では乗車が多く降車は控えめ、それ以外の駅では降車する人が多い */
   const rawA=major?crowd(irand(5,10)*(isRushHour()?1.35:1)):crowd(irand(6,13)*(isRushHour()?1.6:1.2));
   const atOrigin=!!G.list&&train==='OWN'&&stOf(0)===st;
-  const aN=atOrigin?0:((last||lastAI)?Math.min(120,Math.max(1,Math.round(own?(G.load||0):(train.load||0)))):Math.min(isRushHour()?64:42,rawA)),ac={};let nb=0;
+  const noBoard=!!(train&&train!=='OWN'&&train.terminate); /* v2.8.0：最終電車・減便で運用終了する電車には新しい乗客を乗せない */
+  const aN=noBoard?Math.min(2000,Math.max(0,Math.round(train.load||0))):(atOrigin?0:((last||lastAI)?Math.min(120,Math.max(1,Math.round(own?(G.load||0):(train.load||0)))):Math.min(isRushHour()?64:42,rawA))),ac={};let nb=0;
   for(let i=0;i<aN;i++){const j=irand(0,doors.length-1);ac[j]=(ac[j]||0);const [ex,eo]=exitPt(st,k),[car,dz]=doorCarOf(j,gc,NC),ds0=doors[j];
     const mk=(vis,srcG)=>{const p=getPerson();p.st=st.i;p.kind='alight';p.flow=k;p.trackO=base;p.doorS=ds0;
       if(srcG)copyPersonLook(p.g,srcG);
@@ -6298,6 +6291,7 @@ function startFlowsBody(st,k,frontS,train){
     else mk(false);ac[j]++;}
   const pk=platKey(st,k);
   const list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:(st.wait[pk]||[]);
+  if(!noBoard){
   for(const p of list){if(p.kind!=='wait')continue;
     if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);const ds=doors[p.j];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
@@ -6307,7 +6301,7 @@ function startFlowsBody(st,k,frontS,train){
     p.path=[[ds+(p.s>ds?0.25:-0.25)+((bq%3)-1)*0.42, base+sd*(1.9+0.34*(bq%2))],[ds+((bq%2)?0.22:-0.22)+rand(-0.08,0.08), base+sd*(1.12+0.16*(bq%2))]];
     p.speed=rand(1.55,2.1);p.end='board';nb++;
     p.train=train||null;{const cd=doorCarOf(p.j,gc,NC);p.car=cd[0];p.dz=cd[1];}p.ls=ls;ac[p.j]=(ac[p.j]||0)+1;}
-  list.length=0;
+  list.length=0;}
   if(k===fkey()){G.doorS=doors;G.runnerPlanned=Math.random()<0.55;G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
   return {a:aN,b:nb};
 }
@@ -6474,8 +6468,47 @@ function termAlightPending(p){
   const T=TK[p.flow];if(!T)return false;
   const isTerm=(T.dir>0&&st.i===NST-1)||(T.dir<0&&st.i===0);
   if(!isTerm)return false;
-  for(const q of active){if(q!==p&&q.st===p.st&&q.flow===p.flow&&q.kind==='alight'&&(q.delay>0||(q.path&&q.path.length)))return true;}
+  const pk2=physKey(p.flow,st.s);
+  for(const q of active){if(q!==p&&q.st===p.st&&q.kind==='alight'&&physKey(q.flow,st.s)===pk2&&(q.delay>0||(q.path&&q.path.length)))return true;} /* v2.8.0：折り返しは降車完了まで乗車しない */
   return false;
+}
+/* ================= v2.8.0：ホーム上の乗客の自由行動 =================
+   待機列に並んだままではなく、ベンチ・自販機・案内板のまわりへ歩いて行って立ち止まり、
+   向きを変えて周りを見る。ホームの安全な範囲（platRange）と線路側へ出ない範囲に制限する。 */
+const WANDER={t:0};
+function wanderSpotOf(st,k,fromO){
+  const r=platRange(st,k);if(!r)return null;
+  const lo=Math.min(r[0],r[1]),hi=Math.max(r[0],r[1]);
+  const s0=st.s-PBof(st),s1=st.s+PF,sA=s0+12,sB=s1-10,LL=Math.max(2,sB-sA);
+  /* ホーム什器（ベンチ0.30・0.66、自販機0.50）のまわりと、駅名標・案内板の近く */
+  const spots=[sA+LL*0.30,sA+LL*0.50,sA+LL*0.66,st.s+22,st.s-52];
+  let s=spots[(Math.random()*spots.length)|0]+rand(-2.2,2.2);
+  if(Math.abs(sdiff(s,st.s-75))<7)s+=9;                       /* 階段の真ん前は避ける */
+  s=st.s+clamp(sdiff(st.s,s),-PBof(st)+3,PF-3);
+  const far=(Math.abs(lo-fromO)>Math.abs(hi-fromO))?lo:hi;    /* 線路から遠い側（ベンチ・自販機側） */
+  const o=clamp(far+(far===hi?-1:1)*rand(0.7,1.4),lo+0.6,hi-0.6);
+  return [s,o];
+}
+function updWander(dt){
+  WANDER.t+=dt;if(WANDER.t<0.6)return;WANDER.t=0;
+  const here=PAX?(RIDE&&RIDE.a?RIDE.a.s:W.s):G.s;
+  let n=0;
+  for(const p of active){
+    if(n>=26)break;
+    if(p.kind!=='wait'||p.st<0||p.trackO===-99||!p.g.visible)continue;
+    const st=STATIONS[p.st];if(!st)continue;
+    if(Math.abs(sdiff(here,st.s))>330)continue;
+    if(p.delay>0||(p.path&&p.path.length))continue;
+    const fk=p.flow||'A';
+    if(!svcRunning(fk)&&!playerSvcPresence(st,fk))continue;   /* 深夜の運休ホームでは歩かない */
+    if(trainOpenAt(st,physKey(fk,st.s)))continue;             /* ドア開中は列に戻る */
+    p._wT=(p._wT==null?rand(2,16):p._wT)-0.6;
+    if(p._wT>0)continue;
+    p._wT=rand(9,30);
+    if(Math.random()<0.3){p.face=Math.random()<0.5?-1:1;p._wT=rand(1.2,4);n++;continue;} /* 立ち止まって周りを見る */
+    const sp=wanderSpotOf(st,fk,p.trackO);if(!sp)continue;
+    p.speed=rand(0.75,1.15);p.path=[[sp[0],sp[1]]];p.end='wander';n++;
+  }
 }
 function updPeople(dt){sweepStranded();
   if(G.flowV>=0&&(G.door.state==='open'||G.door.state==='opening')){const st=stOf(G.flowV);if(st)pullWaiters(st,fkey());}
@@ -6553,6 +6586,7 @@ function pullWaitersBody(st,k,train){
   if(train==='OWN'&&(G.isTest||G.rsManual==='試運転'||G.rsManual==='回送'||G.depotRun))return 0; /* v2.6.3：回送・試運転・入庫は乗せない */
   if(train&&train!=='OWN'&&train.test)return 0;
   if(train==='OWN'&&G.noBoard)return 0; /* 戸閉めを押した後だけ打ち切り（満員でもドアへ向かう） */
+  if(train&&train!=='OWN'&&train.terminate)return 0; /* v2.8.0：最終電車には乗せない */
   const list=st.wait[k];if(!list||!list.length)return 0;
   const T=TK[k],okey=(train==='OWN'&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,sd=TO.side(st),base=TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k);
   const frontS=train==='OWN'?(st.s+sdiff(st.s,G.s)):(train&&train.s!=null?(st.s+sdiff(st.s,train.s)):(st.s+T.so));
@@ -6569,6 +6603,8 @@ function pullWaitersBody(st,k,train){
   if(train==='OWN'&&n)G.load=clamp((G.load||0)+0,0,maxLoadFor(G.key)); /* load は乗車完了時に加算 */
   return n;}
 function arrive1(st,k){return withCrowdSeed(waitCastSeed(st,k)+'|arr|'+((st.arrN=(st.arrN||0)+1)),()=>{const list=st.wait[k]||(st.wait[k]=[]);
+  if(!svcRunning(k)&&!playerSvcPresence(st,k)){ /* v2.8.0：運休時間帯はプレイヤーの列車が来た時だけ客が湧く */
+    if(list.length){for(const p of list.slice())freePerson(p);list.length=0;}st.sp[k]=false;return;}
   const doors=doorList(st.s+TK[k].so,TK[k].dir<0,greenCarsFor(k),carsFor(k)),q={};
   const major=isMajorStation(st),r=Math.random();
   const n=major?(isRushHour()?irand(4,7):isQuietHour()?irand(1,2):irand(2,4)):(isRushHour()?irand(1,2):1);
@@ -6579,6 +6615,7 @@ function arrive1(st,k){return withCrowdSeed(waitCastSeed(st,k)+'|arr|'+((st.arrN
 function updArrivals(dt){const here=PAX?W.s:G.s;
   for(const st of STATIONS){if(Math.abs(sdiff(here,st.s))>650||!Object.keys(st.sp).length)continue;st.arrT=st.arrT||{};
     for(const k of ((B3&&st.cls==='Q')?['A','B','C','D']:KEYS)){if(!serves(st,k)||!st.sp[k])continue;
+      if(!svcRunning(k)&&!playerSvcPresence(st,k)){const wl=st.wait[k];if(wl&&wl.length){for(const p of wl.slice())freePerson(p);wl.length=0;}st.sp[k]=false;continue;}
       /* ドア開中は待機を吸い上げてすぐ乗せる */
       if(trainOpenAt(st,k))pullWaiters(st,k);
       if(physDup(st,k))continue; /* 階段から来る人は各停の列に並ぶ（共有） */
@@ -6669,7 +6706,7 @@ function servesChg(st,k){
   if(k==='G'||k==='H')return st.i===0||st.cls==='M';
   return serves(st,k);
 }
-function aiSpawn(a,s,v){if(!isFinite(a.t))a.t=0;if(!isFinite(a.frac))a.frac=0;const base=trainLoadFor(a.key);a.load=Math.round(base*(KIND[a.key]==='ltd'?1.08:KIND[a.key]==='rapid'?1.04:1)*rand(0.9,1.08));a.pa={};a.s=s;a.v=v===undefined?a.vmax*0.8:v;a.state='run';a.last=-1;a.frac=0;if(a.tr)a.tr.lastFrac=-1;a.flowed=false;a.sndF={};a.vis=true;}
+function aiSpawn(a,s,v){if(!isFinite(a.t))a.t=0;if(!isFinite(a.frac))a.frac=0;const base=trainLoadFor(a.key);a.load=Math.round(base*(KIND[a.key]==='ltd'?1.08:KIND[a.key]==='rapid'?1.04:1)*rand(0.9,1.08));a.pa={};a.s=s;a.v=v===undefined?a.vmax*0.8:v;a.state='run';a.last=-1;a.frac=0;if(a.tr)a.tr.lastFrac=-1;a.flowed=false;a.sndF={};a.vis=true;a.terminate=0;a._final=0;a.doorDelay=0;}
 function aiHide(a,wait){a.state='off';a.vis=false;if(a.tr)a.tr.grp.visible=false;a.timer=wait;}
 /* 前の電車と同じ線路か：支線は同じ方向なら同じ線路。ただし待避駅の中では各停（副本線）と快速（本線）は別の線路 */
 function sameTrack(a,k2,s2,d2){if(!BRANCH)return physKey(k2)===physKey(a.key);if(d2!==a.dir)return false;const la=KIND[a.key]!=='rapid',lb=KIND[k2]!=='rapid';return !(la!==lb&&sidDev(s2)>0.3);}
@@ -6789,6 +6826,7 @@ function aiRun(a,dt){
     return;
   }
   a._syncErr=0;
+  if(a.state==='run'&&!a._final&&!svcRunningAt(a.key,nowMs()))a._final=1; /* v2.8.0：終電は次の停車駅で運転を終える */
   if(a.state==='run'){const nx=aiStop(a);let vt=a.slowMode==='next'?Math.min(a.vmax,25/3.6):a.slowMode==='prev'?Math.min(a.vmax,20/3.6):a.vmax;
     if(nx){a._appSt=nx.st.i;vt=Math.min(vt,nx.D<=0.25?0:Math.sqrt(2*0.7*Math.max(nx.D,0)));}
     if(B3&&KIND[a.key]==='rapid')vt=Math.min(vt,rapidPace(a));
@@ -6847,7 +6885,8 @@ function aiRun(a,dt){
     const _isFollower=!MINI&&IS_ONLINE&&!isAiSyncLeader()&&_aiLastRx&&(Date.now()-_aiLastRx)<3500;
     if(nx&&!_isFollower&&((nx.D<=0.35&&a.v<1.3)||(nx.D<0&&a._appSt===nx.st.i&&a.v<6.0))){
       a.s=mod(nx.st.s+T.so,L);a.state='dwell';a.v=0;a.t=dwellSec(a,nx.st);a.dwellTot=a.t;a.stSt=nx.st;a.last=nx.st.i;a.side=T.side(nx.st);a.flowed=false;a.sndF={};a.hold=0;a.boardHold=0;a.slowMode=null;a._waitingOpp=false;a._jamWaitT=0;a.sq=(a.sq|0)+1;
-      if(!BRANCH&&nx.st.i===0&&SHIOMI_TT[a.key]){const depMs=nextShiomiDepMs(a.key,nowMs()+12000);a.shiomiDepMs=depMs;a.t=clamp((depMs-nowMs())/1000,16,32);a.dwellTot=a.t;}}
+      if(!BRANCH&&nx.st.i===0&&SHIOMI_TT[a.key]){const depMs=nextShiomiDepMs(a.key,nowMs()+12000);a.shiomiDepMs=depMs;a.t=clamp((depMs-nowMs())/1000,16,32);a.dwellTot=a.t;}
+      a.terminate=(a._final||ttReduceStop(a,nx.st))?1:0; /* v2.8.0：最終電車・減便で運用終了 */}
     else{const maxDec=a._emerGap?-4.5:-2.4;a.v+=clamp((vt-a.v)*2,maxDec,0.8)*dt;a.v=a._hardStop?0:Math.max(0,a.v);a.s+=a.dir*a.v*dt;}}
   else if(a.state==='dwell'){a.t-=dt;
     const _isFollower=!MINI&&IS_ONLINE&&!isAiSyncLeader()&&_aiLastRx&&(Date.now()-_aiLastRx)<3500;
@@ -6859,12 +6898,14 @@ function aiRun(a,dt){
     if(a.doors&&a.t<9.4&&a.t>9.1&&(a.boardHold||0)<30&&aiBusy(a)){a.t=9.4;a.boardHold=(a.boardHold||0)+dt;} /* 乗り降りが終わるまで待つ（戸閉前に余裕を取る） */
     if(!a.dwellTot||a.dwellTot<a.t)a.dwellTot=Math.max(dwellSec(a,a.stSt),a.t);
     const tot=a.dwellTot||dwellSec(a),el=Math.max(0,tot-a.t);
-    if(a.doors){a.frac=clamp(Math.min(el/2.4,(a.t-1.4)/2.6),0,1);
+    if(a.doors){const _elo=Math.max(0,el-(a.doorDelay||0));a.frac=clamp(Math.min(_elo/2.4,(a.t-1.4)/2.6),0,1); /* v2.8.0：始発は5秒後に戸開 */
       if(!a.flowed&&a.frac>=1){a.flowed=true;const term=BRANCH&&((a.dir>0&&a.stSt.i===NST-1)||(a.dir<0&&a.stSt.i===0));
         if(term&&RIDE&&RIDE.a===a){toast('終点です。全員お降りください','warn');setTimeout(()=>{if(RIDE&&RIDE.a===a)alightTrain();},2600);} /* 乗客モードでも終点では降りる */
         const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
-        if(a.stSt&&Math.abs(sdiff(camS,a.stSt.s))<1400){const r=startFlows(a.stSt,a.key,a.stSt.s+T.so,a);a.load=a.test?0:(term?r.b:clamp(a.load-Math.min(r.a,a.load)+r.b,0,maxLoadFor(a.key)));}else if(term||a.test)a.load=0;else a.load=clamp(a.load+irand(-6,10),Math.round(trainLoadFor(a.key)*0.55),maxLoadFor(a.key));}}
-    if(a.stSt)aiSounds(a,el,tot);if(!_isFollower&&a.t<=0&&BRANCH&&a.stSt&&((a.dir>0&&a.stSt.i===NST-1)||(a.dir<0&&a.stSt.i===0))&&a!==FT){aiTurn(a,a.stSt);}
+        if(a.stSt&&Math.abs(sdiff(camS,a.stSt.s))<1400){const r=startFlows(a.stSt,a.key,a.stSt.s+T.so,a);a.load=a.test?0:((term||a.terminate)?r.b:clamp(a.load-Math.min(r.a,a.load)+r.b,0,maxLoadFor(a.key)));}else if(term||a.terminate||a.test)a.load=0;else a.load=clamp(a.load+irand(-6,10),Math.round(trainLoadFor(a.key)*0.55),maxLoadFor(a.key));}}
+    if(a.stSt)aiSounds(a,el,tot);
+    if(!_isFollower&&a.t<=0&&a.terminate&&a!==FT&&!(RIDE&&RIDE.a===a)){TT_ENDED[a.key]=(TT_ENDED[a.key]||0)+1;aiHide(a,0);} /* v2.8.0：最終電車・減便で運用終了：全員降車→戸閉→消滅 */
+    else if(!_isFollower&&a.t<=0&&BRANCH&&a.stSt&&((a.dir>0&&a.stSt.i===NST-1)||(a.dir<0&&a.stSt.i===0))&&a!==FT){aiTurn(a,a.stSt);}
     else if(!_isFollower&&a.t<=0){const leftSt=a.stSt;if(leftSt)a.last=leftSt.i;a.state='run';a.frac=0;a.forceDep=false;a.shiomiDepMs=0;}
       /* 乗っている電車の発車後放送は updRide の「次駅放送」に一本化（同じ放送を2系統から同時に鳴らさない） */}
   if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoors(a.tr,a.side,a.frac);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}
@@ -6946,7 +6987,7 @@ function addCustomCrew(tr,two,avatar,crewMode){if(!tr||!tr.cars||tr.crew)return;
   const drv=new THREE.Mesh(drvGeo,upperMat);drv.position.set(XE,1.83-0.84,ZE+0.3-CARHALF);drv.rotation.y=Math.PI;c0.add(drv);tr.crew.push(drv);
   if(two){const cd=new THREE.Mesh(condGeo,upperMat);cd.position.set(0.35,1.16,CARHALF-1.35);cd.rotation.y=-0.6;if(condScale!==1)cd.scale.set(condScale,condScale,condScale);cL.add(cd);tr.crew.push(cd);}
   for(const m of tr.crew)m.layers.mask=c0.layers.mask;}
-const POOL_CNT_MAP={A:10,B:10,C:8,D:8,E:6,F:6}; /* v2.6.8：環状線のAI列車を36本→48本へ増便 */
+const POOL_CNT_MAP={A:10,B:10,C:10,D:10,E:10,F:10}; /* v2.8.0：始発に主要駅10駅へ一斉に出せるよう全種別10本に */
 const POOL_CNT=BRANCH?(LINE_ID==='branch4'?1:LINE_ID==='branch'?2:LINE_ID==='branch2'?4:LINE_ID==='branch3'?2:4):16; /* v2.5.3：紫雲地下線はご意見箱（運転手30番さん）の増便要望で3→4（+2本） */
 const TR_POOL={};
 for(const k of ALLK){POOL[k]=[];TR_POOL[k]=[];const nP=BRANCH?POOL_CNT:(POOL_CNT_MAP[k]||4);
@@ -7167,11 +7208,118 @@ function releaseAiTr(a){
   a.tr=null;
 }
 addCrew(followT,false);
-/* 運転間隔（秒）：本線は汐見駅分単位ダイヤ（各停20分・快速5分・快特10分）に合わせてAI運行 */
-function hdwSec(k){const h=hourNow(),kd=KIND[k]||'local',rush=isRushHour(),night=h>=22||h<5.5;if(h>=1&&h<4.5&&(BRANCH||kd==='ltd'))return 99999; /* 環状線の各停・快速は24時間運転 */
-  if(!BRANCH)return ({local:360,rapid:420,ltd:900,exp:600}[kd]||360); /* 各停6分・快速7分・特急10分・快特15分 */
-  if(LINE_ID==='branch5')return (rush?12:night?30:20)*60; /* 連絡高速線は長距離のため本数少なめ */
-  return (rush?2.5:night?8:4)*60;} /* 支線も朝ラッシュは2.5分間隔 */
+
+/* ================= v2.8.0：時刻連動の本格ダイヤ（始発〜終電）=================
+   これまで「誰も遊んでいない裏のAI列車」は固定の式で置いていたため、毎回同じ駅が
+   ブロックされ、同じ場所ですれ違っていた。ここでは現在時刻（nowMs）からAI列車の
+   仮想位置を計算し、駅選択のブロック判定と初期配置の両方で同じ結果を使う。
+   ・環状線 各駅停車（A/B）＝24時間運転
+   ・環状線 快速（C/D）＝04:30始発〜24:00終電
+   ・環状線 快速特急（E/F）＝04:50始発〜23:30終電
+   ・支線（branch〜branch5）＝05:00始発〜23:30終電
+   ・23時台は時間が進むほど運転間隔を広げて減便する */
+function ttHourOf(ms){const d=new Date(ms==null?nowMs():ms);return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600+d.getMilliseconds()/3600000;}
+function svcKindOf(k){return BRANCH?'branch':(KIND[k]||'local');}
+function svcWindowOf(kd){return kd==='branch'?[5,23.5]:kd==='ltd'?[4+50/60,23.5]:kd==='rapid'?[4.5,24]:[0,24];}
+function svcOpenAt(kd,h){const w=svcWindowOf(kd);return h>=w[0]&&h<w[1];}
+function svcStartH(k){return svcWindowOf(svcKindOf(k))[0];}
+function svcEndH(k){return svcWindowOf(svcKindOf(k))[1];}
+function svcRunningAt(k,ms){const kd=svcKindOf(k);if(kd==='local'||kd==='exp'||kd==='test'||kd==='extra'||kd==='charter'||kd==='depot')return true;return svcOpenAt(kd,ttHourOf(ms));}
+function svcRunning(k){return svcRunningAt(k,nowMs());}
+function ttReductionF(k,h){if(h<23)return 1;const kd=svcKindOf(k);if(kd==='branch'||kd==='rapid'||kd==='ltd')return 1+(h-23)*4;return 1;}
+function ttAvgSpeed(kd){if(kd==='branch')return 11;if(kd==='ltd')return 20;if(kd==='rapid')return 15.5;if(kd==='exp')return 24;return 13;}
+function ttMajorStations(k){return BRANCH?[STATIONS[0],STATIONS[NST-1]]:STATIONS.filter(st=>MAINS.indexOf(st.i)>=0);}
+function ttFirstWave(k,ms){const d=ttHourOf(ms)-svcStartH(k);return d>=0&&d*3600<150;}
+function ttMsSinceStart(k,ms){let d=ttHourOf(ms)-svcStartH(k);if(d<0)d+=24;return d*3600000;}
+function playerSvcPresence(st,k){if(PAX||G.phase!=='play'||!st||!TK[k])return false;if(physKey(G.key,st.s)!==physKey(k,st.s))return false;return Math.abs(sdiff(G.s,st.s+TK[k].so))<480;}
+let _VAP_CACHE={key:'',ms:0,out:null};
+const TT_ENDED={}; /* 減便・終電で運用を終えた本数（その日は補充しない） */
+function virtualAiPositions(lineId,msArg){
+  const ms=(msArg==null?nowMs():msArg),line=lineId||'loop';
+  const ck=line+'|'+Math.floor(ms/1000);
+  if(_VAP_CACHE.key===ck&&_VAP_CACHE.out)return _VAP_CACHE.out;
+  const out=[];
+  let cfg=null;try{cfg=lineConfig(line);}catch(e){cfg=null;}
+  if(cfg&&cfg.branch){
+    const sts=layoutStations(cfg);
+    const trk0=sts[0].s-151,trk1=sts[sts.length-1].s+26,span=Math.max(500,trk1-trk0);
+    const h=ttHourOf(ms);
+    if(svcOpenAt('branch',h)){
+      const d=new Date(ms),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
+      const v=(line==='branch5')?42:11,rel=Math.max(0,sec-5*3600); /* 05:00始発に合わせた位相 */
+      branchAiSeeds(line,sts,trk0,trk1).forEach((sd,i)=>{
+        const u=mod((i%2?span:0)+rel*v,2*span);
+        const s=u<span?trk0+u:trk1-(u-span);
+        out.push({key:sd.key,s:mod(s,(cfg.L||L)),dir:u<span?1:-1});
+      });
+    }
+  }else if(cfg){
+    const Lc=cfg.L||72000,sts=layoutStations(cfg);
+    const majors=sts.filter(st=>MAINS.indexOf(st.i)>=0);
+    const h=ttHourOf(ms),kdMap={A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd'};
+    for(const k of ['A','B','C','D','E','F']){
+      const kd=kdMap[k];if(!svcOpenAt(kd,h))continue;
+      const cnt=10; /* 主要駅10駅ぶん */
+      const dir=(k==='A'||k==='C'||k==='E')?1:-1;
+      const v=ttAvgSpeed(kd),el=ttMsSinceStart(k,ms)/1000;
+      for(let i=0;i<cnt;i++){
+        const anchor=(majors[i]?majors[i].s:((majors[0]?majors[0].s:0)+i*(Lc/cnt)));
+        out.push({key:k,s:mod(anchor+dir*v*el,Lc),dir});
+      }
+    }
+  }
+  _VAP_CACHE={key:ck,ms:ms,out};
+  return out;
+}
+function ttReduceStop(a,st){
+  /* 23時台の減便：主要駅（支線は起点・終点）で運用を終える電車を少しずつ増やす */
+  const h=hourNow();if(h<23||!st||!a)return false;
+  const kd=svcKindOf(a.key);if(kd==='local'||kd==='exp')return false;
+  if(!ttMajorStations(a.key).some(m=>m.i===st.i))return false;
+  const end=svcEndH(a.key);if(!(end>23))return false;
+  return Math.random()<clamp((h-23)/(end-23),0,0.95)*0.8;
+}
+function aiSpawnAtStation(a,k,st,empty,delaySec){
+  /* 主要駅（支線は起点・終点）から出現。empty=true のときは乗客0で、5秒後にドアを開ける */
+  if(!a||!st)return;
+  a.key=k;a.dir=TK[k].dir;
+  aiSpawn(a,st.s+TK[k].so,0);
+  const dw=dwellSec(a,st),dl=(delaySec==null?5:delaySec);
+  a.state='dwell';a.v=0;a.frac=0;a.stSt=st;a.last=st.i;a.side=TK[k].side(st);
+  a.t=dw+dl;a.dwellTot=a.t;a.doorDelay=dl;
+  a.flowed=false;a.sndF={};a.hold=0;a.boardHold=0;a.slowMode=null;
+  a.load=empty?0:trainLoadFor(k);a.pa={};a.sq=(a.sq|0)+1;
+  if(a.tr)a.tr.lastFrac=-1;
+}
+function spawnPointClear(k,st){
+  /* 出現してよいか：同じ線路の前後1km以内に他のAI列車・プレイヤーの列車がいないこと */
+  if(!st)return false;
+  const pos=st.s+TK[k].so,sep=1000;
+  for(const a of OT){
+    if(!a||a.state==='off'||!a.key||a.follower)continue;
+    if(!sameTrack({key:k,dir:TK[k].dir},a.key,a.s,a.dir))continue;
+    if(Math.abs(sdiff(pos,a.s))<sep)return false;
+  }
+  if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir)&&Math.abs(sdiff(pos,G.s))<sep)return false;
+  return true;
+}
+function tryStationSpawn(k,d,minD,maxD){
+  const cands=ttMajorStations(k).filter(st=>st&&hasTrack(st.s+TK[k].so));
+  const list=[];
+  for(const st of cands){const r=d*sdiff(G.s,st.s+TK[k].so);if(r>minD&&r<maxD&&spawnPointClear(k,st))list.push(st);}
+  if(!list.length)return false;
+  const st=list[(Math.random()*list.length)|0];
+  const a=POOL[k].find(x=>x.state==='off');if(!a)return false;
+  aiSpawnAtStation(a,k,st,false,3);
+  return true;
+}
+
+/* 運転間隔（秒）：本線は汐見駅分単位ダイヤ（各停20分・快速5分・快特10分）に合わせてAI運行
+   v2.8.0：運休時間帯はAI列車0本（99999秒）。23時台は時間が進むほど間隔を広げて減便する */
+function hdwSec(k){const h=hourNow(),kd=KIND[k]||'local',rush=isRushHour(),night=h>=22||h<5.5;
+  if(!svcRunningAt(k,nowMs()))return 99999;
+  const base=!BRANCH?({local:360,rapid:420,ltd:900,exp:600}[kd]||360):(LINE_ID==='branch5'?(rush?12:night?30:20)*60:(rush?2.5:night?8:4)*60);
+  return base*ttReductionF(k,h);}
 function spacingNow(k){const kd=KIND[k]||'local',v=BRANCH?(LINE_ID==='branch5'?54:(kd==='rapid'?14:11)):({local:13,rapid:17,ltd:22,exp:19})[kd]||13;
   return hdwSec(k)*v*(B3&&!PAX&&TK[k].dir!==G.dir?0.5:1);} /* 天宮支線：対向列車は2倍 */
 function spacingNowOld(k){const h=hourNow(),kd=KIND[k]||'local';if(BRANCH)return h>=6&&h<22?1100:2600/Math.max(0.08,freqF(h));const day={local:420,rapid:900,ltd:2000,exp:1200}[kd]||420;return h>=7&&h<20?day:day*2/Math.max(0.08,freqF(h));}
@@ -7205,30 +7353,46 @@ function clearAiAroundPlayerSpawn(){
 function initSyncedAiTrains(){
   if(MINI)return;
   if(BRANCH){
+    const nowB=nowMs();
+    const vps=virtualAiPositions(LINE_ID,nowB);
+    if(!vps.length){_brAiInit=false;return;}   /* v2.8.0：深夜の運休時間帯は支線のAI列車0本 */
     if(_brAiInit)return;_brAiInit=true;
-    const seeds=branchAiSeeds(LINE_ID,STATIONS,TRK0,TRK1);
-    for(const sd of seeds){
-      const pool=POOL[sd.key];if(!pool)continue;
+    for(const v of vps){
+      const pool=POOL[v.key];if(!pool)continue;
       const a=pool.find(x=>x.state==='off');if(!a)continue;
-      let pos=mod(sd.s,L);
+      let pos=mod(v.s,L);
       if(!hasTrack(pos))pos=clamp(pos,TRK0+40,TRK1-40);
       if(isNearPlayerSpawn(a,pos))pos=clamp(pos+(TRK1-TRK0)*0.5,TRK0+40,TRK1-40);
-      a.key=sd.key;a.dir=TK[sd.key].dir;aiSpawn(a,pos);
+      a.key=v.key;a.dir=TK[v.key].dir;
+      const st=stationNear(pos),endSt=!!(st&&(st.i===0||st.i===NST-1)&&Math.abs(sdiff(pos,st.s+TK[v.key].so))<220);
+      if(endSt&&ttFirstWave(v.key,nowB))aiSpawnAtStation(a,v.key,st,true);
+      else aiSpawn(a,pos);
     }
     return;
   }
+  const nowL=nowMs();
+  const vpsL=virtualAiPositions((CFG&&CFG.id)||'loop',nowL);
   for(const k of ALLK){
     const pool=POOL[k];if(!pool||!pool.length)continue;
-    const T=TK[k],s0=STATIONS[0].s+T.so,kIdx=ALLK.indexOf(k);
-    const cnt=pool.length;
-    for(let i=0;i<cnt;i++){
-      const a=pool[i];
+    if(!svcRunningAt(k,nowL)){TT_ENDED[k]=0;continue;}   /* v2.8.0：運休時間帯はAI列車を置かない */
+    if(hourNow()<23)TT_ENDED[k]=0;
+    const list=vpsL.filter(v=>v.key===k);
+    /* 23時台の減便：運用を終えた電車（減便・終電）は補充しない */
+    const target=Math.max(0,list.length-(TT_ENDED[k]||0));
+    let vi=pool.filter(x=>x.state!=='off').length;
+    if(vi>=target)continue;
+    for(const a of pool){
       if(a.state!=='off')continue;
-      let pos=mod(s0+T.dir*((i*(L/cnt))+(kIdx*420)),L);
-      a.key=k;
+      const v=list[vi];if(!v)break;
+      vi++;
+      let pos=mod(v.s,L);
+      a.key=k;a.dir=TK[k].dir;
       if(isNearPlayerSpawn(a,pos))pos=mod(pos+L*0.45,L);
       if(isNearPlayerSpawn(a,pos))pos=mod(pos+L*0.25,L);
-      aiSpawn(a,pos);
+      const st=stationNear(pos+TK[k].so);
+      const atSt=!!(st&&Math.abs(sdiff(pos+TK[k].so,st.s+TK[k].so))<90&&ttMajorStations(k).some(m=>m.i===st.i));
+      if(atSt&&ttFirstWave(k,nowL))aiSpawnAtStation(a,k,st,true);   /* 始発：主要駅に乗客0で一斉出現 */
+      else aiSpawn(a,pos);
     }
   }
 }
@@ -7367,15 +7531,19 @@ function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
   for(const k of ALLK){const sp=spacingNow(k),pool=POOL[k],d=TK[k].dir,own=!PAX&&G.key===k;
     for(const a of pool){if(a.state==='off')continue;aiRun(a,dt);if(RIDE&&RIDE.a===a){if(!a.tr)acquireAiTr(a);continue;}const rel=d*sdiff(G.s,a.s);if(rel>4200||rel<-3200||(own&&rel<-150&&rel>-400)||!hasTrack(a.s)||(!BRANCH&&!hasTrack(a.s+a.dir*125)))aiHide(a,0);}
     POOLT[k]=(POOLT[k]||0)-dt;
-    if(!on)continue;const free=pool.find(a=>a.state==='off');if(!free)continue;
+    if(!on)continue;
+    if(!svcRunning(k))continue; /* v2.8.0：運休時間帯は新しいAI列車を出さない */
+    const free=pool.find(a=>a.state==='off');if(!free)continue;
     const act=pool.filter(a=>a.state!=='off');
     if(LINE_ID==='branch'&&bCap<99){let tot=0;for(const kk of ALLK)for(const aa of POOL[kk])if(aa.state!=='off')tot++;if(tot>=bCap)continue;}
     if(sp>50000||act.length>=Math.min(pool.length,Math.ceil(7400/sp)+1))continue;   // 見える範囲（約7.4km）に入る本数まで
     const minSep=carsFor(k)*CARL+220,clearAt2=p2=>act.every(a=>Math.abs(sdiff(a.s,p2))>minSep)&&(!(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:d},G.key,p2,G.dir))||(G.dir*sdiff(G.s,p2)<-minSep||G.dir*sdiff(G.s,p2)>1750));
     const rels=act.map(a=>d*sdiff(G.s,a.s));
     if(own){const ahead=rels.filter(r=>r>0),near=ahead.length?Math.min(...ahead):Infinity;
-      if(near>Math.min(4100,sp*1.2)&&(sp<4100||POOLT[k]<=0)){const r=Math.min(4050,Math.max(1850,sp*rand(0.95,1.08))); /* 前の電車：最低でも閉塞2つ分以上先 */
-        const p2=G.s+d*r;if(clearAt2(p2)&&hasTrack(p2)&&hasTrack(p2+d*200)){free.key=k;aiSpawn(free,p2);if(sp>=4100)POOLT[k]=hdwSec(k)*rand(0.85,1.15);}}}
+      if(near>Math.min(4100,sp*1.2)&&(sp<4100||POOLT[k]<=0)){
+        if(tryStationSpawn(k,d,1850,4050)){if(sp>=4100)POOLT[k]=hdwSec(k)*rand(0.85,1.15);}   /* v2.8.0：主要駅から出現 */
+        else{const r=Math.min(4050,Math.max(1850,sp*rand(0.95,1.08))); /* 前の電車：最低でも閉塞2つ分以上先 */
+        const p2=G.s+d*r;if(clearAt2(p2)&&hasTrack(p2)&&hasTrack(p2+d*200)){free.key=k;aiSpawn(free,p2);if(sp>=4100)POOLT[k]=hdwSec(k)*rand(0.85,1.15);}}}}
     else if(B3&&KIND[k]==='rapid'){ /* 天宮支線の快速：各駅停車の1.7〜2.5km後ろにだけ出す（必ず各停の後に快速） */
       const lk=d>0?'A':'B',locs=[];for(const o of OT)if(o.state!=='off'&&o.key===lk)locs.push(o.s);if(!PAX&&G.key===lk)locs.push(G.s);
       locs.sort((x,y)=>d*sdiff(y,x));
@@ -7399,6 +7567,7 @@ function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
         else if(other<mine){if(na>700){pos=G.s+d*rand(560,1100);quick=true;}else if(nb>1800){pos=G.s-d*rand(900,1400);quick=true;}}
         else{if(nb>1500&&na>1500){pos=G.s-d*rand(900,1400);quick=true;}else if(na>2200){pos=G.s+d*rand(1300,1800);quick=true;}}}
       const sparse=!quick&&sp>2600;if(sparse&&POOLT[k]>0)continue;
+      if(!quick&&tryStationSpawn(k,d,700,4100)){if(sparse)POOLT[k]=hdwSec(k)*rand(0.85,1.15);continue;} /* v2.8.0：増便は主要駅（支線は起点・終点）から */
       const relNew=d*sdiff(G.s,pos);
       if((quick||up===Infinity||up>-2600+sp)&&Math.abs(relNew)<3000&&clearAt2(pos)&&hasTrack(pos)&&hasTrack(pos-d*150)){free.key=k;aiSpawn(free,pos);if(sparse)POOLT[k]=hdwSec(k)*rand(0.85,1.15);}}}
 }
@@ -9957,8 +10126,8 @@ function preloadStationAnnounce(st){
   loadAnnBuffer(stPartJa(st)).catch(()=>{});
   loadAnnBuffer(stPartEn(st)).catch(()=>{});
 }
-const LATEST_UPDATE_AD_FILE='assets/audio/ann/ad_latest_v198.mp3';
-const LATEST_UPDATE_AD_TEXT='最新アップデートのお知らせです。バージョン1.9.8では、ドアが閉まるときに、車内の案内画面が赤く点滅して、ドアが閉まりますと、大きくお知らせするようになりました。車内の広告画面は、デザインも表示のしかたも新しくなりました。駅のホームには、号車ごとの乗車位置案内を設置し、グリーン車の乗車口も分かりやすくしました。運転台と前面ガラスは、外から見ても、お客さまから見ても、運転士と同じ姿で、くもりのないクリアな見え方になりました。発車のタイミングも改善し、乗降促進と戸締め放送が終わると、すぐにドアが閉まります。汐見環状線を、これからもよろしくお願いいたします。';
+const LATEST_UPDATE_AD_FILE='assets/audio/ann/ad_latest_v280.mp3';
+const LATEST_UPDATE_AD_TEXT='最新アップデートのお知らせです。バージョン2.8.0では、駅のホームとホームドアがより本物らしくなり、ホームのベンチや自販機のまわりを、乗客が自由に歩くようになりました。電車は始発から終電まで、時刻に合わせた本格的なダイヤで運転しています。朝と夕方は乗客がとても多く、夜は昼間より多め、深夜はほとんどいません。快速と快速特急、それに支線は、夜遅くなると最終電車になり、運転を終えます。環状線の各駅停車は、24時間運転です。また、クリスマスイベントを12月25日まで開催しています。車体のクリスマスラッピングと、車内の液晶画面の飾りをお楽しみください。到着時だけ自動で停車する自動運転モードも選べます。汐見環状線を、これからもよろしくお願いいたします。';
 const RANDOM_ADS=[
   {file:'assets/audio/ann/parts/ad_sns_share.mp3',text:'開発者よりお願いです。SNSなどでゲームの紹介や共有をしてくれると嬉しいです。ご協力お願い致します。'},
   {file:'assets/audio/ann/parts/ad_youtube.mp3',text:'汐見環状線公式YouTubeチャンネルを開設しました。走行映像や最新アップデート情報などをお届けしていく予定ですので、ホーム画面のリンクからぜひチャンネル登録をお願いいたします。'},
@@ -12434,7 +12603,7 @@ function update(dt,now){
     }
   }else setDoors(ownTrain,G.door.side,G.door.frac);
   updChunks((window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null)?window.__DISP.focusS:(G.walkOn?W.s:G.s));spT+=dt;if(spT>0.5){spT=0;updSpawns();}
-  updPeople(dt);updPools(dt);updFT(dt);updShin(dt);updCity(dt);updCrossings(dt);updHomeDoors(dt);updWeather(dt);updConditionFx(dt);
+  updPeople(dt);updWander(dt);updPools(dt);updFT(dt);updShin(dt);updCity(dt);updCrossings(dt);updHomeDoors(dt);updWeather(dt);updConditionFx(dt);
   sigT+=dt;if(sigT>0.2){sigT=0;updSignals();const dv=Math.abs(sdiff(G.s,(DEPOT.a+DEPOT.b)/2))<2200;depotTrains.forEach(t=>t.grp.visible=dv);}
   if(MINI&&miniHold()){G._miniWaitT=(G._miniWaitT||0)+dt;}else{G._miniWaitT=0;}
   updRepeaters();
