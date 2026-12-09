@@ -2838,73 +2838,121 @@ trussTex.wrapS=THREE.RepeatWrapping;
 const armTex=canvasTex(128,16,(x,w,h)=>{for(let i=0;i<8;i++){x.fillStyle=i%2?'#111':'#f2c12e';x.fillRect(i*16,0,16,h);}});
 /* ===== v2.7.0：ホーム床・点字ブロック・縁石・コンクリートの質感（プロシージャルCanvasテクスチャ） =====
    strip() が返すUVはメートル単位なので、テクスチャの repeat で実寸のタイル寸法を決める。
-   関東の駅のホーム（御影石調の角タイル＋目地、ホーム端の笠石、黄色い点字ブロック）を参考にした。 */
-function texRepeat(t,rx,ry){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;}
-const paveTex=(()=>{const t=canvasTex(256,256,(x,w,h)=>{
-  x.fillStyle='#b6b1a5';x.fillRect(0,0,w,h);const cell=64;
-  for(let j=0;j<4;j++)for(let i=0;i<4;i++){
-    const c=190+((i*7+j*11)%4)*4;
-    x.fillStyle='rgb('+c+','+(c-5)+','+(c-16)+')';x.fillRect(i*cell+1,j*cell+1,cell-2,cell-2);
-    x.fillStyle='rgba(255,255,255,0.10)';x.fillRect(i*cell+2,j*cell+2,cell-4,3);}
-  x.strokeStyle='rgba(96,90,79,0.55)';x.lineWidth=2;
-  for(let i=0;i<=4;i++){x.beginPath();x.moveTo(i*cell,0);x.lineTo(i*cell,h);x.moveTo(0,i*cell);x.lineTo(w,i*cell);x.stroke();}
-  for(let i=0;i<300;i++){const a=(i*37)%100;x.fillStyle=a<50?'rgba(74,68,58,0.10)':'rgba(255,255,255,0.09)';
-    x.fillRect((i*73)%w,(i*151)%h,1.7,1.7);}
-  for(let i=0;i<5;i++){const gx=(i*97)%w,gy=(i*61)%h,r=14+((i*29)%26);
-    const g=x.createRadialGradient(gx,gy,0,gx,gy,r);g.addColorStop(0,'rgba(88,80,66,0.11)');g.addColorStop(1,'rgba(88,80,66,0)');
-    x.fillStyle=g;x.fillRect(gx-r,gy-r,r*2,r*2);}
-});return texRepeat(t,0.5,0.5);})();
-const platWallTex=(()=>{const t=canvasTex(128,128,(x,w,h)=>{
-  x.fillStyle='#7d786d';x.fillRect(0,0,w,h);
-  for(let i=0;i<200;i++){x.fillStyle=(i%3)?'rgba(255,255,255,0.05)':'rgba(30,26,20,0.06)';x.fillRect((i*41)%w,(i*67)%h,2,2);}
-  x.fillStyle='rgba(40,36,30,0.28)';x.fillRect(0,60,w,3);x.fillRect(0,124,w,3);
-  x.fillStyle='rgba(255,255,255,0.06)';x.fillRect(0,0,w,2);
-});return texRepeat(t,0.5,0.5);})();
-/* 警告ブロック（点状）：0.3m角に5×5の点 */
-const tactileTex=(()=>{const t=canvasTex(128,128,(x,w,h)=>{
-  x.fillStyle='#e8c23a';x.fillRect(0,0,w,h);
-  x.fillStyle='rgba(120,96,10,0.22)';x.fillRect(0,h-3,w,3);x.fillRect(w-3,0,3,h);
-  for(let j=0;j<5;j++)for(let i=0;i<5;i++){const cx=13+i*26,cy=13+j*26;
-    x.fillStyle='#c9a52c';x.beginPath();x.arc(cx,cy+1.5,7.5,0,6.3);x.fill();
-    x.fillStyle='#f2d45c';x.beginPath();x.arc(cx,cy,7,0,6.3);x.fill();}
-});return texRepeat(t,1/0.3,1/0.3);})();
-/* 誘導ブロック（棒状）：進行方向に連続する4本のバー */
-const tactileLineTex=(()=>{const t=canvasTex(128,128,(x,w,h)=>{
-  x.fillStyle='#e8c23a';x.fillRect(0,0,w,h);
-  for(let i=0;i<4;i++){const bx=12+i*28;
-    x.fillStyle='#b99a26';x.fillRect(bx,2,14,h-4);
-    x.fillStyle='#f2d45c';x.fillRect(bx+1,2,11,h-5);}
-});return texRepeat(t,1/0.3,1/0.6);})();
-const copTex=(()=>{const t=canvasTex(128,64,(x,w,h)=>{
-  x.fillStyle='#c9c5bb';x.fillRect(0,0,w,h);
-  for(let i=0;i<90;i++){x.fillStyle=(i%2)?'rgba(255,255,255,0.07)':'rgba(70,64,56,0.07)';x.fillRect((i*43)%w,(i*29)%h,2,2);}
-  x.fillStyle='rgba(60,56,48,0.25)';x.fillRect(0,h-2,w,2);
-});return texRepeat(t,0.5,0.5);})();
-const gapRubberTex=(()=>{const t=canvasTex(32,32,(x,w,h)=>{
-  x.fillStyle='#2a2a2c';x.fillRect(0,0,w,h);
-  x.fillStyle='#3b3b3f';for(let i=0;i<4;i++)x.fillRect(0,i*8+1,w,3);
-});return texRepeat(t,4,4);})();
-/* 地下駅の壁タイル（クリーム色の300角タイル） */
-const tileWallTex=(()=>{const t=canvasTex(256,256,(x,w,h)=>{
-  x.fillStyle='#ded8c8';x.fillRect(0,0,w,h);
-  const cell=64;
-  for(let j=0;j<4;j++)for(let i=0;i<4;i++){const c=228+((i*5+j*3)%3)*6;
-    x.fillStyle='rgb('+c+','+(c-4)+','+(c-18)+')';x.fillRect(i*cell+1,j*cell+1,cell-2,cell-2);
-    x.fillStyle='rgba(255,255,255,0.25)';x.fillRect(i*cell+2,j*cell+2,cell-4,2);}
-  x.strokeStyle='rgba(150,140,120,0.55)';x.lineWidth=2;
-  for(let i=0;i<=4;i++){x.beginPath();x.moveTo(i*cell,0);x.lineTo(i*cell,h);x.moveTo(0,i*cell);x.lineTo(w,i*cell);x.stroke();}
-});return texRepeat(t,1/1.2,1/1.2);})();
+   関東の駅のホーム（御影石調の角タイル＋目地、ホーム端の笠石、黄色い点字ブロック）を参考にした。
+   テクスチャはワールド構築時に一度だけ作る（起動直後の生成ではGPUへ乗らない環境があるため）。 */
+const PTEX={};
+function texR(t,rx,ry){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;}
+function platTex(){
+  if(PTEX.ready)return PTEX;PTEX.ready=true;
+  PTEX.pave=texR(canvasTex(256,256,(x,w,h)=>{
+    x.fillStyle='#b6b1a5';x.fillRect(0,0,w,h);const cell=64;
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+      const c=190+((i*7+j*11)%4)*4;
+      x.fillStyle='rgb('+c+','+(c-5)+','+(c-16)+')';x.fillRect(i*cell+1,j*cell+1,cell-2,cell-2);
+      x.fillStyle='rgba(255,255,255,0.10)';x.fillRect(i*cell+2,j*cell+2,cell-4,3);}
+    x.strokeStyle='rgba(96,90,79,0.55)';x.lineWidth=2;
+    for(let i=0;i<=4;i++){x.beginPath();x.moveTo(i*cell,0);x.lineTo(i*cell,h);x.moveTo(0,i*cell);x.lineTo(w,i*cell);x.stroke();}
+    for(let i=0;i<300;i++){const a=(i*37)%100;x.fillStyle=a<50?'rgba(74,68,58,0.10)':'rgba(255,255,255,0.09)';
+      x.fillRect((i*73)%w,(i*151)%h,1.7,1.7);}
+    for(let i=0;i<5;i++){const gx=(i*97)%w,gy=(i*61)%h,r=14+((i*29)%26);
+      const g=x.createRadialGradient(gx,gy,0,gx,gy,r);g.addColorStop(0,'rgba(88,80,66,0.11)');g.addColorStop(1,'rgba(88,80,66,0)');
+      x.fillStyle=g;x.fillRect(gx-r,gy-r,r*2,r*2);}
+  }),0.5,0.5);
+  PTEX.wall=texR(canvasTex(128,128,(x,w,h)=>{
+    x.fillStyle='#8a857a';x.fillRect(0,0,w,h);
+    for(let i=0;i<200;i++){x.fillStyle=(i%3)?'rgba(255,255,255,0.05)':'rgba(30,26,20,0.06)';x.fillRect((i*41)%w,(i*67)%h,2,2);}
+    x.fillStyle='rgba(40,36,30,0.28)';x.fillRect(0,60,w,3);x.fillRect(0,124,w,3);
+  }),1,1);
+  /* 警告ブロック（点状）：0.3m角に5×5の点 */
+  PTEX.tactile=texR(canvasTex(128,128,(x,w,h)=>{
+    x.fillStyle='#e8c23a';x.fillRect(0,0,w,h);
+    x.fillStyle='rgba(120,96,10,0.20)';x.fillRect(0,h-3,w,3);x.fillRect(w-3,0,3,h);
+    for(let j=0;j<5;j++)for(let i=0;i<5;i++){const cx=13+i*26,cy=13+j*26;
+      x.fillStyle='#c9a52c';x.beginPath();x.arc(cx,cy+1.5,7.5,0,6.3);x.fill();
+      x.fillStyle='#f2d45c';x.beginPath();x.arc(cx,cy,7,0,6.3);x.fill();}
+  }),3.3333,3.3333);
+  /* 誘導ブロック（棒状）：進行方向に連続する4本のバー */
+  PTEX.tactileLine=texR(canvasTex(128,128,(x,w,h)=>{
+    x.fillStyle='#e8c23a';x.fillRect(0,0,w,h);
+    for(let i=0;i<4;i++){const bx=12+i*28;
+      x.fillStyle='#b99a26';x.fillRect(bx,2,14,h-4);
+      x.fillStyle='#f2d45c';x.fillRect(bx+1,2,11,h-5);}
+  }),3.3333,1.6667);
+  PTEX.cop=texR(canvasTex(128,64,(x,w,h)=>{
+    x.fillStyle='#cbc7bd';x.fillRect(0,0,w,h);
+    for(let i=0;i<90;i++){x.fillStyle=(i%2)?'rgba(255,255,255,0.07)':'rgba(70,64,56,0.07)';x.fillRect((i*43)%w,(i*29)%h,2,2);}
+    x.fillStyle='rgba(60,56,48,0.25)';x.fillRect(0,0,w,2);
+  }),0.5,0.5);
+  PTEX.rubber=texR(canvasTex(32,32,(x,w,h)=>{
+    x.fillStyle='#2a2a2c';x.fillRect(0,0,w,h);
+    x.fillStyle='#3b3b3f';for(let i=0;i<4;i++)x.fillRect(0,i*8+1,w,3);
+  }),8,4);
+  /* 地下駅の壁タイル（クリーム色の300角タイル） */
+  PTEX.tile=texR(canvasTex(256,256,(x,w,h)=>{
+    x.fillStyle='#ded8c8';x.fillRect(0,0,w,h);const cell=64;
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){const c=228+((i*5+j*3)%3)*6;
+      x.fillStyle='rgb('+c+','+(c-4)+','+(c-18)+')';x.fillRect(i*cell+1,j*cell+1,cell-2,cell-2);
+      x.fillStyle='rgba(255,255,255,0.25)';x.fillRect(i*cell+2,j*cell+2,cell-4,2);}
+    x.strokeStyle='rgba(150,140,120,0.55)';x.lineWidth=2;
+    for(let i=0;i<=4;i++){x.beginPath();x.moveTo(i*cell,0);x.lineTo(i*cell,h);x.moveTo(0,i*cell);x.lineTo(w,i*cell);x.stroke();}
+  }),0.8333,0.8333);
+  /* H鋼柱：下端に黄色／黒の注意帯 */
+  PTEX.hcol=texR(canvasTex(64,256,(x,w,h)=>{
+    x.fillStyle='#9198a0';x.fillRect(0,0,w,h);
+    x.fillStyle='#7d848c';x.fillRect(0,0,10,h);x.fillRect(w-10,0,10,h);
+    x.fillStyle='#a7aeb6';x.fillRect(10,0,w-20,h);
+    x.fillStyle='#c9ccd0';x.fillRect(w/2-3,0,6,h);
+    for(let i=0;i<8;i++){x.fillStyle=i%2?'#f2c12e':'#1a1a1a';x.fillRect(0,h-46+i*5.75,w,5.75);}
+    x.fillStyle='rgba(0,0,0,0.18)';x.fillRect(0,h-58,w,12);
+  }),1,1);
+  /* 自販機の正面 */
+  PTEX.vend=texR(canvasTex(128,256,(x,w,h)=>{
+    x.fillStyle='#e9edf2';x.fillRect(0,0,w,h);
+    x.fillStyle='#c02832';x.fillRect(0,0,w,34);
+    x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font='700 19px '+FONT;
+    x.fillText('DRINK',w/2,18);
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+      x.fillStyle=['#d33','#2a7fd4','#e8a11c','#3aa657'][(i+j)%4];
+      x.fillRect(12+i*27,44+j*30,18,24);
+      x.fillStyle='#dfe4ea';x.fillRect(8+i*27,72+j*30,26,3);}
+    x.fillStyle='#2a2f36';x.fillRect(0,h-40,w,40);
+    x.fillStyle='#0ea5e9';x.fillRect(12,h-30,44,16);
+    x.fillStyle='#111';x.fillRect(w-34,h-32,22,20);
+  }),1,1);
+  /* 分別ゴミ箱のラベル */
+  PTEX.bin=texR(canvasTex(128,64,(x,w,h)=>{
+    x.fillStyle='#6d7378';x.fillRect(0,0,w,h);
+    x.fillStyle='#f5f7f9';x.fillRect(6,8,w-12,h-16);
+    x.fillStyle='#333';x.textAlign='center';x.textBaseline='middle';x.font='700 22px '+FONT;
+    x.fillText('かん・びん',w/2,24);x.fillText('ペット',w/2,44);
+  }),1,1);
+  /* SOS・非常停止ボタン柱 */
+  PTEX.sos=texR(canvasTex(128,192,(x,w,h)=>{
+    x.fillStyle='#c0392b';x.fillRect(0,0,w,h);
+    x.fillStyle='#fff';x.fillRect(6,6,w-12,46);
+    x.fillStyle='#c0392b';x.textAlign='center';x.textBaseline='middle';x.font='700 30px '+FONT;
+    x.fillText('SOS',w/2,30);
+    x.fillStyle='#f6d743';x.beginPath();x.arc(w/2,h/2+24,30,0,6.3);x.fill();
+    x.fillStyle='#c0392b';x.font='700 26px '+FONT;x.fillText('非常',w/2,h/2+16);x.fillText('停止',w/2,h/2+42);
+  }),1,1);
+  MATS.plat.map=PTEX.pave;MATS.platWall.map=PTEX.wall;MATS.tactile.map=PTEX.tactile;
+  MATS.tactileLine.map=PTEX.tactileLine;MATS.cop.map=PTEX.cop;MATS.gapRubber.map=PTEX.rubber;
+  MATS.tileWall.map=PTEX.tile;IMATS.hcol.map=PTEX.hcol;IMATS.vend.map=PTEX.vend;IMATS.bin.map=PTEX.bin;IMATS.sos.map=PTEX.sos;
+  for(const m of [MATS.plat,MATS.platWall,MATS.tactile,MATS.tactileLine,MATS.cop,MATS.gapRubber,MATS.tileWall,IMATS.hcol,IMATS.vend,IMATS.bin,IMATS.sos])m.needsUpdate=true;
+  for(const t of [PTEX.pave,PTEX.wall,PTEX.tactile,PTEX.tactileLine,PTEX.cop,PTEX.rubber,PTEX.tile,PTEX.hcol,PTEX.vend,PTEX.bin,PTEX.sos])SHARED.add(t);
+  return PTEX;
+}
 const MATS={
   ballast:new THREE.MeshLambertMaterial({color:0x6d655e,side:DS}),
   rail:new THREE.MeshPhongMaterial({color:0x9aa0a8,specular:0xffffff,shininess:80,side:DS}),
-  plat:new THREE.MeshLambertMaterial({map:paveTex,side:DS}),
-  platWall:new THREE.MeshLambertMaterial({map:platWallTex,side:DS}),
-  tactile:new THREE.MeshLambertMaterial({map:tactileTex,side:DS}),
-  tactileLine:new THREE.MeshLambertMaterial({map:tactileLineTex,side:DS}),
-  cop:new THREE.MeshLambertMaterial({map:copTex,side:DS}),
-  gapRubber:new THREE.MeshLambertMaterial({map:gapRubberTex,side:DS}),
+  plat:new THREE.MeshLambertMaterial({color:0xb0aba0,side:DS}),
+  platWall:new THREE.MeshLambertMaterial({color:0x8a857a,side:DS}),
+  tactile:new THREE.MeshLambertMaterial({color:0xe8c23a,side:DS}),
+  tactileLine:new THREE.MeshLambertMaterial({color:0xe0bb35,side:DS}),
+  cop:new THREE.MeshLambertMaterial({color:0xc9c5bb,side:DS}),
+  gapRubber:new THREE.MeshLambertMaterial({color:0x2a2a2c,side:DS}),
   innerline:new THREE.MeshLambertMaterial({color:0x4a463f,side:DS}),
-  tileWall:new THREE.MeshLambertMaterial({map:tileWallTex,side:DS}),
+  tileWall:new THREE.MeshLambertMaterial({color:0xded8c8,side:DS}),
   white:new THREE.MeshLambertMaterial({color:0xf2efe6,side:DS}),
   roof:new THREE.MeshLambertMaterial({color:0x5c616a,side:DS}),
   lamp:new THREE.MeshLambertMaterial({color:0xcfcfcf,emissive:0xfff4d8,emissiveIntensity:0,side:DS}),
@@ -2930,7 +2978,13 @@ const IMATS={sleeper:lam(0x4a3b30),pole:lam(0x7a7f86),pillar:lam(0xe2ded2),stair
 const IGEO={sleeper:boxGeo(2.0,0.1,0.22),post:boxGeo(0.3,7.2,0.3),beam:boxGeo(1,0.35,0.35),pillar:new THREE.CylinderGeometry(0.15,0.15,1,8),
   stair:boxGeo(1,1,1),bldA:boxGeo(1,1,1),bldB:boxGeo(1,1,1),tree:new THREE.ConeGeometry(1.8,6,7),pier:boxGeo(1,1,1),pcap:boxGeo(1,1,1),tlamp:boxGeo(0.12,0.12,1.2),streetLamp:boxGeo(1,1,1),
   hdp:boxGeo(1,1,1),hdpost:boxGeo(1,1,1),hdcap:boxGeo(1,1,1),lightTower:boxGeo(1,1,1),fence:boxGeo(1,1,1),fpost:boxGeo(1,1,1),melo:boxGeo(1,1,1),bumper:boxGeo(1,1,1)};
-const IMATKEY={sleeper:'sleeper',post:'pole',beam:'pole',pillar:'pillar',stair:'stair',bldA:'bldA',bldB:'bldB',tree:'tree',pier:'conc',pcap:'conc',tlamp:'tlamp',streetLamp:'streetLamp',hdp:'hdp',hdpost:'hdpost',hdcap:'hdcap',lightTower:'pole',fence:'fence',fpost:'fpost',melo:'melo',bumper:'bumper'};
+const IMATKEY={sleeper:'sleeper',post:'pole',beam:'pole',pillar:'pillar',stair:'stair',bldA:'bldA',bldB:'bldB',tree:'tree',pier:'conc',pcap:'conc',tlamp:'tlamp',streetLamp:'streetLamp',hdp:'hdp',hdpost:'hdpost',hdcap:'hdcap',lightTower:'pole',fence:'fence',fpost:'fpost',melo:'melo',bumper:'bumper',
+  hcol:'hcol',rbeam:'rbeam',lfix:'lfix',bench:'bench',benchLeg:'benchLeg',vend:'vend',bin:'bin',cctv:'cctv',sos:'sos',smoke:'smoke',duct:'duct'};
+/* v2.7.0：ホーム什器・屋根まわり（H鋼柱・梁・照明器具・ベンチ・自販機・分別ゴミ箱・ITVカメラ・SOS箱） */
+Object.assign(IGEO,{hcol:boxGeo(1,1,1),rbeam:boxGeo(1,1,1),lfix:boxGeo(1,1,1),bench:boxGeo(1,1,1),benchLeg:boxGeo(1,1,1),
+  vend:boxGeo(1,1,1),bin:new THREE.CylinderGeometry(0.26,0.24,1,10),cctv:boxGeo(1,1,1),sos:boxGeo(1,1,1),smoke:boxGeo(1,1,1),duct:boxGeo(1,1,1)});
+Object.assign(IMATS,{hcol:lam(0x8f959d),rbeam:lam(0x6e737a),lfix:new THREE.MeshBasicMaterial({color:0xf2f6ff}),
+  bench:lam(0x9a7a52),benchLeg:lam(0x5a6068),vend:lam(0xd8dde2),bin:lam(0x6d7378),cctv:lam(0xe6e8ea),sos:lam(0xc0392b),smoke:lam(0xb9bcc0),duct:lam(0x9aa2ab)});
 const roofGeo=(()=>{const sh=new THREE.Shape();sh.moveTo(-0.5,0);sh.lineTo(0.5,0);sh.lineTo(0,1);sh.lineTo(-0.5,0);const g=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false});g.translate(0,0,-0.5);return g;})();
 Object.assign(IGEO,{house:boxGeo(1,1,1),roof:roofGeo,field:boxGeo(1,1,1),trunk:new THREE.CylinderGeometry(0.18,0.25,1,6),leaf:new THREE.SphereGeometry(1,8,6)});
 Object.assign(IMATS,{house:new THREE.MeshLambertMaterial({map:houseTex,emissive:0xffcc66,emissiveMap:houseLitTex,emissiveIntensity:0}),roof:lam(0xffffff),field:new THREE.MeshLambertMaterial({map:fieldTex}),trunk:lam(0x5a4030),leaf:lam(0x4d7a3a)});
@@ -2938,7 +2992,7 @@ Object.assign(IMATKEY,{house:'house',roof:'roof',field:'field',trunk:'trunk',lea
 const GROUNDK=new Set(['bldA','bldB','tree','pier','lightTower','streetLamp','house','roof','field','trunk','leaf']);
 
 
-for(const t of [winTexA,winLitTexA,winTexB,winLitTexB,houseTex,houseLitTex,fieldTex,facadeTex,trussTex,armTex,fenceTex,paveTex,platWallTex,tactileTex,tactileLineTex,copTex,gapRubberTex,tileWallTex])SHARED.add(t);for(const g of Object.values(IGEO))SHARED.add(g);
+for(const t of [winTexA,winLitTexA,winTexB,winLitTexB,houseTex,houseLitTex,fieldTex,facadeTex,trussTex,armTex,fenceTex])SHARED.add(t);for(const g of Object.values(IGEO))SHARED.add(g);
 const WIREMAT=new THREE.LineBasicMaterial({color:0x2a2622});
 /* ================= chunks (built lazily around the train) ================= */
 const CH=500,NCH=Math.round(L/CH);
@@ -3263,29 +3317,81 @@ function addRoofBox(target,s0,s1,o0,o1,y0,y1){
   const sc=mod((s0+s1)/2,L),hs=Math.abs(s1-s0)/2;
   target.push({sc,hs,o0:Math.min(o0,o1),o1:Math.max(o0,o1),y0,y1});
 }
+/* v2.7.0：ホーム什器（ベンチ・自販機・分別ゴミ箱・ITVカメラ・SOS箱）
+   関東の駅のホームにある設備を、既存の当たり判定に影響しない奥側・柱まわりへ配置する。 */
+function platFurniture(c,st,e,wd,s0,s1){
+  const sA=s0+10,sB=s1-8,LL=sB-sA;if(LL<26)return;
+  const stairS=st?st.s-75:1e9,far=wd-1.15;
+  const ok=s=>s>sA&&s<sB&&Math.abs(sdiff(s,stairS))>7;
+  for(let i=0;i<2;i++){
+    const s=sA+LL*(i?0.66:0.30);if(!ok(s))continue;
+    inst(c,'bench',s,e(far),PH+0.44,0.52,0.07,2.0);
+    inst(c,'bench',s,e(far+0.27),PH+0.70,0.06,0.42,2.0);
+    for(const d of [-0.78,0.78])inst(c,'benchLeg',s+d,e(far),PH+0.21,0.46,0.42,0.07);
+    inst(c,'bin',s+3.4,e(far-0.05),PH+0.42,0.55,0.84,0.55);
+    inst(c,'cctv',s-2.2,e(far+0.1),PH+3.25,0.15,0.15,0.34);
+    inst(c,'sos',s+1.1,e(far+0.06),PH+1.12,0.32,0.5,0.16);
+  }
+  const sv=sA+LL*0.5;if(ok(sv))inst(c,'vend',sv,e(far+0.1),PH+0.93,0.74,1.86,1.02);
+}
 function platform(c,s0,s1,edge,dir,wd,opts){
   const e=d=>s=>ov(edge,s)+dir*d;
-  strip(c,s0,s1,3,[[e(0),PH],[e(wd),PH]],'plat');strip(c,s0,s1,3,[[e(0),0.25],[e(0),PH]],'platWall');strip(c,s0,s1,3,[[e(wd),0.02],[e(wd),PH]],'platWall');
-  strip(c,s0,s1,3,[[e(0.08),PH+0.005],[e(0.32),PH+0.005]],'white');strip(c,s0,s1,3,[[e(0.42),PH+0.006],[e(0.72),PH+0.006]],'tactile');
+  platTex();
+  /* 床面（御影石調タイル）とホームの側面 */
+  strip(c,s0,s1,3,[[e(0),PH],[e(wd),PH]],'plat');
+  strip(c,s0,s1,3,[[e(0),0.25],[e(0),PH]],'platWall');strip(c,s0,s1,3,[[e(wd),0.02],[e(wd),PH]],'platWall');
+  /* ホーム端：隙間ゴム→笠石→白線→警告ブロック→内方線 */
+  strip(c,s0,s1,3,[[e(0),PH+0.004],[e(0.06),PH+0.004]],'gapRubber');
+  strip(c,s0,s1,3,[[e(0.06),PH+0.005],[e(0.5),PH+0.005]],'cop');
+  strip(c,s0,s1,3,[[e(0.10),PH+0.007],[e(0.34),PH+0.007]],'white');
+  strip(c,s0,s1,3,[[e(0.42),PH+0.008],[e(0.72),PH+0.008]],'tactile');
+  strip(c,s0,s1,3,[[e(0.72),PH+0.009],[e(0.78),PH+0.009]],'innerline');
+  if(wd>=4.6){const og=Math.max(2.3,wd*0.55);strip(c,s0+8,s1-8,3,[[e(og-0.15),PH+0.008],[e(og+0.15),PH+0.008]],'tactileLine');}
   if(opts.roof){strip(c,s0+12,s1-2,3,[[e(0.6),4.95],[e(wd+0.4),5.3]],'roof');strip(c,s0+12,s1-2,3,[[e(2.0),4.93],[e(2.3),4.93]],'lamp');
-    for(let s=s0+16;s<s1-3;s+=10)inst(c,'pillar',s,e(3.9),PH+(4.95-PH)/2+0.1,1,4.0,1);
+    for(let s=s0+16;s<s1-3;s+=10){inst(c,'hcol',s,e(3.9),PH+(4.95-PH)/2+0.1,1,4.0,1);inst(c,'rbeam',s,e(wd*0.5),4.86,wd+0.2,0.14,0.12);}
+    for(let s=s0+21;s<s1-3;s+=10)inst(c,'lfix',s,e(2.15),4.90,0.14,0.10,1.30);
     const sm=(s0+s1)/2,ym=Yat(sm);addRoofBox(CUR_ROOFS_TARGET,s0+12,s1-2,ov(edge,sm)+dir*0.6,ov(edge,sm)+dir*(wd+0.4),ym-0.5,ym+5.4);}
   else strip(c,s0+4,s1-2,3,[[e(2.0),6.9],[e(2.3),6.9]],'lampU');
   fenceRun(c,s0+0.3,s1-0.3,e(wd-0.12));                                  // 向かいにホームがない側（ホームの裏）
   const st=CUR_ST,qEnd=(st&&BRANCH&&st.cls==='Q')?1.0:0.25,qFo=(st&&BRANCH&&st.cls==='Q')?0.62:0.15;
   fenceAcross(c,s0+qEnd,e(qFo),e(wd-qFo));fenceAcross(c,s1-qEnd,e(qFo),e(wd-qFo)); // ホームの端（Qは曲線で線路に突き出さないよう内側）
+  platFurniture(c,st,e,wd,s0,s1);
   return e;
 }
 function islandPlat(c,s0,s1,eA,eB,roof){
   const ea=s=>ov(eA,s),eb=s=>ov(eB,s),mid=d=>s=>(ea(s)+eb(s))/2+d;
+  platTex();
   strip(c,s0,s1,3,[[ea,PH],[eb,PH]],'plat');strip(c,s0,s1,3,[[ea,0.25],[ea,PH]],'platWall');strip(c,s0,s1,3,[[eb,0.25],[eb,PH]],'platWall');
-  strip(c,s0,s1,3,[[s=>ea(s)+0.08,PH+0.005],[s=>ea(s)+0.32,PH+0.005]],'white');strip(c,s0,s1,3,[[s=>ea(s)+0.42,PH+0.006],[s=>ea(s)+0.72,PH+0.006]],'tactile');
-  strip(c,s0,s1,3,[[s=>eb(s)-0.32,PH+0.005],[s=>eb(s)-0.08,PH+0.005]],'white');strip(c,s0,s1,3,[[s=>eb(s)-0.72,PH+0.006],[s=>eb(s)-0.42,PH+0.006]],'tactile');
+  /* 両側のホーム端：隙間ゴム→笠石→白線→警告ブロック→内方線 */
+  strip(c,s0,s1,3,[[s=>ea(s),PH+0.004],[s=>ea(s)+0.06,PH+0.004]],'gapRubber');
+  strip(c,s0,s1,3,[[s=>ea(s)+0.06,PH+0.005],[s=>ea(s)+0.5,PH+0.005]],'cop');
+  strip(c,s0,s1,3,[[s=>ea(s)+0.10,PH+0.007],[s=>ea(s)+0.34,PH+0.007]],'white');
+  strip(c,s0,s1,3,[[s=>ea(s)+0.42,PH+0.008],[s=>ea(s)+0.72,PH+0.008]],'tactile');
+  strip(c,s0,s1,3,[[s=>ea(s)+0.72,PH+0.009],[s=>ea(s)+0.78,PH+0.009]],'innerline');
+  strip(c,s0,s1,3,[[s=>eb(s)-0.06,PH+0.004],[s=>eb(s),PH+0.004]],'gapRubber');
+  strip(c,s0,s1,3,[[s=>eb(s)-0.5,PH+0.005],[s=>eb(s)-0.06,PH+0.005]],'cop');
+  strip(c,s0,s1,3,[[s=>eb(s)-0.34,PH+0.007],[s=>eb(s)-0.10,PH+0.007]],'white');
+  strip(c,s0,s1,3,[[s=>eb(s)-0.72,PH+0.008],[s=>eb(s)-0.42,PH+0.008]],'tactile');
+  strip(c,s0,s1,3,[[s=>eb(s)-0.78,PH+0.009],[s=>eb(s)-0.72,PH+0.009]],'innerline');
+  /* 中央の誘導ブロック（両方向の流れを分ける） */
+  strip(c,s0+8,s1-8,3,[[mid(-0.15),PH+0.008],[mid(0.15),PH+0.008]],'tactileLine');
   if(roof){strip(c,s0+12,s1-2,3,[[s=>ea(s)+0.6,5.1],[mid(0),5.35],[s=>eb(s)-0.6,5.1]],'roof');
-    for(let s=s0+16;s<s1-3;s+=10)inst(c,'pillar',s,mid(0),PH+(5.3-PH)/2,1,4.2,1);
+    for(let s=s0+16;s<s1-3;s+=10){inst(c,'hcol',s,mid(0),PH+(5.3-PH)/2+0.1,1,4.2,1);inst(c,'rbeam',s,mid(0),5.16,Math.abs(eb(s)-ea(s))+0.2,0.14,0.12);}
+    for(let s=s0+21;s<s1-3;s+=10)inst(c,'lfix',s,mid(-1.05),5.06,0.14,0.10,1.30);
     const sm=(s0+s1)/2,ym=Yat(sm);addRoofBox(CUR_ROOFS_TARGET,s0+12,s1-2,ea(sm)+0.6,eb(sm)-0.6,ym-0.5,ym+5.45);}
   const ly=roof?5.02:6.9,lm=roof?'lamp':'lampU';strip(c,s0+12,s1-2,3,[[mid(-1.9),ly],[mid(-1.6),ly]],lm);strip(c,s0+12,s1-2,3,[[mid(1.6),ly],[mid(1.9),ly]],lm);
   fenceAcross(c,s0+0.25,s=>ea(s)+0.15,s=>eb(s)-0.15);fenceAcross(c,s1-0.25,s=>ea(s)+0.15,s=>eb(s)-0.15); // ホームの端
+  /* 中央の什器（両側の乗客に使えるよう内側へ配置） */
+  const st=CUR_ST,sA=s0+10,sB=s1-8,LL=sB-sA;
+  if(st&&LL>26){const stairS=st.s-75,ok=s=>Math.abs(sdiff(s,stairS))>7;
+    for(let i=0;i<2;i++){const s=sA+LL*(i?0.66:0.30);if(!ok(s))continue;
+      inst(c,'bench',s,mid(0),PH+0.44,2.0,0.07,0.52);
+      inst(c,'bench',s,mid(0),PH+0.70,2.0,0.42,0.06);
+      for(const d of [-0.9,0.9])inst(c,'benchLeg',s+d,mid(0),PH+0.21,0.07,0.42,0.46);
+      inst(c,'bin',s+3.4,mid(0.1),PH+0.42,0.55,0.84,0.55);
+      inst(c,'cctv',s-2.2,mid(0),PH+3.25,0.34,0.15,0.15);
+      inst(c,'sos',s+1.1,mid(0),PH+1.12,0.16,0.5,0.32);}
+    const sv=sA+LL*0.5;if(ok(sv))inst(c,'vend',sv,mid(0),PH+0.93,1.02,1.86,0.74);}
   return mid;
 }
 function boards(c,st,s0,s1,o,dir,prev,next,sub){const mat=cmat(c,new THREE.MeshBasicMaterial({map:signTex(st,prev,next,sub),side:THREE.FrontSide,color:0xe8e8e8}));
@@ -4021,7 +4127,7 @@ for(const st of STATIONS){st.extra=[];if(!st.lines)continue;
   for(const ex of st.extra)ex.mid=d=>s=>(ex.lo(s)+ex.hi(s))/2+d;}
 const KINDNAME={A:'普通',B:'普通',C:'快速',D:'快速',E:'快特',F:'快特',G:'特急',H:'特急'};
 function buildStation(st,c){
-  CUR_ST=st;
+  CUR_ST=st;platTex();
   st.roofs=[];CUR_ROOFS_TARGET=st.roofs;
   const i=st.i,s0=st.s-PBof(st),s1=st.s+PF,prevN=STATIONS[(i+NST-1)%NST].name,nextN=STATIONS[(i+1)%NST].name,sb=st.s-75;
   const pv=BRANCH&&i===0?'':prevN,nx=BRANCH&&i===NST-1?'':nextN;
