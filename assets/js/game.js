@@ -2147,6 +2147,61 @@ function branchAiSeeds(lineId,sts,trk0,trk1){
   }
   return out;
 }
+/* ================= v2.8.0：時刻連動の本格ダイヤ（始発〜終電）=================
+   これまで「誰も遊んでいない裏のAI列車」は固定の式で置いていたため、毎回同じ駅が
+   ブロックされ、同じ場所ですれ違っていた。ここでは現在時刻（nowMs）からAI列車の
+   仮想位置を計算し、駅選択のブロック判定と初期配置の両方で同じ結果を使う。
+   この関数はホーム画面（ワールドを作る前）でも呼べるよう、boot の外側に置く。
+   ・環状線 各駅停車（A/B）＝24時間運転
+   ・環状線 快速（C/D）＝04:30始発〜24:00終電
+   ・環状線 快速特急（E/F）＝04:50始発〜23:30終電
+   ・支線（branch〜branch5）＝05:00始発〜23:30終電
+   ・23時台は時間が進むほど運転間隔を広げて減便する */
+function ttHourOf(ms){const d=new Date(ms==null?nowMs():ms);return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600+d.getMilliseconds()/3600000;}
+function ttKindOfKey(k){return ({A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local'})[k]||'local';}
+function svcWindowOf(kd){return kd==='branch'?[5,23.5]:kd==='ltd'?[4+50/60,23.5]:kd==='rapid'?[4.5,24]:[0,24];}
+function svcOpenAt(kd,h){const w=svcWindowOf(kd);return h>=w[0]&&h<w[1];}
+function ttSpeedOf(kd){if(kd==='branch')return 11;if(kd==='ltd')return 20;if(kd==='rapid')return 15.5;if(kd==='exp')return 24;return 13;}
+let _VAP_CACHE={key:'',ms:0,out:null};
+function virtualAiPositions(lineId,msArg){
+  const ms=(msArg==null?nowMs():msArg),line=lineId||'loop';
+  const ck=line+'|'+Math.floor(ms/1000);
+  if(_VAP_CACHE.key===ck&&_VAP_CACHE.out)return _VAP_CACHE.out;
+  const out=[];
+  let cfg=null;try{cfg=lineConfig(line);}catch(e){cfg=null;}
+  if(cfg&&cfg.branch){
+    const sts=layoutStations(cfg);
+    const trk0=sts[0].s-151,trk1=sts[sts.length-1].s+26,span=Math.max(500,trk1-trk0);
+    const h=ttHourOf(ms);
+    if(svcOpenAt('branch',h)){
+      const d=new Date(ms),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
+      const v=(line==='branch5')?42:11,rel=Math.max(0,sec-5*3600); /* 05:00始発に合わせた位相 */
+      branchAiSeeds(line,sts,trk0,trk1).forEach((sd,i)=>{
+        const u=mod((i%2?span:0)+rel*v,2*span);
+        const s=u<span?trk0+u:trk1-(u-span);
+        out.push({key:sd.key,s:mod(s,(cfg.L||1)),dir:u<span?1:-1});
+      });
+    }
+  }else if(cfg){
+    const Lc=cfg.L||72000,sts=layoutStations(cfg);
+    const majors=sts.filter(st=>MAINS.indexOf(st.i)>=0);
+    const h=ttHourOf(ms);
+    for(const k of ['A','B','C','D','E','F']){
+      const kd=ttKindOfKey(k);if(!svcOpenAt(kd,h))continue;
+      const cnt=10; /* 主要駅10駅ぶん */
+      const dir=(k==='A'||k==='C'||k==='E')?1:-1;
+      const v=ttSpeedOf(kd);
+      let el=(h-svcWindowOf(kd)[0])*3600;if(el<0)el+=86400;
+      for(let i=0;i<cnt;i++){
+        const anchor=(majors[i]?majors[i].s:((majors[0]?majors[0].s:0)+i*(Lc/cnt)));
+        out.push({key:k,s:mod(anchor+dir*v*el,Lc),dir});
+      }
+    }
+  }
+  _VAP_CACHE={key:ck,ms:ms,out};
+  return out;
+}
+
 function checkOnlineStationBlocked(st, serviceKey, lineId) {
   const targetLine = lineId || 'loop';
   if (targetLine === 'branch4') return null;
@@ -7209,68 +7264,21 @@ function releaseAiTr(a){
 }
 addCrew(followT,false);
 
-/* ================= v2.8.0：時刻連動の本格ダイヤ（始発〜終電）=================
-   これまで「誰も遊んでいない裏のAI列車」は固定の式で置いていたため、毎回同じ駅が
-   ブロックされ、同じ場所ですれ違っていた。ここでは現在時刻（nowMs）からAI列車の
-   仮想位置を計算し、駅選択のブロック判定と初期配置の両方で同じ結果を使う。
-   ・環状線 各駅停車（A/B）＝24時間運転
-   ・環状線 快速（C/D）＝04:30始発〜24:00終電
-   ・環状線 快速特急（E/F）＝04:50始発〜23:30終電
-   ・支線（branch〜branch5）＝05:00始発〜23:30終電
-   ・23時台は時間が進むほど運転間隔を広げて減便する */
-function ttHourOf(ms){const d=new Date(ms==null?nowMs():ms);return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600+d.getMilliseconds()/3600000;}
-function svcKindOf(k){return BRANCH?'branch':(KIND[k]||'local');}
-function svcWindowOf(kd){return kd==='branch'?[5,23.5]:kd==='ltd'?[4+50/60,23.5]:kd==='rapid'?[4.5,24]:[0,24];}
-function svcOpenAt(kd,h){const w=svcWindowOf(kd);return h>=w[0]&&h<w[1];}
+/* ================= v2.8.0：時刻連動ダイヤ（ワールド側の判定・出現）=================
+   仮想位置の計算そのものは boot の外側の virtualAiPositions()。ここでは
+   ワールドの路線・駅・車両プールを使って、運行時間帯の判定と出現/終電を扱う。 */
+function svcKindOf(k){return BRANCH?'branch':ttKindOfKey(k);}
 function svcStartH(k){return svcWindowOf(svcKindOf(k))[0];}
 function svcEndH(k){return svcWindowOf(svcKindOf(k))[1];}
 function svcRunningAt(k,ms){const kd=svcKindOf(k);if(kd==='local'||kd==='exp'||kd==='test'||kd==='extra'||kd==='charter'||kd==='depot')return true;return svcOpenAt(kd,ttHourOf(ms));}
 function svcRunning(k){return svcRunningAt(k,nowMs());}
 function ttReductionF(k,h){if(h<23)return 1;const kd=svcKindOf(k);if(kd==='branch'||kd==='rapid'||kd==='ltd')return 1+(h-23)*4;return 1;}
-function ttAvgSpeed(kd){if(kd==='branch')return 11;if(kd==='ltd')return 20;if(kd==='rapid')return 15.5;if(kd==='exp')return 24;return 13;}
+function ttAvgSpeed(kd){return ttSpeedOf(kd);}
 function ttMajorStations(k){return BRANCH?[STATIONS[0],STATIONS[NST-1]]:STATIONS.filter(st=>MAINS.indexOf(st.i)>=0);}
 function ttFirstWave(k,ms){const d=ttHourOf(ms)-svcStartH(k);return d>=0&&d*3600<150;}
 function ttMsSinceStart(k,ms){let d=ttHourOf(ms)-svcStartH(k);if(d<0)d+=24;return d*3600000;}
 function playerSvcPresence(st,k){if(PAX||G.phase!=='play'||!st||!TK[k])return false;if(physKey(G.key,st.s)!==physKey(k,st.s))return false;return Math.abs(sdiff(G.s,st.s+TK[k].so))<480;}
-let _VAP_CACHE={key:'',ms:0,out:null};
 const TT_ENDED={}; /* 減便・終電で運用を終えた本数（その日は補充しない） */
-function virtualAiPositions(lineId,msArg){
-  const ms=(msArg==null?nowMs():msArg),line=lineId||'loop';
-  const ck=line+'|'+Math.floor(ms/1000);
-  if(_VAP_CACHE.key===ck&&_VAP_CACHE.out)return _VAP_CACHE.out;
-  const out=[];
-  let cfg=null;try{cfg=lineConfig(line);}catch(e){cfg=null;}
-  if(cfg&&cfg.branch){
-    const sts=layoutStations(cfg);
-    const trk0=sts[0].s-151,trk1=sts[sts.length-1].s+26,span=Math.max(500,trk1-trk0);
-    const h=ttHourOf(ms);
-    if(svcOpenAt('branch',h)){
-      const d=new Date(ms),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
-      const v=(line==='branch5')?42:11,rel=Math.max(0,sec-5*3600); /* 05:00始発に合わせた位相 */
-      branchAiSeeds(line,sts,trk0,trk1).forEach((sd,i)=>{
-        const u=mod((i%2?span:0)+rel*v,2*span);
-        const s=u<span?trk0+u:trk1-(u-span);
-        out.push({key:sd.key,s:mod(s,(cfg.L||L)),dir:u<span?1:-1});
-      });
-    }
-  }else if(cfg){
-    const Lc=cfg.L||72000,sts=layoutStations(cfg);
-    const majors=sts.filter(st=>MAINS.indexOf(st.i)>=0);
-    const h=ttHourOf(ms),kdMap={A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd'};
-    for(const k of ['A','B','C','D','E','F']){
-      const kd=kdMap[k];if(!svcOpenAt(kd,h))continue;
-      const cnt=10; /* 主要駅10駅ぶん */
-      const dir=(k==='A'||k==='C'||k==='E')?1:-1;
-      const v=ttAvgSpeed(kd),el=ttMsSinceStart(k,ms)/1000;
-      for(let i=0;i<cnt;i++){
-        const anchor=(majors[i]?majors[i].s:((majors[0]?majors[0].s:0)+i*(Lc/cnt)));
-        out.push({key:k,s:mod(anchor+dir*v*el,Lc),dir});
-      }
-    }
-  }
-  _VAP_CACHE={key:ck,ms:ms,out};
-  return out;
-}
 function ttReduceStop(a,st){
   /* 23時台の減便：主要駅（支線は起点・終点）で運用を終える電車を少しずつ増やす */
   const h=hourNow();if(h<23||!st||!a)return false;
@@ -7300,7 +7308,7 @@ function spawnPointClear(k,st){
     if(!sameTrack({key:k,dir:TK[k].dir},a.key,a.s,a.dir))continue;
     if(Math.abs(sdiff(pos,a.s))<sep)return false;
   }
-  if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir)&&Math.abs(sdiff(pos,G.s))<sep)return false;
+  if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir)&&Math.abs(sdiff(G.s,pos))<sep)return false;
   return true;
 }
 function tryStationSpawn(k,d,minD,maxD){
@@ -7314,8 +7322,6 @@ function tryStationSpawn(k,d,minD,maxD){
   return true;
 }
 
-/* 運転間隔（秒）：本線は汐見駅分単位ダイヤ（各停20分・快速5分・快特10分）に合わせてAI運行
-   v2.8.0：運休時間帯はAI列車0本（99999秒）。23時台は時間が進むほど間隔を広げて減便する */
 function hdwSec(k){const h=hourNow(),kd=KIND[k]||'local',rush=isRushHour(),night=h>=22||h<5.5;
   if(!svcRunningAt(k,nowMs()))return 99999;
   const base=!BRANCH?({local:360,rapid:420,ltd:900,exp:600}[kd]||360):(LINE_ID==='branch5'?(rush?12:night?30:20)*60:(rush?2.5:night?8:4)*60);
