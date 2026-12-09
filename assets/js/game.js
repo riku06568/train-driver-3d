@@ -3404,12 +3404,25 @@ function stationBuilding(c,sb,lo,hi,h0,h1,big,ground){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h1-h0,d),mats);m.position.copy((ground?offsG:offs)(sb,(lo+hi)/2,(h0+h1)/2));m.rotation.y=-t;CHUNKS[c].g.add(m);
   if(!ground){const r=new THREE.Mesh(boxGeo(1,1,1),lam(0x55595f));r.scale.set(w+1.5,0.5,d+1.5);r.position.copy(offs(sb,(lo+hi)/2,h1+0.25));r.rotation.y=-t;CHUNKS[c].g.add(r);}
 }
-// platform doors (みなとみらい線風：ガラス戸＋横長フルカラー液晶＋状態LED＋一体型乗車位置表示)
-const hdGlassGeo=boxGeo(0.025,1.02,1.34),hdGlassMat=new THREE.MeshLambertMaterial({color:0xd8ecfc,transparent:true,opacity:0.30,depthWrite:false});
-const hdFrameMat=lam(0x94a3b8),hdWarnMat=new THREE.MeshBasicMaterial({color:0xf59e0b});
-const hdTopGeo=boxGeo(0.075,0.09,1.46),hdBotGeo=boxGeo(0.075,0.16,1.46),hdEdgeGeo=boxGeo(0.075,1.04,0.06),hdStileGeo=boxGeo(0.075,1.04,0.06);
+// platform doors (関東の実在ホームドア風：ステンレス戸袋＋ラインカラー帯＋強化ガラス＋注意ステッカー＋横長フルカラー液晶＋開閉表示灯)
+const HD_LINE_COL=(BRANCH?(LINE_ID==='branch2'?0x9a5fc0:LINE_ID==='branch3'?0x2aa6d8:LINE_ID==='branch4'?0x2a5caa:LINE_ID==='branch5'?0x6b7f3a:0x5aa832):0x14935f);
+IMATS.hdcap=lam(HD_LINE_COL);IMATS.hdpost=lam(0x9aa2ac);IMATS.hdp=lam(0x2a3038);
+const hdGlassMat=new THREE.MeshLambertMaterial({color:0xd6ecff,transparent:true,opacity:0.26,depthWrite:false,side:DS});
+const hdSteelMat=new THREE.MeshPhongMaterial({color:0xb9c0c9,specular:0xffffff,shininess:55});
+const hdBandMat=new THREE.MeshLambertMaterial({color:HD_LINE_COL});
 const hdLcdGeo=UNIT_PLANE,hdLampGeo=boxGeo(0.12,0.045,0.26);
-SHARED.add(hdGlassGeo);SHARED.add(hdTopGeo);SHARED.add(hdBotGeo);SHARED.add(hdEdgeGeo);SHARED.add(hdStileGeo);SHARED.add(hdLampGeo);
+function hdStickerTex(){return canvasTex(320,112,(x,w,h)=>{
+  x.clearRect(0,0,w,h);
+  x.fillStyle='rgba(252,252,250,0.94)';x.fillRect(0,0,w,h);
+  x.strokeStyle='#c8322b';x.lineWidth=6;x.strokeRect(3,3,w-6,h-6);
+  x.fillStyle='#c8322b';x.textAlign='center';x.textBaseline='middle';
+  x.font='800 30px '+FONT;x.fillText('かけこみ乗車は',w/2,34);
+  x.fillText('おやめください',w/2,72);
+  x.fillStyle='#333';x.font='700 15px '+FONT;
+  x.fillText('ドアに寄りかからないでください',w/2,98);
+});}
+let HD_STICKER=null;
+const HD_STICKER_GEO=new THREE.PlaneGeometry(0.98,0.36);
 function mkHdLcdTex(title,sub,bg,accent,alert){return canvasTex(384,112,(x,w,h)=>{
   x.fillStyle=bg;x.fillRect(0,0,w,h);
   x.fillStyle=accent;x.fillRect(0,0,w,10);
@@ -3453,13 +3466,16 @@ const HD_LAMP_MATS={
   open:new THREE.MeshBasicMaterial({color:0x22c55e}),
   closing:new THREE.MeshBasicMaterial({color:0xef4444})
 };
-function mkHdLeafMesh(q){
-  const g=new THREE.Group();
-  const gl=new THREE.Mesh(hdGlassGeo,hdGlassMat);gl.position.set(0,0.03,0);g.add(gl);
-  const top=new THREE.Mesh(hdTopGeo,hdFrameMat);top.position.set(0,0.58,0);g.add(top);
-  const bot=new THREE.Mesh(hdBotGeo,hdFrameMat);bot.position.set(0,-0.54,0);g.add(bot);
-  const edge=new THREE.Mesh(hdEdgeGeo,hdWarnMat);edge.position.set(0,0.03,-q*0.70);g.add(edge);
-  const stile=new THREE.Mesh(hdStileGeo,hdFrameMat);stile.position.set(0,0.03,q*0.70);g.add(stile);
+function mkHdLeafMesh(q,tall){
+  const g=new THREE.Group(),gh=tall?1.93:1.02,cy=tall?0.485:0.03;
+  const gl=new THREE.Mesh(boxGeo(0.024,gh,1.34),hdGlassMat);gl.position.set(0,cy,0);g.add(gl);
+  const kick=new THREE.Mesh(boxGeo(0.052,0.2,1.34),hdSteelMat);kick.position.set(0,-0.52,0);g.add(kick);
+  const top=new THREE.Mesh(boxGeo(0.075,0.09,1.46),hdSteelMat);top.position.set(0,tall?1.52:0.58,0);g.add(top);
+  const bot=new THREE.Mesh(boxGeo(0.075,0.1,1.46),hdSteelMat);bot.position.set(0,-0.6,0);g.add(bot);
+  const band=new THREE.Mesh(boxGeo(0.03,0.16,1.3),hdBandMat);band.position.set(0,tall?1.34:0.40,0);g.add(band);
+  for(const sd of [-1,1]){const stl=new THREE.Mesh(boxGeo(0.075,gh+0.12,0.06),hdSteelMat);stl.position.set(0,cy,sd*0.70);g.add(stl);}
+  /* 注意ステッカー（ホーム側・線路側の両面） */
+  if(HD_STICKER)for(const sx of [-1,1]){const stk=new THREE.Mesh(HD_STICKER_GEO,HD_STICKER);stk.position.set(sx*0.016,tall?0.95:0.10,0);stk.rotation.y=sx>0?Math.PI/2:-Math.PI/2;g.add(stk);}
   return g;
 }
 function buildHomeDoors(c,st,k,isSiding){
@@ -3468,6 +3484,9 @@ function buildHomeDoors(c,st,k,isSiding){
   const lineAt=s=>offAt(s)+sd*(1.72+0.22);
   const line=lineAt(st.s);
   const flip=T.dir<0,fr=st.s+T.so,doors=[];const NC=carsFor(k),GCs=greenCarsFor(k);
+  if(!HD_STICKER){HD_STICKER=new THREE.MeshBasicMaterial({map:hdStickerTex(),transparent:true,side:DS,depthWrite:false});SHARED.add(HD_STICKER.map);}
+  const tall=!!st.under;
+  const hdpH=tall?2.16:1.26,hdCapY=tall?2.12:1.27,hdPostH=tall?2.24:1.30,hdPostY=tall?1.12:0.65;
   const doorMeta=[];
   for(let q=0;q<NC;q++){
     const green=GCs.indexOf(q)>=0,cc=flip?fr+CARHALF+q*CARL:fr-CARHALF-q*CARL;
@@ -3480,19 +3499,19 @@ function buildHomeDoors(c,st,k,isSiding){
     const a=edges[q],b=edges[q+1],w=b-a;
     if(w>0.2){
       const mid=(a+b)/2,lm=lineAt(mid);
-      inst(c,'hdp',mid,lm,PH+0.63,0.11,1.26,w);
-      inst(c,'hdcap',mid,lm,PH+1.27,0.13,0.05,w+0.04);
-      inst(c,'hdpost',a,lineAt(a),PH+0.65,0.15,1.30,0.14);
-      inst(c,'hdpost',b,lineAt(b),PH+0.65,0.15,1.30,0.14);
-      /* 戸袋にみなとみらい線風の横長フルカラーLCDと開閉状態LEDランプを内蔵 */
+      inst(c,'hdp',mid,lm,PH+hdpH/2,0.11,hdpH,w);
+      inst(c,'hdcap',mid,lm,PH+hdCapY,0.13,0.05,w+0.04);
+      inst(c,'hdpost',a,lineAt(a),PH+hdPostY,0.15,hdPostH,0.14);
+      inst(c,'hdpost',b,lineAt(b),PH+hdPostY,0.15,hdPostH,0.14);
+      /* 戸袋に横長フルカラーLCDと開閉状態LEDランプを内蔵 */
       if(w>=1.7){
         const lcd=new THREE.Mesh(hdLcdGeo,HD_LCD_MATS.wait);
         lcd.scale.set(1.12,0.32,1);
-        lcd.position.copy(offs(mid,lm+sd*0.068,PH+1.02));
+        lcd.position.copy(offs(mid,lm+sd*0.068,PH+(tall?1.55:1.02)));
         lcd.rotation.y=faceSide(mid,sd);
         CHUNKS[c].g.add(lcd);lcdMeshes.push(lcd);
         const lamp=new THREE.Mesh(hdLampGeo,HD_LAMP_MATS.wait);
-        lamp.position.copy(offs(mid,lm,PH+1.31));
+        lamp.position.copy(offs(mid,lm,PH+(tall?2.05:1.31)));
         lamp.rotation.y=-P(mid)[2];
         CHUNKS[c].g.add(lamp);lampMeshes.push(lamp);
       }
@@ -3503,10 +3522,10 @@ function buildHomeDoors(c,st,k,isSiding){
     const key='bm'+(dm.green?'g':'n')+(dm.q+1);
     if(!IGEO[key])continue;
     const ms=dm.ds+1.88,lm=lineAt(ms);
-    inst(c,key,ms,lm+sd*0.072,PH+1.02,0.72,0.32,1,0,rotPlat);
-    inst(c,key,ms,lm-sd*0.072,PH+1.02,0.72,0.32,1,0,rotTrk);
+    inst(c,key,ms,lm+sd*0.072,PH+(tall?1.62:1.02),0.72,0.32,1,0,rotPlat);
+    inst(c,key,ms,lm-sd*0.072,PH+(tall?1.62:1.02),0.72,0.32,1,0,rotTrk);
   }
-  for(const d of doors)for(const q of [-1,1]){const m=mkHdLeafMesh(q);CHUNKS[c].g.add(m);leaves.push({m,d,q});}
+  for(const d of doors)for(const q of [-1,1]){const m=mkHdLeafMesh(q,tall);CHUNKS[c].g.add(m);leaves.push({m,d,q});}
   const hdk=isSiding?('S'+k):k;
   const hd={leaves,lcdMeshes,lampMeshes,lcdState:'wait',line,lineAt,sd,frac:-1,tgt:0,st,k:hdk};(st.hd||(st.hd={}))[hdk]=hd;setHD(hd,0);
 }
