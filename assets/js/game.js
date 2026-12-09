@@ -11670,9 +11670,13 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
     if(tl.length){x.fillStyle='#ffd23f';fitText(x,'のりかえ：'+tl.join('・'),18,208,W-36,20,'500');}}
   else if(page===1){ // この先の停車駅と到着時刻
     x.fillStyle='#9fb0c8';fitText(x,'この先の停車駅　Stops ahead',18,74,W-36,22,'500');
-    const rows=etaList(4);rows.forEach((r,i2)=>{const y=110+i2*38;
-      x.fillStyle=i2?'#16263f':'#1d3f7a';x.fillRect(14,y-17,W-28,34);
-      x.fillStyle='#fff';fitText(x,r.st.name,24,y,300,26,'700');
+    const rows=etaList(4);
+    if(rows.length>1){x.fillStyle='#3f6ea8';x.fillRect(30,110,4,(rows.length-1)*38);}
+    rows.forEach((r,i2)=>{const y=110+i2*38;
+      x.fillStyle=i2?'#16263f':'#1d3f7a';x.fillRect(44,y-17,W-58,34);
+      x.fillStyle=i2===0?'#ffd23f':'#5a95f5';x.beginPath();x.arc(32,y,6,0,Math.PI*2);x.fill();
+      if(i2<rows.length-1){const ay=y+19;x.fillStyle='#ffd23f';x.beginPath();x.moveTo(32,ay+5);x.lineTo(26,ay-4);x.lineTo(38,ay-4);x.closePath();x.fill();}
+      x.fillStyle='#fff';fitText(x,r.st.name,54,y,270,26,'700');
       x.fillStyle='#8fd6ff';x.textAlign='right';x.font='700 24px '+FONT;x.fillText(hms(+r.at),W-24,y);x.textAlign='left';});}
   else if(page===2){ // 駅の案内
     const I=stationInfo(st);
@@ -11687,7 +11691,7 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
     x.fillStyle=green?'#1f7a4a':'#16263f';x.fillRect(14,64,W-28,150);
     x.fillStyle='#fff';fitText(x,(kcar+1)+'号車',W/2,116,W-60,58,'700','center');
     fitText(x,green?'グリーン車　Green Car':'普通車　'+ncar+'両編成',W/2,176,W-60,26,'700','center');
-    x.fillStyle='#9fb0c8';fitText(x,(sd<0?'左側':'右側')+'のドアが開きます',W/2,240,W-40,22,'500','center');}
+    x.fillStyle='#9fb0c8';fitText(x,(sd<0?'◀ 左側':'右側 ▶')+'のドアが開きます',W/2,240,W-40,22,'500','center');}
   else{ // お願い
     const tips=['携帯電話はマナーモードに設定し、通話はお控えください。','優先席をお譲りください。','ドアに手や荷物を挟まれないようご注意ください。','駆け込み乗車はおやめください。','お忘れ物のないようご注意ください。'];
     const tip=tips[Math.floor(performance.now()/6500/5)%tips.length];
@@ -11696,7 +11700,7 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
     for(const ch of words){if(x.measureText(ln+ch).width>W-70&&ln.length>6){fitText(x,ln,W/2,y,W-50,24,'500','center');y+=34;ln='';}ln+=ch;}
     if(ln)fitText(x,ln,W/2,y,W-50,24,'500','center');}
   x.fillStyle=col;x.fillRect(0,H-46,W,46);if(XMAS){x.fillStyle='#f4c95d';x.fillRect(0,H-48,W,2);}x.fillStyle='#fff';
-  fitText(x,inf.at?'まもなく発車します':(sd<0?'左側':'右側')+'のドアが開きます　Doors open on the '+(sd<0?'left':'right'),W/2,H-23,W-24,24,'700','center');
+  fitText(x,inf.at?'まもなく発車します':(sd<0?'◀ 左側のドアが開きます　Doors open on the left':'右側のドアが開きます ▶　Doors open on the right'),W/2,H-23,W-24,22,'700','center');
   for(let q=0;q<5;q++){x.fillStyle=q===page?'#fff':'rgba(255,255,255,.35)';x.beginPath();x.arc(W-70+q*14,H-38,4,0,Math.PI*2);x.fill();}
   
   /* 右画面（DLED_R）：この先の停車駅一覧・路線図・乗換案内 */
@@ -11706,10 +11710,12 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
     rx.textAlign='right';rx.font='700 22px '+FONT;rx.fillText(hms(nowMs()),W-14,24);rx.textAlign='left';
     if(inf&&st){
       const rows=etaList(4);
+      if(rows.length>1){rx.fillStyle='#3f6ea8';rx.fillRect(28,80,4,(rows.length-1)*38);}
       rows.forEach((r,i2)=>{const y=80+i2*38;
-        rx.fillStyle=i2===0?'#1a3c6e':'#142033';rx.fillRect(14,y-16,W-28,34);
-        rx.fillStyle=i2===0?'#ffd23f':'#5a95f5';rx.fillRect(14,y-16,6,34);
-        rx.fillStyle='#fff';fitText(rx,(i2===0?'▶ ':'')+r.st.name,28,y,280,24,'700');
+        rx.fillStyle=i2===0?'#1a3c6e':'#142033';rx.fillRect(42,y-16,W-56,34);
+        rx.fillStyle=i2===0?'#ffd23f':'#5a95f5';rx.beginPath();rx.arc(30,y,6,0,Math.PI*2);rx.fill();
+        if(i2<rows.length-1){const ay=y+19;rx.fillStyle='#ffd23f';rx.beginPath();rx.moveTo(30,ay+5);rx.lineTo(24,ay-4);rx.lineTo(36,ay-4);rx.closePath();rx.fill();}
+        rx.fillStyle='#fff';fitText(rx,(i2===0?'▶ ':'')+r.st.name,50,y,260,24,'700');
         const rI=stationInfo(r.st);
         if(rI&&rI.tl&&rI.tl.length){rx.fillStyle='#ffd23f';fitText(rx,rI.tl[0],220,y,140,18,'500');}
         rx.fillStyle='#8fd6ff';rx.textAlign='right';rx.font='700 22px '+FONT;rx.fillText(hms(+r.at),W-22,y);rx.textAlign='left';});
@@ -11736,15 +11742,17 @@ function drawWidePanel(){const x=DLED2.x,W=640,H=240,inf=curTrainInfo();
   x.fillStyle='#bcd6f0';fitText(x,st.kana,18,142,300,22,'500');
   const tl=transferLines(st).map(l=>l[0]);
   x.fillStyle='#ffd23f';fitText(x,'のりかえ　'+(tl.length?tl.join('・'):'—'),16,172,330,18,'500');
-  x.fillStyle='#8fd6ff';fitText(x,(sd<0?'左側':'右側')+'のドアが開きます',16,202,330,18,'500');
+  x.fillStyle='#8fd6ff';fitText(x,(sd<0?'◀ 左側':'右側 ▶')+'のドアが開きます',16,202,330,20,'700');
   x.fillStyle=XMAS?'rgba(8,16,26,0.60)':'#0a1626';x.fillRect(400,34,W-400,H-34);
   x.fillStyle=col;x.fillRect(400,34,6,H-34);
   x.fillStyle='#9fb0c8';fitText(x,'この先の停車駅',414,55,200,16,'500');
   const rows=etaList(4);
+  if(rows.length>1){x.fillStyle='#3f6ea8';x.fillRect(424,84,4,(rows.length-1)*36);}
   rows.forEach((r,i)=>{const y=84+i*36;
-    x.fillStyle=i===0?'#1b3c6b':'#101f33';x.fillRect(412,y-15,W-424,30);
+    x.fillStyle=i===0?'#1b3c6b':'#101f33';x.fillRect(436,y-15,W-448,30);
     x.fillStyle=i===0?'#ffd23f':'#3f6ea8';x.beginPath();x.arc(426,y,5,0,7);x.fill();
-    x.fillStyle='#fff';fitText(x,r.st.name,440,y,120,20,'700');
+    if(i<rows.length-1){const ay=y+18;x.fillStyle='#ffd23f';x.beginPath();x.moveTo(426,ay+5);x.lineTo(420,ay-4);x.lineTo(432,ay-4);x.closePath();x.fill();}
+    x.fillStyle='#fff';fitText(x,r.st.name,444,y,116,20,'700');
     x.fillStyle='#8fd6ff';x.textAlign='right';x.font='700 18px '+FONT;x.fillText(hms(+r.at),W-14,y);x.textAlign='left';});
   DLED2.tex.needsUpdate=true;}
 /* ================= 側面の電光掲示板 ================= */
@@ -15383,6 +15391,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 58,
+        date: '2026/12/09',
+        sender: '海葡萄は？海葡萄は？さん',
+        q: '臨時駅を作って',
+        a: 'ご要望ありがとうございます！イベントや特定の時期だけ停車する「臨時駅」は面白いアイデアですね。路線・信号・ダイヤ・アナウンス全体への調整が必要になるため、今後のアップデート候補として検討させていただきます！'
+      },
+      {
+        id: 57,
+        date: '2026/12/09',
+        sender: '運転手30番さん',
+        q: 'トレインビジョンに矢印追加して',
+        a: 'ご意見ありがとうございます！車内ドア上のトレインビジョンに矢印を追加しました！\n「この先の停車駅」の路線ラインに進行方向の下向き矢印（▼）を表示したほか、「左側／右側のドアが開きます」の案内にも開く方向の矢印（◀／▶）を付けるようにしています。ぜひ乗客モードや車内カメラで見てみてください！'
+      },
       {
         id: 56,
         date: '2026/12/07',
