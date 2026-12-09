@@ -9,7 +9,7 @@
  *  - 外部オリジン（フォント・MQTTブローカー・FormSubmit・YouTube等）は素通し
  *  - 新しい sw.js を見つけたら即座に有効化（skipWaiting + clients.claim）
  */
-const VERSION = '12';
+const VERSION = '13';
 const PAGE_CACHE = 'shiomi3d-page-v' + VERSION;
 const MEDIA_CACHE = 'shiomi3d-media-v' + VERSION;
 
@@ -86,9 +86,9 @@ async function networkFirst(request) {
 
 const MAX_CACHED_BYTES = 12 * 1024 * 1024; // 巨大ファイルはキャッシュしない
 
-async function staleWhileRevalidate(request) {
+async function staleWhileRevalidate(request, url) {
   const cache = await caches.open(MEDIA_CACHE);
-  const cached = await cache.match(request, { ignoreSearch: true });
+  const cached = await cache.match(request, { ignoreSearch: !(url && url.search) });
   const network = fetch(request).then((response) => {
     if (response && response.ok && response.type === 'basic') {
       const len = Number(response.headers.get('content-length') || 0);
@@ -121,6 +121,6 @@ self.addEventListener('fetch', (event) => {
   if (isNetworkFirst(request, url)) {
     event.respondWith(networkFirst(request));
   } else {
-    event.respondWith(staleWhileRevalidate(request));
+    event.respondWith(staleWhileRevalidate(request, url));
   }
 });
