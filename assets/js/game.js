@@ -3420,9 +3420,10 @@ function islandPlat(c,s0,s1,eA,eB,roof){
   const st=CUR_ST,sA=s0+10,sB=s1-8,LL=sB-sA;
   if(st&&LL>26){const stairS=st.s-75,ok=s=>Math.abs(sdiff(s,stairS))>7;
     for(let i=0;i<2;i++){const s=sA+LL*(i?0.66:0.30);if(!ok(s))continue;
-      inst(c,'bench',s,mid(0),PH+0.44,2.0,0.07,0.52);
-      inst(c,'bench',s,mid(0),PH+0.70,2.0,0.42,0.06);
-      for(const d of [-0.9,0.9])inst(c,'benchLeg',s+d,mid(0),PH+0.21,0.07,0.42,0.46);
+      inst(c,'bench',s,mid(-0.28),PH+0.44,0.52,0.07,2.0);
+      inst(c,'bench',s,mid(0.28),PH+0.44,0.52,0.07,2.0);
+      inst(c,'bench',s,mid(0),PH+0.72,0.06,0.44,2.0);
+      for(const d of [-0.8,0.8]){inst(c,'benchLeg',s+d,mid(-0.28),PH+0.21,0.46,0.42,0.07);inst(c,'benchLeg',s+d,mid(0.28),PH+0.21,0.46,0.42,0.07);}
       inst(c,'bin',s+3.4,mid(0.1),PH+0.42,0.55,0.84,0.55);
       inst(c,'cctv',s-2.2,mid(0),PH+3.25,0.34,0.15,0.15);
       inst(c,'sos',s+1.1,mid(0),PH+1.12,0.16,0.5,0.32);}
@@ -4263,7 +4264,6 @@ function buildStation(st,c){
     const wLo=lo-0.87,wHi=hi+0.87;
     strip(c,s0+2,s1-2,4,[[wLo,0.30],[wLo,3.40]],'tileWall');
     strip(c,s0+2,s1-2,4,[[wHi,0.30],[wHi,3.40]],'tileWall');
-    strip(c,s0+2,s1-2,4,[[wLo,3.40],[wHi,3.40]],'concD');
     const smC=(s0+s1)/2;
     for(const o of [wLo+1.2,wHi-1.2]){const d2=new THREE.Mesh(boxGeo(0.44,0.44,Math.max(4,s1-s0-24)),cmat(c,lam(0x9aa2ab)));
       d2.position.copy(offsG(smC,o,6.45));d2.rotation.y=-P(smC)[2];addTo(c,d2);}
