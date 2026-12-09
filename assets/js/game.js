@@ -6874,18 +6874,24 @@ function aiRun(a,dt){
 function aiSounds(a,el,tot){
   if(!a.vis||!a.doors||!a.stSt||!a.tr||!a.tr.cars||!a.tr.cars[2])return;
   const d=a.tr.cars[2].position.distanceTo(camera.getWorldPosition(camW));if(d>320)return;
-  if(!a.sndF.v&&a.t<6.6){a.sndF.v=1;if(d<(PAX?90:(G.v<3?65:0))&&!(typeof listenerSealed==='function'&&listenerSealed()))playGuide('tab_doors',getExtBus()||master,clamp(1.2/(1+Math.pow(d/60,2)),0.35,1.2));}
   if(!AC)return;if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
   if(!a.sndF.o&&el>0.1){a.sndF.o=1;playAt(a.tr.cars[1].position,doorOpenSnd);}
   /* v1.9.8：ドアが開いてすぐ乗降促進メロディを1回鳴らし、鳴り終わり→戸締め放送→戸閉 の順で進める */
   if(a.sndF.mStart==null)a.sndF.mStart=(a.dwellTot||dwellSec(a))-1.2;
-  if(!a.sndF.m0&&a.t<=a.sndF.mStart&&a.t>6.6)a.sndF.m0=1;
-  if(a.sndF.m0&&a.t>6.6){const now=AC.currentTime;
+  if(!a.sndF.m0&&a.t<=a.sndF.mStart&&a.t>8.2)a.sndF.m0=1;
+  if(a.sndF.m0&&a.t>8.2){const now=AC.currentTime;
     if((!a.sndF.mEnd||now>a.sndF.mEnd)&&(a.sndF.mLastM==null||now-a.sndF.mLastM>11)){
       const kd=BRANCH?'branch':KIND[a.key];let dur=6;
       playAt(a.tr.cars[1].position,dest=>{dur=kd==='branch'?(LINE_ID==='branch2'?playB2Melody(a.dir,dest,0.85):playSong(branchSongFor(a.stSt),dest,0.85)):kd==='rapid'?playSong(SONG_A,dest,0.85):kd==='ltd'?playSong(ltdSong(a.stSt.i),dest,0.85):melody(dest,0.85,undefined,a.dir);return dur;});
       a.sndF.mLastM=now;a.sndF.mEnd=now+Math.max(2,dur||6)+0.25;}}
-  if(!a.sndF.c&&a.t<4.1){a.sndF.c=1;playAt(a.tr.cars[1].position,doorCloseSnd);}}
+  if(!a.sndF.v&&a.t<8.2&&a.t>3.5){
+    if(d<=220&&(PAX||(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a)||G.v<3)){
+      a.sndF.v=1;
+      const vDest=(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a)?(master||AC.destination):(getExtBus()||master);
+      playGuide('tab_doors',vDest,clamp(2.6/(1+Math.pow(d/65,2)),0.45,2.6));
+    }
+  }
+  if(!a.sndF.c&&a.t<3.8){a.sndF.c=1;playAt(a.tr.cars[1].position,doorCloseSnd);}}
 /* station PA: simple approach announcement for the platform the player is on */
 let paCool=0;
 function paStation(){if(PAX)return RIDE?null:W.st;if(G.atStation!==null||G.depCheck!==null){const st=stOf(G.atStation!==null?G.atStation:G.depCheck);return Math.abs(stopDist(G.atStation!==null?G.atStation:G.depCheck))<30?st:null;}return null;}
