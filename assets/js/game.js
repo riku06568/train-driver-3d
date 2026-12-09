@@ -6103,6 +6103,8 @@ try { if (typeof drawIndicatorLamps === 'function') drawIndicatorLamps(); if (ty
 
 /* ================= voice (完全事前録音音声化：OS合成音声は使用しない) ================= */
 const SS=()=>null;
+let LIVE=false;            /* 肉声放送フラグ（事前録音化で未使用。未宣言によるReferenceError防止） */
+function liveAvail(){return false;}
 function pickVoice(){}
 function mkU(text,kind,vol){return null;}
 function unlockSpeech(){}
