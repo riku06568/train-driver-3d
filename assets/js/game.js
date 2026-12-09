@@ -2194,7 +2194,7 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
     }
   } else if (targetLine === 'loop') {
     /* v2.8.0：時刻連動（いまの時計でのAI列車の仮想位置。運休時間帯は0本） */
-    for (const v of virtualAiPositions(targetLine, Date.now())) {
+    for (const v of virtualAiPositions(targetLine, nowMs())) {
       if (v.key !== serviceKey) continue;
       const d = Math.abs(mod(v.s - stPos + L / 2, L) - L / 2);
       if (d < 1000) return { name: 'AI列車(' + serviceKey + ')', dist: Math.round(d) };
@@ -2203,7 +2203,7 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
     /* v2.8.0：支線も時刻連動の仮想位置（運休時間帯は0本）でブロックを判定 */
     const so = (typeof TK !== 'undefined' && TK[serviceKey]) ? (TK[serviceKey].so || 0) : 0;
     const pSt = st.s + so;
-    for (const v of virtualAiPositions(targetLine, Date.now())) {
+    for (const v of virtualAiPositions(targetLine, nowMs())) {
       if (v.key !== serviceKey) continue;
       const d = Math.abs(mod(v.s - pSt + L / 2, L) - L / 2);
       if (d < 1000) return { name: 'AI列車(' + v.key + ')', dist: Math.round(d) };
