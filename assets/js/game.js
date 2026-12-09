@@ -9423,6 +9423,7 @@ function getAnnGapSec(prevUrl, nextUrl){
   const p=(prevUrl||'').split('/').pop();
   const n=(nextUrl||'').split('/').pop();
   if(!p||!n) return 0;
+  if(p==='station_jingle.mp3') return 0.12;
   if(p===n) return 0.12;
   /* v2.6.6：支線の新しい放送（bra_=1本録り、brs_=共通パーツ）の継ぎ目 */
   {const brn=u=>/^br[as]_/.test(u);
@@ -9461,7 +9462,8 @@ function buildMergedAnnBuffer(items){
     const outLen=Math.max(1, Math.round(len*(sr/bSr)));
     /* v1.9.7：パーツごとの録音レベルをそろえる（声の大きさが急に変わらない） */
     let gain=1;
-    if(tb.rms>1e-4) gain=clamp(ANN_TARGET_RMS/tb.rms,0.7,1.7);
+    if(/station_jingle\.mp3/.test(url||'')) gain=1.0;
+    else if(tb.rms>1e-4) gain=clamp(ANN_TARGET_RMS/tb.rms,0.7,1.7);
     segs.push({url, buf, tb, outLen, ratio:bSr/sr, gain});
   }
   if(!segs.length) return null;
@@ -10035,28 +10037,24 @@ function triggerRideAnnounce(a, mode){
   const isSoon=(mode==='soon');
   if(isSoon)stopAdBroadcast();
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
-  preloadAnnUrls(info.parts);
-  try{prepareAnnBuffer(info.parts);}catch(e){}
+  const parts=['assets/audio/ann/station_jingle.mp3',...info.parts];
+  preloadAnnUrls(parts);
+  try{prepareAnnBuffer(parts);}catch(e){}
   const run=()=>{
     if(!PAX||!RIDE||RIDE.a!==a)return;
     try{initAudio();}catch(_){}
     if(AC&&AC.state==='suspended'){try{AC.resume();}catch(_){}}
-    const chimeDelay=info.isLtd?chimeLtdLong(AC?AC.destination:null):(chime(AC?AC.destination:null, info.chimeType),info.chimeType==='branch2pt'?520:600);
     if(annSeqTimer){clearTimeout(annSeqTimer);annSeqTimer=null;}
-    annSeqTimer=setTimeout(()=>{
-      annSeqTimer=null;
-      if(!PAX||!RIDE||RIDE.a!==a)return;
-      playAnnQueue(info.parts);
-      if(!isSoon){
-        const dst=RIDE.lastDepSt||null;
-        RIDE.lastDepSt=null;
-        playAdBroadcastForDep(dst,nst);
-      }
-    },chimeDelay);
+    playAnnQueue(parts);
+    if(!isSoon){
+      const dst=RIDE.lastDepSt||null;
+      RIDE.lastDepSt=null;
+      playAdBroadcastForDep(dst,nst);
+    }
   };
   if(!isSoon){
     if(annSeqTimer){clearTimeout(annSeqTimer);annSeqTimer=null;}
-    annReservedUntil=nowMs()+14000; /* チャイム待ち＋放送の間、広告を割り込ませない */
+    annReservedUntil=nowMs()+22000; /* ジングル＋放送の間、広告を割り込ませない */
     annSeqTimer=setTimeout(run,2000);
   }else{
     run();
@@ -10070,23 +10068,19 @@ function triggerNextStationAnnounce(mode){
   if(mode==='soon')stopAdBroadcast();
   const isSoon=mode==='soon';
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
-  preloadAnnUrls(info.parts);
-  try{ prepareAnnBuffer(info.parts); }catch(e){}   /* v1.9.7：鳴らす前に結合しておく（途切れ防止） */
+  const parts=['assets/audio/ann/station_jingle.mp3',...info.parts];
+  preloadAnnUrls(parts);
+  try{ prepareAnnBuffer(parts); }catch(e){}   /* v1.9.7：鳴らす前に結合しておく（途切れ防止） */
   if(!isSoon&&G.atStation===null)brCutWelcomeOnDepart();
-  const chimeDelay=info.isLtd?chimeLtdLong(AC?AC.destination:null):(chime(AC?AC.destination:null, info.chimeType),info.chimeType==='branch2pt'?520:600);
-  if(!isSoon)annReservedUntil=nowMs()+Math.max(6000,chimeDelay+4000);
+  if(!isSoon)annReservedUntil=nowMs()+20000;
   toast((isSoon?'📢 まもなく放送：':'📢 次駅放送：')+info.text,'info');
   if(annSeqTimer){clearTimeout(annSeqTimer);annSeqTimer=null;}
-  annSeqTimer=setTimeout(()=>{
-    annSeqTimer=null;
-    if(G.phase!=='play')return;
-    playAnnQueue(info.parts);
-    if(!isSoon){
-      const dst=G.lastDepSt!=null?stOf(G.lastDepSt):null;
-      G.lastDepSt=null;
-      playAdBroadcastForDep(dst,nst);
-    }
-  },chimeDelay);
+  playAnnQueue(parts);
+  if(!isSoon){
+    const dst=G.lastDepSt!=null?stOf(G.lastDepSt):null;
+    G.lastDepSt=null;
+    playAdBroadcastForDep(dst,nst);
+  }
 }
 
 function panelAct(u,v){ // touch panel hit (u,v in 0..1)
