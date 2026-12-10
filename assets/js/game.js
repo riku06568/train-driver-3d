@@ -15821,6 +15821,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
       {
+        id: 59,
+        date: '2026/12/10',
+        sender: '名無し運転士さん',
+        q: 'バス乗れるようにして',
+        a: 'ご意見ありがとうございます！駅前バス停からバスに乗れる機能について、今後のアップデート候補として検討させていただきます！'
+      },
+      {
         id: 58,
         date: '2026/12/09',
         sender: '海葡萄は？海葡萄は？さん',
