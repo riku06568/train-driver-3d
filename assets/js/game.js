@@ -3335,8 +3335,8 @@ function stopTexFor(n){return stopTexN[n]||(stopTexN[n]=canvasTex(128,160,(x,w,h
   x.fillStyle='#111';x.textAlign='center';x.textBaseline='middle';x.font='700 86px '+FONT;x.fillText(String(n),w/2,70);x.font='700 20px '+FONT;x.fillText('停止位置',w/2,132);}));}
 const stopTex=stopTexFor(NCAR);
 /* v1.9.8：ホームドア一体型＆床面用 乗車位置案内（号車番号・グリーン車乗車口） */
-function boardMarkTex(n,green){return canvasTex(256,112,(x,w,h)=>{
-  const bg=green?'#0b5e38':'#0f294a', accent=green?'#22c55e':'#38bdf8', fg='#f8fafc';
+function boardMarkTex(n,green,sex){return canvasTex(256,112,(x,w,h)=>{
+  const bg=sex==='f'?'#a6275c':sex==='m'?'#1a4f9c':(green?'#0b5e38':'#0f294a'), accent=sex==='f'?'#ffa8ca':sex==='m'?'#8fc0ff':(green?'#22c55e':'#38bdf8'), fg='#f8fafc';
   x.fillStyle=bg;x.fillRect(0,0,w,h);
   x.fillStyle=accent;x.fillRect(0,0,w,8);
   x.strokeStyle='rgba(255,255,255,0.22)';x.lineWidth=3;x.strokeRect(2,2,w-4,h-4);
@@ -3344,9 +3344,9 @@ function boardMarkTex(n,green){return canvasTex(256,112,(x,w,h)=>{
   x.font='800 54px '+FONT;x.fillText(String(n),18,58);
   x.font='700 22px '+FONT;x.fillText('号車',n>=10?84:56,64);
   x.fillStyle=green?'#86efac':'#bae6fd';x.font='700 18px '+FONT;
-  x.fillText(green?'グリーン車乗車口':'乗車位置',18,95);
-  x.fillStyle='rgba(255,255,255,0.75)';x.font='600 13px '+FONT;x.textAlign='right';
-  x.fillText(green?'GREEN CAR':'BOARDING',w-14,95);});}
+  x.font='700 19px '+FONT;x.fillText(sex==='f'?'女性専用車両':sex==='m'?'男性専用車両':(green?'グリーン車乗車口':'乗車位置'),18,95);
+  x.fillStyle='rgba(255,255,255,0.78)';x.font='600 13px '+FONT;x.textAlign='right';
+  x.fillText(sex==='f'?'WOMEN ONLY':sex==='m'?'MEN ONLY':(green?'GREEN CAR':'BOARDING'),w-14,95);});}
 const BOARDMAT={};
 for(let i2=1;i2<=12;i2++)for(const g2 of [0,1]){
   const key2='bm'+(g2?'g':'n')+i2;
@@ -3354,6 +3354,9 @@ for(let i2=1;i2<=12;i2++)for(const g2 of [0,1]){
   IMATS[key2]=BOARDMAT[key2]=new THREE.MeshBasicMaterial({map:boardMarkTex(i2,!!g2),side:THREE.FrontSide});
   IMATKEY[key2]=key2;
 }
+/* 3号車＝女性専用車両・4号車＝男性専用車両の乗車位置案内（ピンク／青） */
+for(const gsx of [['f',3],['m',4]]){const key3='bm'+gsx[0]+gsx[1];IGEO[key3]=UNIT_PLANE;
+  IMATS[key3]=BOARDMAT[key3]=new THREE.MeshBasicMaterial({map:boardMarkTex(gsx[1],false,gsx[0]),side:THREE.FrontSide});IMATKEY[key3]=key3;}
 function limitTex(v){return canvasTex(128,128,(x,w,h)=>{
   x.fillStyle=v?'#f2cf3a':'#f6f4ee';x.fillRect(0,0,w,h);x.strokeStyle='#111';x.lineWidth=6;x.strokeRect(3,3,w-6,h-6);
   x.fillStyle='#111';x.textAlign='center';x.textBaseline='middle';
@@ -3601,7 +3604,7 @@ function buildHomeDoors(c,st,k,isSiding){
   }
   /* ホームドア一体型の号車・乗車位置案内（ドア脇の戸袋上部に表裏平行で配置） */
   for(const dm of doorMeta){
-    const key='bm'+(dm.green?'g':'n')+(dm.q+1);
+    const dgs=carGender(dm.q);const key='bm'+(dm.green?'g':(dgs||'n'))+(dm.q+1);
     if(!IGEO[key])continue;
     const ms=dm.ds+1.88,lm=lineAt(ms);
     inst(c,key,ms,lm+sd*0.072,PH+(tall?1.62:1.02),0.72,0.32,1,0,rotPlat);
@@ -3701,7 +3704,7 @@ function boardingMarks(c,st,k,isSiding){if(!serves(st,k)||HOMEDOOR.has(st.i))ret
   const sd=isSiding?-T.side(st):T.side(st),base=isSiding?ownTrackOff(k,st.s):T.off(st.s),flip=T.dir<0,fr=st.s+T.so;
   const NC=carsFor(k),GC=greenCarsFor(k),off=base+sd*2.32;
   for(let q=0;q<NC;q++){
-    const green=GC.indexOf(q)>=0,key='bm'+(green?'g':'n')+(q+1);
+    const green=GC.indexOf(q)>=0,gq=carGender(q),key='bm'+(green?'g':(gq||'n'))+(q+1);
     if(!BOARDMAT[key])continue;
     for(const dz of (green?GDOORZ:DOORZ)){
       const ds=flip?fr+CARHALF+q*CARL+dz:fr-CARHALF-q*CARL-dz;
@@ -4717,6 +4720,8 @@ const TM={
   door:new THREE.MeshPhongMaterial({map:doorTex,shininess:30,side:DS,alphaTest:0.5,transparent:false}),
   iwall:new THREE.MeshLambertMaterial({color:0xf4f6f8,emissive:0xf4f6f8,emissiveIntensity:0.38,side:DS}),
   iseat:new THREE.MeshLambertMaterial({color:0x2a3f66,emissive:0x2a3f66,emissiveIntensity:0.32}),
+  pseat:new THREE.MeshLambertMaterial({color:0x1d3f7d,emissive:0x1d3f7d,emissiveIntensity:0.34}),
+  pstrap:new THREE.MeshLambertMaterial({color:0xf2c11c,emissive:0xf2c11c,emissiveIntensity:0.30}),
   ifloor:new THREE.MeshLambertMaterial({color:0x8b9097,emissive:0x8b9097,emissiveIntensity:0.3,side:DS}),
   ilight:new THREE.MeshBasicMaterial({color:0xfdfcf4,side:DS}),
   iled:new THREE.MeshBasicMaterial({map:null,side:THREE.FrontSide}),
@@ -4728,6 +4733,114 @@ const TM={
   grack:new THREE.MeshLambertMaterial({color:0xb9bec4,emissive:0x777777,emissiveIntensity:0.2}),
   pole:new THREE.MeshPhongMaterial({color:0x8a9097,shininess:60})
 };
+
+/* ================= v2.9.0：優先席・女性専用車／男性専用車・クリスマスヘッドマーク =================
+   優先席：各号車の車端部（車両ローカル |z|>=7.15）の座席モケットを青系（旧型は青緑）にし、
+           つり革を黄色に、窓に「優先席」ステッカーを貼る。
+   専用車：3号車＝女性専用（ピンク）・4号車＝男性専用（青）。環状線・紫雲地下線・天宮高架線のみ。 */
+function genderCarsOn(){return !BRANCH||LINE_ID==='branch2'||LINE_ID==='branch3';}
+function carGender(k){if(k==null||!genderCarsOn())return '';return k===2?'f':k===3?'m':'';}
+const PRIO_Z=7.15; /* 車端部の優先席にする範囲（車両ローカル座標の絶対値） */
+const PRIO_GZ=4.6; /* グリーン車（2階建て・平屋）の端の列 */
+const prioStkTex=canvasTex(256,128,(x,w,h)=>{
+  x.clearRect(0,0,w,h);
+  x.fillStyle='#f7fbff';x.fillRect(3,3,w-6,h-6);
+  x.strokeStyle='#123a7a';x.lineWidth=6;x.strokeRect(3,3,w-6,h-6);
+  x.fillStyle='#123a7a';x.fillRect(3,3,w-6,30);
+  x.fillStyle='#ffffff';x.textAlign='center';x.textBaseline='middle';x.font='800 22px '+FONT;x.fillText('優先席',w/2,18);
+  /* ピクトグラム：座る人・杖をつく人・手をつなぐ親子 */
+  x.fillStyle='#123a7a';x.strokeStyle='#123a7a';x.lineWidth=4;x.lineCap='round';
+  x.beginPath();x.arc(74,52,7,0,Math.PI*2);x.fill();
+  x.fillRect(67,60,14,16);x.fillRect(67,74,20,6);x.fillRect(84,62,6,18);
+  x.beginPath();x.arc(140,44,7,0,Math.PI*2);x.fill();
+  x.fillRect(134,52,11,22);x.fillRect(130,72,22,5);
+  x.beginPath();x.moveTo(158,44);x.lineTo(158,86);x.stroke();
+  x.beginPath();x.arc(196,40,8,0,Math.PI*2);x.fill();
+  x.fillRect(190,50,12,26);x.fillRect(186,74,8,10);x.fillRect(198,74,8,10);
+  x.beginPath();x.arc(220,58,5.5,0,Math.PI*2);x.fill();
+  x.fillRect(216,64,9,16);x.fillRect(214,78,6,8);x.fillRect(222,78,6,8);
+  x.lineWidth=3;x.beginPath();x.moveTo(202,58);x.lineTo(216,66);x.stroke();
+  x.fillStyle='rgba(18,58,122,0.75)';x.font='600 12px '+FONT;x.fillText('PRIORITY SEAT',w/2,118);
+});
+function genderStkTex(kind){
+  return canvasTex(256,128,(x,w,h)=>{
+    const c1=kind==='f'?'#d6336c':'#1c5cb5',c2=kind==='f'?'#8e1e46':'#0e3568';
+    const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,c1);g.addColorStop(1,c2);
+    x.fillStyle=g;x.fillRect(0,0,w,h);
+    x.strokeStyle='rgba(255,255,255,0.92)';x.lineWidth=5;x.strokeRect(4,4,w-8,h-8);
+    x.fillStyle='#ffffff';x.textAlign='center';x.textBaseline='middle';
+    x.font='800 40px '+FONT;x.fillText(kind==='f'?'女性専用車':'男性専用車',w/2,50);
+    x.font='700 21px '+FONT;x.fillText(kind==='f'?'3号車　WOMEN ONLY':'4号車　MEN ONLY',w/2,94);
+    /* 人物ピクトグラム */
+    x.fillStyle='#ffffff';x.beginPath();x.arc(w-28,28,9,0,Math.PI*2);x.fill();
+    if(kind==='f'){x.beginPath();x.moveTo(w-40,58);x.lineTo(w-16,58);x.lineTo(w-9,88);x.lineTo(w-47,88);x.closePath();x.fill();x.fillRect(w-33,38,11,22);}
+    else{x.fillRect(w-34,38,5,20);x.fillRect(w-27,38,5,20);x.fillRect(w-34,58,6,28);x.fillRect(w-27,58,6,28);}
+  });
+}
+TM.pseat=new THREE.MeshLambertMaterial({color:0x1d3f7d,emissive:0x1d3f7d,emissiveIntensity:0.34});
+TM.pstrap=new THREE.MeshLambertMaterial({color:0xf2c11c,emissive:0xf2c11c,emissiveIntensity:0.30});
+TM.pstk=new THREE.MeshBasicMaterial({map:prioStkTex,transparent:true,side:THREE.FrontSide});
+TM.dstkF=new THREE.MeshLambertMaterial({map:genderStkTex('f'),emissive:0x333333,emissiveIntensity:0.25,side:THREE.DoubleSide});
+TM.dstkM=new THREE.MeshLambertMaterial({map:genderStkTex('m'),emissive:0x333333,emissiveIntensity:0.25,side:THREE.DoubleSide});
+/* ---- クリスマスヘッドマーク（丸形・前面/最後尾）: 全列車に取り付ける ---- */
+const XMAS_HM=(function(){
+  if(!XMAS)return null;
+  const tex=canvasTex(256,256,(x,w,h)=>{
+    x.clearRect(0,0,w,h);
+    const g=x.createRadialGradient(128,128,18,128,128,128);
+    g.addColorStop(0,'#12663a');g.addColorStop(0.62,'#0a3a22');g.addColorStop(1,'#062716');
+    x.fillStyle=g;x.beginPath();x.arc(128,128,126,0,Math.PI*2);x.fill();
+    x.strokeStyle='#e8c25c';x.lineWidth=6;x.beginPath();x.arc(128,128,121,0,Math.PI*2);x.stroke();
+    for(let i=0;i<11;i++)xmasFlake(x,20+((i*71)%216),24+((i*57)%200),5+(i%3)*2,'#eaf7f0',0.9);
+    xmasTree(x,128,182,116);
+    xmasStar(x,128,52,18,'#ffe89a');
+    x.fillStyle='#ffe89a';x.textAlign='center';x.textBaseline='middle';x.font='800 42px '+FONT;x.fillText('XMAS',128,206);
+    x.font='700 19px '+FONT;x.fillStyle='#f3f6f8';x.fillText('MERRY CHRISTMAS',128,232);
+  });
+  const goldParts=[];
+  const goldAdd=(geo,px,py,pz,rx,ry)=>{
+    dummy.position.set(px,py,pz);dummy.rotation.set(rx||0,ry||0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
+    goldParts.push([geo,dummy.matrix.clone()]);
+  };
+  goldAdd(new THREE.CylinderGeometry(0.245,0.245,0.05,28),0,0,-0.02,Math.PI/2,0);
+  goldAdd(new THREE.TorusGeometry(0.238,0.017,8,36),0,0,0.024,0,0);
+  goldAdd(boxGeo(0.05,0.11,0.05),0,0.27,-0.01,0,0);
+  return {
+    face:new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}),
+    gold:new THREE.MeshPhongMaterial({color:0xe0b74a,specular:0xfff2c0,shininess:90}),
+    faceGeo:new THREE.CircleGeometry(0.238,32),
+    goldGeo:mergeGeos(goldParts)
+  };
+})();
+function addXmasHeadmark(tr){
+  if(!XMAS_HM||!tr||!tr.cars||!tr.cars.length)return;
+  const n=tr.cars.length;
+  for(let i=0;i<2;i++){
+    const car=tr.cars[i?n-1:0];if(!car)continue;
+    const dir=i?1:-1;
+    const g=new THREE.Group();g.position.set(0,3.30,dir*9.96);g.rotation.y=dir<0?Math.PI:0;
+    const fc=new THREE.Mesh(XMAS_HM.faceGeo,XMAS_HM.face);fc.position.z=0.012;g.add(fc);
+    const gd2=new THREE.Mesh(XMAS_HM.goldGeo,XMAS_HM.gold);g.add(gd2);
+    car.add(g);
+    if(!tr.xmasMarks)tr.xmasMarks=[];
+    tr.xmasMarks.push(g);
+  }
+}
+/* 乗客の性別（人物バリエーションの female 属性） */
+function pSexOf(g){const u=g&&g.userData;if(!u||u.staff||u.vi==null)return '';const D=(u.child?VDC:VD)[u.vi];return (D&&D.female)?'f':'m';}
+function sexVi(sex,child){const n=child?NVARC:NVAR,half=Math.max(1,Math.floor(n/2));return ((sex==='f')?1:0)+2*Math.floor(Math.random()*half);}
+function setPersonSex(p,sex){if(!p||!p.g)return;const u=p.g.userData;if(!sex||u.staff)return;if(pSexOf(p.g)===sex)return;setPersonLook(p.g,sexVi(sex,!!u.child),!!u.child,p.g.scale.x);}
+function isElderPerson(g){const u=g&&g.userData;return !!(u&&!u.child&&ELDER_VI.indexOf(u.vi)>=0);}
+function carGenderOfDoor(j,gc,nc){return carGender(doorCarOf(j,gc,nc)[0]);}
+function doorGenderOK(j,gc,nc,sex){const g2=carGenderOfDoor(j,gc,nc);return !g2||g2===sex;}
+/* 優先席に座らせる人：子供・高齢者を多くする */
+function prioPerson(sex){
+  const r=Math.random();
+  if(r<0.40){const p=intPerson('child');if(sex)setPersonSex(p,sex);return p;}
+  if(r<0.82){const arr=sex==='f'?ELDER_F:sex==='m'?ELDER_M:ELDER_VI;
+    const vi=arr[(Math.random()*arr.length)|0];const p=intPerson();setPersonLook(p.g,vi,false,0.86+Math.random()*0.09);return p;}
+  const p=intPerson();if(sex)setPersonSex(p,sex);return p;
+}
 const DLED=mkCanvas(512,274),DLED_R=mkCanvas(512,274),ADS=mkCanvas(512,274);TM.iled.map=DLED.tex;TM.iledF.map=DLED.tex;TM.iledR.map=DLED_R.tex;TM.iad.map=ADS.tex;
 /* 新形のドア上ワイド画面（トレインビジョン）640×240 */
 const DLED2=mkCanvas(640,240);TM.iledW=new THREE.MeshBasicMaterial({map:DLED2.tex,side:DS});
@@ -4852,6 +4965,8 @@ if(XMAS_WRAP){
 TM.ilampL=new THREE.MeshBasicMaterial({color:0x3a0e0a,side:DS});TM.ilampR=new THREE.MeshBasicMaterial({color:0x3a0e0a,side:DS});
 const OLDI={iwall:TM.iwall.clone(),iseat:TM.iseat.clone(),ifloor:TM.ifloor.clone()}; /* 古い電車の車内：化粧板クリーム・座席えんじ・床茶色 */
 OLDI.iwall.color.setHex(0xe2d8bd);OLDI.iwall.emissive.setHex(0xe2d8bd);OLDI.iseat.color.setHex(0x8a3e36);OLDI.iseat.emissive.setHex(0x8a3e36);
+OLDI.pseat=TM.pseat.clone();OLDI.pseat.color.setHex(0x15604f);OLDI.pseat.emissive.setHex(0x15604f);
+OLDI.pstrap=TM.pstrap;
 OLDI.ifloor.color.setHex(0x7a6e5c);OLDI.ifloor.emissive.setHex(0x7a6e5c);
 const OLDBODY=new THREE.MeshPhongMaterial({color:MINI?0x2c4f86:0xe9e1c9,specular:0x333333,shininess:18}); // 塗装車体（支線はクリーム、港見支線は紺）
 /* 紙の広告（中吊り・窓上） */
@@ -4971,12 +5086,14 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat){
             const mat=z===0?'iledW':'iad';
             for(const face of [0,Math.PI])pl(mat,0.62,z===0?0.24:0.32,0,3.15,z+(face?-0.026:0.026),face);
             for(const k of [-1,1])box('grack',0.02,0.09,0.02,k*0.26,3.38,z);}}
-        for(const [a,b] of LY.seats){box('iseat',0.46,0.42,b-a-0.3,sg*1.1,1.37,(a+b)/2);box('iseat',0.08,0.45,b-a-0.3,sg*1.31,1.8,(a+b)/2);
+        for(const [a,b] of LY.seats){const pz=(a+b)/2,prio=Math.abs(pz)>=PRIO_Z,sk=prio?'pseat':'iseat';
+          box(sk,0.46,0.42,b-a-0.3,sg*1.1,1.37,pz);box(sk,0.08,0.45,b-a-0.3,sg*1.31,1.8,pz);
+          if(prio){pl('pstk',0.60,0.30,X+sg*0.010,2.62,pz,ry);pl('pstk',0.52,0.26,IX-sg*0.004,2.62,pz,iry);}
           if(MINI&&old){let q=0;for(let z2=a+0.6;z2<b-0.5;z2+=1.3,q++)pl('pad'+((q+(sg>0?3:0))%6),0.9,0.24,IX-sg*0.01,3.18,z2,iry); /* 窓上の紙の広告 */
             if(sg>0)for(let z2=a+0.9;z2<b-0.6;z2+=2.2,q++){put('pad'+(q%6),UNIT_PLANE,0,3.12,z2+0.003,0,0,0,0.6,0.42,1);put('pad'+((q+2)%6),UNIT_PLANE,0,3.12,z2-0.003,0,Math.PI,0,0.6,0.42,1);}}} /* 中吊り広告（表と裏に別々の広告） */
         for(const z of LY.poles)put('pole',new THREE.CylinderGeometry(0.02,0.02,2.26,8),sg*0.9,2.28,z);
         put('pole',new THREE.CylinderGeometry(0.015,0.015,LY.z1-LY.z0-0.1,6),sg*0.75,3.1,(LY.z0+LY.z1)/2,Math.PI/2,0,0);
-        for(const z of LY.straps){box('iwall',0.012,0.2,0.012,sg*0.75,3.0,z);box('iwall',0.02,0.1,0.1,sg*0.75,2.86,z);}}
+        for(const z of LY.straps){const stm=Math.abs(z)>=PRIO_Z?'pstrap':'iwall';box(stm,0.012,0.2,0.012,sg*0.75,3.0,z);box(stm,0.02,0.1,0.1,sg*0.75,2.86,z);}}
       else for(const dz of DOORZ)for(const k of [-1,1])put('ifloor',new THREE.CylinderGeometry(0.02,0.02,2.26,6),sg*0.9,2.28,dz+k*0.75);}}
   if(!staticDoors&&green&&flat){
     /* 特急の全車グリーン車：2階建てではなく全席1階（平屋）のグリーン席。
@@ -4987,9 +5104,10 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat){
     for(const x of [-0.55,0.55])put('ilight',UNIT_PLANE,x,TOP-0.05,0,Math.PI/2,0,0,0.14,18.0,1);
     for(let z=-5.9;z<=5.95;z+=1.05){
       for(const x of [-1.00,-0.52,0.52,1.00]){
-        box('gseat',0.42,0.40,0.50,x,FL+0.22,z);
-        put('gseat',boxGeo(0.40,0.66,0.11),x,FL+0.84,z+0.27,-0.12,0,0);
-        box('gseat',0.38,0.16,0.13,x,FL+1.22,z+0.32);
+        const gp=Math.abs(z)>5.5?'pseat':'gseat';
+        box(gp,0.42,0.40,0.50,x,FL+0.22,z);
+        put(gp,boxGeo(0.40,0.66,0.11),x,FL+0.84,z+0.27,-0.12,0,0);
+        box(gp,0.38,0.16,0.13,x,FL+1.22,z+0.32);
         box('gseat',0.06,0.06,0.40,x+(x>0?0.24:-0.24),FL+0.56,z-0.02);
       }
       for(const sg of [-1,1])box('dark',0.03,0.26,0.05,sg*1.32,FL+1.42,z+0.3); /* 読書灯 */
@@ -5006,8 +5124,8 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat){
     for(const zz of [-7.8,7.8])put('iwall',UNIT_PLANE,0,3.30,zz,Math.PI/2,0,0,2.64,3.8,1); // デッキの天井
     for(const x of [-0.42,0.42]){put('ilight',UNIT_PLANE,x,FU-0.15,0,Math.PI/2,0,0,0.1,10.2,1);put('ilight',UNIT_PLANE,x,ITOP-0.05,0,Math.PI/2,0,0,0.1,10.2,1);
       for(const zz of [-7.8,7.8])put('ilight',UNIT_PLANE,x,3.28,zz,Math.PI/2,0,0,0.1,3.4,1);}
-    for(const s2 of GSEATS2){const y=GFLOOR[s2.fl];box('gseat',0.42,0.40,0.48,s2.x,y+0.22,s2.z);
-      put('gseat',boxGeo(0.40,0.66,0.11),s2.x,y+0.80,s2.z+0.26,-0.12,0,0);box('gseat',0.38,0.16,0.13,s2.x,y+1.18,s2.z+0.31);
+    for(const s2 of GSEATS2){const y=GFLOOR[s2.fl],gp2=Math.abs(s2.z)>=PRIO_GZ?'pseat':'gseat';box(gp2,0.42,0.40,0.48,s2.x,y+0.22,s2.z);
+      put(gp2,boxGeo(0.40,0.66,0.11),s2.x,y+0.80,s2.z+0.26,-0.12,0,0);box(gp2,0.38,0.16,0.13,s2.x,y+1.18,s2.z+0.31);
       box('gseat',0.06,0.06,0.4,s2.x+(s2.x>0?0.24:-0.24),y+0.55,s2.z-0.02);}
     for(const sgz of [-1,1]){                                                            // 階段（左が上り、右が下り）
       for(let i2=0;i2<9;i2++){const z=sgz*(5.35+i2*0.19),y=DK+(FU-DK)*(i2+1)/9;box('gfloor',1.12,0.06,0.21,-0.62,y,z);}
@@ -5123,7 +5241,7 @@ function addLights(tr){
   const pool=new THREE.Mesh(UNIT_PLANE,GLOW.pool);pool.scale.set(3.4,26,1);pool.rotation.x=-Math.PI/2;pool.position.set(0,0.56,fz*23);f.add(pool);lg.push(pool);tr.lights=lg;}
 function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen){const GC=greenCars||[],NC=nCar||NCAR,old=oldOv!==undefined?(oldOv&&withDoors):(BRANCH&&withDoors); /* 支線の電車は古い形式（天宮支線は一部が本線と同じ電車） */
   const c1=new THREE.Color(liv),c2=c1.clone().lerp(new THREE.Color(0xffffff),0.45);
-  const mats={liv1:new THREE.MeshLambertMaterial({color:c1,side:DS}),liv2:new THREE.MeshLambertMaterial({color:c2,side:DS}),dest:null};const dk=mkCanvas(256,48);drawDest(dk,dest);mats.dest=new THREE.MeshBasicMaterial({map:dk.tex,side:DS});if(old){mats.body=OLDBODY;mats.iwall=OLDI.iwall;mats.iseat=OLDI.iseat;mats.ifloor=OLDI.ifloor;drawDestRoll(dk,dest);}
+  const mats={liv1:new THREE.MeshLambertMaterial({color:c1,side:DS}),liv2:new THREE.MeshLambertMaterial({color:c2,side:DS}),dest:null};const dk=mkCanvas(256,48);drawDest(dk,dest);mats.dest=new THREE.MeshBasicMaterial({map:dk.tex,side:DS});if(old){mats.body=OLDBODY;mats.iwall=OLDI.iwall;mats.iseat=OLDI.iseat;mats.ifloor=OLDI.ifloor;mats.pseat=OLDI.pseat;mats.pstrap=OLDI.pstrap;drawDestRoll(dk,dest);}
   const grp=new THREE.Group(),cars=[],leds=[];
   const gm={};
   for(let k=0;k<NC;k++){const gr=GC.indexOf(k)>=0,tpl=carTemplate(k===0,k===NC-1,k%3===1,!withDoors,gr,old,flatGreen&&gr);const g=new THREE.Group();g.rotation.order='YXZ';g.userData.green=gr;g.userData.gflat=!!(flatGreen&&gr);g.userData.cabF=k===0;g.userData.cabR=k===NC-1;
@@ -5131,8 +5249,18 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen){cons
     g.userData.doors={'-1':[],'1':[]};
     if(withDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const k of [-1,1]){const m=new THREE.Mesh(leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+k*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k});}
     if(withDoors){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
+    const gd=carGender(k);
+    if(gd){const stkMat=gd==='f'?TM.dstkF:TM.dstkM,stkL=[];
+      for(const sg of [-1,1]){
+        for(const dz of (gr?GDOORZ:DOORZ)){
+          for(const kk of [-1,1]){const z2=dz+kk*0.98;
+            dummy.position.set(sg*1.408,1.92,z2);dummy.rotation.set(0,sg*Math.PI/2,0);dummy.scale.set(0.66,0.46,1);dummy.updateMatrix();stkL.push([UNIT_PLANE,dummy.matrix.clone()]);}
+          dummy.position.set(sg*1.352,1.92,dz);dummy.rotation.set(0,-sg*Math.PI/2,0);dummy.scale.set(0.62,0.44,1);dummy.updateMatrix();stkL.push([UNIT_PLANE,dummy.matrix.clone()]);
+          dummy.position.set(sg*1.352,2.92,dz);dummy.rotation.set(0,-sg*Math.PI/2,0);dummy.scale.set(0.62,0.44,1);dummy.updateMatrix();stkL.push([UNIT_PLANE,dummy.matrix.clone()]);}
+      }
+      g.add(new THREE.Mesh(mergeGeos(stkL),stkMat));}
     cars.push(g);grp.add(g);}
-  scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);return tr;
+  scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);return tr;
 }
 function disposeTrain(tr){
   if(!tr)return;
@@ -5142,7 +5270,7 @@ function disposeTrain(tr){
   try{if(tr.nameplate&&tr.nameplate.material){if(tr.nameplate.material.map)tr.nameplate.material.map.dispose();tr.nameplate.material.dispose();}}catch(e){}
   try{if(tr.dk&&tr.dk.tex&&!SHARED.has(tr.dk.tex))tr.dk.tex.dispose();}catch(e){}
   try{
-    if(tr.mats){for(const k in tr.mats){const m=tr.mats[k];if(m&&m.dispose&&m!==OLDBODY&&m!==OLDI.iwall&&m!==OLDI.iseat&&m!==OLDI.ifloor){if(m.map&&!SHARED.has(m.map))m.map.dispose();m.dispose();}}}
+    if(tr.mats){for(const k in tr.mats){const m=tr.mats[k];if(m&&m.dispose&&m!==OLDBODY&&m!==OLDI.iwall&&m!==OLDI.iseat&&m!==OLDI.ifloor&&m!==OLDI.pseat&&m!==OLDI.pstrap){if(m.map&&!SHARED.has(m.map))m.map.dispose();m.dispose();}}}
   }catch(e){}
 }
 function trackPt(s,offFn){const p=P(s),o=offFn(s);return [p[0]+Math.cos(p[2])*o,p[1]+Math.sin(p[2])*o];}
@@ -5424,6 +5552,22 @@ const STRAPG=[],UPPERG=[],STANDG=[],SITG=[],CUPPERG=[],CSTANDG=[],CSITG=[],LEGG=
 for(let vi=0;vi<NVAR;vi++){STRAPG.push(colored(partsOf(vi,false,'strap')));UPPERG.push(colored(partsOf(vi,false,'upper')));STANDG.push(colored(partsOf(vi,false,'stand')));SITG.push(colored(partsOf(vi,false,'sit')));LEGG.push(colored(legPartsOf(vi,false)));
   SUPPERG.push(colored(partsOf(vi,false,'upper',true)));SSTANDG.push(colored(partsOf(vi,false,'stand',true)));SSITG.push(colored(partsOf(vi,false,'sit',true)));SLEGG.push(colored(legPartsOf(vi,false)));}
 for(let vi=0;vi<NVARC;vi++){CUPPERG.push(colored(partsOf(vi,true,'upper')));CSTANDG.push(colored(partsOf(vi,true,'stand')));CSITG.push(colored(partsOf(vi,true,'sit')));CLEGG.push(colored(legPartsOf(vi,true)));}
+/* ================= v2.9.0：高齢者の見た目（白髪・眼鏡・小柄）を人物バリエーションに追加 =================
+   既存の人物生成（vdef/partsOf）をそのまま使い、髪を白髪にした成人だけの専用バリエーションを作る。
+   乱数で普通に選ばれることはなく、優先席に座る人として選んだときだけ使う。 */
+const ELDER_VI=[],ELDER_F=[],ELDER_M=[];
+(function(){
+  const bases=[[0,0],[2,0],[6,0],[10,0],[1,1],[3,1],[9,1],[13,1]];
+  for(const bp of bases){
+    const bv=bp[0],fem=!!bp[1];
+    const D=Object.assign({},VD[bv],{female:fem,hair:0xc9c4b8,skin:SKIN[3],hairLong:false,tails:false,beard:(!fem)&&(bv%3===0),glasses:true,dev:0,bag:1});
+    VD.push(D);const vi=VD.length-1;
+    STRAPG[vi]=colored(partsOf(vi,false,'strap'));UPPERG[vi]=colored(partsOf(vi,false,'upper'));
+    STANDG[vi]=colored(partsOf(vi,false,'stand'));SITG[vi]=colored(partsOf(vi,false,'sit'));LEGG[vi]=colored(legPartsOf(vi,false));
+    ELDER_VI.push(vi);(fem?ELDER_F:ELDER_M).push(vi);
+  }
+})();
+
 const upperMat=new THREE.MeshLambertMaterial({vertexColors:true});
 /* ===== 乗客モードの自分（アバター） ===== */
 let AVG=null,AVH=1.7,AV3P=false,AVPREV=null;
@@ -5651,10 +5795,11 @@ const SM=OWNOLD?OLDI:TM;
       cbox(0.30,0.07,12.4,TM.grack,sg*1.22,2.62,OFF);
     }else{
       for(const [a,b] of LY.seats){const ca=Math.max(Z0,a+OFF),cb=Math.min(Z1,b+OFF),slen=cb-ca;if(slen<0.4)continue;const sz=(ca+cb)/2;
-        cbox(0.46,0.42,slen-0.3,SM.iseat,sg*1.1,1.37,sz);cbox(0.08,0.45,slen-0.3,SM.iseat,sg*1.31,1.8,sz);}
+        const psk=(sz-OFF)>=PRIO_Z?(SM.pseat||TM.pseat):SM.iseat;cbox(0.46,0.42,slen-0.3,psk,sg*1.1,1.37,sz);cbox(0.08,0.45,slen-0.3,psk,sg*1.31,1.8,sz);
+        if((sz-OFF)>=PRIO_Z){const st2=cplane(0.52,0.26,TM.pstk,x-sg*0.006,2.62,sz);st2.rotation.y=iry;}}
       const bar=new THREE.Mesh(new THREE.CylinderGeometry(0.015,0.015,LEN,6),TM.pole);bar.rotation.x=Math.PI/2;bar.position.set(sg*0.75,3.1,ZC);cab.add(bar);
       for(const z of LY.poles){const pz=z+OFF;if(pz<Z0+0.2||pz>Z1-0.2)continue;const p=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,2.26,8),TM.pole);p.position.set(sg*0.9,2.28,pz);cab.add(p);}
-      for(const z of LY.straps){const sz=z+OFF;if(sz<Z0+0.2||sz>Z1-0.2)continue;cbox(0.012,0.2,0.012,SM.iwall,sg*0.75,3.0,sz);cbox(0.02,0.1,0.1,SM.iwall,sg*0.75,2.86,sz);}
+      for(const z of LY.straps){const sz=z+OFF;if(sz<Z0+0.2||sz>Z1-0.2)continue;const stm2=(sz-OFF)>=PRIO_Z?TM.pstrap:SM.iwall;cbox(0.012,0.2,0.012,stm2,sg*0.75,3.0,sz);cbox(0.02,0.1,0.1,stm2,sg*0.75,2.86,sz);}
       if(OWNOLD)DOORC.forEach((dz,j)=>{const lcdSide=j%2===0?1:-1;
         if(MINI&&sg!==lcdSide)return;if(MINI){const a=cplane(0.86,0.14,TM.ioled,x-sg*0.045,3.30,dz);a.rotation.y=iry;const l=cplane(0.44,0.05,sg>0?TM.ilampR:TM.ilampL,x-sg*0.045,3.14,dz);l.rotation.y=iry;return;}
         if(sg===lcdSide){const a=cplane(0.58,0.33,TM.iled,x-sg*0.045,3.23,dz);a.rotation.y=iry;}
@@ -5673,7 +5818,8 @@ const SM=OWNOLD?OLDI:TM;
           cbox(0.02,0.09,0.02,CM.metal,0.26,3.38,hz);cbox(0.02,0.09,0.02,CM.metal,-0.26,3.38,hz);}}}
   }
   if(isFlatGr){for(let z=-5.9;z<=5.95;z+=1.05){const gz=z+OFF;if(gz<Z0+0.5||gz>Z1-0.5)continue;
-    for(const sx of [-1.00,-0.52,0.52,1.00]){cbox(0.42,0.40,0.50,TM.gseat,sx,1.38,gz);cbox(0.40,0.66,0.11,TM.gseat,sx,2.00,gz+0.27);cbox(0.38,0.16,0.13,TM.gseat,sx,2.38,gz+0.32);}}}
+    const gp3=(gz-OFF)>5.5?TM.pseat:TM.gseat;
+    for(const sx of [-1.00,-0.52,0.52,1.00]){cbox(0.42,0.40,0.50,gp3,sx,1.38,gz);cbox(0.40,0.66,0.11,gp3,sx,2.00,gz+0.27);cbox(0.38,0.16,0.13,gp3,sx,2.38,gz+0.32);}}}
   if(!OWNOLD){
     const eG=cplane(0.76,0.28,TM.iledW,0,3.20,Z1-0.04);eG.rotation.y=Math.PI;
     for(const sx of [-1,1]){const eA=cplane(0.56,0.30,TM.iad,sx*0.86,2.60,Z1-0.04);eA.rotation.y=Math.PI;}
@@ -6183,7 +6329,7 @@ function pickKind(){return rng01()<childRate(hourNow())?'child':'adult';}
 /* 決められた種のときは、体・顔・背丈も種から決めて作り直す（全端末で同じ見た目の人が出る） */
 function setPersonLook(g,vi,child,sc){
   const u=g&&g.userData;if(!u||u.staff)return;
-  vi=Math.max(0,Math.min((child?NVARC:NVAR)-1,vi|0));
+  vi=Math.max(0,Math.min((child?VDC.length:VD.length)-1,vi|0));
   u.vi=vi;u.child=!!child;u.mode='';g.scale.set(sc,sc,sc);
   if(u.mesh)u.mesh.geometry=child?CSTANDG[vi]:STANDG[vi];
   if(u.legs&&u.legs.length)for(const l of u.legs)l.geometry=child?CLEGG[vi]:LEGG[vi];
@@ -6259,7 +6405,10 @@ function queueSlot(qi){
 }
 function spawnOneWait(st,k,doors,list,q,already,pReuse){ /* already=true: 最初から列にいる / false: 階段から歩く */
   const T=TK[k],sd=T.side(st),base=T.off(st.s),pr=platRange(st,k),oMin=Math.min(pr[0],pr[1])+0.4,oMax=Math.max(pr[0],pr[1])-0.4;
-  const j=(!already&&trainArrivedAt(st,k))?pickDoorNearStairs(doors,st):pickDoorIdx(doors,st);q[j]=(q[j]||0)+1;const qi=list.filter(p=>p.j===j).length;const p=pReuse||getPerson();
+  let j=(!already&&trainArrivedAt(st,k))?pickDoorNearStairs(doors,st):pickDoorIdx(doors,st);const p=pReuse||getPerson();
+  {const gcw=greenCarsFor(k),ncw=carsFor(k),psx=pSexOf(p.g),gk=carGenderOfDoor(j,gcw,ncw);
+    if(gk&&gk!==psx){const okj=[];doors.forEach((d2,i2)=>{if(doorGenderOK(i2,gcw,ncw,psx))okj.push(i2);});if(okj.length)j=okj[(Math.random()*okj.length)|0];}}
+  q[j]=(q[j]||0)+1;const qi=list.filter(p=>p.j===j).length;
   p.st=st.i;p.kind='wait';p.flow=k;p.j=j;p.q=qi;p.face=-sd;p.trackO=base;
   const {col,row}=queueSlot(qi);
   /* 前後（線路方向）に列、横に並びきれない分の列 */
@@ -6336,7 +6485,9 @@ function startFlowsBody(st,k,frontS,train){
         p.xk=pick(others);p.path=[[ds0+rand(-0.3,0.3),base+sd*2.6],[ex,eo],[ex+(ex>=st.s-75?1.6:-1.6),eo]];p.speed=rand(1.3,1.8);p.end='xfer';return;}
       if(tk&&xr<(bigSt?0.45:0.35)){ // 乗り換え：同じホームの向かい側の番線へ（電車がいてドアが開いていればそのまま乗る）
         const T2=TK[tk],sd2=T2.side(st),base2=T2.off(st.s),doors2=doorList(st.s+T2.so,T2.dir<0,greenCarsFor(tk),carsFor(tk)),
-          j2=pickDoorIdx(doors2,st),list2=st.wait[tk]||(st.wait[tk]=[]),q2=list2.filter(x=>x.j===j2).length;
+          list2=st.wait[tk]||(st.wait[tk]=[]);
+        const gcw4=greenCarsFor(tk),ncw4=carsFor(tk),psx4=pSexOf(p.g),okj4=doors2.map((d4,i4)=>i4).filter(i4=>doorGenderOK(i4,gcw4,ncw4,psx4));
+        const j2=okj4.length?okj4[(Math.random()*okj4.length)|0]:pickDoorIdx(doors2,st),q2=list2.filter(x=>x.j===j2).length;
         const pr2=platRange(st,tk),oMin2=Math.min(pr2[0],pr2[1])+0.45,oMax2=Math.max(pr2[0],pr2[1])-0.45;
         p.path=[[ds0+rand(-0.4,0.4),base+sd*2.4],[doors2[j2]+(q2%2?1:-1)*(0.8+0.12*Math.floor(q2/2)),clamp(base2+sd2*(2.7+0.55*Math.floor(q2/2)),oMin2,oMax2)]];
         p.speed=rand(1.2,1.6);p.end=null;p.kind='wait';p.flow=tk;p.j=j2;p.q=q2;p.face=-sd2;p.trackO=base2;list2.push(p);return;}
@@ -6360,8 +6511,9 @@ function startFlowsBody(st,k,frontS,train){
   if(k===fkey()){G.doorS=doors;G.runnerPlanned=Math.random()<0.55;G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
   return {a:aN,b:nb};
 }
-function spawnRunner(){return withCrowdSeed('runner|'+LINE_ID+'|'+fkey()+'|'+(G.flowV|0)+'|'+(G.sq||0),()=>{const fk=fkey(),st=stOf(G.flowV),T=TK[fk],sd=T.side(st),base=T.off(st.s);const [ex,eo]=exitPt(st,fk);const ds=pick(G.doorS);
-  const p=getPerson();p.st=st.i;p.kind='runner';p.flow=fk;p.trackO=base;p.doorS=ds;p.s=ex;p.o=eo;p.speed=3.3;
+function spawnRunner(){return withCrowdSeed('runner|'+LINE_ID+'|'+fkey()+'|'+(G.flowV|0)+'|'+(G.sq||0),()=>{const fk=fkey(),st=stOf(G.flowV),T=TK[fk],sd=T.side(st),base=T.off(st.s);const [ex,eo]=exitPt(st,fk);const p=getPerson();let ds=pick(G.doorS);
+  {const gcw3=greenCarsFor(fk),ncw3=carsFor(fk),psx3=pSexOf(p.g),ok3=G.doorS.filter(d3=>doorGenderOK(G.doorS.indexOf(d3),gcw3,ncw3,psx3));if(ok3.length&&!doorGenderOK(G.doorS.indexOf(ds),gcw3,ncw3,psx3))ds=pick(ok3);}
+  p.st=st.i;p.kind='runner';p.flow=fk;p.trackO=base;p.doorS=ds;p.s=ex;p.o=eo;p.speed=3.3;
   p.path=[[ds+(ex>ds?0.6:-0.6),base+sd*2.2],[ds+rand(-0.35,0.35),base+sd*1.6],[ds+rand(-0.4,0.4),base+sd*0.4]];p.end='board';});}
 const fkey=()=>physKey((B3&&G.trackKey)?G.trackKey:G.key,G.flowV>=0?stOf(G.flowV).s:G.s);
 const flowSt=()=>G.flowV>=0?stOf(G.flowV).i:-1;
@@ -10135,8 +10287,8 @@ function preloadStationAnnounce(st){
   loadAnnBuffer(stPartJa(st)).catch(()=>{});
   loadAnnBuffer(stPartEn(st)).catch(()=>{});
 }
-const LATEST_UPDATE_AD_FILE='assets/audio/ann/ad_latest_v280.mp3';
-const LATEST_UPDATE_AD_TEXT='最新アップデートのお知らせです。バージョン2.8.0では、駅のホームとホームドアがより本物らしくなり、ホームのベンチや自販機のまわりを、乗客が自由に歩くようになりました。電車は始発から終電まで、時刻に合わせた本格的なダイヤで運転しています。朝と夕方は乗客がとても多く、夜は昼間より多め、深夜はほとんどいません。快速と快速特急、それに支線は、夜遅くなると最終電車になり、運転を終えます。環状線の各駅停車は、24時間運転です。また、クリスマスイベントを12月25日まで開催しています。車体のクリスマスラッピングと、車内の液晶画面の飾りをお楽しみください。到着時だけ自動で停車する自動運転モードも選べます。汐見環状線を、これからもよろしくお願いいたします。';
+const LATEST_UPDATE_AD_FILE='assets/audio/ann/ad_latest_v290.mp3?v=290';
+const LATEST_UPDATE_AD_TEXT='最新アップデートのお知らせです。バージョン2.9.0では、クリスマスイベントに合わせて、AIの列車を含むすべての列車の前面に、クリスマスヘッドマークを取り付けました。車内では、各号車の車端部の座席を優先席にして、モケットの色とつり革の色を変え、お子様やお年寄りが座りやすいようにしています。環状線と紫雲地下線、天宮高架線では、3号車を女性専用車両、4号車を男性専用車両にしました。ホームの乗車位置案内とドアのステッカー、車内放送でもご案内しています。汐見環状線を、これからもよろしくお願いいたします。';
 const RANDOM_ADS=[
   {file:'assets/audio/ann/parts/ad_sns_share.mp3',text:'開発者よりお願いです。SNSなどでゲームの紹介や共有をしてくれると嬉しいです。ご協力お願い致します。'},
   {file:'assets/audio/ann/parts/ad_youtube.mp3',text:'汐見環状線公式YouTubeチャンネルを開設しました。走行映像や最新アップデート情報などをお届けしていく予定ですので、ホーム画面のリンクからぜひチャンネル登録をお願いいたします。'},
@@ -10145,6 +10297,9 @@ const RANDOM_ADS=[
   {file:'assets/audio/ann/parts/ad_random_3.mp3',text:'汐見環状線沿線のお出かけ情報です。碧浜の海岸プロムナードや蒼海中央の展望デッキ、白峰支線方面の渓谷温泉へは汐見一日乗車券が便利です。'},
   {file:'assets/audio/ann/parts/ad_random_4.mp3',text:'お客様にご案内いたします。この列車は各駅で乗客モードからもご乗車いただけます。他のお客様が運転する電車への乗車もぜひお楽しみください。'},
   {file:'assets/audio/ann/parts/ad_random_5.mp3',text:'お客様にお願いいたします。駆け込み乗車は大変危険です。無理なご乗車はお控えいただき、次の列車をご利用ください。'},
+  /* v2.9.0：女性専用車両・男性専用車両のご案内（ランダム広告で優先的に流す） */
+  {file:'assets/audio/ann/parts/ad_women_car.mp3?v=290',text:'車内のご案内です。この列車の3号車は女性専用車両です。女性と女の子のお客様がご利用いただけます。',w:6,genderOnly:true},
+  {file:'assets/audio/ann/parts/ad_men_car.mp3?v=290',text:'車内のご案内です。この列車の4号車は男性専用車両です。男性と男の子のお客様がご利用いただけます。',w:6,genderOnly:true},
   {file:'assets/audio/ann/manner_quiet.mp3',text:'車内マナーのお願い（静かに・優先席・手すり）'},
   {file:'assets/audio/ann/manner_priority.mp3',text:'優先席と席の譲り合いのお願い'},
   {file:'assets/audio/ann/manner_hold.mp3',text:'揺れる車内での安全のお願い'},
@@ -10172,7 +10327,8 @@ function playAdBroadcastForDep(depSt, nextSt){
       text:'ゲームの開発者よりお願い申し上げます。バグを見つけた場合はどんなに小さなバグでも構いませんのでホーム画面のご意見箱より報告願います。また、通知が来たらすぐ修正するようにはしてますが開発者の予定の都合上返信に時間がかかる場合がございます。あらかじめご了承ください。'
     };
   }else{
-    item=RANDOM_ADS[(Math.random()*RANDOM_ADS.length)|0];
+    {const pool=RANDOM_ADS.filter(a2=>!a2.genderOnly||genderCarsOn());let tw=0;for(const a2 of pool)tw+=(a2.w||1);
+      let rw=Math.random()*tw,pick2=pool[pool.length-1];for(const a2 of pool){rw-=(a2.w||1);if(rw<=0){pick2=a2;break;}}item=pick2;}
   }
   const finishAll=()=>{if(master&&AC&&!annWebSrc)try{master.gain.setTargetAtTime(9.5,AC.currentTime,0.2);}catch(_){}};
   const inRun=()=>((!PAX&&G.phase==='play'&&G.atStation===null)||(PAX&&RIDE&&RIDE.a&&RIDE.a.state==='run'));
@@ -11791,10 +11947,11 @@ function populateCarsBody(a,cars){if(isNoPaxTrain(a))return;a.inside=a.inside||[
   const doorZs=(a.tr.cars[0]&&a.tr.cars[0].userData.green)?GDOORZ:DOORZ;
   const doorDist=z=>Math.min(...doorZs.map(d=>Math.abs(z-d)));
   for(const k of cars){if(a.insideSet.has(k)||!a.tr.cars[k])continue;a.insideSet.add(k);const car=a.tr.cars[k],sl=carSlots(a,k),SE=seatsOf(a,k);const rr=()=>Math.random();
+    const gsex=carGender(k),prio=SE.map(st2=>Math.abs(st2.z)>=(car.userData.green?PRIO_GZ:PRIO_Z));
     const order=SE.map((v,i)=>[rr(),i]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]),maxSeat=PAX?Math.max(0,SE.length-4):SE.length,seated=Math.min(perCar,maxSeat);
     if(RESV&&RESV.a===a&&RESV.k===k&&!sl.seat[RESV.si])sl.seat[RESV.si]='RES'; /* 予約席は空けておく */
     const bl=[]; // 静止した人（まとめ描画に入れる）
-    for(let i=0;i<seated;i++){const si=order[i];if(sl.seat[si])continue;const p=intPerson();sitPose(p,SE[si]);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);sl.seat[si]=p;bl.push(p);}
+    for(let i=0;i<seated;i++){const si=order[i];if(sl.seat[si])continue;const p=prio[si]?prioPerson(gsex):intPerson();if(gsex&&!prio[si])setPersonSex(p,gsex);sitPose(p,SE[si]);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);sl.seat[si]=p;bl.push(p);}
     /* 立ち位置：車内全体にばらけて立つ（ドア付近・ドア横にも） */
     const [sz0,sz1]=standRange(car),cands=[],ZS=standStepZ();{let row=0;for(let z=sz0;z<=sz1;z+=ZS,row++){if(car.userData.green&&Math.abs(z)<5.9)continue; /* グリーン車はデッキだけ */
       for(const x of (car.userData.green?[-0.9,-0.3,0.3,0.9]:standXs(row)))cands.push({x:x+(rr()-0.5)*0.05,z:z+(rr()-0.5)*0.05,d:doorDist(z)});}}
@@ -11803,16 +11960,20 @@ function populateCarsBody(a,cars){if(isNoPaxTrain(a))return;a.inside=a.inside||[
     const standN=Math.min(perCar-seated,standCap());
     const SP=car.userData.green?[]:strapSpots(car.userData.cabF,car.userData.cabR);if(!sl.strap)sl.strap=new Array(SP.length).fill(null);
     const sOrd=SP.map((v,i)=>[rr(),i]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);let sj=0,ci=0;
-    for(let i=0;i<standN;i++){const p=intPerson();car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);sl.stand.push(p);
+    for(let i=0;i<standN;i++){const p=intPerson();if(gsex)setPersonSex(p,gsex);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);sl.stand.push(p);
       bl.push(p);
       if(sj<sOrd.length&&canStrap(p)&&rr()<0.6){const j=sOrd[sj++];if(!sl.strap[j]){sl.strap[j]=p;p.strapI=j;strapPose(p,SP[j],1.16);continue;}} /* つり革につかまる */
       let c2=cands[ci++%cands.length],g2=0;while(nearStrapTaken(sl.strap,SP,c2.x,c2.z)&&g2++<cands.length)c2=cands[ci++%cands.length];
       p.g.position.set(c2.x,1.16,c2.z);p.g.rotation.set(0,c2.yaw!=null?c2.yaw:rr()*6.28,0);personPose(p.g,'stand');}
     pbAddMany(car,bl);}}
 // a passenger who just stepped in: take a free seat if there is one, otherwise stand
-function boardInside(a,k,dz,ls,srcG){if(a.tr&&a.tr.rev)dz=-dz;const car=a.tr.cars[k];if(!car)return false;const sl=carSlots(a,k),SE=seatsOf(a,k);const p=intPerson(srcG&&srcG.userData&&srcG.userData.child?'child':null);if(srcG)copyPersonLook(p.g,srcG);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);
+function boardInside(a,k,dz,ls,srcG){if(a.tr&&a.tr.rev)dz=-dz;const car=a.tr.cars[k];if(!car)return false;const sl=carSlots(a,k),SE=seatsOf(a,k);const p=intPerson(srcG&&srcG.userData&&srcG.userData.child?'child':null);if(srcG)copyPersonLook(p.g,srcG);const gsex2=carGender(k);if(gsex2&&pSexOf(p.g)!==gsex2)setPersonSex(p,gsex2);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);
   p.g.position.set(ls*1.12,1.16,dz);p.g.rotation.set(0,0,0);personPose(p.g,'stand');
-  const free=[];sl.seat.forEach((v,i)=>{if(!v)free.push(i);});free.sort((i1,i2)=>Math.abs(SE[i1].z-dz)-Math.abs(SE[i2].z-dz));
+  const free=[];sl.seat.forEach((v,i)=>{if(!v)free.push(i);});
+  /* 優先席は子供・高齢者を優先し、一般客はなるべく一般席へ */
+  {const pz2=i=>Math.abs(SE[i].z)>=(car.userData.green?PRIO_GZ:PRIO_Z),wantPrio=(p.g.userData.child||isElderPerson(p.g));
+    const pick2=free.filter(i2=>wantPrio?pz2(i2):!pz2(i2));if(pick2.length){free.length=0;for(const i2 of pick2)free.push(i2);}}
+  free.sort((i1,i2)=>Math.abs(SE[i1].z-dz)-Math.abs(SE[i2].z-dz));
   if(free.length){free.sort((i1,i2)=>Math.abs(SE[i1].z-dz)-Math.abs(SE[i2].z-dz)); /* 近い席優先だが奥へ */
     const deep=free.slice().sort((i1,i2)=>Math.abs(SE[i2].z-dz)-Math.abs(SE[i1].z-dz));
     const si=(deep[0]!=null&&Math.random()<0.65)?deep[0]:free[Math.floor(Math.random()*Math.min(3,free.length))];
