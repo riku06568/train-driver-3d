@@ -3699,8 +3699,8 @@ function updRepeaters(){
 const stLights=[new THREE.PointLight(0xfff0d8,0,110,1.6),new THREE.PointLight(0xfff0d8,0,110,1.6)];stLights.forEach(l=>scene.add(l));
 const LEDS=[];
 const ledIdle=canvasTex(1024,288,(x,w,h)=>{const bg=x.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#0e1b30');bg.addColorStop(1,'#09111f');x.fillStyle=bg;x.fillRect(0,0,w,h);x.fillStyle=BRANCH?'#2e8b57':'#1a6fd4';x.fillRect(0,0,w,8);x.fillStyle='#eef5ff';x.font='700 44px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText(BRANCH?(LINE_ID==='branch2'?'紫雲地下線':LINE_ID==='branch3'?'天宮高架線':LINE_ID==='branch4'?'港見支線':LINE_ID==='branch5'?'四嶺連絡高速線':'白峰支線'):'汐見環状線',w/2,h/2-10);x.fillStyle='#8fb4e8';x.font='500 22px '+FONT;x.fillText('LCD 発車案内システム',w/2,h/2+38);});SHARED.add(ledIdle);
-/* ホームドアがない駅のみ足元に水平な乗車位置ステッカーを貼る（ホームドアがある駅はホームドアに一体化済み） */
-function boardingMarks(c,st,k,isSiding){if(!serves(st,k)||HOMEDOOR.has(st.i))return;const T=TK[k];if(!T)return;
+/* 足元に水平な乗車位置ステッカーを貼る（ホームドアがある駅でも床面にも表示する） */
+function boardingMarks(c,st,k,isSiding){if(!serves(st,k))return;const T=TK[k];if(!T)return;
   const sd=isSiding?-T.side(st):T.side(st),base=isSiding?ownTrackOff(k,st.s):T.off(st.s),flip=T.dir<0,fr=st.s+T.so;
   const NC=carsFor(k),GC=greenCarsFor(k),off=base+sd*2.32;
   for(let q=0;q<NC;q++){
@@ -3709,7 +3709,7 @@ function boardingMarks(c,st,k,isSiding){if(!serves(st,k)||HOMEDOOR.has(st.i))ret
     for(const dz of (green?GDOORZ:DOORZ)){
       const ds=flip?fr+CARHALF+q*CARL+dz:fr-CARHALF-q*CARL-dz;
       const m=new THREE.Mesh(UNIT_PLANE,BOARDMAT[key]);
-      m.scale.set(0.95,0.42,1);
+      m.scale.set(gq?1.15:0.95,gq?0.50:0.42,1);
       m.position.copy(offs(ds,off,PH+0.015));
       m.rotation.order='YXZ';
       m.rotation.y=faceSide(ds,sd);
@@ -5249,16 +5249,6 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen){cons
     g.userData.doors={'-1':[],'1':[]};
     if(withDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const k of [-1,1]){const m=new THREE.Mesh(leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+k*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k});}
     if(withDoors){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
-    const gd=carGender(k);
-    if(gd){const stkMat=gd==='f'?TM.dstkF:TM.dstkM,stkL=[];
-      for(const sg of [-1,1]){
-        for(const dz of (gr?GDOORZ:DOORZ)){
-          for(const kk of [-1,1]){const z2=dz+kk*0.98;
-            dummy.position.set(sg*1.408,1.92,z2);dummy.rotation.set(0,sg*Math.PI/2,0);dummy.scale.set(0.66,0.46,1);dummy.updateMatrix();stkL.push([UNIT_PLANE,dummy.matrix.clone()]);}
-          dummy.position.set(sg*1.352,1.92,dz);dummy.rotation.set(0,-sg*Math.PI/2,0);dummy.scale.set(0.62,0.44,1);dummy.updateMatrix();stkL.push([UNIT_PLANE,dummy.matrix.clone()]);
-          dummy.position.set(sg*1.352,2.92,dz);dummy.rotation.set(0,-sg*Math.PI/2,0);dummy.scale.set(0.62,0.44,1);dummy.updateMatrix();stkL.push([UNIT_PLANE,dummy.matrix.clone()]);}
-      }
-      g.add(new THREE.Mesh(mergeGeos(stkL),stkMat));}
     cars.push(g);grp.add(g);}
   scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);return tr;
 }
