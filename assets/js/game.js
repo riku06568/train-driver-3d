@@ -9147,6 +9147,7 @@ function playApproachAnn(st,k){
   }catch(e){}
 }
 function updHomeDoors(dt){
+  if(!(dt>0))return;
   const obsS = (typeof PAX !== 'undefined' && PAX) ? ((typeof RIDE !== 'undefined' && RIDE && RIDE.a) ? RIDE.a.s : (typeof W !== 'undefined' ? W.s : 0)) : ((typeof G !== 'undefined' && G && G.s != null) ? G.s : 0);
   for(const st of STATIONS){
     if(Math.abs(sdiff(obsS,st.s))<280){
@@ -13044,7 +13045,7 @@ function dispCamFrame(now){ const D=window.__DISP; if(!D||!D.on||D.camOn===false
 function frameBody(now){
   if(window.__TRIP_NOTICE_OPEN){last=now;if(!window.__TRIP_NOTICE_RENDERED){window.__TRIP_NOTICE_RENDERED=true;try{if(typeof renderer!=='undefined'&&renderer&&scene&&camera)renderer.render(scene,camera);}catch(e){}}return;}
   updQuality(now-last);
-  const dt=Math.min(0.05,(now-last)/1000);last=now;frameN++;
+  const dt=Math.max(0,Math.min(0.05,(now-last)/1000));last=now;frameN++;
   try{update(dt,now);}catch(e){window.__LOOP_STACK=(e&&e.stack)||'';LOOPERR.n++;console.error('update error',e);if(now-LOOPERR.shown>20000){LOOPERR.shown=now;try{toast('一時的な不具合を自動で回復しました','warn');}catch(_){}}} /* 更新で失敗しても描画は続ける */
   if (IS_ONLINE && typeof scene !== 'undefined') {
     try {
@@ -13522,8 +13523,9 @@ window.__reloadOtherTrains=()=>{
   else if(QMODE==='extreme')for(const k in RT)RT[k].setSize(160,120);
   else if(QMODE==='ultralight')for(const k in RT)RT[k].setSize(240,180);
 })();
-requestAnimationFrame(frame);
 startRoute(SVC,START_I);
+last=performance.now();
+requestAnimationFrame(frame);
 if (IS_ONLINE) {
   const myPlate = makeNameplateSprite(MY_PLAYER_NAME, SVCLOOK[G.key][1], !!window.IS_DEV);
   myPlate.position.set(0, 4.6, -CARHALF + 2.5);
