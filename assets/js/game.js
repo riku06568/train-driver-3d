@@ -11376,8 +11376,8 @@ function enterSalWalk(){
   if(G.walkOn&&G.walkArea==='train'){exitWalk();return;}
   leanBack();
   G._atoBeforeWalk=!!G.ato;G.walkOn=true;G.walkArea='train';G.walkCar=ownTrain.cars.length-1;
-  G.walkLx=0;G.walkLz=CARHALF-CABLEN-0.75;G.walkFl='deck';
-  W.yaw=0;W.pitch=0;G.zoom=null;
+  G.walkLx=0;G.walkLz=(ownTrain.rev?-1:1)*(CARHALF-CABLEN-0.75);G.walkFl='deck';
+  W.yaw=ownTrain.rev?Math.PI:0;W.pitch=0;G.zoom=null;
   if(camera.parent)camera.parent.remove(camera);
   ownTrain.cars[G.walkCar].add(camera);camera.layers.enable(1);camera.layers.disable(2);
   document.getElementById('walkUI').classList.remove('hide');
@@ -11396,13 +11396,13 @@ function ownTrainWalk(dt){
   const lmNew=rideXLim(car,nz);
   if(Math.abs(nx)>lmNew&&Math.abs(nx)>rideXLim(car,G.walkLz)-0.001)nz=G.walkLz;
   G.walkLx=clamp(nx,-rideXLim(car,nz),rideXLim(car,nz));
-  const u=car.userData;
-  if(Math.abs(G.walkLx)<0.48&&nz>9.2&&G.walkCar<cars.length-1&&!u.cabR){
-    G.walkCar++;G.walkLz=-9.0;G.walkFl='deck';
+  const u=car.userData,dK=ownTrain.rev?-1:1;
+  if(Math.abs(G.walkLx)<0.48&&nz>9.2&&G.walkCar+dK>=0&&G.walkCar+dK<cars.length&&!u.cabR){
+    G.walkCar+=dK;G.walkLz=-9.0;G.walkFl='deck';
     if(camera.parent)camera.parent.remove(camera);cars[G.walkCar].add(camera);
     toast((G.walkCar+1)+'号車に移りました','info');
-  }else if(Math.abs(G.walkLx)<0.48&&nz<-9.2&&G.walkCar>0&&!u.cabF){
-    G.walkCar--;G.walkLz=9.0;G.walkFl='deck';
+  }else if(Math.abs(G.walkLx)<0.48&&nz<-9.2&&G.walkCar-dK>=0&&G.walkCar-dK<cars.length&&!u.cabF){
+    G.walkCar-=dK;G.walkLz=9.0;G.walkFl='deck';
     if(camera.parent)camera.parent.remove(camera);cars[G.walkCar].add(camera);
     toast((G.walkCar+1)+'号車に移りました','info');
   }else{
@@ -11797,7 +11797,7 @@ function nearTrainDoor(){if(!PAX||RIDE||!W.st||!PX.plats.length)return null;cons
     const isOpen = (a.state==='dwell'||(a.p&&(a.p.door==='open'||a.p.door==='opening'))||(a.frac||0)>0.15);
     if(!isAtSt || !isOpen) continue;
     const T=TK[a.key],isShOn=!BRANCH&&W.st.i===0&&!!a.p,edge=(a.p?ownTrackOff(a.key,W.st.s):T.off(W.st.s))+(isShOn?-T.side(W.st):T.side(W.st))*1.72;if(Math.abs(W.o-edge)>2.9)continue;
-    const NC=a.tr.cars.length,rel=a.dir*sdiff(W.s,a.s);if(rel<-1.5||rel>NC*CARL+1.5)continue;return {a,k:clamp(Math.floor(rel/CARL),0,NC-1),lz:clamp(CARHALF-(rel-Math.floor(rel/CARL)*CARL),-9,9)};}
+    const NC=a.tr.cars.length,rel=a.dir*sdiff(W.s,a.s);if(rel<-1.5||rel>NC*CARL+1.5)continue;const lz0=clamp(CARHALF-(rel-Math.floor(rel/CARL)*CARL),-9,9);return {a,k:clamp(Math.floor(rel/CARL),0,NC-1),lz:(a.tr&&a.tr.rev)?-lz0:lz0};}
   return null;}
 function boardTrain(n){if(!n||!n.a||!n.a.tr||!n.a.tr.cars||!n.a.tr.cars.length)return;
   /* v1.9.7：号車番号を必ず実在する車両に丸める（編成が短い車両・差し替わった直後でも乗れるように） */
@@ -11942,9 +11942,9 @@ function rideWalk(dt){
   if(RIDE.seat==null){const sp=1.2*dt,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw),rx=Math.cos(W.yaw),rz=-Math.sin(W.yaw);
     let nx2=RIDE.lx+(fx*my+rx*mx)*sp,nz=RIDE.lz+(fz*my+rz*mx)*sp;const car0=a.tr.cars[RIDE.k];
     { /* 座席の前は通路まで、ドアのところはドアぎりぎりまで（壁に引っかかって動かなくならないよう通路側へ逃がしながら進む） */const lmNew=rideXLim(car0,nz);if(Math.abs(RIDE.lx)>lmNew+0.02&&Math.abs(nx2)>=Math.abs(RIDE.lx)){RIDE.lx=clamp(RIDE.lx*0.88,-lmNew,lmNew);}else{RIDE.lx=clamp(nx2,-lmNew,lmNew);}}
-    const cars=a.tr.cars,u=cars[RIDE.k].userData;
-    if(Math.abs(RIDE.lx)<0.45&&nz>9.2&&RIDE.k<cars.length-1&&!u.cabR)rideGangway(RIDE.k+1,-9.1);      /* 貫通路：後ろの号車へ */
-    else if(Math.abs(RIDE.lx)<0.45&&nz<-9.2&&RIDE.k>0&&!u.cabF)rideGangway(RIDE.k-1,9.1);           /* 貫通路：前の号車へ */
+    const cars=a.tr.cars,u=cars[RIDE.k].userData,dK=(a.tr&&a.tr.rev)?-1:1;
+    if(Math.abs(RIDE.lx)<0.45&&nz>9.2&&RIDE.k+dK>=0&&RIDE.k+dK<cars.length&&!u.cabR)rideGangway(RIDE.k+dK,-9.1);      /* 貫通路：隣号車へ（折り返し時は+zが前） */
+    else if(Math.abs(RIDE.lx)<0.45&&nz<-9.2&&RIDE.k-dK>=0&&RIDE.k-dK<cars.length&&!u.cabF)rideGangway(RIDE.k-dK,9.1);           /* 貫通路：隣号車へ（折り返し時は-zが後） */
     else{nz=clamp(nz,-9.2,9.2);if(u.cabF)nz=Math.max(nz,-CARHALF+CABLEN+0.3);if(u.cabR)nz=Math.min(nz,CARHALF-CABLEN-0.3);RIDE.lz=nz;}}
   if(RIDE.seat==null)rideBump();
   let floorY=1.16;if(greenCar())floorY=GFLOOR[RIDE.fl];
