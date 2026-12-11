@@ -7948,8 +7948,9 @@ let CO_OUTAUTO=(()=>{try{return localStorage.getItem('td_co_out')!=='0';}catch(e
 let coOutFlag='',coOutClosing=false;
 function coOutAutoOn(){return !!(CO_OUTAUTO&&typeof G!=='undefined'&&G&&G.crew==='twoC'&&G.phase==='play'&&!PAX);}
 /* ホーム向けに鳴らす：乗務員室では窓越しに小さく・こもって、ホームに出ていれば近距離でそのまま聞こえる */
-function coOutPlay(kind){
+function coOutPlay(kind,by){
   const src=GUIDE_URI[kind];if(!src)return;
+  try{window.__CO_OUT_LOG=window.__CO_OUT_LOG||[];window.__CO_OUT_LOG.push({k:kind,by:by||'auto',t:Date.now()});if(window.__CO_OUT_LOG.length>20)window.__CO_OUT_LOG.shift();}catch(e){}
   if(typeof G!=='undefined'&&G&&G.sound===false)return;
   if(typeof PAX!=='undefined'&&PAX)return;
   try{initAudio();}catch(e){}
@@ -7974,7 +7975,7 @@ function coOutPlay(kind){
 function coOutSay(kind){
   if(typeof G==='undefined'||!G||G.phase!=='play'||G.crew!=='twoC')return;
   const d=CO_OUT[kind];if(!d)return;
-  coOutPlay(d.key);toast('📣 車外放送：'+d.tag,'info');
+  coOutPlay(d.key,'btn');toast('📣 車外放送：'+d.tag,'info');
 }
 /* 自動車外放送：戸開のあと／戸閉の前／発車前 */
 function updCoOutAuto(){
