@@ -8983,7 +8983,7 @@ function closeDoor(local,sys){if(G.crew==='twoD'&&!sys){toast('ツーマン運�
     const since=nowMs()-lastTabDoorsAt;
     if(!(since>=0&&since<6000)){
       if(coOutClosing)return;
-      coOutClosing=true;coOutPlay('guide_tab_doors');toast('📣 車外放送「ドアが閉まります」→ 戸閉します','info');
+      coOutClosing=true;coOutPlay('tab_doors');toast('📣 車外放送「ドアが閉まります」→ 戸閉します','info');
       setTimeout(()=>{coOutClosing=false;try{
         if(G.phase!=='play')return;const D2=G.door;
         if(D2.state!=='open'&&D2.state!=='opening')return;
