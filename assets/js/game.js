@@ -7834,11 +7834,16 @@ const GUIDE_URI = {
   tab_wait: "assets/audio/ann/guide_tab_wait.mp3",
   tab_depart: "assets/audio/ann/guide_tab_depart.mp3",
   tab_doors: "assets/audio/ann/guide_tab_doors.mp3",
-  tab_manners: "assets/audio/ann/guide_tab_manners.mp3?v=20261209b"
+  tab_manners: "assets/audio/ann/guide_tab_manners.mp3?v=20261209b",
+  /* v2.9.1：車掌の車外放送（ホーム向け） */
+  out_arrive: "assets/audio/ann/out_arrive.mp3",
+  out_door_open: "assets/audio/ann/out_door_open.mp3",
+  out_kakekomi: "assets/audio/ann/out_kakekomi.mp3",
+  out_depart: "assets/audio/ann/out_depart.mp3"
 };
 let guideAudio=null,guideTimer=0;
 /* v1.9.8：戸締め放送（「ドアが閉まります」）の再生終了時刻。放送が終わったらすぐ戸閉する／液晶を赤点滅させるのに使う */
-let doorAnnUntil=0,doorWarnT=0;
+let doorAnnUntil=0,doorWarnT=0,lastTabDoorsAt=-1e9;
 function doorAnnBusy(){return nowMs()<doorAnnUntil;}
 function doorWarnOn(){
   if(typeof G==='undefined'||!G||G.phase!=='play')return false;
@@ -7854,7 +7859,7 @@ function preloadGuides(){if(guideReady)return;guideReady=true;
 const guideBufCache={};
 function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
   /* v1.9.8：戸締め放送は「呼んだ時点」で終了予定時刻を確保する（音声の読み込みに時間がかかっても、その間に戸閉してしまわない） */
-  if(kind==='tab_doors'){doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
+  if(kind==='tab_doors'){lastTabDoorsAt=nowMs();doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
   try{initAudio();
     if(AC){
       if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
@@ -7928,6 +7933,75 @@ function guideKindFor(key, leftSt) {
   return null;
 }
 window.__playGuide=playGuide;window.__preloadGuides=preloadGuides;
+
+/* ================= v2.9.1：車掌の車外放送（ホーム向け） =================
+   ・車掌モードの「📢 放送」→「📣 車外放送」タブのボタンで、ホーム向けの定型放送を流す
+   ・自動車外放送ON（初期ON）のとき、戸開のあと・戸閉の前・発車前に自動で流す
+   ・乗降促進メロディや戸締め放送と重ならないよう、直前に「ドアが閉まります」を鳴らしていたら省く */
+const CO_OUT={
+  arrive:{key:'out_arrive',tag:'到着案内（まもなく参ります）'},
+  doorOpen:{key:'out_door_open',tag:'ドアが開きます'},
+  kakekomi:{key:'out_kakekomi',tag:'かけこみ乗車はおやめください'},
+  depart:{key:'out_depart',tag:'まもなく発車します'}
+};
+let CO_OUTAUTO=(()=>{try{return localStorage.getItem('td_co_out')!=='0';}catch(e){return true;}})();
+let coOutFlag='',coOutClosing=false;
+function coOutAutoOn(){return !!(CO_OUTAUTO&&typeof G!=='undefined'&&G&&G.crew==='twoC'&&G.phase==='play'&&!PAX);}
+/* ホーム向けに鳴らす：乗務員室では窓越しに小さく・こもって、ホームに出ていれば近距離でそのまま聞こえる */
+function coOutPlay(kind){
+  const src=GUIDE_URI[kind];if(!src)return;
+  if(typeof G!=='undefined'&&G&&G.sound===false)return;
+  if(typeof PAX!=='undefined'&&PAX)return;
+  try{initAudio();}catch(e){}
+  if(!AC)return;
+  if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
+  let sealed=false;try{sealed=listenerSealed();}catch(e){}
+  let dist=0;try{
+    const o=(TK[G.key]&&typeof TK[G.key].off==='function')?TK[G.key].off(G.s):0;
+    const pos=offsG(G.s,o,1.5);const cw=camera.getWorldPosition(new THREE.Vector3());dist=pos.distanceTo(cw);
+  }catch(e){}
+  const near=clamp(1-Math.pow(Math.max(0,dist-14)/240,2),0.18,1);
+  const vol=Math.max(0.08,Math.min(1.2,(sealed?0.5:0.95)*near));
+  const dest=AC.destination;   /* 案内放送と同じ出口（masterのブーストを受けない） */
+  loadAnnBuffer(src).then(buf=>{try{
+    const s=AC.createBufferSource(),g=AC.createGain(),lp=AC.createBiquadFilter();
+    g.gain.value=vol;lp.type='lowpass';lp.frequency.value=sealed?3400:18000;
+    s.buffer=buf;s.connect(lp);lp.connect(g);g.connect(dest);s.start();
+  }catch(e){}}).catch(()=>{});
+  /* 他のプレイヤーにも、この列車の位置から聞こえる音量で届ける */
+  if(typeof broadcastEvent==='function'){try{broadcastEvent('promoVoice',{file:src});}catch(e){}}
+}
+function coOutSay(kind){
+  if(typeof G==='undefined'||!G||G.phase!=='play'||G.crew!=='twoC')return;
+  const d=CO_OUT[kind];if(!d)return;
+  coOutPlay(d.key);toast('📣 車外放送：'+d.tag,'info');
+}
+/* 自動車外放送：戸開のあと／戸閉の前／発車前 */
+function updCoOutAuto(){
+  if(!coOutAutoOn())return;
+  const D=G.door,open=(D.state==='open'||D.state==='opening');
+  if(open){
+    const k='o'+(G.atStation!==null?G.atStation:(G.depCheck!==null?G.depCheck:'-'));
+    if(coOutFlag!==k){coOutFlag=k;
+      setTimeout(()=>{try{if(!coOutAutoOn())return;if(!(G.door.state==='open'||G.door.state==='opening'))return;coOutPlay('out_door_open');}catch(e){}},900);}
+  }else if(D.state==='closed'&&G.depCheck!==null&&!G.condOK&&G.v===0){
+    const k='d'+G.depCheck;
+    if(coOutFlag!==k){coOutFlag=k;
+      setTimeout(()=>{try{if(!coOutAutoOn())return;if(G.depCheck===null||G.v>0.1||G.door.state!=='closed'||G.condOK)return;coOutPlay('out_depart');}catch(e){}},1600);}
+  }
+}
+function updCoAutoBtn(){const b=document.getElementById('annOutAuto');if(!b)return;b.textContent=CO_OUTAUTO?'ON':'OFF';b.style.background=CO_OUTAUTO?'#16a34a':'#475569';}
+function toggleCoOutAuto(){CO_OUTAUTO=!CO_OUTAUTO;try{localStorage.setItem('td_co_out',CO_OUTAUTO?'1':'0');}catch(e){}updCoAutoBtn();toast(CO_OUTAUTO?'自動車外放送 ON':'自動車外放送 OFF',CO_OUTAUTO?'ok':'warn');}
+function setAnnTab(out){
+  const a=document.getElementById('annInGrid'),b=document.getElementById('annOutGrid');
+  if(a)a.style.display=out?'none':'grid';
+  if(b)b.style.display=out?'grid':'none';
+  const ti=document.getElementById('annTabIn'),to=document.getElementById('annTabOut');
+  if(ti){ti.style.background=out?'#0b1730':'#2563eb';ti.style.color=out?'#93c5fd':'#fff';}
+  if(to){to.style.background=out?'#2563eb':'#0b1730';to.style.color=out?'#fff':'#93c5fd';}
+  updCoAutoBtn();
+}
+window.__CO_OUT={play:coOutPlay,say:coOutSay,autoOn:coOutAutoOn,get auto(){return CO_OUTAUTO;}};
 
 /* 放送（読み上げ）中も周りの音が小さくならないように：iOSは読み上げ中に他の音を自動で下げるため、その間だけ全体を持ち上げる */
 const IS_IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -8897,10 +8971,27 @@ function closeDoor(local,sys){if(G.crew==='twoD'&&!sys){toast('ツーマン運�
   if(G.phase!=='play')return;const D=G.door;
   if(D.state==='closed'||D.state==='closing')return;
   if(D.local!==local){toast('そちら側の扉は開いていません','warn');return;}
+  const wasPromo=!!G.promoLoop;
   if(G.promoLoop)stopPromoLoop(true);
   if(doorBlocked()){G.noBoard=true;const jam=jamCount()>0;if(jam)pushInAllJams();
     if(!G.closeWait){G.closeWait={t:0};toast(jam?'満員：お客さまを押し込み中…乗り終わり次第閉めます':'乗車が終わり次第閉めます','warn');say('扉に人がいます。','drv');}
     return;}
+  /* v2.9.1：自動車外放送ONなら、戸閉の前にホーム向けの「ドアが閉まります」を鳴らしてから閉める。
+     乗降促進の戸締め放送を直前（6秒以内）に鳴らしているときは重ねない */
+  if(!wasPromo&&G.crew==='twoC'&&coOutAutoOn()){
+    const since=nowMs()-lastTabDoorsAt;
+    if(!(since>=0&&since<6000)){
+      if(coOutClosing)return;
+      coOutClosing=true;coOutPlay('guide_tab_doors');toast('📣 車外放送「ドアが閉まります」→ 戸閉します','info');
+      setTimeout(()=>{coOutClosing=false;try{
+        if(G.phase!=='play')return;const D2=G.door;
+        if(D2.state!=='open'&&D2.state!=='opening')return;
+        if(doorBlocked()){G.noBoard=true;const jam2=jamCount()>0;if(jam2)pushInAllJams();G.closeWait={t:0};toast(jam2?'満員：お客さまを押し込み中…乗り終わり次第閉めます':'乗車が終わり次第閉めます','warn');return;}
+        startClosing();
+      }catch(e){}},2400);
+      return;
+    }
+  }
   startClosing();
 }
 /* 発車メロディ・乗降促進の「曲・音色」を1か所で決める。
@@ -9527,7 +9618,7 @@ function nearMeloBox(){return OWNOLD&&G.walkOn&&!PAX&&W.st&&Math.abs(sdiff(W.s,G
 function buzzer(){if(!AC)return;const t=AC.currentTime;for(const [a,d] of [[0,0.55],[0.75,0.3]]){const o=AC.createOscillator();o.type='square';o.frequency.value=440;const g=AC.createGain();g.gain.setValueAtTime(0,t+a);g.gain.linearRampToValueAtTime(0.18,t+a+0.01);g.gain.setValueAtTime(0.18,t+a+d);g.gain.linearRampToValueAtTime(0,t+a+d+0.02);const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=1600;o.connect(f);f.connect(g);g.connect(master);o.start(t+a);o.stop(t+a+d+0.05);}}
 function giveSignal(){if(G.condOK)return;G.condOK=true;buzzer();toast(G.crew==='twoC'?'運転士へ発車合図を送りました（ブー）':'車掌から発車合図（ブー）','ok');}
 function updCrew(dt){if(G.phase!=='play'||!G.twoMan)return;const D=G.door;if(G.v>3)G.condOK=false;
-  if(G.crew==='twoC'){updCondUI();return;}
+  if(G.crew==='twoC'){try{updCoOutAuto();}catch(e){}updCondUI();return;}
   G.cT=(G.cT||0)+dt; /* 自動の車掌 */
   if(D.state==='closed'&&G.atStation===null&&G.depCheck===null&&G.v===0&&!G.ato){const d=stopDist(G.nv);if(d>-6.5&&d<17.9&&!sigStopped()){if(G.cPh!=='open'){G.cPh='open';G.cT=0;}if(G.cT>1.5){openDoor(localSide(stOf(G.nv)),true);G.cPh='';}}return;}
   if(D.state==='open'&&G.atStation!==null){
@@ -9554,7 +9645,7 @@ function updCrew(dt){if(G.phase!=='play'||!G.twoMan)return;const D=G.door;if(G.v
 /* 車掌でプレイ：最後尾の乗務員室に立つ。ボタン */
 function condBoxS(){return G.s-G.dir*(carsFor(G.key)*CARL-6);}
 function nearCondBox(){return G.crew==='twoC'&&G.walkOn&&W.st&&Math.abs(sdiff(W.s,condBoxS()))<9;}
-function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;ui.classList.toggle('hide',G.crew!=='twoC'||G.phase!=='play');if(G.crew!=='twoC')return;
+function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;ui.classList.toggle('hide',G.crew!=='twoC'||G.phase!=='play');if(G.crew!=='twoC'){const ap=document.getElementById('crewAnnPanel');if(ap)ap.classList.add('hide');return;}
   const D=G.door,b=id=>document.getElementById(id),open=D.state==='open'||D.state==='opening',stn=G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv,d=stopDist(G.nv);
   const atStop=G.v===0&&!sigStopped()&&(G.atStation!==null||G.depCheck!==null||(d>-6.5&&d<17.9));
   const vis=(id,on)=>{const e=b(id);if(e)e.style.display=on?'':'none';};
@@ -13448,8 +13539,12 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('crewItvClose',()=>{const p=document.getElementById('crewItvPanel');if(p)p.classList.add('hide');});
   on('cStaf',()=>{const p=document.getElementById('crewStafPanel');if(!p)return;const show=p.classList.contains('hide');p.classList.toggle('hide',!show);if(show)drawCrewStaf(true);});
   on('crewStafClose',()=>{const p=document.getElementById('crewStafPanel');if(p)p.classList.add('hide');});
-  on('cAnn',()=>{const p=document.getElementById('crewAnnPanel');if(p)p.classList.toggle('hide');});
+  on('cAnn',()=>{const p=document.getElementById('crewAnnPanel');if(p){const show=p.classList.contains('hide');p.classList.toggle('hide');if(show)setAnnTab(false);}});
   on('crewAnnClose',()=>{const p=document.getElementById('crewAnnPanel');if(p)p.classList.add('hide');});
+  on('annTabIn',()=>setAnnTab(false));on('annTabOut',()=>setAnnTab(true));
+  on('annOutBtn0',()=>coOutSay('arrive'));on('annOutBtn1',()=>coOutSay('doorOpen'));on('annOutBtn2',()=>coOutSay('kakekomi'));on('annOutBtn3',()=>coOutSay('depart'));
+  on('annOutAuto',()=>toggleCoOutAuto());
+  try{updCoAutoBtn();}catch(e){}
   for(let i=0;i<4;i++)on('annBtn'+i,()=>{broadcast(i);});
   on('itvOpenBtn',()=>{const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);openDoor(localSide(st));});
   on('itvCloseBtn',()=>closeDoor(G.door.local));
@@ -15973,6 +16068,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 60,
+        date: '2026/12/11',
+        sender: '運転手30番さん',
+        q: '放送で車掌の時車外放送(自動放送やボタン)でできるようにして',
+        a: 'ご要望ありがとうございます！車掌モードで、ボタン操作と自動放送による「車外放送（ホーム向けの案内）」ができるように実装しました！\n車掌の「📢 放送」パネルに「📣 車外放送（ホーム）」タブを追加し、「到着案内」「ドアが開きます」「かけこみ注意」「まもなく発車」の4つをボタンで流せます。\n「自動車外放送」をONにしておくと（初期設定ON）、ドアを開けたとき・戸閉の前・発車前のタイミングで、ホーム向けの放送が自動で流れます。乗降促進メロディや戸締め放送と重ならないようにしています。\n車内放送・乗降促進・マイク放送と組み合わせてお楽しみください！'
+      },
       {
         id: 59,
         date: '2026/12/10',
