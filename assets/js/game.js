@@ -2746,6 +2746,13 @@ function occAt(s){s=mod(s,L);const r=[];if(!hasTrack(s)&&!BRANCH)return r;const 
   return r;}
 /* ================= renderer / scene ================= */
 const isMobileDevice = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+/* 低メモリ端末（iPhone/iPad＝WebKit）向けの省メモリ設定。
+   iPhone SE のようなメモリの少ない端末で「乗務を開始するとページが更新されてタイトルに戻る」
+   （Safari がメモリ不足でタブを読み込み直す）問題への対策。世界の見た目・機能は変えず、
+   見えていない所は走りながら作る・遠ざかったら片付ける、という作り方だけを切り替える。 */
+const LOWMEM = /iPhone|iPad|iPod/.test(navigator.userAgent) || (()=>{try{return new URLSearchParams(location.search).get('lowmem')==='1';}catch(e){return false;}})();
+/* 動作確認用（開発・検証用）：URLに ?walk=1 を付けたときだけ、乗客モードで自動的に前へ歩く */
+const AUTOWALK = (()=>{try{return new URLSearchParams(location.search).get('walk')==='1';}catch(e){return false;}})();
 const renderer = new THREE.WebGLRenderer({
   antialias: !isMobileDevice,
   logarithmicDepthBuffer: false,
@@ -4696,9 +4703,22 @@ function ruralChunk(c,c0,rnd){ // countryside along the branch: fields, woods an
 }
 let chunkQueue=[];
 function updChunks(s,force){
+  /* force==='near'：いま見えている範囲だけを先に作る（低メモリ端末の起動時メモリ対策）。
+     残りは走りながら updChunks(s) が1フレームに1区画ずつ先回りして作る。 */
+  if(force==='near'){const pcn=chunkOf(s);for(let d=0;d<=3;d++)for(const q of (d?[pcn+d,pcn-d]:[pcn])){const c=mod(q,NCH);if(!CHUNKS[c].built)buildChunk(c);}return;}
   if(force){for(let c=0;c<NCH;c++){if(!CHUNKS[c].built)buildChunk(c);}return;}
   const pc=chunkOf(s);const want=[];for(let d=0;d<=6;d++){for(const q of d?[pc+d,pc-d]:[pc])want.push(mod(q,NCH));}
   for(const c of want){if(!CHUNKS[c].built){buildChunk(c);break;}}
+}
+/* 低メモリ端末：見えないほど遠い（7km以上）区画を解放して、走り続けてもメモリが増え続けないようにする。
+   戻ってきたときは updChunks が必要な区画を作り直す。 */
+let _unloadT=0;
+function unloadFarChunks(s,dt){
+  _unloadT-=(dt||0);if(_unloadT>0)return;_unloadT=0.6;
+  const pc=chunkOf(s);let n=0;
+  for(let c=0;c<NCH;c++){const ch=CHUNKS[c];if(!ch.built)continue;
+    let d=Math.abs(c-pc);if(d>NCH-d)d=NCH-d;
+    if(d>14){try{disposeChunk(c);}catch(e){}if(++n>=2)break;}}
 }
 /* ================= trains ================= */
 const doorTex=canvasTex(64,128,(x,w,h)=>{x.fillStyle='#b9bec4';x.fillRect(0,0,w,h);x.clearRect(12,10,40,50);x.strokeStyle='#8d9298';x.lineWidth=3;x.strokeRect(1,1,w-2,h-2);});
@@ -7407,7 +7427,10 @@ function releaseAiTr(a){
   if(!a.tr)return;
   if(a.insideSet)releaseInterior(a);
   a.tr.grp.visible=false;
-  (TR_POOL[a.key]||(TR_POOL[a.key]=[])).push(a.tr);
+  const tp=(TR_POOL[a.key]||(TR_POOL[a.key]=[]));
+  tp.push(a.tr);
+  /* 低メモリ端末：使い終わった車両を溜め込みすぎない（同じ種別に2編成まで残し、あとは片付ける） */
+  if(LOWMEM){while(tp.length>2){try{disposeTrain(tp.shift());}catch(e){}}}
   a.tr=null;
 }
 addCrew(followT,false);
@@ -7633,7 +7656,8 @@ window.handleAiPacket=(topic,ap)=>{
   }
 };
 let _aiInitCleared=false;
-function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
+let _acqBudget=0;
+function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONITOR;
   if(!BRANCH&&!MINI&&on){
     initSyncedAiTrains();
     if(!_aiInitCleared&&G.phase==='play'&&!PAX){_aiInitCleared=true;clearAiAroundPlayerSpawn();}
@@ -7644,8 +7668,13 @@ function updPools(dt){const on=G.phase==='play'||window.__DISP_MONITOR;
       const dist=Math.abs(sdiff(camS,a.s));
       const isRide=!!(RIDE&&RIDE.a===a);
       const isSel=dispSel===('ai:'+a.name);
-      if(!a.tr)acquireAiTr(a);
+      /* 画面に出る距離（2.6km）に入ってから車両モデルを作り、遠ざかったら片付ける。
+         以前は走っている全列車ぶん（環状線で最大60本）の車両をまとめて作っていて、
+         iPhone Safari ではメモリ不足でタブが読み込み直されてしまっていた。
+         1フレームに作るのは2本までにして、作るときの引っかかりも抑える。 */
+      if((dist<2600||isRide||isSel)&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
       a.vis=!!a.tr&&(dist<2600||isRide||isSel);
+      if(a.tr&&!a.vis&&dist>3400)releaseAiTr(a);
       aiRun(a,dt);
     }
     _aiSyncT+=dt;
@@ -11237,8 +11266,8 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.tabNextAnn=false;G.tabDepSwitched=false;G.tabAnnMode=null;G.tabDepAnnDone=false;G.tabSoonAnnDone=false;
   G.autoAnn = (typeof window !== 'undefined' && typeof window.__AUTO_ANN !== 'undefined') ? !!window.__AUTO_ANN : (()=>{try{return localStorage.getItem('td_auto_ann')!=='0';}catch(e){return true;}})();
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;setLook(ownTrain,G.key);if(G.depotRun||G.list||G.isTest||G.isExtra||G.isCharter||G.rsManual)drawOwnDest();
-  updChunks(G.s,true);
-  if(!BRANCH&&!MINI){initSyncedAiTrains();for(const k of ALLK)for(const a of POOL[k])if(a.state!=='off'&&!a.tr)acquireAiTr(a);}
+  updChunks(G.s,LOWMEM?'near':true);
+  if(!BRANCH&&!MINI)initSyncedAiTrains(); /* 他列車の車両モデルは、見える距離に入った列車だけ updPools が作る（起動時のメモリ対策） */
   try{if(typeof buildCabModel==='function')buildCabModel();}catch(e){}
   for(const p of active.slice())freePerson(p);for(const s2 of STATIONS){s2.sp={};s2.staff=null;for(const k in s2.wait)s2.wait[k].length=0;}
   if(!G.depotRun)spawnWait(st,G.key);updSpawns();
@@ -11480,7 +11509,7 @@ function exitWalk(){if(!G.walkOn)return;
   toast(turned?'反対側の運転室に入りました。発車メロディを鳴らして発車できます':'乗務員室に戻りました','ok');
 }
 function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownTrainWalk(dt);return;}
-  let mx=W.mv.x,my=W.mv.y;if(W.keys.KeyW||W.keys.ArrowUp)my+=1;if(W.keys.KeyS||W.keys.ArrowDown)my-=1;if(W.keys.KeyA||W.keys.ArrowLeft)mx-=1;if(W.keys.KeyD||W.keys.ArrowRight)mx+=1;
+  let mx=W.mv.x,my=W.mv.y;if(AUTOWALK){mx=0;my=1;}if(W.keys.KeyW||W.keys.ArrowUp)my+=1;if(W.keys.KeyS||W.keys.ArrowDown)my-=1;if(W.keys.KeyA||W.keys.ArrowLeft)mx-=1;if(W.keys.KeyD||W.keys.ArrowRight)mx+=1;
   const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
   const sp=1.7*dt,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw),rx=Math.cos(W.yaw),rz=-Math.sin(W.yaw);
   const dx=(fx*my+rx*mx)*sp,dz=(fz*my+rz*mx)*sp,t=P(W.s)[2];
@@ -11573,17 +11602,25 @@ function updExitWalk(dt,dx,dz){
   const cur=exitPathAt(G,W.exU);
   const step=Math.hypot(ds,doo);
   /* 前へ歩いている間は階段の道なりに進む（折り返しの踊り場でも止まらない）。
-     視点は道の向きへゆっくり合わせる。自分で見回したいときは止めれば効かない。 */
+     進む向きは「いま向いている向き」で決め、視点は道なりへ十分な速さで合わせる。
+     （以前は視点が道なりに追いつかず、踊り場で進む向きの判定が途中で反転して、
+       前へ進んでいるのに戻る・操作が効かないように感じる不具合があった） */
   const tx=cur.ts*Math.sin(t)+cur.to*Math.cos(t),tz=-cur.ts*Math.cos(t)+cur.to*Math.sin(t);
   const ty=Math.atan2(-tx,-tz),df=wrapA(ty-W.yaw);
   const fwd=(W.keys.KeyW||W.keys.ArrowUp||W.mv.y>0.15),back=(W.keys.KeyS||W.keys.ArrowDown||W.mv.y<-0.15);
-  /* 階段の道なり方向（+1=下り）を、いま向いている向きから決める（上り下りどちらも止まらない） */
+  /* 階段の道なり方向（+1=下り／-1=上り）。向きがはっきり変わったときだけ反転させる（細かく反転しない） */
+  const face=Math.cos(df);
   let sgn=W.exSgn||1;
-  if(Math.abs(df)<1.2)sgn=1;else if(Math.abs(df)>1.9)sgn=-1;
+  if(face>0.45)sgn=1;else if(face<-0.45)sgn=-1;
   W.exSgn=sgn;
   let du=ds*cur.ts+doo*cur.to;
-  if(step>1e-5){if(fwd)du=sgn*step;else if(back)du=-sgn*step;}
-  if(fwd){const ty2=sgn>0?ty:wrapA(ty+Math.PI),df2=wrapA(ty2-W.yaw);W.yaw+=clamp(df2,-1.4*dt,1.4*dt);}
+  if(fwd)du=sgn*step;else if(back)du=-sgn*step;
+  if(fwd||back){
+    const ty2=sgn>0?ty:wrapA(ty+Math.PI),df2=wrapA(ty2-W.yaw);
+    /* 踊り場の折り返し（180°）でも視点が遅れないように、曲がりが大きいほど速く回す */
+    const turn=(Math.abs(df2)>0.7?3.4:2.2)*dt;
+    W.yaw+=clamp(df2,-turn,turn);
+  }
   const dl=ds*(-cur.to)+doo*cur.ts;
   W.exLat=clamp(W.exLat+dl,-0.62,0.62);
   const u=W.exU+du;
@@ -11691,7 +11728,7 @@ function paxPlace(st,pi,atStair){PX.plats=platformsOf(st);if(!PX.plats.length)PX
   W.o=clamp(atStair?so:(p.mid+0.6*(W.lo<p.mid?-1:1)),W.lo,W.hi);
   /* ホーム中央に確実に置く */
   if(Math.abs(W.o-p.mid)>Math.abs(p.rng[1]-p.rng[0])*0.45)W.o=p.mid;
-  W.yaw=-P(W.s)[2];W.pitch=0;G.s=W.s;updChunks(G.s,true);
+  W.yaw=-P(W.s)[2];W.pitch=0;G.s=W.s;updChunks(G.s,LOWMEM?'near':true);
   PX.inStair=false;PX.skipStair=true;
   paxWhere();
   /* カメラを即反映 */
@@ -11778,7 +11815,7 @@ function openPlatSel(){if(!W.st||RIDE)return;const st=W.st;PX.plats=platformsOf(
     const cur=i===PX.pi?'（現在）':'';
     btns.push([q.label+cur,()=>{paxPlace(st,i,true);toast(st.name+'　'+q.label,'ok');},i!==PX.pi]);
   });
-  btns.push(['キャンセル',()=>{PX.inStair=false;},false]);
+  btns.push(['キャンセル',()=>{PX.inStair=false;PX.skipStair=true;},false]);
   /* G.auto 中でも開けるよう openAsk を直接使わず独自ダイアログ */
   const box=document.getElementById('askBtns');box.innerHTML='';
   document.getElementById('askText').textContent=st.name+'　ホーム移動';
@@ -11786,16 +11823,19 @@ function openPlatSel(){if(!W.st||RIDE)return;const st=W.st;PX.plats=platformsOf(
   btns.forEach(([label,fn,pri])=>{const b=document.createElement('button');b.textContent=label;b.className=pri?'pri':'sec';
     b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();hideAsk();fn&&fn();});box.appendChild(b);});
   G.askOpen=true;askTimer=0;document.getElementById('ask').classList.remove('hide');PX.inStair=true;}
-function paxStairCheck(){if(!W.st||!PX.plats.length||RIDE)return;const st=W.st,p=PX.plats[PX.pi];if(!p)return;
+function paxStairCheck(){if(!W.st||!PX.plats.length||RIDE||W.area!=='plat')return;const st=W.st,p=PX.plats[PX.pi];if(!p)return;
   const sb=st.s-75;
-  /* 階段付近：ホーム幅全体を判定（駅によって階段位置が違うため） */
-  const inZ=Math.abs(sdiff(W.s,sb))<9&&W.o>=p.rng[0]-0.8&&W.o<=p.rng[1]+0.8;
+  /* 案内は「階段の入口」に入ったときだけ（線路方向±9m・階段口のまわり）。
+     以前はホーム幅全体で判定していたため、階段の前を歩いて通るだけで毎回ダイアログが出て、
+     その間は歩く操作が止まってしまい「操作が変」と感じる原因になっていた。 */
+  const so=(p.stairO!=null?p.stairO:p.mid);
+  const inZ=Math.abs(sdiff(W.s,sb))<9&&Math.abs(W.o-so)<3.6&&W.o>=p.rng[0]-0.8&&W.o<=p.rng[1]+0.8;
   if(!inZ){if(!G.askOpen)PX.inStair=false;PX.skipStair=false;return;}
   if(PX.skipStair||PX.inStair||G.askOpen)return;
   PX.inStair=true;const btns=[];
   PX.plats.forEach((q,i)=>{if(i!==PX.pi)btns.push([q.label,()=>{paxPlace(st,i,true);toast(st.name+'　'+q.label,'info');},true]);});
-  btns.push(['別の駅へ移動',()=>{W.s=sb+(W.s>sb?8:-8);PX.inStair=false;PX.skipStair=true;openPaxSel();},false]);
-  btns.push(['もどる',()=>{W.s=sb+(W.s>sb?8:-8);PX.inStair=false;PX.skipStair=true;},false]);
+  btns.push(['別の駅へ移動',()=>{PX.inStair=false;PX.skipStair=true;openPaxSel();},false]);
+  btns.push(['もどる',()=>{PX.inStair=false;PX.skipStair=true;},false]);
   openAsk('階段（'+st.name+'）',PX.plats.length>1?'どのホームへ行きますか？':'別の駅へ移動できます',btns,0);}
 _on(document.getElementById('paxStation'),'click',()=>openPaxSel());
 /* 改札口・コンコースへの入退場ボタン（ホーム見学中に表示） */
@@ -11813,7 +11853,7 @@ _on(document.getElementById('paxStation'),'click',()=>openPaxSel());
     else if(W.area==='exit'||W.area==='street')backToConcourse();});}
 _on(document.getElementById('paxPlat'),'click',()=>openPlatSel());
 _on(document.getElementById('paxQuit'),'click',()=>location.href=location.pathname);
-_on(document.getElementById('paxClose'),'click',()=>{document.getElementById('paxSel').classList.add('hide');PX.inStair=false;});
+_on(document.getElementById('paxClose'),'click',()=>{document.getElementById('paxSel').classList.add('hide');PX.inStair=false;PX.skipStair=true;});
 /* ================= riding a train in passenger mode ================= */
 function nearTrainDoor(){if(!PAX||RIDE||!W.st||!PX.plats.length)return null;const plat=PX.plats[PX.pi];if(!plat)return null;
   const trainList=[...OT];
@@ -12891,7 +12931,9 @@ function update(dt,now){
       recordDrivingProgress((curSpd / 3600) * dt, dt);
     }
   }else setDoors(ownTrain,G.door.side,G.door.frac);
-  updChunks((window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null)?window.__DISP.focusS:(G.walkOn?W.s:G.s));spT+=dt;if(spT>0.5){spT=0;updSpawns();}
+  updChunks((window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null)?window.__DISP.focusS:(G.walkOn?W.s:G.s));
+  if(LOWMEM&&!(window.__DISP&&window.__DISP.on))try{unloadFarChunks(G.walkOn?W.s:G.s,dt);}catch(e){}
+  spT+=dt;if(spT>0.5){spT=0;updSpawns();}
   updPeople(dt);updWander(dt);updPools(dt);updFT(dt);updShin(dt);updCity(dt);updCrossings(dt);updHomeDoors(dt);updWeather(dt);updConditionFx(dt);
   sigT+=dt;if(sigT>0.2){sigT=0;updSignals();const dv=Math.abs(sdiff(G.s,(DEPOT.a+DEPOT.b)/2))<2200;depotTrains.forEach(t=>t.grp.visible=dv);}
   if(MINI&&miniHold()){G._miniWaitT=(G._miniWaitT||0)+dt;}else{G._miniWaitT=0;}
@@ -16107,6 +16149,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 62,
+        date: '2026/12/12',
+        sender: 'すじこさん',
+        q: '階段であまり操作が変になるのですが、これバグですか?',
+        a: 'ご報告ありがとうございます！バグでした。出口の階段で、折り返しの踊り場（階段がくるっと曲がるところ）に差しかかると、進む向きの判定が視点の遅れで途中から反転してしまい、前へ進んでいるのに戻ってしまう・操作が効かないように感じる状態になっていました。\n踊り場でも向きが反転しないようにし、視点も階段の道なりへなめらかに合わせるよう修正しました。上り下りどちらも、曲がり角で止まらずに歩けます。\nあわせて、ホームの階段の前を歩いて通ったときにも「どのホームへ行きますか？」の画面が出て、その間は歩く操作が止まってしまうことがあったのも直しました（階段の入口に入ったときだけ出ます）。'
+      },
+      {
+        id: 61,
+        date: '2026/12/12',
+        sender: '元名無しの運転手さん',
+        q: 'iPhoneSE第三世代の者です。運転を開始しようとするとページが更新？されて、またメイン画面に戻ってしまいます。スマホが悪いのでしょうか？',
+        a: 'ご報告ありがとうございます！スマホの故障ではなかったはずです。原因は、乗務を開始するときに、走っているほかの列車ぶんや街の遠くの区画まで、一度にまとめて作っていたことでした。iPhone SE のようなメモリの少ない端末では、そこでSafariがタブを読み込み直してしまい、「ページが更新されてメイン画面（タイトル）に戻った」ように見えていました。\n今回、見えている範囲だけを作り、遠くの区画や遠ざかった列車は片付ける軽量化を入れました。iPhone SE でも乗務開始から走行まで遊べるようになっています。\nもし同じように戻ってしまうときは、Safariでほかのタブを閉じてから、もう一度お試しください。'
+      },
       {
         id: 60,
         date: '2026/12/11',
