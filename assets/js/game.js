@@ -6348,7 +6348,7 @@ function doorList(frontS,flip,gc,nc){const r=[];const G2=gc||[],NC=nc||NCAR;for(
 function doorCarOf(j,gc,nc){const G2=gc||[],NC=nc||NCAR;let n=0;for(let k=0;k<NC;k++){const c=(G2.indexOf(k)>=0?GDOORZ:DOORZ).length;if(j<n+c)return [k,(G2.indexOf(k)>=0?GDOORZ:DOORZ)[j-n]];n+=c;}return [NCAR-1,0];}
 /* 電車が着いてからドアが閉まり始めるまで */
 function trainArrivedAt(st,k){
-  if(!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey(G.key,st.s)===k&&G.door.state!=='closed'&&G.door.state!=='closing')return true;
+  if(!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey((B3&&G.trackKey)?G.trackKey:G.key,st.s)===k&&G.door.state!=='closed'&&G.door.state!=='closing')return true;
   for(const a of OT)if(a.key===k&&a.state==='dwell'&&a.stSt===st&&a.t>3.0)return true;
   if(IS_ONLINE && window.ONLINE_PLAYERS){
     for(const pid in ONLINE_PLAYERS){
@@ -9257,7 +9257,8 @@ function updHomeDoors(dt){
         for(const a of OT)if(a.key&&a.state==='dwell'&&(physKey(a.key,st.s)===baseK||platKey(st,a.key)===baseK)&&(a.stSt===st||Math.abs(sdiff(a.s,st.s+TK[a.key].so))<35)&&a.v<0.3&&Math.abs(sdiff(a.s,st.s+TK[a.key].so))<35)f=Math.max(f,a.frac);
       }
       if(!isShiomi || isSiding){
-        if(!PAX && (physKey(G.key,st.s)===baseK||platKey(st,G.key)===baseK)&&(G.atStation!==null&&stOf(G.atStation)===st)&&G.v<0.3&&Math.abs(sdiff(G.s,st.s+TK[G.key].so))<35)f=Math.max(f,G.door.frac);
+        const ownK=(B3&&G.trackKey)?G.trackKey:G.key, ownSo=(B3&&G.trackKey)?(G.dir>0?0:soFor(G.key)):(TK[G.key]?TK[G.key].so:0);
+        if(!PAX && (physKey(ownK,st.s)===baseK||platKey(st,ownK)===baseK)&&(G.atStation!==null&&stOf(G.atStation)===st)&&G.v<0.3&&Math.abs(sdiff(G.s,st.s+ownSo))<35)f=Math.max(f,G.door.frac);
         if(IS_ONLINE && window.ONLINE_PLAYERS){
           const curLine = (typeof CFG !== 'undefined' && CFG) ? CFG.id : 'loop';
           const nowReal = Date.now();
@@ -9335,7 +9336,8 @@ function updHomeDoors(dt){
               }
             }
             if(!isShiomi || isSiding){
-              if(!PAX && G.phase==='play' && hdKeys.includes(G.key)){
+              const ownK=(B3&&G.trackKey)?G.trackKey:G.key;
+              if(!PAX && G.phase==='play' && hdKeys.includes(ownK)){
                 const atSt=(G.atStation!==null&&stOf(G.atStation)===st&&G.v<0.35);
                 const cl=atSt && (!!G.promoOn || (typeof doorWarnOn==='function'&&doorWarnOn()) || G.door.state==='closing');
                 checkTrain(G.s,G.v,G.key,atSt,cl,true);
