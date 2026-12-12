@@ -11509,7 +11509,7 @@ function exitWalk(){if(!G.walkOn)return;
   toast(turned?'反対側の運転室に入りました。発車メロディを鳴らして発車できます':'乗務員室に戻りました','ok');
 }
 function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownTrainWalk(dt);return;}
-  let mx=W.mv.x,my=W.mv.y;if(AUTOWALK){mx=0;my=1;}if(W.keys.KeyW||W.keys.ArrowUp)my+=1;if(W.keys.KeyS||W.keys.ArrowDown)my-=1;if(W.keys.KeyA||W.keys.ArrowLeft)mx-=1;if(W.keys.KeyD||W.keys.ArrowRight)mx+=1;
+  let mx=W.mv.x,my=W.mv.y;if(AUTOWALK){W.mv.x=0;W.mv.y=1;mx=0;my=1;}if(W.keys.KeyW||W.keys.ArrowUp)my+=1;if(W.keys.KeyS||W.keys.ArrowDown)my-=1;if(W.keys.KeyA||W.keys.ArrowLeft)mx-=1;if(W.keys.KeyD||W.keys.ArrowRight)mx+=1;
   const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m;}
   const sp=1.7*dt,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw),rx=Math.cos(W.yaw),rz=-Math.sin(W.yaw);
   const dx=(fx*my+rx*mx)*sp,dz=(fz*my+rz*mx)*sp,t=P(W.s)[2];
@@ -11621,8 +11621,9 @@ function updExitWalk(dt,dx,dz){
     const turn=(Math.abs(df2)>0.7?3.4:2.2)*dt;
     W.yaw+=clamp(df2,-turn,turn);
   }
+  /* 前後へ歩いているときは道なりに進むので、横方向には流れない（手すり側へ寄り続けない） */
   const dl=ds*(-cur.to)+doo*cur.ts;
-  W.exLat=clamp(W.exLat+dl,-0.62,0.62);
+  if(!(fwd||back))W.exLat=clamp(W.exLat+dl,-0.62,0.62);
   const u=W.exU+du;
   if(u<0.12){backToConcourse();return;}
   if(u>G.total-0.12){enterStreetFromExit();return;}
