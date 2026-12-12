@@ -11830,7 +11830,7 @@ function paxStairCheck(){if(!W.st||!PX.plats.length||RIDE||W.area!=='plat')retur
      以前はホーム幅全体で判定していたため、階段の前を歩いて通るだけで毎回ダイアログが出て、
      その間は歩く操作が止まってしまい「操作が変」と感じる原因になっていた。 */
   const so=(p.stairO!=null?p.stairO:p.mid);
-  const inZ=Math.abs(sdiff(W.s,sb))<9&&Math.abs(W.o-so)<3.6&&W.o>=p.rng[0]-0.8&&W.o<=p.rng[1]+0.8;
+  const inZ=Math.abs(sdiff(W.s,sb))<9&&Math.abs(W.o-so)<1.8&&W.o>=p.rng[0]-0.8&&W.o<=p.rng[1]+0.8;
   if(!inZ){if(!G.askOpen)PX.inStair=false;PX.skipStair=false;return;}
   if(PX.skipStair||PX.inStair||G.askOpen)return;
   PX.inStair=true;const btns=[];
