@@ -3403,7 +3403,7 @@ function addRoofBox(target,s0,s1,o0,o1,y0,y1){
 }
 /* v2.7.0：ホーム什器（ベンチ・自販機・分別ゴミ箱・ITVカメラ・SOS箱）
    関東の駅のホームにある設備を、既存の当たり判定に影響しない奥側・柱まわりへ配置する。 */
-function platFurniture(c,st,e,wd,s0,s1){
+function platFurniture(c,st,e,wd,s0,s1,dir){
   const sA=s0+10,sB=s1-8,LL=sB-sA;if(LL<26)return;
   const stairS=st?st.s-75:1e9,far=wd-1.15;
   const ok=s=>s>sA&&s<sB&&Math.abs(sdiff(s,stairS))>7;
@@ -3412,6 +3412,7 @@ function platFurniture(c,st,e,wd,s0,s1){
     inst(c,'bench',s,e(far),PH+0.44,0.52,0.07,2.0);
     inst(c,'bench',s,e(far+0.27),PH+0.70,0.06,0.42,2.0);
     for(const d of [-0.78,0.78])inst(c,'benchLeg',s+d,e(far),PH+0.21,0.46,0.42,0.07);
+    if(st&&st.s!=null&&Math.abs(sdiff(s,st.s))<250){st.benches=st.benches||[];const bo=e(far)(s);if(!st.benches.some(b=>Math.abs(b.s-s)<0.5&&Math.abs(b.o-bo)<0.5))st.benches.push({s,o:bo,dir:-(dir||1),ug:false});}
     inst(c,'bin',s+3.4,e(far-0.05),PH+0.42,0.55,0.84,0.55);
     inst(c,'cctv',s-2.2,e(far+0.1),PH+3.25,0.15,0.15,0.34);
     inst(c,'sos',s+1.1,e(far+0.06),PH+1.12,0.32,0.5,0.16);
@@ -3439,7 +3440,7 @@ function platform(c,s0,s1,edge,dir,wd,opts){
   fenceRun(c,s0+0.3,s1-0.3,e(wd-0.12));                                  // 向かいにホームがない側（ホームの裏）
   const st=CUR_ST,qEnd=(st&&BRANCH&&st.cls==='Q')?1.0:0.25,qFo=(st&&BRANCH&&st.cls==='Q')?0.62:0.15;
   fenceAcross(c,s0+qEnd,e(qFo),e(wd-qFo));fenceAcross(c,s1-qEnd,e(qFo),e(wd-qFo)); // ホームの端（Qは曲線で線路に突き出さないよう内側）
-  platFurniture(c,st,e,wd,s0,s1);
+  platFurniture(c,st,e,wd,s0,s1,dir);
   return e;
 }
 function islandPlat(c,s0,s1,eA,eB,roof){
@@ -3473,6 +3474,7 @@ function islandPlat(c,s0,s1,eA,eB,roof){
       inst(c,'bench',s,mid(0.28),PH+0.44,0.52,0.07,2.0);
       inst(c,'bench',s,mid(0),PH+0.72,0.06,0.44,2.0);
       for(const d of [-0.8,0.8]){inst(c,'benchLeg',s+d,mid(-0.28),PH+0.21,0.46,0.42,0.07);inst(c,'benchLeg',s+d,mid(0.28),PH+0.21,0.46,0.42,0.07);}
+      if(st&&st.s!=null&&Math.abs(sdiff(s,st.s))<250){st.benches=st.benches||[];const boL=mid(-0.28)(s),boR=mid(0.28)(s);if(!st.benches.some(b=>Math.abs(b.s-s)<0.5&&Math.abs(b.o-boL)<0.5))st.benches.push({s,o:boL,dir:-1,ug:false},{s,o:boR,dir:1,ug:false});}
       inst(c,'bin',s+3.4,mid(0.1),PH+0.42,0.55,0.84,0.55);
       inst(c,'cctv',s-2.2,mid(0),PH+3.25,0.34,0.15,0.15);
       inst(c,'sos',s+1.1,mid(0),PH+1.12,0.16,0.5,0.32);}
@@ -4235,7 +4237,7 @@ for(const st of STATIONS){st.extra=[];if(!st.lines)continue;
 const KINDNAME={A:'普通',B:'普通',C:'快速',D:'快速',E:'快特',F:'快特',G:'特急',H:'特急'};
 function buildStation(st,c){
   CUR_ST=st;platTex();
-  st.roofs=[];CUR_ROOFS_TARGET=st.roofs;
+  st.roofs=[];st.benches=[];CUR_ROOFS_TARGET=st.roofs;
   const i=st.i,s0=st.s-PBof(st),s1=st.s+PF,prevN=STATIONS[(i+NST-1)%NST].name,nextN=STATIONS[(i+1)%NST].name,sb=st.s-75;
   const pv=BRANCH&&i===0?'':prevN,nx=BRANCH&&i===NST-1?'':nextN;
   const ys=Yat(st.s),elev=ys>5,under=ys<-5,roof=!under;st.elev=elev;st.under=under;const stairH=elev?3.0:under?5.6:6.3;
@@ -4427,7 +4429,7 @@ function buildLtdStation(st,c){
     ltdStrip(c,s0,s1,6,[[edgeOut,D],[edgeOut,y],[edgeIn,y],[edgeIn,D]],'plat');
     ltdStrip(c,s0,s1,6,[[edgeIn+(edgeIn<0?-0.45:0.15),y+0.02],[edgeIn+(edgeIn<0?-0.15:0.45),y+0.02]],'tactile'); /* 黄色い点字ブロック */
     const om=(o0+o1)/2;
-    for(let s2=s0+14;s2<s1-14;s2+=26){const b=new THREE.Mesh(boxGeo(0.9,0.45,3.2),tile);b.position.copy(offsG(s2,om+(o1>0?1.3:-1.3),y+0.22));b.rotation.y=-t;addTo(c,b);} /* ベンチ */
+    for(let s2=s0+14;s2<s1-14;s2+=26){const b=new THREE.Mesh(boxGeo(0.9,0.45,3.2),tile);b.position.copy(offsG(s2,om+(o1>0?1.3:-1.3),y+0.22));b.rotation.y=-t;addTo(c,b);st.benches=st.benches||[];st.benches.push({s:s2,o:om+(o1>0?1.3:-1.3),dir:o1>0?-1:1,ug:true});} /* ベンチ */
     /* 壁面の駅名サイン（等間隔に配置してホームのどこからでも見えるように） */
     const sgnMat=new THREE.MeshBasicMaterial({map:signTex(st,pv,nx,st.kana),side:DS});
     const ttMat=new THREE.MeshBasicMaterial({map:timetableTex(st,o1>0?1:-1,'特急'),side:DS});
@@ -5588,9 +5590,10 @@ function updAvatar(dt){if(!AVG||(!PAX&&G.crew!=='twoC'))return;const g=AVG,u=g.u
     }else if(G.walkOn){
       if(g.parent!==scene)scene.add(g);
       const _apw=window.__AV_POS;
-      if(_apw){g.position.copy(offsG(_apw.s,_apw.o,_apw.y));}
-      else{const isUgWalk=!BRANCH&&(G.key==='G'||G.key==='H');g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));}
-      g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');
+      const isUgWalk=!BRANCH&&(G.key==='G'||G.key==='H');
+      if(_apw){g.position.copy(offsG(_apw.s,_apw.o,_apw.y));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
+      else if(W.bench){g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH+0.44-0.84*g.scale.y):offs(W.s,W.o,PH+0.44-0.84*g.scale.y));const tb=P(W.s)[2];g.rotation.set(0,-tb+(W.bench.dir>0?-Math.PI/2:Math.PI/2),0);personPose(g,'sit');}
+      else{g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
       if(u.mode==='walk')u.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8.5+i*Math.PI)*0.5);
       g.visible=AV3P;
       if(AV3P){const back=2.8,up=0.55,fx=-Math.sin(W.yaw),fz=-Math.cos(W.yaw);camera.position.x-=fx*back;camera.position.z-=fz*back;camera.position.y+=up;camera.rotation.set(W.pitch-0.18,W.yaw,0);}
@@ -5607,9 +5610,10 @@ function updAvatar(dt){if(!AVG||(!PAX&&G.crew!=='twoC'))return;const g=AVG,u=g.u
     else{const fy=greenCar()?GFLOOR[RIDE.fl]:1.16;g.position.set(RIDE.lx,fy,RIDE.lz);g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}}
   else{if(g.parent!==scene)scene.add(g);
     const _ap=window.__AV_POS;
-    if(_ap){g.position.copy(offsG(_ap.s,_ap.o,_ap.y));}
-    else{const isUgPlat=!BRANCH&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'));g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));}
-    g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
+    const isUgPlat=!BRANCH&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'));
+    if(_ap){g.position.copy(offsG(_ap.s,_ap.o,_ap.y));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
+    else if(W.bench){g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH+0.44-0.84*g.scale.y):offs(W.s,W.o,PH+0.44-0.84*g.scale.y));const tb=P(W.s)[2];g.rotation.set(0,-tb+(W.bench.dir>0?-Math.PI/2:Math.PI/2),0);personPose(g,'sit');}
+    else{g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}}
   if(u.mode==='walk')u.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8.5+i*Math.PI)*0.5);
   g.visible=AV3P;
   if(AV3P){ /* 三人称：自分の後ろ斜め上から */
@@ -11367,7 +11371,25 @@ window.__openTransfer=openTransferPanel;
 /* ================= walking on the platform ================= */
 const HOLD_T=1.4;
 function canExit(){return G.phase==='play'&&G.v===0&&!G.walkOn&&(G.atStation!==null||(G.depCheck!==null&&Math.abs(stopDist(G.depCheck))<20));}
-const W={s:0,o:0,yaw:0,pitch:0,st:null,lo:0,hi:0,mv:{x:0,y:0},keys:{},ptr:new Map()};
+const W={s:0,o:0,yaw:0,pitch:0,st:null,lo:0,hi:0,bench:null,mv:{x:0,y:0},keys:{},ptr:new Map()};
+function benchNear(){
+  if(RIDE||W.area!=='plat'||W.bench||!W.st||!W.st.benches||!W.st.benches.length)return null;
+  const isUg=!BRANCH&&((!PAX&&(G.key==='G'||G.key==='H'))||(PAX&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'))));
+  let best=null,bd=1e9;
+  for(const b of W.st.benches){if(!!b.ug!==isUg)continue;const ds=Math.abs(sdiff(W.s,b.s)),doo=Math.abs(W.o-b.o);if(ds<1.65&&doo<1.35){const d=ds+doo;if(d<bd){bd=d;best=b;}}}
+  return best;
+}
+function sitBench(){
+  const b=benchNear();if(!b)return;
+  W.bench=b;W.s=clamp(W.s,b.s-0.65,b.s+0.65);W.o=b.o;
+  const t=P(W.s)[2];W.yaw=-t+(b.dir>0?-Math.PI/2:Math.PI/2);W.pitch=-0.05;
+  toast('ベンチに座りました（移動または「立つ」で立てます）','info');
+}
+function standBench(){
+  if(!W.bench)return;
+  const b=W.bench;W.bench=null;
+  W.o=clamp(b.o+b.dir*0.72,W.lo,W.hi);
+}
 function enterWalk(){if(!canExit())return;leanBack();const v=G.atStation!==null?G.atStation:G.depCheck,st=stOf(v),k=(B3&&G.trackKey)?G.trackKey:physKey(G.key,st.s),T=TK[k],isSh=!BRANCH&&st.i===0&&G.key!=='G'&&G.key!=='H',sd=isSh?-T.side(st):T.side(st),base=isSh?ownTrackOff(k,st.s):T.off(st.s);
   const [lo,hi]=platRange(st,k);W.lo=lo+0.35;W.hi=hi-0.35;W.st=st;W.area='plat';W.s=G.crew==='twoC'?condBoxS()+G.dir*3:G.s-G.dir*4; /* 車掌は最後尾から出る */W.o=clamp(base+sd*2.7,W.lo,W.hi);
   const t=P(W.s)[2],fx=-sd*Math.cos(t)-G.dir*Math.sin(t)*0.8,fz=-sd*Math.sin(t)+G.dir*Math.cos(t)*0.8;W.yaw=Math.atan2(-fx,-fz);W.pitch=0;
@@ -11430,7 +11452,7 @@ function exitWalk(){if(!G.walkOn)return;
     toast('電車が走行中です。停車してから運転室へ戻れます','warn');return;
   }
   const wasPlat=G.walkArea==='plat',wS=W.s;
-  G.walkOn=false;G.walkArea=null;if(camera.parent)camera.parent.remove(camera);rig.add(camera);camera.layers.disable(1);camera.layers.enable(2);camera.position.copy(EYE_L.p);G.lookY=0;G.lookP=0;
+  G.walkOn=false;G.walkArea=null;W.bench=null;if(camera.parent)camera.parent.remove(camera);rig.add(camera);camera.layers.disable(1);camera.layers.enable(2);camera.position.copy(EYE_L.p);G.lookY=0;G.lookP=0;
   document.getElementById('walkUI').classList.add('hide');W.ptr.clear();W.mv.x=W.mv.y=0;
   /* 終点・2面4線駅の折り返し：反対側の先頭車両の運転室の近くで長押し → 折り返して反対の運転室へ */
   let turned=false;
@@ -11459,28 +11481,32 @@ function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownT
   if(W.area==='exit'){W.moving=m>0.1;updExitWalk(dt,dx,dz);return;}
   if(W.area==='street'){W.moving=m>0.1;updStreetWalk(dt,dx,dz);return;}
   if(BUSV.grp&&BUSV.grp.visible)BUSV.grp.visible=false;   /* v2.6.9：街歩き以外では駅前のバスを隠す */
-  W.s+=dx*Math.sin(t)-dz*Math.cos(t);W.o+=dx*Math.cos(t)+dz*Math.sin(t);
-  const rawS=W.s,rawO=W.o;
-  if(W.area==='conc'){
-    const C=concourseGeom(W.st),B=(W.st.concY!=null?W.st.concY:CONC_Y),EG=exitPathGeom(W.st);
-    const inDoor=Math.abs(W.s-EG.doorS)<1.15;
-    W.s=clamp(W.s,C.sc-21,C.sc+21);W.o=clamp(W.o,inDoor?EG.wallO+0.45:C.o1+1.4,C.o0-1.0);
-    /* 出口の扉へ歩いて入ったら階段エリアへ（そのまま階段を下りられる） */
-    if(inDoor&&W.o<=EG.wallO+0.5&&performance.now()>(W.exCool||0)){enterExitWalk(0.55);return;}
-    const bob=m>0.1?Math.sin(performance.now()*0.012)*0.025:0;
-    if(PAX)G.s=W.s;
-    window.__AV_POS={s:W.s,o:W.o,y:B};
-    if(PAX||G.crew==='twoC')updAvatar(dt);
-    camera.position.copy(offsG(W.s,W.o,B+1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);return;
+  if(W.bench&&(Math.abs(mx)>0.6||Math.abs(my)>0.6))standBench();
+  if(!W.bench){
+    W.s+=dx*Math.sin(t)-dz*Math.cos(t);W.o+=dx*Math.cos(t)+dz*Math.sin(t);
+    const rawS=W.s,rawO=W.o;
+    if(W.area==='conc'){
+      const C=concourseGeom(W.st),B=(W.st.concY!=null?W.st.concY:CONC_Y),EG=exitPathGeom(W.st);
+      const inDoor=Math.abs(W.s-EG.doorS)<1.15;
+      W.s=clamp(W.s,C.sc-21,C.sc+21);W.o=clamp(W.o,inDoor?EG.wallO+0.45:C.o1+1.4,C.o0-1.0);
+      /* 出口の扉へ歩いて入ったら階段エリアへ（そのまま階段を下りられる） */
+      if(inDoor&&W.o<=EG.wallO+0.5&&performance.now()>(W.exCool||0)){enterExitWalk(0.55);return;}
+      const bob=m>0.1?Math.sin(performance.now()*0.012)*0.025:0;
+      if(PAX)G.s=W.s;
+      window.__AV_POS={s:W.s,o:W.o,y:B};
+      if(PAX||G.crew==='twoC')updAvatar(dt);
+      camera.position.copy(offsG(W.s,W.o,B+1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);return;
+    }
+    window.__AV_POS=null;
+    W.area='plat';W.s=clamp(W.s,W.st.s-PBof(W.st)+2,W.st.s+PF-2);W.o=clamp(W.o,W.lo,W.hi);applyHDPlayer(W);applyFencePlayer(W);
+    if(PAX&&m>0.1&&paxWalkIn(rawS,rawO))return; /* 開いたドアへ歩くとそのまま乗車 */
+    if(PAX)walkBump();
+    if(PAX){G.s=W.s;paxStairCheck();}
   }
-  window.__AV_POS=null;
-  W.area='plat';W.s=clamp(W.s,W.st.s-PBof(W.st)+2,W.st.s+PF-2);W.o=clamp(W.o,W.lo,W.hi);applyHDPlayer(W);applyFencePlayer(W);
-  if(PAX&&m>0.1&&paxWalkIn(rawS,rawO))return; /* 開いたドアへ歩くとそのまま乗車 */
-  if(PAX)walkBump();
-  if(PAX){G.s=W.s;paxStairCheck();}
-  const bob=m>0.1?Math.sin(performance.now()*0.012)*0.025:0;
+  const bob=(!W.bench&&m>0.1)?Math.sin(performance.now()*0.012)*0.025:0;
   const isUgWalk=!BRANCH&&((!PAX&&(G.key==='G'||G.key==='H'))||(PAX&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'))));
-  camera.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH+(PAX?paxEye():1.55)+bob):offs(W.s,W.o,PH+(PAX?paxEye():1.55)+bob));camera.rotation.set(W.pitch,W.yaw,0);if(PAX||G.crew==='twoC')updAvatar(dt);}
+  const eyeH=W.bench?(PH+0.44+0.72*((PAX?paxEye():1.55)/1.55)):(PH+(PAX?paxEye():1.55)+bob);
+  camera.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+eyeH):offs(W.s,W.o,eyeH));camera.rotation.set(W.pitch,W.yaw,0);if(PAX||G.crew==='twoC')updAvatar(dt);}
 
 /* ================= 駅の出口階段・駅前広場の歩行（v2.5.3） ================= */
 function setWalkAreaUI(){
@@ -11652,7 +11678,7 @@ function platformsOf(st){const out=[],s=st.s-62;
 function paxWhere(){const p=PX.plats[PX.pi];if(!p)return;document.getElementById('paxWhere').innerHTML='<b>'+W.st.name+'</b>　'+p.label;}
 function paxPlace(st,pi,atStair){PX.plats=platformsOf(st);if(!PX.plats.length)PX.plats=[{label:'ホーム',keys:['A'],rng:[-6,6],mid:0,stairO:0}];
   PX.pi=clamp(pi|0,0,PX.plats.length-1);const p=PX.plats[PX.pi];
-  W.st=st;W.area='plat';W.lo=p.rng[0]+0.35;W.hi=p.rng[1]-0.35;if(W.lo>W.hi){const t=W.lo;W.lo=W.hi;W.hi=t;}
+  W.st=st;W.area='plat';W.bench=null;W.lo=p.rng[0]+0.35;W.hi=p.rng[1]-0.35;if(W.lo>W.hi){const t=W.lo;W.lo=W.hi;W.hi=t;}
   const so=(p.stairO!=null)?p.stairO:p.mid;
   W.s=atStair?st.s-75:st.s-40;
   W.o=clamp(atStair?so:(p.mid+0.6*(W.lo<p.mid?-1:1)),W.lo,W.hi);
@@ -12601,7 +12627,8 @@ function drawAds(){const x=ADS.x,W=512,H=274,now=performance.now()/1000;
     xmasFlake(x,12,7,5.5,'#eaf7f0',0.95);xmasFlake(x,W-12,7,5.5,'#eaf7f0',0.95);}
   ADS.tex.needsUpdate=true;}
 
-_on(document.getElementById('paxSit'),'click',()=>{if(RIDE&&RIDE.seat!=null)standUp();else sitDown();});
+_on(document.getElementById('paxSit'),'click',()=>{if(RIDE&&RIDE.seat!=null)standUp();else if(RIDE)sitDown();else if(W.bench)standBench();else sitBench();});
+_on(document.getElementById('benchSitBtn'),'click',()=>{if(W.bench)standBench();else sitBench();});
 function goFloor(f){if(!RIDE)return;standUp();RIDE.fl=f;RIDE.lz=f==='deck'?(RIDE.lz>=0?6.3:-6.3):(RIDE.lz>=0?4.6:-4.6);RIDE.lx=f==='up'?-0.4:f==='down'?0.4:0.2;
   toast(f==='up'?'2階へ上がりました':f==='down'?'1階へ下りました':'デッキに出ました','ok');}
 _on(document.getElementById('paxUp'),'click',()=>goFloor(RIDE&&RIDE.fl==='deck'?'up':'deck'));
@@ -12888,8 +12915,9 @@ function update(dt,now){
 }
     document.getElementById('paxStation').classList.toggle('hide',!!RIDE);
     {const cb=document.getElementById('concBtn');if(cb){cb.classList.toggle('hide',!!RIDE);cb.textContent=W.area==='conc'?'🚪 ホームに戻る':'🚪 改札口へ';}}document.getElementById('paxPlat').classList.toggle('hide',!!RIDE||!PX.plats||PX.plats.length<2);
-    const sb=document.getElementById('paxSit'),sitting=!!(RIDE&&RIDE.seat!=null),canSit=!!(RIDE&&seatNear()!=null);
+    const sb=document.getElementById('paxSit'),sitting=!!(RIDE&&RIDE.seat!=null)||!!W.bench,canSit=!!(RIDE&&seatNear()!=null)||!!(!RIDE&&benchNear()!=null);
     sb.classList.toggle('hide',!(canSit||sitting));sb.textContent=sitting?'立つ':'座る';
+    {const bsb=document.getElementById('benchSitBtn');if(bsb)bsb.classList.add('hide');}
     const fac=nearFacility(),ub=document.getElementById('paxUse'),bb=document.getElementById('paxBack2');
     ub.classList.toggle('hide',!fac);if(fac)ub.textContent={gate:G.outside?'改札を入る':'改札を出る',toilet:'トイレを使う',kids:'こどもトイレを使う',shop:'売店で買う'}[fac];
     bb.classList.toggle('hide',W.area!=='conc');
@@ -12900,6 +12928,7 @@ function update(dt,now){
     st1.textContent=RIDE&&RIDE.fl==='deck'?'2階へ':'デッキへ';st2.textContent=RIDE&&RIDE.fl==='deck'?'1階へ':'デッキへ';
     if(STAFF&&!RIDE)document.getElementById('paxWhere').innerHTML='<b>'+W.st.name+'　駅員</b>　'+(W.area==='conc'?'コンコース':PX.plats[PX.pi]?PX.plats[PX.pi].label:'')+'　対応 '+staffScore+'件';
     else if(RIDE)document.getElementById('paxWhere').innerHTML='<b>'+(SVCLOOK[RIDE.a.key]?SVCLOOK[RIDE.a.key][1]:'列車')+(RIDE.a.p?'（'+escapeHtml(RIDE.a.p.name)+'運転士）':'')+'</b> '+(greenCar()?'グリーン車':(RIDE.k+1)+'号車')+(sitting?'　着席中':'')+'　'+(RIDE.a.state==='dwell'&&RIDE.a.stSt?RIDE.a.stSt.name+' 停車中':'走行中');}
+  if(!PAX){const bsb=document.getElementById('benchSitBtn');if(bsb){const showB=!!(G.walkOn&&G.walkArea==='plat'&&(W.bench||benchNear()));bsb.classList.toggle('hide',!showB);if(showB)bsb.textContent=W.bench?'🧍 立つ':'💺 座る';}}
   bellT+=dt;if(bellT>0.42){bellT=0;const bellS=PAX?(RIDE?RIDE.a.s:W.s):G.s;for(const cr of CROSS)if(cr.act&&Math.abs(sdiff(bellS,cr.s))<500)playAt(offsG(cr.s,0,2),bellSnd);}placeTrain(ownTrain,G.s,s=>ownTrackOff(G.key,s),TK[G.key].y);
   const near=stationNear(G.s),ls=near.s-60;stLights.forEach(l=>l.intensity=near.under?1.5:1.5*(G.stLit||0));stLights[0].position.copy(offs(ls,near.type==='side'?-4.5:offC(ls)/2,4.5));stLights[1].position.copy(offs(ls,near.type==='side'?sepB(ls)+4.5:sepB(ls)/2,4.5));
   const offF=s=>ownTrackOff(G.key,s),rs=CONDV?G.s-G.dir*(carsFor(G.key)*CARL-0.7):G.s,rd=CONDV?-G.dir:G.dir,rp=trackPt(rs,offF),rq=trackPt(rs+rd*2,offF);
