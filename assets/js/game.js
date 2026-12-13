@@ -7652,7 +7652,7 @@ window.handleAiPacket=(topic,ap)=>{
     }
     if(BRANCH){
       const activeNames=new Set(ap.trains.map(t=>t.n));
-      for(const a of OT){if(a&&a.state!=='off'&&!activeNames.has(a.name)&&!(RIDE&&RIDE.a===a))aiHide(a,0);}
+      for(const a of OT){if(a&&a.state!=='off'&&!activeNames.has(a.name)&&!(RIDE&&RIDE.a===a)&&!a.paxConn)aiHide(a,0);} /* v20261213c：駅で待つ乗客用の接続列車は残す */
     }
   }
 };
