@@ -5356,7 +5356,7 @@ function semiTickOwn(dt){
     const cand=[];for(let j=0;j<L.doors.length;j++)if(s.at[j]==null&&!(s.frac[j]>0.05))cand.push(j);
     if(cand.length){const j=cand[pickDoorNearStairs(cand.map(j2=>L.doors[j2]),st)];s.at[j]=s.el;s.opened++;s.next=s.el+2.6;try{doorOpenSnd();}catch(e){}}
   }
-  let mx=0;const keys={};for(const k in s.frac)keys[k]=1;for(const k in s.tgt)keys[k]=1;
+  let mx=0;const keys={};for(const k in s.frac)keys[k]=1;for(const k in s.tgt)keys[k]=1;for(const k in s.at)keys[k]=1;
   for(const k in keys){const j=+k;const cur=s.frac[j]||0;let nf;
     if(s.at[j]!=null)nf=clamp((s.el-s.at[j])/1.6,0,1);
     else if(s.tgt[j])nf=Math.min(1,cur+dt/1.6);
