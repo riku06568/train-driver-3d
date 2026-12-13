@@ -4575,7 +4575,7 @@ function cityHere(s){if(nearRiver(s,76)||!hasTrackish(s))return false;if(BRANCH&
 const TRAF={cars:[],peds:[],ready:false,t:0,TD:new THREE.Object3D()};TRAF.TD.rotation.order='YXZ';
 const CARC=[0xf2f2f2,0x1d1f23,0x8a9097,0xc8322b,0x2c4a7a,0xe8e2d0,0x3f5a45,0x6b6f78,0xd9b24a,0x7a2b3a].map(c=>new THREE.Color(c));
 const PEDTOP=[0x2f3b52,0x6b3a3a,0x3f5a45,0xc9c2b0,0x23262b,0xf2efe6,0x3a5f8a,0x8a3f5f,0xd9702b,0xe08cb0].map(c=>new THREE.Color(c)),PEDLEG=[0x2b2d33,0x1b2740,0x5a4a3a,0x3b5b8c,0x6b6f78].map(c=>new THREE.Color(c)),PEDSKIN=[0xe8c49a,0xe0b894,0xd6a87c,0xc59468].map(c=>new THREE.Color(c));
-function trafInit(){if(TRAF.ready)return;TRAF.ready=true;const MC=QMODE==='light'?60:QMODE==='heavy'?130:90,MP=QMODE==='light'?80:QMODE==='heavy'?200:130;TRAF.MC=MC;TRAF.MP=MP;
+function trafInit(){if(TRAF.ready)return;TRAF.ready=true;const MC0=QMODE==='light'?60:QMODE==='heavy'?130:90,MC=(!BRANCH&&!MINI)?Math.round(MC0*0.35):MC0,MP=QMODE==='light'?80:QMODE==='heavy'?200:130;TRAF.MC=MC;TRAF.MP=MP;
   const mk=(geo,mat,n)=>{const im=new THREE.InstancedMesh(geo,mat,n);im.frustumCulled=false;im.count=0;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(im);return im;};
   const white=new THREE.MeshLambertMaterial({color:0xffffff});
   TRAF.body=mk(new THREE.BoxGeometry(1.72,0.72,4.2),white,MC);TRAF.cab=mk(new THREE.BoxGeometry(1.52,0.58,2.1),new THREE.MeshPhongMaterial({color:0x1a222c,shininess:80,specular:0x667788}),MC);
@@ -4715,10 +4715,10 @@ function updChunks(s,force){
 let _unloadT=0;
 function unloadFarChunks(s,dt){
   _unloadT-=(dt||0);if(_unloadT>0)return;_unloadT=0.6;
-  const pc=chunkOf(s);let n=0;
+  const pc=chunkOf(s),maxD=(!BRANCH&&!MINI)?7:14;let n=0; /* 環状線は3.5km（7区画）超で解放して軽く保つ */
   for(let c=0;c<NCH;c++){const ch=CHUNKS[c];if(!ch.built)continue;
     let d=Math.abs(c-pc);if(d>NCH-d)d=NCH-d;
-    if(d>14){try{disposeChunk(c);}catch(e){}if(++n>=2)break;}}
+    if(d>maxD){try{disposeChunk(c);}catch(e){}if(++n>=2)break;}}
 }
 /* ================= trains ================= */
 const doorTex=canvasTex(64,128,(x,w,h)=>{x.fillStyle='#b9bec4';x.fillRect(0,0,w,h);x.clearRect(12,10,40,50);x.strokeStyle='#8d9298';x.lineWidth=3;x.strokeRect(1,1,w-2,h-2);});
@@ -5577,7 +5577,7 @@ const GREENFLAT=!!(SERVICES[SVC]&&SERVICES[SVC].kind==='exp');
 let ownTrain=buildTrain('普通',false,0x14935f,true,GREENCARS,OWNCARS,BRANCH?OWNOLD:undefined,GREENFLAT);ownTrain.grp.traverse(o=>o.layers.set(1));
 const cityTrains=[0,1,2,3].map(j=>buildTrain('',j%2===1,0x1f5fbf,false));
 const followT=buildTrain('普通',false,0x14935f,true,undefined,undefined,B3?false:undefined);
-const depotTrains=[];for(let j=1;j<DEPOT.n;j+=2){const tr=buildTrain('回送',false,[0x14935f,0xe8731e,0xc8322b][j%3],false);placeTrain(tr,DEPOT.b-40-(j%4)*30,yardOff(j));tr.lights.forEach(l=>l.visible=false);depotTrains.push(tr);}
+const depotTrains=[];for(let j=1;j<DEPOT.n;j+=4){const tr=buildTrain('回送',false,[0x14935f,0xe8731e,0xc8322b][j%3],false);placeTrain(tr,DEPOT.b-40-(j%4)*30,yardOff(j));tr.lights.forEach(l=>l.visible=false);depotTrains.push(tr);}
 /* shinkansen train (8 cars, streamlined nose) */
 function buildShinTrain(){const grp=new THREE.Group(),cars=[];const wm=new THREE.MeshPhongMaterial({color:0xf4f6f8,shininess:70}),bl=new THREE.MeshLambertMaterial({color:0x1f4fa0,side:DS}),gl=new THREE.MeshPhongMaterial({color:0x121820,shininess:90,side:DS});
   for(let k=0;k<8;k++){const g=new THREE.Group();g.rotation.order='YXZ';const len=k===0||k===7?27:25;
@@ -7946,9 +7946,10 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
          以前は走っている全列車ぶん（環状線で最大60本）の車両をまとめて作っていて、
          iPhone Safari ではメモリ不足でタブが読み込み直されてしまっていた。
          1フレームに作るのは2本までにして、作るときの引っかかりも抑える。 */
-      if((dist<2600||isRide||isSel)&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
-      a.vis=!!a.tr&&(dist<2600||isRide||isSel);
-      if(a.tr&&!a.vis&&dist>3400)releaseAiTr(a);
+      const aiShowDist=(!BRANCH&&!MINI)?1800:2600,aiRelDist=(!BRANCH&&!MINI)?2400:3400;
+      if((dist<aiShowDist||isRide||isSel)&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
+      a.vis=!!a.tr&&(dist<aiShowDist||isRide||isSel);
+      if(a.tr&&!a.vis&&dist>aiRelDist)releaseAiTr(a);
       aiRun(a,dt);
     }
     _aiSyncT+=dt;
@@ -13287,8 +13288,8 @@ function update(dt,now){
   if(MINI&&miniHold()){G._miniWaitT=(G._miniWaitT||0)+dt;}else{G._miniWaitT=0;}
   updRepeaters();
   ledT+=dt;if(ledT>0.5){ledT=0;updLEDs();} /* v2.5.1：駅の電光掲示板は2Hzに（1024×288の描画＋テクスチャ転送を半減） */
-  panT+=dt;if(panT>(semiLcdWait()?0.05:0.25)){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
-  adT+=dt;if(adT>0.09){adT=0;drawAds();}
+  panT+=dt;if(panT>(semiLcdWait()?((!BRANCH&&!MINI)?0.07:0.05):((!BRANCH&&!MINI)?0.38:0.25))){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
+  adT+=dt;if(adT>((!BRANCH&&!MINI)?0.13:0.09)){adT=0;drawAds();}
   if(G.promoLoop&&!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi'))stopPromoLoop(false);
   try{updLive();}catch(e){}
   updSideLEDs(dt);pbFlush();try{updTraffic(dt);}catch(e){console.error(e);}try{updSea(dt);}catch(e){console.error(e);}
@@ -13785,7 +13786,7 @@ const ms=monStation(),side=ms?localSide(ms):0;
          モニターを見ているとき（ズーム・ITV・見回し）だけ高頻度に更新し、正面を向いて運転して
          いる間は数フレームに1枚に落とす。駅が変わった直後は1枚ずつ順に全画面を撮り直す。 */
       if(window.__MONST!==ms){window.__MONST=ms;window.__MONC=0;}
-      const look=Math.abs(G.lookY||0),warm=(window.__MONC|0),per=zoomed?2:(look>0.5?5:14);
+      const look=Math.abs(G.lookY||0),warm=(window.__MONC|0),per=(!BRANCH&&!MINI)?(zoomed?3:(look>0.5?7:18)):(zoomed?2:(look>0.5?5:14));
       for(let q=0;q<4;q++){if(!MQ[q])continue;
         if(warm<4){if(q!==warm)continue;}else if((frameN+q)%per!==0)continue;
         aimCamQ(ms,MQ[q]);cullFor(monCam);renderer.setRenderTarget(RT[k+q]);renderer.render(scene,monCam);n++;}
