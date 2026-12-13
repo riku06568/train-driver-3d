@@ -13904,8 +13904,8 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('itvMeloBtn',()=>promote('st'));
   on('cOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);openDoor(localSide(st));});on('cClose',()=>closeDoor(G.door.local));
   on('cMelo',()=>promote('st'));on('cPromo',()=>promote(1));on('cSig',()=>giveSignal());on('meloBtn',()=>promote(defaultPromo()));
-  on('cSemi',()=>toggleSemiPanel());
-  if(!semiLineOK()){const _sb=document.getElementById('cSemi');if(_sb)_sb.classList.add('hide');}
+  on('cSemi',()=>toggleSemiPanel());on('leanSemi',()=>toggleSemiPanel());
+  if(!semiLineOK()){['cSemi','leanSemi'].forEach(_id=>{const _sb=document.getElementById(_id);if(_sb)_sb.classList.add('hide');});}
   if(OWNOLD&&G.crew!=='twoC')setTimeout(()=>toast('支線の古い電車：乗降確認・戸開閉・発車メロディは、運転室の左右の壁「窓から顔を出す」から（メロディはホームのボタンでも）','info'),4200);}
 /* 画質・動作の設定を反映（ゲーム中に変えても、その場で切り替わる） */
 window.__applyQ=()=>{const dpr=window.devicePixelRatio||1;
