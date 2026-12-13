@@ -5273,7 +5273,7 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen){cons
     g.userData.doors={'-1':[],'1':[]};
     if(withDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const k of [-1,1]){const m=new THREE.Mesh(leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+k*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k});}
     if(withDoors){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
-    if(withDoors&&SEMI_LINES[LINE_ID]&&!MINI)buildSemiButtons(g,gr);
+    if(withDoors&&SEMI_LINES[LINE_ID])buildSemiButtons(g,gr); /* v20261213e：港見支線（MINI）・環状線でも3Dドア横ボタンを付ける */
     cars.push(g);grp.add(g);}
   scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);return tr;
 }
@@ -5300,17 +5300,29 @@ function placeTrain(tr,frontS,offFn,yFn){
     sf=sr;pf=pr;yf=yr;}
 }
 
-/* ===== v20261213d：半自動ドア（白峰支線・港見支線のみ／駅ごとに設定）=====
+/* ===== v20261213e：半自動ドア（白峰支線・港見支線・環状線の各駅停車／駅ごとに設定）=====
    ・駅ごとに「半自動（お客さまがドアのボタンを押して開ける）」か「自動（一斉開扉）」を切り替え
-   ・設定は localStorage に保存し、自分の列車・AI列車・乗客モードのすべてに反映する */
-const SEMI_LINES={branch:1,branch4:1};
+   ・設定は localStorage に保存し、自分の列車・AI列車・乗客モードのすべてに反映する
+   ・環状線は各駅停車（A/B/I/J/DA）だけが対象。快速・快速特急・特急・団体・回送は従来どおり一斉開扉 */
+const SEMI_LINES={branch:1,branch4:1,loop:1};
 const SEMI_KEY='shiomi_semi_doors_v1';
 let _SEMICFG=null;
-function semiLineOK(){return !!SEMI_LINES[LINE_ID];}
+function semiLineOK(){
+  /* 白峰支線・港見支線は全列車。環状線は各駅停車（KIND==='local'）のときだけ半自動を使える */
+  if(LINE_ID==='branch'||LINE_ID==='branch4')return true;
+  if(LINE_ID!=='loop')return false;
+  try{const g=(typeof G!=='undefined')?G:null;const k=g&&g.key;if(!k)return true;return (KIND[k]||'local')==='local';}catch(e){return true;}
+}
+function semiCfgOn(i){const c=semiCfg();return (i in c)?!!c[i]:semiDefaultAt(i);}
 function semiCfgAll(){try{return JSON.parse(localStorage.getItem(SEMI_KEY)||'{}')||{};}catch(e){return {};}}
 function semiCfg(){if(!_SEMICFG)_SEMICFG=semiCfgAll()[LINE_ID]||{};return _SEMICFG;}
 function semiDefaultAt(i){return (LINE_ID==='branch'&&i>=1&&i<=4)||(LINE_ID==='branch4'&&i>=1&&i<=2);}
-function semiOn(st){if(!st||!semiLineOK())return false;const c=semiCfg();return (st.i in c)?!!c[st.i]:semiDefaultAt(st.i);}
+function semiOn(st,key){
+  if(!st||!semiLineOK())return false;
+  /* 環状線は列車種別で判定（AIは a.key、自分の列車は G.key）。各駅停車以外は一斉開扉のまま */
+  if(LINE_ID==='loop'){const k=key||((typeof G!=='undefined'&&G)?G.key:'');if((KIND[k]||'local')!=='local')return false;}
+  return semiCfgOn(st.i);
+}
 function semiSave(){const all=semiCfgAll();all[LINE_ID]=semiCfg();try{localStorage.setItem(SEMI_KEY,JSON.stringify(all));}catch(e){}}
 function semiSet(i,on){semiCfg()[i]=on?1:0;semiSave();try{updSemiPanel();}catch(e){}}
 function semiResetAll(){_SEMICFG={};semiSave();try{updSemiPanel();}catch(e){}}
@@ -5339,6 +5351,7 @@ function semiBeginOwn(){
   D.semi={frac:{},tgt:{},at:{},el:0,next:1.2,opened:0,flow:false,pulled:-1};
   G.flowPending=false;ownTrain.semiWait=true;
   toast('🚪 半自動ドア：お客さまがボタンを押したドアだけ開きます（「戸開」をもう一度押すと一斉に開きます）','info');
+  try{semiGuide('OWN',(ownTrain.cars&&ownTrain.cars[0])?ownTrain.cars[0].position:null);}catch(e){}
 }
 function semiOpenAllOwn(){
   const D=G.door,s=D.semi;if(!s)return;s.opened=99;
@@ -5382,9 +5395,10 @@ function semiAllowFor(train,st,k){
   return null;
 }
 function semiTickAi(a,dt,el){
-  if(!a||a.state!=='dwell'||!a.stSt||!semiOn(a.stSt)){if(a){a.semiWait=false;if(a.tr)a.tr.semiWait=false;}return false;}
+  if(!a||a.state!=='dwell'||!a.stSt||!semiOn(a.stSt,a.key||'A')){if(a){a.semiWait=false;if(a.tr)a.tr.semiWait=false;}return false;}
   const st=a.stSt;
-  if(!a.semia||a.semia.st!==st.i)a.semia={st:st.i,frac:{},at:{},next:(a.doorDelay||0)+1.2,opened:0,flow:false,pulled:-1,el:0};
+  if(!a.semia||a.semia.st!==st.i){a.semia={st:st.i,frac:{},at:{},next:(a.doorDelay||0)+1.2,opened:0,flow:false,pulled:-1,el:0};
+    try{semiGuide(a,(a.tr&&a.tr.cars&&a.tr.cars[0])?a.tr.cars[0].position:null);}catch(e){}}
   const s=a.semia;s.el=el;a.semiWait=true;if(a.tr)a.tr.semiWait=true;
   const L=semiAiList(a,st);
   if(s.opened<4&&el>=s.next){
@@ -5464,26 +5478,88 @@ function semiPanelEl(){
 }
 function updSemiPanel(){
   const el=semiPanelEl();if(el.classList.contains('hide'))return;
-  const rows=STATIONS.map(st=>{const on=semiOn(st);
-    return '<button data-semi="'+st.i+'" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:10px;border:1px solid '+(on?'rgba(34,197,94,0.55)':'rgba(148,163,184,0.35)')+';background:'+(on?'rgba(22,101,52,0.42)':'rgba(15,23,42,0.75)')+';color:#e2e8f0;font-size:13.5px;font-weight:700;cursor:pointer;"><span>'+st.name+'</span><span style="font-size:12px;color:'+(on?'#4ade80':'#94a3b8')+'">'+(on?'🚪 半自動':'自動（一斉開扉）')+'</span></button>';}).join('');
-  el.innerHTML='<div style="width:min(520px,100%);max-height:82vh;overflow:auto;background:#0b1220;border:1px solid rgba(56,189,248,0.4);border-radius:16px;padding:14px;color:#e2e8f0;">'
+  const lp=(LINE_ID==='loop'); /* 環状線は駅が多いので2列に並べる */
+  const rows=STATIONS.map(st=>{const on=semiCfgOn(st.i);
+    return '<button data-semi="'+st.i+'" style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-width:0;padding:'+(lp?'7px 9px':'9px 12px')+';border-radius:10px;border:1px solid '+(on?'rgba(34,197,94,0.55)':'rgba(148,163,184,0.35)')+';background:'+(on?'rgba(22,101,52,0.42)':'rgba(15,23,42,0.75)')+';color:#e2e8f0;font-size:'+(lp?'12px':'13.5px')+';font-weight:700;cursor:pointer;text-align:left;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+st.name+'</span><span style="flex:0 0 auto;font-size:'+(lp?'10.5px':'12px')+';color:'+(on?'#4ade80':'#94a3b8')+'">'+(on?'🚪 半自動':'自動')+'</span></button>';}).join('');
+  const desc=lp?'環状線（各駅停車のみ）：駅ごとに「半自動（お客さまがボタンで開ける）」か「自動（一斉に開く）」を選べます。押した駅の設定はすぐ保存されます。快速・快速特急・特急などは一斉開扉のままです。':LINENAME+'：駅ごとに「半自動（お客さまがボタンで開ける）」か「自動（一斉に開く）」を選べます。押した駅の設定はすぐ保存されます。';
+  const dflt=lp?'初期設定：環状線は全駅「自動（一斉開扉）」。半自動にしたい駅を選んで切り替えられます（各駅停車のみ対象）。':'初期設定：途中駅は半自動、乗換駅（白峰／港見）と終点は自動。';
+  el.innerHTML='<div style="width:min('+(lp?'560px':'520px')+',100%);max-height:82vh;overflow:auto;background:#0b1220;border:1px solid rgba(56,189,248,0.4);border-radius:16px;padding:14px;color:#e2e8f0;">'
    +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><div style="font-size:16px;font-weight:800;color:#7dd3fc;">🚪 半自動ドアの駅設定</div><button id="semiClose2" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;">✕</button></div>'
-   +'<div style="font-size:12px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">'+LINENAME+'：駅ごとに「半自動（お客さまがボタンで開ける）」か「自動（一斉に開く）」を選べます。押した駅の設定はすぐ保存されます。</div>'
-   +'<div style="display:flex;flex-direction:column;gap:7px;">'+rows+'</div>'
+   +'<div style="font-size:12px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">'+desc+'</div>'
+   +'<div style="display:grid;grid-template-columns:repeat('+(lp?2:1)+',minmax(0,1fr));gap:'+(lp?'6px':'7px')+';">'+rows+'</div>'
    +'<div style="display:flex;gap:7px;margin-top:11px;"><button id="semiAllOn" style="flex:1;padding:9px;border-radius:10px;border:1px solid rgba(34,197,94,0.5);background:rgba(22,101,52,0.5);color:#dcfce7;font-weight:800;cursor:pointer;">全部 半自動</button><button id="semiAllOff" style="flex:1;padding:9px;border-radius:10px;border:1px solid rgba(148,163,184,0.4);background:rgba(30,41,59,0.8);color:#e2e8f0;font-weight:800;cursor:pointer;">全部 自動</button><button id="semiDflt" style="padding:9px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.45);background:rgba(2,132,199,0.25);color:#bae6fd;font-weight:800;cursor:pointer;">初期設定</button></div>'
-   +'<div style="font-size:11.5px;color:#7dd3fc;margin-top:9px;line-height:1.5;">初期設定：途中駅は半自動、乗換駅（白峰／港見）と終点は自動。</div></div>';
-  el.querySelectorAll('[data-semi]').forEach(b=>b.onclick=()=>{const i=+b.dataset.semi;const st=STATIONS[i];semiSet(i,!semiOn(st));});
+   +'<div style="font-size:11.5px;color:#7dd3fc;margin-top:9px;line-height:1.5;">'+dflt+'</div></div>';
+  el.querySelectorAll('[data-semi]').forEach(b=>b.onclick=()=>{const i=+b.dataset.semi;semiSet(i,!semiCfgOn(i));});
   const c=document.getElementById('semiClose2');if(c)c.onclick=()=>el.classList.add('hide');
   const ao=document.getElementById('semiAllOn');if(ao)ao.onclick=()=>{STATIONS.forEach(st=>semiSet(st.i,true));};
   const af=document.getElementById('semiAllOff');if(af)af.onclick=()=>{STATIONS.forEach(st=>semiSet(st.i,false));};
   const df=document.getElementById('semiDflt');if(df)df.onclick=()=>{semiResetAll();};
 }
 function toggleSemiPanel(){
-  if(!semiLineOK()){toast('半自動ドアは白峰支線・港見支線だけの設定です','warn');return;}
+  if(!semiLineOK()){toast(LINE_ID==='loop'?'半自動ドアは環状線の各駅停車だけの設定です（快速・特急などは一斉開扉）':'半自動ドアは白峰支線・港見支線だけの設定です','warn');return;}
   const el=semiPanelEl();const show=el.classList.contains('hide');
   if(show){el.classList.remove('hide');updSemiPanel();}
   else el.classList.add('hide');
 }
+/* 半自動の入口（運転画面・運転台・乗客モード）の出し分け。列車種別が変わっても追従する */
+let _SEMI_UI_LAST=null;
+function updSemiUI(){
+  const ok=semiLineOK();if(_SEMI_UI_LAST===ok)return;_SEMI_UI_LAST=ok;
+  ['cSemi','leanSemi','paxSemi'].forEach(_id=>{const sb=document.getElementById(_id);if(sb)sb.classList.toggle('hide',!ok);});
+  const row=document.getElementById('qSemiRow');if(row)row.style.display=ok?'':'none';
+}
+
+/* ===== v20261213e：半自動ドアの駅に着いたときのご案内 =====
+   ・放送（車内・車外）：録音 semi_door_guide.mp3 を鳴らす
+   ・車内液晶：停車中（半自動待機）は下部の帯に右から左へ流す */
+const SEMI_GUIDE_FILE='assets/audio/ann/parts/semi_door_guide.mp3';
+const SEMI_GUIDE_TEXT='この駅では押しボタン式です。開くのボタンを押してドアを開けてください。閉めるのボタンで閉まります。ドアを閉める際は他のお客様がいないかお確かめください。';
+function semiLcdWait(){
+  try{
+    if(typeof PAX!=='undefined'&&PAX){if(RIDE&&RIDE.a)return !!(RIDE.a.semiWait&&RIDE.a.state==='dwell');return false;}
+    if(typeof G!=='undefined'&&G&&G.phase==='play'&&G.door&&G.door.state==='semi')return true;
+  }catch(e){}
+  return false;
+}
+function semiGuideInCar(){
+  try{ if(typeof G!=='undefined'&&G&&G.sound===false)return; playAnnQueue([SEMI_GUIDE_FILE]); }catch(e){}
+}
+function semiGuideOut(pos){
+  try{
+    if(typeof G!=='undefined'&&G&&G.sound===false)return;
+    playAt(pos,out=>{
+      loadAnnBuffer(SEMI_GUIDE_FILE).then(buf=>{try{
+        const g=AC.createGain();g.gain.value=0.55;
+        const s=AC.createBufferSource();s.buffer=buf;s.connect(g);g.connect(out);s.start(0);
+      }catch(e){}}).catch(()=>{});
+    });
+  }catch(e){}
+}
+/* 車内にいる人には車内放送、ホームにいる人には車外放送 */
+function semiGuide(train,pos){
+  let inCar=false;
+  try{
+    if(typeof PAX!=='undefined'&&PAX){inCar=!!(RIDE&&RIDE.a&&train&&train!=='OWN'&&RIDE.a===train);}
+    else inCar=true;   /* 運転士・車掌は運転室にいる */
+  }catch(e){}
+  if(inCar)semiGuideInCar();
+  if(pos)semiGuideOut(pos);
+}
+/* 車内液晶の下部帯：右から左へ流すテロップ */
+function drawSemiTicker(x,y,w,h){
+  x.save();x.beginPath();x.rect(0,y,w,h);x.clip();
+  x.fillStyle='#0e3a24';x.fillRect(0,y,w,h);
+  x.fillStyle='#22c55e';x.fillRect(0,y,w,3);
+  x.textBaseline='middle';x.textAlign='left';
+  x.font='700 '+(h>40?21:17)+'px '+FONT;
+  const txt='◆ '+SEMI_GUIDE_TEXT;
+  const tw=x.measureText(txt).width;
+  const sp=(performance.now()/1000)*(h>40?66:54);
+  const ox=w-((sp)%(tw+w));
+  x.fillStyle='#eafff1';x.fillText(txt,ox,y+h/2+2);
+  x.restore();
+}
+
 
 function setDoors(tr,worldSide,frac,per){
   if(!per&&tr.lastFrac===frac&&tr.lastSide===worldSide&&!tr.lastPer)return;
@@ -9194,11 +9270,11 @@ function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まって
   if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
   if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
   if(G.v>0.05){toast('走行中は扉を開けられません','warn');return;}
-  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v)))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');return;}}
+  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v),G.key))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');return;}}
   const v=G.nv,st=stOf(v),d=stopDist(v);
   if(d>17.9||d<-6.5){toast('ホームがありません','warn');return;}
   if(local!==localSide(st)){toast('ホームは'+(localSide(st)<0?'左':'右')+'側です','warn');return;}
-  G.atStation=v;D.local=local;D.side=local*G.dir;if(semiOn(st))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');
+  G.atStation=v;D.local=local;D.side=local*G.dir;if(semiOn(st,G.key))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');
   if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');
   const end=v>=lastStop();if(!G.said['arr_'+v]){G.said['arr_'+v]=true;setTimeout(()=>sayJE(arriveAnn(st,end),arriveAnnEn(st,end)),400);}
   if(!G.list&&(st.cls==='M'||st.i===0)&&G.nv>0)askStation(st,false);
@@ -11474,7 +11550,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   for(const p of active.slice())freePerson(p);for(const s2 of STATIONS){s2.sp={};s2.staff=null;for(const k in s2.wait)s2.wait[k].length=0;}
   if(!G.depotRun)spawnWait(st,G.key);updSpawns();
   const loc=localSide(st);G.door=(G.depotRun)?{state:'closed',frac:0,side:loc*G.dir,local:loc}:(DEPOT_START&&!BRANCH&&!PAX&&TK[G.key].dir>0)?{state:'closed',frac:0,side:1,local:1}:{state:'open',frac:1,side:loc*G.dir,local:loc};
-  const _semiStart=!G.depotRun&&G.door.state==='open'&&semiOn(st);
+  const _semiStart=!G.depotRun&&G.door.state==='open'&&semiOn(st,G.key);
   if(_semiStart)semiBeginOwn(); /* 半自動の駅から乗務を始めるときも、ドアはボタンで開ける */
   G.phase='play';G._spawnMs=nowMs();clearAiAroundPlayerSpawn();G.zoom=null;G.flowV=(G.depotRun||DEPOT_START&&!BRANCH&&!PAX)?-1:G.nv;G.asked=false;if(G.isTest||G.depotRun){G.load=0;}else{if(G.load==null||G.load<10)G.load=trainLoadFor(G.key);if(!(DEPOT_START&&!BRANCH&&!PAX)&&!_semiStart)startFlows(st,G.key,G.s,'OWN');}salFill((G.isTest||G.depotRun)?0:saloonFromLoad(G.load,carsFor(G.key)));planFrom(nowMs()+30000);
   if(G.depotRun){
@@ -12713,9 +12789,11 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
     x.fillStyle='#e8eef6';const words=tip.split('');let ln='',y=162;
     for(const ch of words){if(x.measureText(ln+ch).width>W-70&&ln.length>6){fitText(x,ln,W/2,y,W-50,24,'500','center');y+=34;ln='';}ln+=ch;}
     if(ln)fitText(x,ln,W/2,y,W-50,24,'500','center');}
+  if(semiLcdWait()){drawSemiTicker(x,H-46,W,46);}
+  else{
   x.fillStyle=col;x.fillRect(0,H-46,W,46);if(XMAS){x.fillStyle='#f4c95d';x.fillRect(0,H-48,W,2);}x.fillStyle='#fff';
   fitText(x,inf.at?'まもなく発車します':(sd<0?'◀ 左側のドアが開きます　Doors open on the left':'右側のドアが開きます ▶　Doors open on the right'),W/2,H-23,W-24,22,'700','center');
-  for(let q=0;q<5;q++){x.fillStyle=q===page?'#fff':'rgba(255,255,255,.35)';x.beginPath();x.arc(W-70+q*14,H-38,4,0,Math.PI*2);x.fill();}
+  for(let q=0;q<5;q++){x.fillStyle=q===page?'#fff':'rgba(255,255,255,.35)';x.beginPath();x.arc(W-70+q*14,H-38,4,0,Math.PI*2);x.fill();}}
   
   /* 右画面（DLED_R）：この先の停車駅一覧・路線図・乗換案内 */
   {const rx=DLED_R.x;if(XMAS_UI){rx.drawImage(XMAS_UI.inf.c,0,0);}else{rx.fillStyle='#0a1422';rx.fillRect(0,0,W,H);}
@@ -12768,6 +12846,7 @@ function drawWidePanel(){const x=DLED2.x,W=640,H=240,inf=curTrainInfo();
     if(i<rows.length-1){const ay=y+18;x.fillStyle='#ffd23f';x.beginPath();x.moveTo(426,ay+5);x.lineTo(420,ay-4);x.lineTo(432,ay-4);x.closePath();x.fill();}
     x.fillStyle='#fff';fitText(x,r.st.name,444,y,116,20,'700');
     x.fillStyle='#8fd6ff';x.textAlign='right';x.font='700 18px '+FONT;x.fillText(hms(+r.at),W-14,y);x.textAlign='left';});
+  if(semiLcdWait()){drawSemiTicker(x,H-30,W,30);}
   DLED2.tex.needsUpdate=true;}
 /* ================= 側面の電光掲示板 ================= */
 const SLED={N:(LINE_ID==='branch2'?3:8),W:512,H:92,slots:[],drawT:0};
@@ -13208,7 +13287,7 @@ function update(dt,now){
   if(MINI&&miniHold()){G._miniWaitT=(G._miniWaitT||0)+dt;}else{G._miniWaitT=0;}
   updRepeaters();
   ledT+=dt;if(ledT>0.5){ledT=0;updLEDs();} /* v2.5.1：駅の電光掲示板は2Hzに（1024×288の描画＋テクスチャ転送を半減） */
-  panT+=dt;if(panT>0.25){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
+  panT+=dt;if(panT>(semiLcdWait()?0.05:0.25)){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
   adT+=dt;if(adT>0.09){adT=0;drawAds();}
   if(G.promoLoop&&!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi'))stopPromoLoop(false);
   try{updLive();}catch(e){}
@@ -13723,6 +13802,7 @@ const ms=monStation(),side=ms?localSide(ms):0;
 const LOOPERR={n:0,t:0,shown:0};
 function frame(now){if(window.__FRAME_TOKEN!==TOKEN)return;requestAnimationFrame(frame);
   if(CTXLOST)return;
+  try{updSemiUI();}catch(e){}
   try{frameBody(now);if(isFinite(G.s)&&isFinite(G.v))G.lastGood={s:G.s,v:G.v};else if(G.lastGood){G.s=G.lastGood.s;G.v=0;}}
   catch(e){try{renderer.setRenderTarget(null);}catch(_){}last=now;LOOPERR.n++;if(!LOOPERR.t)LOOPERR.t=now;console.error('frame error',e);
     if(now-LOOPERR.shown>20000){LOOPERR.shown=now;try{toast('一時的な不具合を自動で回復しました','warn');}catch(_){}}}
@@ -13905,7 +13985,9 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('cOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);openDoor(localSide(st));});on('cClose',()=>closeDoor(G.door.local));
   on('cMelo',()=>promote('st'));on('cPromo',()=>promote(1));on('cSig',()=>giveSignal());on('meloBtn',()=>promote(defaultPromo()));
   on('cSemi',()=>toggleSemiPanel());on('leanSemi',()=>toggleSemiPanel());
-  if(!semiLineOK()){['cSemi','leanSemi'].forEach(_id=>{const _sb=document.getElementById(_id);if(_sb)_sb.classList.add('hide');});}
+  on('qSemiBtn',()=>{const q=document.getElementById('qualSheet');if(q)q.classList.add('hide');toggleSemiPanel();});
+  updSemiUI();
+  if(!semiLineOK()){['cSemi','leanSemi','paxSemi'].forEach(_id=>{const _sb=document.getElementById(_id);if(_sb)_sb.classList.add('hide');});const _qr=document.getElementById('qSemiRow');if(_qr)_qr.style.display='none';}
   if(OWNOLD&&G.crew!=='twoC')setTimeout(()=>toast('支線の古い電車：乗降確認・戸開閉・発車メロディは、運転室の左右の壁「窓から顔を出す」から（メロディはホームのボタンでも）','info'),4200);}
 /* 画質・動作の設定を反映（ゲーム中に変えても、その場で切り替わる） */
 window.__applyQ=()=>{const dpr=window.devicePixelRatio||1;
@@ -16428,7 +16510,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         date: '2026/12/13',
         sender: '721さん',
         q: '半自動ドアボタンを押して開ける仕組みをお願いいたします',
-        a: 'ご要望ありがとうございます！白峰支線と港見支線に「半自動ドア」を実装しました！\n白峰支線（白峰・山吹・渓谷口・滝見・杜の里・奥峰）と港見支線（港見・軍港・港前・奥港）は、駅ごとに「半自動（お客さまがドアのボタンを押して開ける）」と「自動（一斉に開く）」を選べます。初期設定は、乗換駅の白峰・港見と終点の奥峰・奥港が自動、途中の駅が半自動です。\n設定は、乗務中は画面の「🚪 半自動」ボタン、乗客モードではホームの「🚪 半自動設定」ボタンから、駅の一覧を押すだけで切り替えられます（切り替えた設定は保存されます）。\n遊び方は、半自動の駅に着くとドアは閉まったままで、車両のドア横のボタンのランプが緑に点きます。乗客モードでは、閉まっているドアの近くまで歩くと「🚪 ドアを開ける」ボタンが出るので、押すとそのドアだけが開いて乗り降りできます。車内からは「🚪 このドアを閉める」で閉められます。運転士・車掌モードでは、「戸開」で半自動待機にして、もう一度「戸開」を押すと一斉開扉、「戸閉」で開いているドアが全部閉まります。\n白峰支線か港見支線の乗客モードで、途中の駅に着いたら試してみてください！'
+        a: 'ご要望ありがとうございます！白峰支線と港見支線に「半自動ドア」を実装しました！\n白峰支線（白峰・山吹・渓谷口・滝見・杜の里・奥峰）と港見支線（港見・軍港・港前・奥港）は、駅ごとに「半自動（お客さまがドアのボタンを押して開ける）」と「自動（一斉に開く）」を選べます。初期設定は、乗換駅の白峰・港見と終点の奥峰・奥港が自動、途中の駅が半自動です。\n設定は、乗務中は画面の「🚪 半自動」ボタン、乗客モードではホームの「🚪 半自動設定」ボタンから、駅の一覧を押すだけで切り替えられます（切り替えた設定は保存されます）。\n遊び方は、半自動の駅に着くとドアは閉まったままで、車両のドア横のボタンのランプが緑に点きます。乗客モードでは、閉まっているドアの近くまで歩くと「🚪 ドアを開ける」ボタンが出るので、押すとそのドアだけが開いて乗り降りできます。車内からは「🚪 このドアを閉める」で閉められます。運転士・車掌モードでは、「戸開」で半自動待機にして、もう一度「戸開」を押すと一斉開扉、「戸閉」で開いているドアが全部閉まります。\nまた、環状線の各駅停車でも同じ半自動ドアが使えるようにしました！環状線は全駅の初期設定が「自動（一斉開扉）」なので、設定パネルで半自動にしたい駅だけを選んでください（快速・快速特急・特急など、各駅停車以外の列車はこれまでどおり一斉開扉です）。\n白峰支線・港見支線・環状線の各駅停車で、途中の駅に着いたら試してみてください！'
       },
       {
         id: 63,

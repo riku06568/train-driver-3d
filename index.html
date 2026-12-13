@@ -481,6 +481,11 @@ body.disp-monitor #xmasBadge{display:none!important}
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+<div id="qSemiRow" style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;display:none;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🚪 半自動ドア（駅ごとの設定）</div>
+  <button id="qSemiBtn" type="button" style="width:100%;padding:11px;border-radius:10px;border:1px solid rgba(34,197,94,0.55);background:rgba(22,101,52,0.45);color:#dcfce7;font:inherit;font-weight:800;font-size:14px;cursor:pointer;">🚪 駅ごとの半自動設定を開く</button>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">駅ごとに「お客さまがドアのボタンで開ける半自動」か「一斉開扉」を選べます（白峰支線・港見支線・環状線の各駅停車）。</div>
+</div>
   <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🤖 自動運転モード</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px;">
     <button id="qDriveManual" class="q-tut-btn on" style="font-size:12.5px;">手動</button>
@@ -2810,7 +2815,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261213d', function() {});
+      loadScript('assets/js/game.js?v=20261213e', function() {});
     });
   });
 })();
