@@ -7699,11 +7699,12 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
     for(const k of ALLK)for(const a of POOL[k]){if(a.state==='off')continue;aiRun(a,dt);if(!a.tr)acquireAiTr(a);a.vis=!!a.tr;}
     return;
   }
-  const bCap=(LINE_ID==='branch')?(isRushHour()?2:1):99;
+  /* v20261213a：乗客モードでは、駅で待つ乗客が乗れるよう支線の同時走行本数を少し増やす */
+  const bCap=(LINE_ID==='branch')?(PAX?(isRushHour()?3:2):(isRushHour()?2:1)):99;
   if(LINE_ID==='branch'&&on){
     const act=[];for(const k of ALLK)for(const a of POOL[k])if(a.state!=='off')act.push(a);
     if(act.length>bCap){act.sort((x,y)=>Math.abs(sdiff(G.s,y.s))-Math.abs(sdiff(G.s,x.s)));
-      for(let i=0;i<act.length-bCap;i++){const a=act[i];if(!PAX&&a.key===G.key)continue;aiHide(a,0);}}
+      for(let i=0;i<act.length-bCap;i++){const a=act[i];if(!PAX&&a.key===G.key)continue;if(a.paxConn)continue;aiHide(a,0);}}
   }
   if(BRANCH&&on&&LINE_ID!=='branch4'&&ONLINE_CLIENT&&ONLINE_CLIENT.connected&&isAiSyncLeader()){
     _aiSyncT+=dt;
@@ -11336,7 +11337,7 @@ function paxEnsureTrain(st){
     const pool=POOL[k];if(!pool)continue;
     if(!spawnPointClear(k,st))continue;
     const a=pool.find(x=>x.state==='off');if(!a)continue;
-    try{aiSpawnAtStation(a,k,st,false,0);paxHoldTrain(a,45);}catch(e){}
+    try{aiSpawnAtStation(a,k,st,false,0);a.paxConn=true;paxHoldTrain(a,45);}catch(e){}
     return;
   }
 }
