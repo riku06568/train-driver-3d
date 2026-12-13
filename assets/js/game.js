@@ -5566,8 +5566,11 @@ function setDoors(tr,worldSide,frac,per){
   tr.lastFrac=frac;tr.lastSide=worldSide;tr.lastPer=!!per;if(!per)tr.semiWait=false;const ls=worldSide*trSgn(tr);
   for(let ci=0;ci<tr.cars.length;ci++){const car=tr.cars[ci];
     for(const sg of [-1,1]){const open=sg===ls;const list=car.userData.doors[sg];
-      for(let di=0;di<list.length;di++){const d=list[di];const f=open?(per?per(ci,di,frac):frac):0;
-        d.g.position.z=d.base+d.k*(0.35+f*0.62);d.f=f;}}}
+      /* v20261213g：list は「戸（leaf）」単位で1ドア＝左右2戸。per には戸番号ではなく
+         ドア番号（2戸で1ドア）を渡す。以前は戸番号を渡していたため、半自動ドアで
+         押した扉の片側の戸だけが開き「ドアが半分しか開かない」状態になっていた。 */
+      for(let di=0;di<list.length;di++){const d=list[di];const f=open?(per?per(ci,(di/2)|0,frac):frac):0;
+        d.g.position.z=d.base+d.k*(0.35+f*0.62);d.f=f;}}} 
   semiLampRefresh(tr);
 }
 const SVCLOOK={A:[0x14935f,'普通'],B:[0x14935f,'普通'],C:[0xe8731e,'快速'],D:[0xe8731e,'快速'],E:[0xc8322b,'快速特急'],F:[0xc8322b,'快速特急'],G:[0x1f5fbf,'特急'],H:[0x1f5fbf,'特急'],I:[0x14935f,'臨時'],J:[0x14935f,'臨時'],DA:[0x14935f,'回送']};
@@ -15947,11 +15950,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         out.push({ pid, name:p.name, dir:p.dir||1, s:p.s, v:p.v||0, state:(p.v||0) < 0.6 ? 'dwell' : 'run', delay:0, kind:'player', key:p.key||'A', cars:p.nCar||6, trouble:!!p.troubleActive });
       };
       if (window.ONLINE_PLAYERS) for (const pid in window.ONLINE_PLAYERS) pushPlayer(pid);
+      /* v20261213g：選択中の列車は描画範囲外（v20261213fでAIは1.8km以内のみ描画）に出ても
+         一覧から消さない。指令の途中で対象列車の行が消えて操作できなくなるのを防ぐ。 */
+      const keepSel = (ai) => !!(dispSelectedId && dispSelectedId === 'ai:' + ai.name);
       if (id === 'loop'){
         const T = window.__T;
         if (T && T.OT) for (const ai of T.OT){
           if (!ai || ai.state === 'off' || ai.s == null || ai.follower) continue;
-          if (!ai.tr || !ai.tr.grp || !ai.tr.grp.visible) continue; /* v2.6.3：実際に描画されている列車だけを数える */
+          if ((!ai.tr || !ai.tr.grp || !ai.tr.grp.visible) && !keepSel(ai)) continue; /* v2.6.3：実際に描画されている列車だけを数える（選択中は除く） */
           out.push({ pid:'ai:'+ai.name, name:'AI '+ai.name, dir:ai.dir||1, s:ai.s, v:ai.v||0, state:ai.state === 'dwell' ? 'dwell' : 'run', delay:0, kind:(ai.dispHold||ai.troubleActive) ? 'hold' : 'ai', key:ai.key, cars:6, trouble:!!ai.troubleActive });
         }
       } else {
@@ -15959,7 +15965,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         if (T && T.CFG && T.CFG.id === id && T.OT) {
           for (const ai of T.OT){
             if (!ai || ai.state === 'off' || ai.s == null || ai.follower) continue;
-            if (!ai.tr || !ai.tr.grp || !ai.tr.grp.visible) continue; /* v2.6.3：実際に描画されている列車だけを数える */
+            if ((!ai.tr || !ai.tr.grp || !ai.tr.grp.visible) && !keepSel(ai)) continue; /* v2.6.3：実際に描画されている列車だけを数える（選択中は除く） */
             out.push({ pid:'ai:'+ai.name, name:'AI '+ai.name, dir:ai.dir||1, s:ai.s, v:ai.v||0, state:ai.state === 'dwell' ? 'dwell' : 'run', delay:0, kind:(ai.dispHold||ai.troubleActive) ? 'hold' : 'ai', key:ai.key, cars:6, trouble:!!ai.troubleActive });
           }
         } else {
@@ -16400,7 +16406,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           return;
         }
         if (dispSelectedId.startsWith('ai:')) {
-          execAiDispatchCmd(dispSelectedId, cmd);
+          if (!execAiDispatchCmd(dispSelectedId, cmd)) { showToast('対象のAI列車が見つかりません。列車を選び直してください', 'warn'); return; }
           appendDispatchThreadLog(dispSelectedId, whoLabel, 'AI列車へ「' + label + '」を指示しました', 'disp');
           return;
         }
@@ -16432,7 +16438,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           return;
         }
         if (dispSelectedId.startsWith('ai:')) {
-          execAiDispatchCmd(dispSelectedId, 'trouble', reason);
+          if (!execAiDispatchCmd(dispSelectedId, 'trouble', reason)) { showToast('対象のAI列車が見つかりません。列車を選び直してください', 'warn'); return; }
           appendDispatchThreadLog(dispSelectedId, '📡 指令メモ', 'AI列車でトラブルを発生させました: ' + reason, 'sys');
           return;
         }
@@ -16506,6 +16512,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 66,
+        date: '2026/12/13',
+        sender: '名無し運転士さん',
+        q: '半自動ドアなんかドアが半分しか開かなくて',
+        a: 'ご報告ありがとうございます！バグでした。半自動ドアの駅で、お客さまがボタンを押して扉を開けても、扉の左右の戸のうち片方しか動かず、半分だけ開いた状態になっていました。扉の開き具合を左右の戸へ伝える処理が1つずれていたのが原因です。\nいまは、押した扉が左右とも全開まで開くように直しました。自分の列車（運転士・車掌）・AI列車・乗客モードのどれでも同じように開きます。白峰支線・港見支線・環状線の各駅停車の半自動の駅で、また試してみてください！'
+      },
+      {
+        id: 65,
+        date: '2026/12/13',
+        sender: '運転手30番さん',
+        q: '指令をした後にエラー起きた',
+        a: 'ご報告ありがとうございます！指令所の「運転抑止」「運転再開」「一駅前へ」「一駅先へ」「異常発報」と路線の切り替え、運転士タブレットの指令連絡（送信・受信の両方）を一通り確認しましたが、こちらの環境ではエラーを再現できませんでした。\n確認のなかで、指令を出した列車が指令所の在線一覧から消えてしまい、続けて指令を出しにくくなる問題を見つけたので直しました。いまは、選んでいる列車は一覧に残り続けます。また、対象の列車が見つからないときは「見つかりません。列車を選び直してください」と表示するようにしました。\nもしまたエラーが出たときは、どの画面（指令所・運転士タブレット・乗務中）で、どの指令をした後に、どんな表示が出たかを教えていただけると助かります！'
+      },
       {
         id: 64,
         date: '2026/12/13',
