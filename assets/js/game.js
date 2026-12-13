@@ -5472,7 +5472,7 @@ function closeRideSemiDoor(){
 function semiPanelEl(){
   let el=document.getElementById('semiPanel');
   if(!el){el=document.createElement('div');el.id='semiPanel';el.className='hide';
-    el.style.cssText='position:fixed;inset:0;z-index:88;background:rgba(3,8,18,0.74);align-items:center;justify-content:center;padding:14px;';
+    el.style.cssText='position:fixed;inset:0;z-index:88;display:flex;background:rgba(3,8,18,0.74);align-items:center;justify-content:center;padding:14px;';
     document.body.appendChild(el);}
   return el;
 }
