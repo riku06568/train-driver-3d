@@ -5273,6 +5273,7 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen){cons
     g.userData.doors={'-1':[],'1':[]};
     if(withDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const k of [-1,1]){const m=new THREE.Mesh(leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+k*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k});}
     if(withDoors){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
+    if(withDoors&&SEMI_LINES[LINE_ID]&&!MINI)buildSemiButtons(g,gr);
     cars.push(g);grp.add(g);}
   scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);return tr;
 }
@@ -5298,9 +5299,200 @@ function placeTrain(tr,frontS,offFn,yFn){
     car.rotation.set(Math.atan2(yf-yr,CARL)*(tr.rev?-1:1),-Math.atan2(pf[0]-pr[0],-(pf[1]-pr[1]))+(tr.rev?Math.PI:0),0); /* 折り返し後は車両を逆向きに（最後尾だった車両が先頭） */
     sf=sr;pf=pr;yf=yr;}
 }
-function setDoors(tr,worldSide,frac){
-  if(tr.lastFrac===frac&&tr.lastSide===worldSide)return;tr.lastFrac=frac;tr.lastSide=worldSide;const ls=worldSide*trSgn(tr);
-  for(const car of tr.cars)for(const sg of [-1,1]){const f=sg===ls?frac:0;for(const d of car.userData.doors[sg])d.g.position.z=d.base+d.k*(0.35+f*0.62);}
+
+/* ===== v20261213d：半自動ドア（白峰支線・港見支線のみ／駅ごとに設定）=====
+   ・駅ごとに「半自動（お客さまがドアのボタンを押して開ける）」か「自動（一斉開扉）」を切り替え
+   ・設定は localStorage に保存し、自分の列車・AI列車・乗客モードのすべてに反映する */
+const SEMI_LINES={branch:1,branch4:1};
+const SEMI_KEY='shiomi_semi_doors_v1';
+let _SEMICFG=null;
+function semiLineOK(){return !!SEMI_LINES[LINE_ID];}
+function semiCfgAll(){try{return JSON.parse(localStorage.getItem(SEMI_KEY)||'{}')||{};}catch(e){return {};}}
+function semiCfg(){if(!_SEMICFG)_SEMICFG=semiCfgAll()[LINE_ID]||{};return _SEMICFG;}
+function semiDefaultAt(i){return (LINE_ID==='branch'&&i>=1&&i<=4)||(LINE_ID==='branch4'&&i>=1&&i<=2);}
+function semiOn(st){if(!st||!semiLineOK())return false;const c=semiCfg();return (st.i in c)?!!c[st.i]:semiDefaultAt(st.i);}
+function semiSave(){const all=semiCfgAll();all[LINE_ID]=semiCfg();try{localStorage.setItem(SEMI_KEY,JSON.stringify(all));}catch(e){}}
+function semiSet(i,on){semiCfg()[i]=on?1:0;semiSave();try{updSemiPanel();}catch(e){}}
+function semiResetAll(){_SEMICFG={};semiSave();try{updSemiPanel();}catch(e){}}
+function semiJFromCD(ci,di,gc,nc){let n=0;for(let k=0;k<ci;k++)n+=((gc&&gc.indexOf(k)>=0)?2:3);return n+di;}
+const SEMIBTN_GEO=new THREE.BoxGeometry(0.055,0.22,0.14);
+const SEMIBTN_MAT={off:new THREE.MeshBasicMaterial({color:0xcfd9e4}),on:new THREE.MeshBasicMaterial({color:0x22e06a})};
+function buildSemiButtons(car,gr){
+  const u=car.userData;u.semiLamps=[];
+  const dzs=(gr?GDOORZ:DOORZ);
+  for(const sg of [-1,1])for(let di=0;di<dzs.length;di++)for(const ext of [true,false]){
+    const m=new THREE.Mesh(SEMIBTN_GEO,SEMIBTN_MAT.off);
+    /* ドアの戸袋側に「開」ボタン（車外・車内の両方）。半自動の駅で待機中はランプが緑に点く */
+    m.position.set(sg*(ext?1.475:1.325),1.22,dzs[di]+(ext?0.80:-0.80));
+    car.add(m);u.semiLamps.push({m:m,sg:sg,di:di,f:0});
+  }
+}
+function semiLampRefresh(tr){
+  if(!tr||!tr.cars)return;const on=!!tr.semiWait;
+  for(const car of tr.cars){const u=car.userData;if(!u.semiLamps)continue;
+    for(const L of u.semiLamps){const lit=on&&(L.f||0)<0.15;const mt=lit?SEMIBTN_MAT.on:SEMIBTN_MAT.off;if(L.m.material!==mt)L.m.material=mt;}}
+}
+/* --- 自分の列車（運転士・車掌） --- */
+function semiOwnList(st){const gc=greenCarsFor(G.key),NC=carsFor(G.key);return {gc:gc,NC:NC,doors:doorList(st.s+sdiff(st.s,G.s),G.dir<0,gc,NC)};}
+function semiBeginOwn(){
+  const D=G.door;D.state='semi';D.frac=0;
+  D.semi={frac:{},tgt:{},at:{},el:0,next:1.2,opened:0,flow:false,pulled:-1};
+  G.flowPending=false;ownTrain.semiWait=true;
+  toast('🚪 半自動ドア：お客さまがボタンを押したドアだけ開きます（「戸開」をもう一度押すと一斉に開きます）','info');
+}
+function semiOpenAllOwn(){
+  const D=G.door,s=D.semi;if(!s)return;s.opened=99;
+  const st=stOf(G.atStation!==null?G.atStation:G.nv);if(!st)return;
+  const L=semiOwnList(st);
+  for(let j=0;j<L.doors.length;j++)s.tgt[j]=1;
+  toast('半自動ドア：一斉に開けます','ok');try{doorOpenSnd();}catch(e){}
+}
+function semiOpenJOwn(s){const a=[];for(const k in s.frac)if(s.frac[k]>0.5)a.push(+k);return a;}
+function semiTickOwn(dt){
+  const D=G.door,s=D.semi;if(!s||G.atStation===null)return;
+  s.el+=dt;const st=stOf(G.atStation);if(!st)return;const L=semiOwnList(st);
+  /* 乗客がボタンを押す（階段に近い閉じたドアから順に。最大4か所） */
+  if(s.opened<4&&s.el>=s.next){
+    const cand=[];for(let j=0;j<L.doors.length;j++)if(s.at[j]==null&&!(s.frac[j]>0.05))cand.push(j);
+    if(cand.length){const j=cand[pickDoorNearStairs(cand.map(j2=>L.doors[j2]),st)];s.at[j]=s.el;s.opened++;s.next=s.el+2.6;try{doorOpenSnd();}catch(e){}}
+  }
+  let mx=0;const keys={};for(const k in s.frac)keys[k]=1;for(const k in s.tgt)keys[k]=1;
+  for(const k in keys){const j=+k;const cur=s.frac[j]||0;let nf;
+    if(s.at[j]!=null)nf=clamp((s.el-s.at[j])/1.6,0,1);
+    else if(s.tgt[j])nf=Math.min(1,cur+dt/1.6);
+    else nf=Math.max(0,cur-dt/2.2);
+    s.frac[j]=nf;if(nf>mx)mx=nf;}
+  D.frac=mx;
+  const openJ=semiOpenJOwn(s);
+  if(!s.flow&&mx>=0.9){
+    s.flow=true;s.pulled=openJ.length;G.flowPending=false;G.flowV=G.atStation;
+    if(G.isTest||G.rsManual==='試運転'||G.rsManual==='回送'){G.load=0;}
+    else{if(G.load==null||G.load<8)G.load=trainLoadFor(G.key);startFlows(st,fkey(),st.s+sdiff(st.s,G.s),'OWN',openJ);}
+  }else if(s.flow&&openJ.length!==s.pulled){s.pulled=openJ.length;try{pullWaiters(st,fkey(),openJ);}catch(e){}}
+}
+/* --- AI列車（乗客モードで乗る列車も同じ） --- */
+function semiAiList(a,st){const k=a.key||'A',gc=greenCarsFor(k),NC=carsFor(k);return {gc:gc,NC:NC,doors:doorList(st.s+TK[k].so,TK[k].dir<0,gc,NC)};}
+function semiPressDoorAI(a,j){
+  if(!a||!a.semia)return;a.semia.at[j]=(a.semia.el||0);
+  a.t=Math.max(a.t||0,6.5);try{playAt(a.tr.cars[0].position,doorOpenSnd);}catch(e){}
+}
+function semiAllowFor(train,st,k){
+  if(train==='OWN'){const D2=G.door;if(!D2.semi)return null;const out=[];for(const j in D2.semi.frac)if(D2.semi.frac[j]>0.5)out.push(+j);return out;}
+  if(train&&train.semia){const out=[];for(const j in train.semia.frac)if(train.semia.frac[j]>0.5)out.push(+j);return out;}
+  return null;
+}
+function semiTickAi(a,dt,el){
+  if(!a||a.state!=='dwell'||!a.stSt||!semiOn(a.stSt)){if(a){a.semiWait=false;if(a.tr)a.tr.semiWait=false;}return false;}
+  const st=a.stSt;
+  if(!a.semia||a.semia.st!==st.i)a.semia={st:st.i,frac:{},at:{},next:(a.doorDelay||0)+1.2,opened:0,flow:false,pulled:-1,el:0};
+  const s=a.semia;s.el=el;a.semiWait=true;if(a.tr)a.tr.semiWait=true;
+  const L=semiAiList(a,st);
+  if(s.opened<4&&el>=s.next){
+    const cand=[];for(let j=0;j<L.doors.length;j++)if(s.at[j]==null&&!(s.frac[j]>0.05))cand.push(j);
+    if(cand.length){const j=cand[pickDoorNearStairs(cand.map(j2=>L.doors[j2]),st)];s.at[j]=el;s.opened++;s.next=el+2.8;try{playAt(a.tr.cars[0].position,doorOpenSnd);}catch(e){}}
+  }
+  let mx=0;const closeK=clamp((a.t-1.4)/2.2,0,1);
+  for(const k in s.frac)if(s.at[k]==null){const nf=Math.max(0,(s.frac[k]||0)-dt/1.7);s.frac[k]=nf;if(nf>mx)mx=nf;}
+  for(const k in s.at){const j=+k;const f=clamp(Math.min((el-s.at[j])/1.7,closeK),0,1);s.frac[j]=f;if(f>mx)mx=f;}
+  a.frac=mx;
+  const openJ=[];for(const k in s.frac)if(s.frac[k]>0.5)openJ.push(+k);
+  if(!s.flow&&mx>=0.85){
+    s.flow=true;a.flowed=true;s.pulled=openJ.length;
+    const term=BRANCH&&((a.dir>0&&st.i===NST-1)||(a.dir<0&&st.i===0));
+    if(term&&RIDE&&RIDE.a===a){toast('終点です。全員お降りください','warn');setTimeout(()=>{if(RIDE&&RIDE.a===a)alightTrain();},2600);}
+    const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
+    if(Math.abs(sdiff(camS,st.s))<1400){const r=startFlows(st,a.key,st.s+TK[a.key].so,a,openJ);a.load=a.test?0:((term||a.terminate)?r.b:clamp(a.load-Math.min(r.a,a.load)+r.b,0,maxLoadFor(a.key)));}
+    else if(term||a.terminate||a.test)a.load=0;else a.load=clamp(a.load+irand(-6,10),Math.round(trainLoadFor(a.key)*0.55),maxLoadFor(a.key));
+  }else if(s.flow&&openJ.length!==s.pulled){s.pulled=openJ.length;try{pullWaiters(st,physKey(a.key,st.s),openJ);}catch(e){}}
+  return true;
+}
+function setDoorsAI(a){
+  if(!a||!a.tr)return;
+  if(a.state!=='dwell'&&(a.semia||a.semiWait)){a.semia=null;a.semiWait=false;a.tr.semiWait=false;}
+  if(a.semia){const gc=greenCarsFor(a.key||'A'),NC=carsFor(a.key||'A');setDoors(a.tr,a.side,a.frac,(ci,di)=>(a.semia.frac[semiJFromCD(ci,di,gc,NC)]||0));}
+  else setDoors(a.tr,a.side,a.frac);
+}
+/* --- 乗客モード：ホームでドアのボタンを押す／車内から閉める --- */
+function semiOtList(){
+  const list=[];for(const a of OT)list.push(a);
+  if(IS_ONLINE&&window.ONLINE_PLAYERS)for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(p&&p.ai&&p.ai.tr&&p.ai.tr.cars&&p.ai.tr.cars.length&&p.ai.tr.grp&&p.ai.tr.grp.visible)list.push(p.ai);}
+  return list;
+}
+function nearSemiDoor(){
+  if(!PAX||RIDE||!W.st||!PX.plats.length)return null;
+  const plat=PX.plats[PX.pi];if(!plat)return null;const st=W.st;
+  for(const a of semiOtList()){
+    if(!a||!a.tr||!a.semia||!a.semiWait||a.stSt!==st)continue;
+    if(!a.key||!plat.keys.includes(a.key))continue;
+    const T=TK[a.key],edge=T.off(st.s)+T.side(st)*1.72;
+    if(Math.abs(W.o-edge)>3.4)continue;
+    const L=semiAiList(a,st);let best=null,bd=2.4;
+    for(let j=0;j<L.doors.length;j++){const d=Math.abs(sdiff(W.s,L.doors[j]));if(d<bd&&(a.semia.frac[j]||0)<0.35){bd=d;best=j;}}
+    if(best!=null)return {a:a,j:best};
+  }
+  return null;
+}
+function semiRideNear(){
+  if(!RIDE||!RIDE.a||!RIDE.a.semia||RIDE.a.state!=='dwell')return null;
+  const a=RIDE.a,car=a.tr.cars[RIDE.k];if(!car)return null;
+  const dzs=car.userData.green?GDOORZ:DOORZ;let best=null,bd=2.2;
+  for(let di=0;di<dzs.length;di++){const d=Math.abs((RIDE.lz||0)-dzs[di]);if(d<bd){bd=d;best=di;}}
+  if(best==null)return null;
+  const j=semiJFromCD(RIDE.k,best,greenCarsFor(a.key),carsFor(a.key));
+  return {a:a,j:j,frac:(a.semia.frac[j]||0)};
+}
+function semiRideDoor(){const n=semiRideNear();return (n&&n.frac>=0.4)?n:null;}   /* 車内：閉めるボタン */
+function semiRideClosed(){const n=semiRideNear();return (n&&n.frac<0.35)?n:null;} /* 車内：開けるボタン */
+function pressSemiDoor(){
+  const n=nearSemiDoor();
+  if(n){semiPressDoorAI(n.a,n.j);toast('ドアを開けました。この扉から乗れます','ok');return;}
+  const m=semiRideClosed();
+  if(m){semiPressDoorAI(m.a,m.j);toast('このドアを開けました','ok');}
+}
+function closeRideSemiDoor(){
+  const n=semiRideDoor();if(!n)return;
+  delete n.a.semia.at[n.j];try{doorCloseSnd();}catch(e){}
+  toast('このドアを閉めました','info');
+}
+/* --- 駅ごとの設定パネル --- */
+function semiPanelEl(){
+  let el=document.getElementById('semiPanel');
+  if(!el){el=document.createElement('div');el.id='semiPanel';el.className='hide';
+    el.style.cssText='position:fixed;inset:0;z-index:88;background:rgba(3,8,18,0.74);align-items:center;justify-content:center;padding:14px;';
+    document.body.appendChild(el);}
+  return el;
+}
+function updSemiPanel(){
+  const el=semiPanelEl();if(el.classList.contains('hide'))return;
+  const rows=STATIONS.map(st=>{const on=semiOn(st);
+    return '<button data-semi="'+st.i+'" style="display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:10px;border:1px solid '+(on?'rgba(34,197,94,0.55)':'rgba(148,163,184,0.35)')+';background:'+(on?'rgba(22,101,52,0.42)':'rgba(15,23,42,0.75)')+';color:#e2e8f0;font-size:13.5px;font-weight:700;cursor:pointer;"><span>'+st.name+'</span><span style="font-size:12px;color:'+(on?'#4ade80':'#94a3b8')+'">'+(on?'🚪 半自動':'自動（一斉開扉）')+'</span></button>';}).join('');
+  el.innerHTML='<div style="width:min(520px,100%);max-height:82vh;overflow:auto;background:#0b1220;border:1px solid rgba(56,189,248,0.4);border-radius:16px;padding:14px;color:#e2e8f0;">'
+   +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><div style="font-size:16px;font-weight:800;color:#7dd3fc;">🚪 半自動ドアの駅設定</div><button id="semiClose2" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;">✕</button></div>'
+   +'<div style="font-size:12px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">'+LINENAME+'：駅ごとに「半自動（お客さまがボタンで開ける）」か「自動（一斉に開く）」を選べます。押した駅の設定はすぐ保存されます。</div>'
+   +'<div style="display:flex;flex-direction:column;gap:7px;">'+rows+'</div>'
+   +'<div style="display:flex;gap:7px;margin-top:11px;"><button id="semiAllOn" style="flex:1;padding:9px;border-radius:10px;border:1px solid rgba(34,197,94,0.5);background:rgba(22,101,52,0.5);color:#dcfce7;font-weight:800;cursor:pointer;">全部 半自動</button><button id="semiAllOff" style="flex:1;padding:9px;border-radius:10px;border:1px solid rgba(148,163,184,0.4);background:rgba(30,41,59,0.8);color:#e2e8f0;font-weight:800;cursor:pointer;">全部 自動</button><button id="semiDflt" style="padding:9px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.45);background:rgba(2,132,199,0.25);color:#bae6fd;font-weight:800;cursor:pointer;">初期設定</button></div>'
+   +'<div style="font-size:11.5px;color:#7dd3fc;margin-top:9px;line-height:1.5;">初期設定：途中駅は半自動、乗換駅（白峰／港見）と終点は自動。</div></div>';
+  el.querySelectorAll('[data-semi]').forEach(b=>b.onclick=()=>{const i=+b.dataset.semi;const st=STATIONS[i];semiSet(i,!semiOn(st));});
+  const c=document.getElementById('semiClose2');if(c)c.onclick=()=>el.classList.add('hide');
+  const ao=document.getElementById('semiAllOn');if(ao)ao.onclick=()=>{STATIONS.forEach(st=>semiSet(st.i,true));};
+  const af=document.getElementById('semiAllOff');if(af)af.onclick=()=>{STATIONS.forEach(st=>semiSet(st.i,false));};
+  const df=document.getElementById('semiDflt');if(df)df.onclick=()=>{semiResetAll();};
+}
+function toggleSemiPanel(){
+  if(!semiLineOK()){toast('半自動ドアは白峰支線・港見支線だけの設定です','warn');return;}
+  const el=semiPanelEl();const show=el.classList.contains('hide');
+  if(show){updSemiPanel();el.classList.remove('hide');}
+  else el.classList.add('hide');
+}
+
+function setDoors(tr,worldSide,frac,per){
+  if(!per&&tr.lastFrac===frac&&tr.lastSide===worldSide&&!tr.lastPer)return;
+  tr.lastFrac=frac;tr.lastSide=worldSide;tr.lastPer=!!per;if(!per)tr.semiWait=false;const ls=worldSide*trSgn(tr);
+  for(let ci=0;ci<tr.cars.length;ci++){const car=tr.cars[ci];
+    for(const sg of [-1,1]){const open=sg===ls;const list=car.userData.doors[sg];
+      for(let di=0;di<list.length;di++){const d=list[di];const f=open?(per?per(ci,di,frac):frac):0;
+        d.g.position.z=d.base+d.k*(0.35+f*0.62);d.f=f;}}}
+  semiLampRefresh(tr);
 }
 const SVCLOOK={A:[0x14935f,'普通'],B:[0x14935f,'普通'],C:[0xe8731e,'快速'],D:[0xe8731e,'快速'],E:[0xc8322b,'快速特急'],F:[0xc8322b,'快速特急'],G:[0x1f5fbf,'特急'],H:[0x1f5fbf,'特急'],I:[0x14935f,'臨時'],J:[0x14935f,'臨時'],DA:[0x14935f,'回送']};
 const OWNK=(SERVICES[SVC]&&SERVICES[SVC].key)||'A',OWNCARS=BRANCH?NCAR:(NCARS[OWNK]||NCAR);
@@ -5768,7 +5960,7 @@ for(const sg of [-1,1]){const x=sg*1.37;cbox(0.06,1.05,2.56,CM.shell,x,1.675,1.3
   for(const sx of [-1,1])cplane(0.9,1.1,TM.glassC,sx*0.86,2.35,Z-0.01);
   cbox(0.5,0.1,0.5,CM.desk,-0.3,1.72,1.55);cbox(0.5,0.55,0.08,CM.desk,-0.3,2.05,1.82);cbox(0.08,0.55,0.08,CM.metal,-0.3,1.45,1.55);}
 const SALDOOR=[]; // the saloon doors slide with the real ones
-function updSalDoors(){const D=G.door,f=(D.state==='open'||D.state==='opening'||D.state==='closing')?D.frac:0;
+function updSalDoors(){const D=G.door,f=(D.state==='open'||D.state==='opening'||D.state==='closing'||D.state==='semi')?D.frac:0;
   for(const d of SALDOOR){const open=(D.local*SIDEINV)===d.sg?f:0;d.m.position.z=d.base+d.k*(0.35+open*0.62);}}
 const OWNCREW=(SERVICES[SVC]&&(SERVICES[SVC].kind==='ltd'||SERVICES[SVC].kind==='local'||SERVICES[SVC].line==='branch3'))?CREWSEL:'one',CONDV=OWNCREW==='twoC',SIDEINV=CONDV?-1:1; /* 車掌：後ろ向きなので左右が逆 */
 /* passenger saloon behind the cab: identical structure to carTemplate */
@@ -6469,15 +6661,16 @@ function xferArrive(p){const st=STATIONS[p.st],tk=p.xk;p.end=null;p.xk=null;
   if(!st||!tk||!serves(st,tk)){freePerson(p);return;}
   const T2=TK[tk],doors2=doorList(st.s+T2.so,T2.dir<0,greenCarsFor(tk),carsFor(tk)),list2=st.wait[tk]||(st.wait[tk]=[]);
   spawnOneWait(st,tk,doors2,list2,{},false,p);p.delay=rand(3,8);p.hidden=true;p.g.visible=false;}
-function startFlows(st,k,frontS,train){
+function startFlows(st,k,frontS,train,allow){
   if(k==='G'||k==='H')return {a:0,b:0};
   if(train==='OWN'&&(G.isTest||G.depotRun||G.rsManual==='試運転'||G.rsManual==='回送'))return {a:0,b:0};
   if(train&&train!=='OWN'&&train.test)return {a:0,b:0};
-  return withCrowdSeed('flow|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>startFlowsBody(st,k,frontS,train));
+  return withCrowdSeed('flow|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>startFlowsBody(st,k,frontS,train,allow));
 }
-function startFlowsBody(st,k,frontS,train){
+function startFlowsBody(st,k,frontS,train,allow){
   if(k==='G'||k==='H')return {a:0,b:0}; /* 特急の地下ホームは乗降の列を作らない（地下駅の空間を優先） */
   const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k),flipFlow=own?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TO.dir<0)),doors=doorList(frontS,flipFlow,gc,NC),ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
+  const allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
   const last=!!G.list&&stOf(G.list.length-1)===st,lastAI=BRANCH&&train&&train!=='OWN'&&((train.dir>0&&st.i===NST-1)||(train.dir<0&&st.i===0));
   const major=isMajorStation(st);
   const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
@@ -6490,7 +6683,7 @@ function startFlowsBody(st,k,frontS,train){
   const atOrigin=!!G.list&&train==='OWN'&&stOf(0)===st;
   const noBoard=!!(train&&train!=='OWN'&&train.terminate); /* v2.8.0：最終電車・減便で運用終了する電車には新しい乗客を乗せない */
   const aN=noBoard?Math.min(2000,Math.max(0,Math.round(train.load||0))):(atOrigin?0:((last||lastAI)?Math.min(120,Math.max(1,Math.round(own?(G.load||0):(train.load||0)))):Math.min(isRushHour()?64:42,rawA))),ac={};let nb=0;
-  for(let i=0;i<aN;i++){const j=irand(0,doors.length-1);ac[j]=(ac[j]||0);const [ex,eo]=exitPt(st,k),[car,dz]=doorCarOf(j,gc,NC),ds0=doors[j];
+  for(let i=0;i<aN;i++){const j=allowJ?allowJ[irand(0,allowJ.length-1)]:irand(0,doors.length-1);ac[j]=(ac[j]||0);const [ex,eo]=exitPt(st,k),[car,dz]=doorCarOf(j,gc,NC),ds0=doors[j];
     const mk=(vis,srcG)=>{const p=getPerson();p.st=st.i;p.kind='alight';p.flow=k;p.trackO=base;p.doorS=ds0;
       if(srcG)copyPersonLook(p.g,srcG);
       p.s=vis?ds0:ds0+rand(-0.25,0.25);p.o=vis?base+sd*1.25:base+sd*0.15;
@@ -6515,7 +6708,7 @@ function startFlowsBody(st,k,frontS,train){
   const list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:(st.wait[pk]||[]);
   if(!noBoard){
   for(const p of list){if(p.kind!=='wait')continue;
-    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);const ds=doors[p.j];
+    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){let _bj=allowJ[0],_bd=1e9;for(const _j2 of allowJ){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     /* 待たずにすぐ乗り込む */
     const bq=(ac[p.j]||0);p.delay=rand(0,0.1)+Math.min(0.9,bq*0.16);
@@ -6524,7 +6717,7 @@ function startFlowsBody(st,k,frontS,train){
     p.speed=rand(1.55,2.1);p.end='board';nb++;
     p.train=train||null;{const cd=doorCarOf(p.j,gc,NC);p.car=cd[0];p.dz=cd[1];}p.ls=ls;ac[p.j]=(ac[p.j]||0)+1;}
   list.length=0;}
-  if(k===fkey()){G.doorS=doors;G.runnerPlanned=Math.random()<0.55;G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
+  if(k===fkey()){G.doorS=allowJ?allowJ.map(_jj=>doors[_jj]):doors;G.runnerPlanned=Math.random()<0.55;G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
   return {a:aN,b:nb};
 }
 function spawnRunner(){return withCrowdSeed('runner|'+LINE_ID+'|'+fkey()+'|'+(G.flowV|0)+'|'+(G.sq||0),()=>{const fk=fkey(),st=stOf(G.flowV),T=TK[fk],sd=T.side(st),base=T.off(st.s);const [ex,eo]=exitPt(st,fk);const p=getPerson();let ds=pick(G.doorS);
@@ -6734,7 +6927,7 @@ function updWander(dt){
   }
 }
 function updPeople(dt){sweepStranded();
-  if(G.flowV>=0&&(G.door.state==='open'||G.door.state==='opening')){const st=stOf(G.flowV);if(st)pullWaiters(st,fkey());}
+  if(G.flowV>=0&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')){const st=stOf(G.flowV);if(st)pullWaiters(st,fkey());}
   for(const a of OT){if(a.state==='dwell'&&a.stSt&&a.frac>0.55&&a.t>4.2)pullWaiters(a.stSt,physKey(a.key,a.stSt.s));}
   for(let i=JOBS.length-1;i>=0;i--){JOBS[i].t-=dt;if(JOBS[i].t<=0){const f=JOBS[i].fn;JOBS.splice(i,1);f();}}
   cpBuild();
@@ -6789,8 +6982,8 @@ function posePerson(p,moving){let onPlat=true;
   p.g.position.copy(offs(p.s,p.o,yPos));p.g.rotation.y=p.yaw;
   const u=p.g.userData;personPose(p.g,moving?'walk':'stand');if(moving){const a=Math.sin(p.walk)*0.55;u.legs[0].rotation.x=a;u.legs[1].rotation.x=-a;}}
 function trainOpenAt(st,k){
-  if(st&&!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey((B3&&G.trackKey)?G.trackKey:G.key,st.s)===k&&(G.door.state==='open'||G.door.state==='opening')&&G.door.frac>0.55)return 'OWN';
-  for(const a of OT){if(!a.key||physKey(a.key,st.s)!==k||a.state!=='dwell'||a.stSt!==st)continue;if(a.frac>0.55&&a.t>4.2)return a;}
+  if(st&&!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey((B3&&G.trackKey)?G.trackKey:G.key,st.s)===k&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')&&G.door.frac>0.35)return 'OWN';
+  for(const a of OT){if(!a.key||physKey(a.key,st.s)!==k||a.state!=='dwell'||a.stSt!==st)continue;if(a.semia){if(a.frac>0.15)return a;}else if(a.frac>0.55&&a.t>4.2)return a;}
   if(IS_ONLINE && window.ONLINE_PLAYERS){
     for(const pid in ONLINE_PLAYERS){
       const p = ONLINE_PLAYERS[pid];
@@ -6803,9 +6996,9 @@ function trainOpenAt(st,k){
   }
   return null;}
 /* ドア開中：待機列をすぐ乗車に切り替え */
-function pullWaiters(st,k){const train=trainOpenAt(st,k);if(!train)return 0;
-  return withCrowdSeed('pull|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>pullWaitersBody(st,k,train));}
-function pullWaitersBody(st,k,train){
+function pullWaiters(st,k,allow){const train=trainOpenAt(st,k);if(!train)return 0;
+  return withCrowdSeed('pull|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>pullWaitersBody(st,k,train,allow));}
+function pullWaitersBody(st,k,train,allow){
   if(train==='OWN'&&(G.isTest||G.rsManual==='試運転'||G.rsManual==='回送'||G.depotRun))return 0; /* v2.6.3：回送・試運転・入庫は乗せない */
   if(train&&train!=='OWN'&&train.test)return 0;
   if(train==='OWN'&&G.noBoard)return 0; /* 戸閉めを押した後だけ打ち切り（満員でもドアへ向かう） */
@@ -6815,9 +7008,11 @@ function pullWaitersBody(st,k,train){
   const frontS=train==='OWN'?(st.s+sdiff(st.s,G.s)):(train&&train.s!=null?(st.s+sdiff(st.s,train.s)):(st.s+T.so));
   const flipPull=train==='OWN'?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TK[k].dir<0));
   const doors=doorList(frontS,flipPull,gc,NC),ls=train==='OWN'?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):((sd*(train.tr?trSgn(train.tr):1))||sd);
+  if(!allow)allow=semiAllowFor(train,st,k);
+  const allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
   let n=0;
   for(const p of list.slice()){if(p.kind!=='wait')continue;
-    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);const ds=doors[p.j]||doors[0];
+    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){let _bj=allowJ[0],_bd=1e9;for(const _j2 of allowJ){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j]||doors[0];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     const bq=n;p.delay=rand(0,0.08)+Math.min(0.9,bq*0.14);
     p.path=[[ds,base+sd*2.55],[ds+((bq%2)?0.12:-0.12),base+sd*(1.12+0.16*(bq%2))]];p.speed=rand(1.6,2.2);p.end='board';
@@ -6996,7 +7191,7 @@ function nextShiomiDepMs(k,fromMs){
 }
 function aiRun(a,dt){
   const T=TK[a.key];
-  if(a.dispHold||a.troubleActive){a.v=Math.max(0,a.v-4.5*dt);a.s+=a.dir*a.v*dt;if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoors(a.tr,a.side,a.frac);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}return;}
+  if(a.dispHold||a.troubleActive){a.v=Math.max(0,a.v-4.5*dt);a.s+=a.dir*a.v*dt;if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoorsAI(a);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}return;}
   const _isFollower=!MINI&&IS_ONLINE&&!isAiSyncLeader()&&_aiLastRx&&(Date.now()-_aiLastRx)<3500;
   if(_isFollower){
     if(a.state==='run'){
@@ -7036,7 +7231,8 @@ function aiRun(a,dt){
       a.frac=clamp(a.frac+(tf-a.frac)*clamp(dt*14,0,1),0,1);
       if(!a.dwellTot||a.dwellTot<a.t)a.dwellTot=Math.max(dwellSec(a,a.stSt),a.t);
       const tot=a.dwellTot||dwellSec(a),el=Math.max(0,tot-a.t);
-      if(a.doors&&!a.flowed&&a.frac>=0.85){
+      if(a.doors&&a.state==='dwell'&&semiTickAi(a,dt,el)){ /* 半自動ドア */ }
+      else if(a.doors&&!a.flowed&&a.frac>=0.85){
         a.flowed=true;
         const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
         if(a.stSt&&Math.abs(sdiff(camS,a.stSt.s))<1400){const r=startFlows(a.stSt,a.key,a.stSt.s+T.so,a);a.load=a.test?0:clamp(a.load-Math.min(r.a,a.load)+r.b,0,maxLoadFor(a.key));}
@@ -7044,7 +7240,7 @@ function aiRun(a,dt){
       }
       if(a.stSt)aiSounds(a,el,tot);
     }
-    if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoors(a.tr,a.side,a.frac);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}
+    if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoorsAI(a);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}
     if((a.key==='I'||a.key==='J')&&a.state==='run'&&Math.abs(sdiff(SH7,a.s))>950)convertCharterToMain(a);
     return;
   }
@@ -7122,7 +7318,8 @@ function aiRun(a,dt){
     if(a.doors&&a.t<9.4&&a.t>9.1&&(a.boardHold||0)<30&&aiBusy(a)){a.t=9.4;a.boardHold=(a.boardHold||0)+dt;} /* 乗り降りが終わるまで待つ（戸閉前に余裕を取る） */
     if(!a.dwellTot||a.dwellTot<a.t)a.dwellTot=Math.max(dwellSec(a,a.stSt),a.t);
     const tot=a.dwellTot||dwellSec(a),el=Math.max(0,tot-a.t);
-    if(a.doors){const _elo=Math.max(0,el-(a.doorDelay||0));a.frac=clamp(Math.min(_elo/2.4,(a.t-1.4)/2.6),0,1); /* v2.8.0：始発は5秒後に戸開 */
+    if(a.doors&&semiTickAi(a,dt,el)){ /* 半自動ドア：ドアごとに開閉 */ }
+    else if(a.doors){const _elo=Math.max(0,el-(a.doorDelay||0));a.frac=clamp(Math.min(_elo/2.4,(a.t-1.4)/2.6),0,1); /* v2.8.0：始発は5秒後に戸開 */
       if(!a.flowed&&a.frac>=1){a.flowed=true;const term=BRANCH&&((a.dir>0&&a.stSt.i===NST-1)||(a.dir<0&&a.stSt.i===0));
         if(term&&RIDE&&RIDE.a===a){toast('終点です。全員お降りください','warn');setTimeout(()=>{if(RIDE&&RIDE.a===a)alightTrain();},2600);} /* 乗客モードでも終点では降りる */
         const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
@@ -7132,7 +7329,7 @@ function aiRun(a,dt){
     else if(!_isFollower&&a.t<=0&&BRANCH&&a.stSt&&((a.dir>0&&a.stSt.i===NST-1)||(a.dir<0&&a.stSt.i===0))&&a!==FT){aiTurn(a,a.stSt);}
     else if(!_isFollower&&a.t<=0){const leftSt=a.stSt;if(leftSt)a.last=leftSt.i;a.state='run';a.frac=0;a.forceDep=false;a.shiomiDepMs=0;}
       /* 乗っている電車の発車後放送は updRide の「次駅放送」に一本化（同じ放送を2系統から同時に鳴らさない） */}
-  if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoors(a.tr,a.side,a.frac);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}
+  if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,T.off,T.y);if(a.doors)setDoorsAI(a);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}
   /* 汐見13・14番線の列車は、本線へ合流したら各停として運転を続ける */
   if((a.key==='I'||a.key==='J')&&a.state==='run'&&Math.abs(sdiff(SH7,a.s))>950)convertCharterToMain(a);
 }
@@ -8021,7 +8218,7 @@ function updCoOutAuto(){
   if(open){
     const k='o'+(G.atStation!==null?G.atStation:(G.depCheck!==null?G.depCheck:'-'));
     if(coOutFlag!==k){coOutFlag=k;
-      setTimeout(()=>{try{if(!coOutAutoOn())return;if(!(G.door.state==='open'||G.door.state==='opening'))return;coOutPlay('out_door_open');}catch(e){}},900);}
+      setTimeout(()=>{try{if(!coOutAutoOn())return;if(!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi'))return;coOutPlay('out_door_open');}catch(e){}},900);}
   }else if(D.state==='closed'&&G.depCheck!==null&&!G.condOK&&G.v===0){
     const k='d'+G.depCheck;
     if(coOutFlag!==k){coOutFlag=k;
@@ -8994,13 +9191,14 @@ function b3Update(dt){
 
 function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(OWNOLD&&!G.lean){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
   if(G.phase!=='play')return;const D=G.door;
-  if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
+  if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
+  if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
   if(G.v>0.05){toast('走行中は扉を開けられません','warn');return;}
-  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');return;}}
+  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v)))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');return;}}
   const v=G.nv,st=stOf(v),d=stopDist(v);
   if(d>17.9||d<-6.5){toast('ホームがありません','warn');return;}
   if(local!==localSide(st)){toast('ホームは'+(localSide(st)<0?'左':'右')+'側です','warn');return;}
-  G.atStation=v;D.local=local;D.side=local*G.dir;D.state='opening';G.flowPending=true;G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');
+  G.atStation=v;D.local=local;D.side=local*G.dir;if(semiOn(st))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');
   if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');
   const end=v>=lastStop();if(!G.said['arr_'+v]){G.said['arr_'+v]=true;setTimeout(()=>sayJE(arriveAnn(st,end),arriveAnnEn(st,end)),400);}
   if(!G.list&&(st.cls==='M'||st.i===0)&&G.nv>0)askStation(st,false);
@@ -9072,7 +9270,7 @@ function promote(n,sys){ // n: 0 classic melody+voice, 1 voice only, 2/3 new mel
   if(G.autoMelOn&&!G.autoMelFired){G.autoMelFired=true;clearAutoMelTimers();} /* 手動で鳴らしたら自動再生は行わない */
   if(G.crew==='twoD'&&!sys){toast('ツーマン運転：乗降促進は車掌が扱います','warn');return;}
   if(OWNOLD&&G.crew!=='twoC'&&!G.lean&&!nearMeloBox()){toast('発車メロディのボタンはホームにあります（外に出るか、窓から顔を出して押す）','warn');return;}
-  if(!(G.door.state==='open'||G.door.state==='opening')){toast('乗降促進は扉が開いているときに使います','warn');return;}
+  if(!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')){toast('乗降促進は扉が開いているときに使います','warn');return;}
   if(G.promoLoop){stopPromoLoop(true);return;} /* もう一度押すと止まる */
   if(G.promoOn){toast('放送中です','info');return;}
   G.promoOn=true;if(G.atStation!==null)G.promoted[G.atStation]=true;const fi=flowSt(),fk=fkey();
@@ -9127,11 +9325,11 @@ function startAutoDepartMelody(st){
     G.autoMelTimers=G.autoMelTimers||[];
     const tm=setTimeout(()=>{
       if(G.phase!=='play'||PAX)return;
-      if(!(G.door.state==='open'||G.door.state==='opening')||G.atStation===null)return;
+      if(!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')||G.atStation===null)return;
       playGuide('tab_doors');
       const tm2=setTimeout(()=>{
         if(G.phase!=='play'||PAX)return;
-        if(G.auto&&G.door.state==='open'&&G.atStation!==null&&!(OWNOLD&&!G.lean))closeDoor(G.door.local,true);
+        if(G.auto&&(G.door.state==='open'||G.door.state==='semi')&&G.atStation!==null&&!(OWNOLD&&!G.lean))closeDoor(G.door.local,true);
         G.autoMelBusy=false;
       },3600);
       G.autoMelTimers.push(tm2);
@@ -9152,7 +9350,7 @@ function updBranchAutoMelody(dt){
   const sg=nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
   const asp=sg?sg.asp:'G';
   if(asp==='R')G.autoMelRed=true;                 /* ドアが開いている間に赤を見たら「赤だった」 */
-  if(D.state!=='open')return;                     /* 開き切ってから計測開始 */
+  if(D.state!=='open'&&D.state!=='semi')return;   /* 開き切ってから計測開始 */
   G.autoMelT+=dt;
   if(asp==='R')return;                            /* 赤の間は待つ（青・黄になったら再生） */
   const wait=G.autoMelRed?0:10;
@@ -9161,7 +9359,7 @@ function updBranchAutoMelody(dt){
 function goto_reset_auto_melody(){if(G.autoMelOn){G.autoMelOn=false;clearAutoMelTimers();G.autoMelBusy=false;}G.autoMelFired=false;G.autoMelT=0;}
 /* 乗りに向かっている電車のドアがもう閉まった／発車した → ドアのすぐ前なら乗る、そうでなければ列に戻って次を待つ */
 function boardOpen(p){
-  if(p.train==='OWN')return !PAX&&G.atStation!==null&&(G.door.state==='open'||G.door.state==='opening');
+  if(p.train==='OWN')return !PAX&&G.atStation!==null&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi');
   const a=p.train;if(!a)return false;
   if(a.stSt!==undefined)return a.state==='dwell'&&a.frac>0.25;
   if(a.s!=null&&a.key&&STATIONS[p.st]){
@@ -9200,13 +9398,15 @@ function onClosed(){G.autoMel=null;say('戸閉め、よし。','drv');G.noBoard=
   G.flowV=-1;}
 function updDoor(dt){const D=G.door;
   if(G.closeWait){if(D.state==='closed'||D.state==='closing'||G.phase!=='play')G.closeWait=null;
-    else if(D.state==='open'){G.closeWait.t+=dt;if(jamCount()>0)pushInAllJams();if(!doorBlocked()||G.closeWait.t>5)startClosing();}}
-  if(D.state==='opening'){D.frac=Math.min(1,D.frac+dt/2.2);if(D.frac>=1){D.state='open';if(G.flowPending){G.flowPending=false;G.flowV=G.atStation;const st=stOf(G.atStation);if(G.isTest||G.rsManual==='試運転'||G.rsManual==='回送'){G.load=0;}else{if(G.load==null||G.load<8)G.load=trainLoadFor(G.key);startFlows(st,fkey(),st.s+sdiff(st.s,G.s),'OWN');}}}}
-  else if(D.state==='closing'){D.frac=Math.max(0,D.frac-dt/2.6);
+    else if(D.state==='open'||D.state==='semi'){G.closeWait.t+=dt;if(jamCount()>0)pushInAllJams();if(!doorBlocked()||G.closeWait.t>5)startClosing();}}
+  if(D.state==='semi'){semiTickOwn(dt);}
+  else if(D.state==='opening'){D.frac=Math.min(1,D.frac+dt/2.2);if(D.frac>=1){D.state='open';if(G.flowPending){G.flowPending=false;G.flowV=G.atStation;const st=stOf(G.atStation);if(G.isTest||G.rsManual==='試運転'||G.rsManual==='回送'){G.load=0;}else{if(G.load==null||G.load<8)G.load=trainLoadFor(G.key);startFlows(st,fkey(),st.s+sdiff(st.s,G.s),'OWN');}}}}
+  else if(D.state==='closing'){if(D.semi){let _mx=0;for(const _k in D.semi.frac){const _nf=Math.max(0,(D.semi.frac[_k]||0)-dt/2.6);D.semi.frac[_k]=_nf;if(_nf>_mx)_mx=_nf;}D.frac=_mx;}else D.frac=Math.max(0,D.frac-dt/2.6);
     if(D.frac<0.7&&D.frac>0.05&&doorBlocked()){const jam=jamCount()>0;G.noBoard=true;if(jam)pushInAllJams();
-      toast(jam?'満員のため扉が閉まりません（押し込み後に再度閉めます）':'扉に乗客が挟まりました','bad');D.state='opening';doorOpenSnd();G.closeWait={t:0};}
-    else if(D.frac<=0){D.state='closed';onClosed();}}
-  setDoors(ownTrain,D.side,D.frac);}
+      toast(jam?'満員のため扉が閉まりません（押し込み後に再度閉めます）':'扉に乗客が挟まりました','bad');D.state=D.semi?'semi':'opening';if(D.semi)for(const _k2 in D.semi.frac)D.semi.tgt[_k2]=1;doorOpenSnd();G.closeWait={t:0};}
+    else if(D.frac<=0){D.state='closed';if(D.semi){D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;}onClosed();}}
+  if(D.semi){const _gc=greenCarsFor(G.key),_NC=carsFor(G.key);setDoors(ownTrain,D.side,D.frac,(ci,di)=>(D.semi.frac[semiJFromCD(ci,di,_gc,_NC)]||0));}
+  else setDoors(ownTrain,D.side,D.frac);}
 /* platform doors follow whichever train is standing there */
 const hdPrev=new Map();
 function playRecordedAnn(file,gainVal,destNode){
@@ -9551,7 +9751,7 @@ function turnaround(){
   if(G.promoLoop)stopPromoLoop(false);G.promoOn=false;clearAutoMelTimers();G.autoMelOn=false;G.autoMelFired=false;G.autoMelBusy=false;
   /* ドアが開いていたら閉めずに維持し、運転士から見た左右(local)だけ新しい向きへ合わせる */
   const lsNew=localSide(st);
-  if(G.door&&(G.door.state==='open'||G.door.state==='opening')){
+  if(G.door&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')){
     G.door.local=lsNew;G.door.side=lsNew*G.dir;setDoors(ownTrain,G.door.side,G.door.frac);
   }else{
     G.door={state:'closed',frac:0,side:-1,local:-1};G.flowPending=false;setDoors(ownTrain,G.door.side,0);
@@ -9560,7 +9760,7 @@ function turnaround(){
      新しい向きで待機列を作り直し、乗降の流れを開始する（扉は開いたまま維持） */
   try{
     const stT=(st&&STATIONS[st.i])?STATIONS[st.i]:null;
-    if(stT&&G.door&&(G.door.state==='open'||G.door.state==='opening')){
+    if(stT&&G.door&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')){
       G.promoted={};G.flowPending=false;G.flowV=atI;
       delete stT.sp[fkey()];
       if(typeof spawnWait==='function')spawnWait(stT,fkey());
@@ -10856,7 +11056,7 @@ function physics(dt){
 }
 function updFlow(dt){
   if(G.flowV<0)return;
-  if(!pending()&&G.runnerPlanned&&!G.runnerSpawned){G.runnerT-=dt;if(G.runnerT<=0){G.runnerSpawned=true;if(G.door.state==='open'||G.door.state==='opening')spawnRunner();}}
+  if(!pending()&&G.runnerPlanned&&!G.runnerSpawned){G.runnerT-=dt;if(G.runnerT<=0){G.runnerSpawned=true;if(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')spawnRunner();}}
 }
 /* ================= monitors ================= */
 const CLS={ok:'#52d38d',bad:'#ff6b5a',warn:'#ffd23f',info:'#ffb45a'};
@@ -10898,7 +11098,7 @@ function drawSpeed(){
   pnl(220,96,'戸閉・運転');
   const closed=G.door.state==='closed';
   x.fillStyle=closed?'#1d4d3a':'#5a2418';x.fillRect(310,244,86,34);x.fillStyle=closed?'#7cf0b0':'#ffd0c0';x.font='700 20px '+FONT;x.textAlign='center';
-  x.fillText(closed?'戸閉':({open:'戸開',opening:'開扉',closing:'閉扉'})[G.door.state],353,268);
+  x.fillText(closed?'戸閉':({open:'戸開',opening:'開扉',closing:'閉扉',semi:'半自動'})[G.door.state],353,268);
   x.fillStyle=G.ato?'#1d4d3a':'#14202e';x.fillRect(402,244,92,34);x.fillStyle=G.ato?'#7cf0b0':'#48627a';x.fillText('ATO',448,268);
   x.fillStyle=G.auto?'#3b2a5e':'#14202e';x.fillRect(310,284,86,26);x.fillStyle=G.auto?'#d8bdf5':'#48627a';x.font='700 16px '+FONT;x.fillText('完全自動',353,303);
   x.fillStyle=G.arriveAuto?'#123a4d':'#0b1c2c';x.fillRect(402,284,92,26);x.fillStyle=G.arriveAuto?'#7ee7ff':'#9fd8ff';x.font='700 16px '+FONT;x.fillText(G.arriveAuto?'到着自動':(G.twoMan?'ツーマン':'ワンマン'),448,303);
@@ -10948,7 +11148,7 @@ function drawInfo(){
       if(G.plan[G.nv]){x.fillStyle='#9fb0c8';x.font='500 18px '+FONT;x.fillText('到着予定',300,190);x.fillStyle='#fff';x.font='700 30px '+FONT;x.fillText(hms(G.plan[G.nv].arr),300,228);}
       if(G.arrKey&&st.type==='twin'){x.fillStyle='#1d3f7a';x.fillRect(300,56,196,40);x.fillStyle='#fff';x.font='700 24px '+FONT;x.fillText(PLATNO[G.arrKey]+'番線に到着',312,84);}}
     const closed=G.door.state==='closed';x.fillStyle=closed?'#ffae3a':'#c23a2a';x.fillRect(16,262,120,44);x.fillStyle=closed?'#1a1006':'#fff';
-    x.font='700 26px '+FONT;x.textAlign='center';x.fillText(closed?'戸閉':({open:'戸開',opening:'開扉中',closing:'閉扉中'})[G.door.state],76,294);
+    x.font='700 26px '+FONT;x.textAlign='center';x.fillText(closed?'戸閉':({open:'戸開',opening:'開扉中',closing:'閉扉中',semi:'半自動'})[G.door.state],76,294);
     x.fillStyle=G.ato?'#1f9a5a':'#1e2a3d';x.fillRect(150,262,120,44);x.fillStyle=G.ato?'#fff':'#5d6f8c';x.fillText('ATO',210,294);
     /* 車両状態（TIMS）のミニ表示：側面パネルを見なくても状態がわかる */
     {const nn=(G.manual||G.manualOverride)?(G.mnotch||0):(G.notch||0);x.fillStyle='#0a1c2b';x.fillRect(286,262,212,44);
@@ -11969,6 +12169,7 @@ function paxWalkIn(rawS,rawO){if(RIDE||!W.st||!PX.plats.length)return false;cons
     for(let k=0;k<a.tr.cars.length;k++){const car=a.tr.cars[k];car.updateMatrixWorld(true);
       _pwP.copy(offs(W.s,W.o,PH+1));car.worldToLocal(_pwP);if(Math.abs(_pwP.z)>CARHALF||Math.abs(_pwP.x)>2.85)continue;
       const dzs=car.userData.green?GDOORZ:DOORZ;let dz=null;for(const d of dzs)if(Math.abs(_pwP.z-d)<0.85)dz=d;if(dz===null)continue;
+      if(a.semia){const _di=dzs.indexOf(dz),_j=semiJFromCD(k,_di,greenCarsFor(a.key),carsFor(a.key));if((a.semia.frac[_j]||0)<0.35)continue;}
       _pwR.copy(offs(rawS,rawO,PH+1));car.worldToLocal(_pwR);
       if(Math.abs(_pwR.x)>=Math.abs(_pwP.x)-0.001)continue;            // 電車の方へ進もうとしているときだけ
       const sx=Math.sign(_pwP.x)||1;boardTrain({a,k,lz:clamp(_pwP.z,dz-0.35,dz+0.35),lx:sx*0.45,yaw:sx*Math.PI/2});return true;}}
@@ -12754,6 +12955,9 @@ _on(document.getElementById('paxHide'),'click',e=>{e.stopPropagation();setPaxUI(
  _on(window,'pointerdown',e=>{px=e.clientX;py=e.clientY;pt=performance.now();},true);
  _on(window,'pointerup',e=>{if(!uiHidden)return;if(performance.now()-pt<400&&Math.hypot(e.clientX-px,e.clientY-py)<12)setPaxUI(true);},true);}
 _on(document.getElementById('paxAlight'),'click',()=>alightTrain());
+_on(document.getElementById('paxSemi'),'click',()=>toggleSemiPanel());
+_on(document.getElementById('paxDoor'),'click',()=>pressSemiDoor());
+_on(document.getElementById('paxDoorClose'),'click',()=>closeRideSemiDoor());
 {const hb=document.getElementById('holdBack');let t0=0,raf=0;const stop=()=>{t0=0;hb.style.setProperty('--p',0);};
   const tick=()=>{if(!t0)return;const p=Math.min(1,(performance.now()-t0)/(HOLD_T*1000));hb.style.setProperty('--p',p);if(p>=1){stop();exitWalk();return;}raf=requestAnimationFrame(tick);};
   _on(hb,'pointerdown',e=>{e.preventDefault();e.stopPropagation();t0=performance.now();tick();});['pointerup','pointerleave','pointercancel'].forEach(ev=>_on(hb,ev,stop));}
@@ -13004,7 +13208,7 @@ function update(dt,now){
   ledT+=dt;if(ledT>0.5){ledT=0;updLEDs();} /* v2.5.1：駅の電光掲示板は2Hzに（1024×288の描画＋テクスチャ転送を半減） */
   panT+=dt;if(panT>0.25){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
   adT+=dt;if(adT>0.09){adT=0;drawAds();}
-  if(G.promoLoop&&!(G.door.state==='open'||G.door.state==='opening'))stopPromoLoop(false);
+  if(G.promoLoop&&!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi'))stopPromoLoop(false);
   try{updLive();}catch(e){}
   updSideLEDs(dt);pbFlush();try{updTraffic(dt);}catch(e){console.error(e);}try{updSea(dt);}catch(e){console.error(e);}
   CABT=(typeof CABT==='number'?CABT:0)+dt;if(CABT>0.8){CABT=0;try{updCabModels();}catch(e){console.error(e);}try{updOwnCrew();}catch(e){console.error(e);}if(PAX)updResv();}
@@ -13025,6 +13229,9 @@ function update(dt,now){
   const btn = document.getElementById('paxAlight');
   if (btn) btn.classList.toggle('hide', !canAlight);
 }
+    {const _ps=document.getElementById('paxSemi');if(_ps)_ps.classList.toggle('hide',!semiLineOK());
+     const _pd=document.getElementById('paxDoor');if(_pd){const _n=RIDE?semiRideClosed():nearSemiDoor();_pd.classList.toggle('hide',!_n);_pd.textContent=RIDE?'🚪 このドアを開ける':'🚪 ドアを開ける';}
+     const _pc=document.getElementById('paxDoorClose');if(_pc)_pc.classList.toggle('hide',!semiRideDoor());}
     document.getElementById('paxStation').classList.toggle('hide',!!RIDE);
     {const cb=document.getElementById('concBtn');if(cb){cb.classList.toggle('hide',!!RIDE);cb.textContent=W.area==='conc'?'🚪 ホームに戻る':'🚪 改札口へ';}}document.getElementById('paxPlat').classList.toggle('hide',!!RIDE||!PX.plats||PX.plats.length<2);
     const sb=document.getElementById('paxSit'),sitting=!!(RIDE&&RIDE.seat!=null)||!!W.bench,canSit=!!(RIDE&&seatNear()!=null)||!!(!RIDE&&benchNear()!=null);
@@ -13089,7 +13296,7 @@ function update(dt,now){
     drawSideOverlay('L',ms,ms&&localSide(ms)*SIDEINV<0);drawSideOverlay('R',ms,ms&&localSide(ms)*SIDEINV>0);}}
   if(G.lean&&G.v>0.05&&G.crew!=='twoC')leanBack();
   if(OWNOLD){updGauges(dt);if(G.lean)updLeanUI();
-    const mb=document.getElementById('meloBtn');if(mb){const on=nearMeloBox()&&(G.door.state==='open'||G.door.state==='opening');mb.classList.toggle('hide',!on);mb.textContent=G.promoOn?'再生中…':'発車メロディ';}}
+    const mb=document.getElementById('meloBtn');if(mb){const on=nearMeloBox()&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi');mb.classList.toggle('hide',!on);mb.textContent=G.promoOn?'再生中…':'発車メロディ';}}
   /* 終点のホーム：反対側の先頭車両の横では「反対の運転室へ」 */
   {const hb=document.getElementById('holdBack');
     if(hb&&G.walkOn&&G.walkArea==='plat'){
@@ -13695,6 +13902,8 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('itvMeloBtn',()=>promote('st'));
   on('cOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);openDoor(localSide(st));});on('cClose',()=>closeDoor(G.door.local));
   on('cMelo',()=>promote('st'));on('cPromo',()=>promote(1));on('cSig',()=>giveSignal());on('meloBtn',()=>promote(defaultPromo()));
+  on('cSemi',()=>toggleSemiPanel());
+  if(!semiLineOK()){const _sb=document.getElementById('cSemi');if(_sb)_sb.classList.add('hide');}
   if(OWNOLD&&G.crew!=='twoC')setTimeout(()=>toast('支線の古い電車：乗降確認・戸開閉・発車メロディは、運転室の左右の壁「窓から顔を出す」から（メロディはホームのボタンでも）','info'),4200);}
 /* 画質・動作の設定を反映（ゲーム中に変えても、その場で切り替わる） */
 window.__applyQ=()=>{const dpr=window.devicePixelRatio||1;
@@ -13979,7 +14188,7 @@ window.__T={
   }).catch(e=>String(e)),
   annState:()=>({playing:annPlaying, queued:annQ.length, cached:annMergeCache.size}),
   annPlay:(urls)=>{ try{ playAnnQueue(urls); return true; }catch(e){ return String(e); } },
-  AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest};
+  AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor};
 }
 /* ================= home screen (before the world is built) ================= */
 // audio must be started inside the user's tap (iOS / Chrome autoplay rules)
@@ -16212,6 +16421,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 64,
+        date: '2026/12/13',
+        sender: '721さん',
+        q: '半自動ドアボタンを押して開ける仕組みをお願いいたします',
+        a: 'ご要望ありがとうございます！白峰支線と港見支線に「半自動ドア」を実装しました！\n白峰支線（白峰・山吹・渓谷口・滝見・杜の里・奥峰）と港見支線（港見・軍港・港前・奥港）は、駅ごとに「半自動（お客さまがドアのボタンを押して開ける）」と「自動（一斉に開く）」を選べます。初期設定は、乗換駅の白峰・港見と終点の奥峰・奥港が自動、途中の駅が半自動です。\n設定は、乗務中は画面の「🚪 半自動」ボタン、乗客モードではホームの「🚪 半自動設定」ボタンから、駅の一覧を押すだけで切り替えられます（切り替えた設定は保存されます）。\n遊び方は、半自動の駅に着くとドアは閉まったままで、車両のドア横のボタンのランプが緑に点きます。乗客モードでは、閉まっているドアの近くまで歩くと「🚪 ドアを開ける」ボタンが出るので、押すとそのドアだけが開いて乗り降りできます。車内からは「🚪 このドアを閉める」で閉められます。運転士・車掌モードでは、「戸開」で半自動待機にして、もう一度「戸開」を押すと一斉開扉、「戸閉」で開いているドアが全部閉まります。\n白峰支線か港見支線の乗客モードで、途中の駅に着いたら試してみてください！'
+      },
       {
         id: 63,
         date: '2026/12/13',
