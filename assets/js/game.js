@@ -7109,6 +7109,7 @@ function aiRun(a,dt){
     if(nx&&!_isFollower&&((nx.D<=0.35&&a.v<1.3)||(nx.D<0&&a._appSt===nx.st.i&&a.v<6.0))){
       a.s=mod(nx.st.s+T.so,L);a.state='dwell';a.v=0;a.t=dwellSec(a,nx.st);a.dwellTot=a.t;a.stSt=nx.st;a.last=nx.st.i;a.side=T.side(nx.st);a.flowed=false;a.sndF={};a.hold=0;a.boardHold=0;a.slowMode=null;a._waitingOpp=false;a._jamWaitT=0;a.sq=(a.sq|0)+1;
       if(!BRANCH&&nx.st.i===0&&SHIOMI_TT[a.key]){const depMs=nextShiomiDepMs(a.key,nowMs()+12000);a.shiomiDepMs=depMs;a.t=clamp((depMs-nowMs())/1000,16,32);a.dwellTot=a.t;}
+      if(paxOnPlatFor(nx.st,a.key))paxHoldTrain(a,40); /* v20261213a：乗客が待つホームでは乗車できるよう停車を延ばす */
       a.terminate=(a._final||ttReduceStop(a,nx.st))?1:0; /* v2.8.0：最終電車・減便で運用終了 */}
     else{const maxDec=a._emerGap?-4.5:-2.4;a.v+=clamp((vt-a.v)*2,maxDec,0.8)*dt;a.v=a._hardStop?0:Math.max(0,a.v);a.s+=a.dir*a.v*dt;}}
   else if(a.state==='dwell'){a.t-=dt;
@@ -11287,10 +11288,62 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
 /* ===== v2.5.0：ゲーム内メニュー「🚉 乗り換え・方向幕・ダイヤ」 =====
    タイトルに戻らず、オンライン接続（MQTT）を保ったまま別の列車・路線に乗り換える。
    古い列車・AI同期・購読は boot() の先頭でクリーンアップされる。 */
+/* ===== v20261213a：乗客モードの現在駅と、接続駅での路線乗り換え =====
+   ・乗客モードでは「いま立っている駅」（乗車中はその列車の駅）を現在駅にする。
+     以前は運転用の G.nv（乗客モードでは汐見のまま）を見ていたため、白峰駅で乗り換え画面を
+     開いても「現在駅：汐見」になり、白峰支線へ乗り換えるボタンが出なかった。
+   ・接続駅（白峰・紫雲新都・天宮・港見ほか）では、乗客モードのまま相手路線の乗客モードへ
+     乗り換えられるようにする（ホーム移動の画面にも「〇〇へ乗り換え」を出す）。
+   ・乗客モードで駅に着いたときは、乗り換え・乗車に間に合うよう停車時間を延ばし、
+     電車がいなければ1本停めておく（接続待ち）。 */
+const PAXLINE_OF={loop:'pax',branch:'paxb',branch2:'pax2',branch3:'pax3',branch4:'pax4',branch5:'pax5'};
+function paxCurStation(){
+  if(PAX){
+    if(RIDE&&RIDE.a){const a=RIDE.a;if(a.stSt&&a.stSt.name)return a.stSt;const n=(typeof stationNear==='function')?stationNear(a.s):null;if(n&&n.name)return n;}
+    if(W&&W.st)return W.st;
+  }
+  return STATIONS[G.atStation!=null?G.atStation:G.nv];
+}
+function paxLineTransfer(st){
+  if(!PAX||!st||typeof JUNC_LIST==='undefined')return null;
+  for(const j of JUNC_LIST){
+    if(!j||Math.abs(sdiff(j.curStS,st.s))>1)continue;
+    const svc=PAXLINE_OF[j.partId];
+    if(!svc||!SERVICES[svc])continue;
+    return {svc,label:j.lineName||''};
+  }
+  return null;
+}
+function paxHoldTrain(a,sec){
+  if(!a)return a;
+  a.t=Math.max(a.t||0,sec||45);a.dwellTot=Math.max(a.dwellTot||0,a.t);a.doors=true;
+  if(a.sndF&&a.sndF.c)a.sndF.c=0;
+  return a;
+}
+function paxOnPlatFor(st,k){ /* 乗客がいまその駅・その番線のホームで待っているか */
+  if(!PAX||RIDE||!W||W.area!=='plat'||W.st!==st)return false;
+  const p=PX.plats[PX.pi];return !!p&&p.keys.indexOf(k)>=0;
+}
+function paxEnsureTrain(st){
+  if(!PAX||!st)return;
+  const plat=PX.plats[PX.pi];
+  const keys=(plat&&plat.keys&&plat.keys.length)?plat.keys.slice():['A'];
+  for(const a of OT){if(!a||a.state!=='dwell'||a.stSt!==st)continue;if(!keys.includes(a.key))continue;paxHoldTrain(a,45);return;}
+  for(const a of OT){if(!a||a.state!=='run'||!a.key||!keys.includes(a.key))continue;
+    if(typeof serves==='function'&&!serves(st,a.key))continue;
+    const so=TK[a.key]?TK[a.key].so:0;const d=a.dir*sdiff(st.s+so,a.s);if(d>0&&d<900){paxHoldTrain(a,45);return;}}
+  for(const k of keys){
+    const pool=POOL[k];if(!pool)continue;
+    if(!spawnPointClear(k,st))continue;
+    const a=pool.find(x=>x.state==='off');if(!a)continue;
+    try{aiSpawnAtStation(a,k,st,false,0);paxHoldTrain(a,45);}catch(e){}
+    return;
+  }
+}
 function closeTransferPanel(){const el=document.getElementById('transferPanel');if(el)el.classList.add('hide');}
 window.__closeTransfer=closeTransferPanel;
 function transferSameStation(list,kind){
-  const curSt=STATIONS[G.atStation!=null?G.atStation:G.nv];
+  const curSt=paxCurStation();
   const curName=curSt?curSt.name:'';
   const ok=(kind==='pax'||kind==='staff')?list:stopsOf(list,kind);
   let hit=null;for(const st of ok)if(st.name===curName){hit=st;break;}
@@ -11303,7 +11356,7 @@ window.__transferTo=function(id){
   const CFG2=lineConfig(line);
   const ST2=(CFG2&&CFG2.L!=null)?layoutStations(CFG2):null;
   if(!ST2||!ST2.length)return;
-  const curSt=STATIONS[G.atStation!=null?G.atStation:G.nv];
+  const curSt=paxCurStation();
   const curName=curSt?curSt.name:'';
   const ok=(S.kind==='pax'||S.kind==='staff')?ST2:stopsOf(ST2,S.kind);
   let hit=null;for(const st of ok)if(st.name===curName){hit=st;break;}
@@ -11315,7 +11368,7 @@ window.__transferTo=function(id){
 };
 window.__setDia=function(v){
   try{localStorage.setItem('td_dia',v);}catch(e){}
-  const curSt=STATIONS[G.atStation!=null?G.atStation:G.nv];
+  const curSt=paxCurStation();
   const si=curSt?curSt.i:0;
   closeTransferPanel();
   try{toast('🗓️ ダイヤを「'+DIA_NAME[v==='auto'?diaForDate(new Date()):v]+'」に設定して再出発します','ok');}catch(e){}
@@ -11356,7 +11409,7 @@ function openTransferPanel(){
   const onBtn='border-color:#38bdf8;background:rgba(56,189,248,0.22);color:#7dd3fc;';
   const online=(IS_ONLINE&&ONLINE_CLIENT&&ONLINE_CLIENT.connected);
   const man=(()=>{try{return localStorage.getItem('td_dia')||'auto';}catch(e){return 'auto';}})();
-  const curSt=STATIONS[G.atStation!=null?G.atStation:G.nv];
+  const curSt=paxCurStation();
   const curName=curSt?curSt.name:'';
   const canBoardNow=PAX&&(!RIDE||RIDE.door>0||(RIDE.a&&Math.abs(RIDE.a.v||0)<0.1));
   const matchSvc=id=>{
@@ -11368,7 +11421,10 @@ function openTransferPanel(){
     return ok.some(st=>st.name===curName);
   };
   const dirs=[['lo','各停 外回り'],['li','各停 内回り'],['ro','快速 外回り'],['ri','快速 内回り'],['eo','快特 外回り'],['ei','快特 内回り'],['exo','臨時 外回り'],['exi','臨時 内回り'],['cho','団体 外回り'],['chi','団体 内回り'],['test','試運転 外回り'],['testi','試運転 内回り']].filter(([id])=>canBoardNow&&matchSvc(id));
-  const brs=[['bu','白峰支線 奥峰行'],['bd','白峰支線 白峰行'],['b2u','紫雲地下線 深雪行'],['b2d','紫雲地下線 紫雲新都行'],['b3u','天宮高架線 峰月行'],['b3d','天宮高架線 天宮行'],['b4u','港見支線 奥港行'],['c5u','四嶺連絡線 奥港行'],['pax','乗客モード（環状線）']].filter(([id])=>canBoardNow&&matchSvc(id));
+  const brs=[['bu','白峰支線 奥峰行'],['bd','白峰支線 白峰行'],['b2u','紫雲地下線 深雪行'],['b2d','紫雲地下線 紫雲新都行'],['b3u','天宮高架線 峰月行'],['b3d','天宮高架線 天宮行'],['b4u','港見支線 奥港行'],['c5u','四嶺連絡線 奥港行']].filter(([id])=>canBoardNow&&matchSvc(id));
+  /* v20261213a：乗客モードのまま、接続駅で相手路線へ乗り換え（白峰駅なら白峰支線） */
+  const paxline=[['pax','環状線'],['paxb','白峰支線'],['pax2','紫雲地下線'],['pax3','天宮高架線'],['pax4','港見支線'],['pax5','四嶺連絡高速線']]
+    .filter(([id])=>SERVICES[id]&&canBoardNow&&matchSvc(id)).map(([id,lb])=>[id,'乗客モード（'+lb+'）']);
   const grid=a=>'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;">'+a.map(([id,lb])=>'<button data-svc="'+id+'" style="'+btnStyle+'">'+lb+'</button>').join('')+'</div>';
   const rss=[['','自動（行先表示）'],['回送','回送'],['試運転','試運転'],['臨時','臨時'],['団体','団体'],['普通','普通'],['快速','快速'],['快特','快特']];
   const dias=[['auto','自動（毎月日替わり）'],['normal','通常ダイヤ'],['extra','臨時・団体ダイヤ'],['change','変更ダイヤ']];
@@ -11378,11 +11434,12 @@ function openTransferPanel(){
     bodyHtml+='<div style="font-size:12px;line-height:1.6;color:'+(online?'#34d399':'#f59e0b')+';margin-bottom:10px;">'+(online?'🌐 オンライン接続中：乗換駅では接続を保ったまま乗り換えできます':'📴 オフライン接続中')+'</div>';
     if(!canBoardNow){
       bodyHtml+='<div style="font-size:12.5px;color:#fbbf24;padding:10px;background:rgba(251,191,36,0.1);border-radius:10px;margin-bottom:10px;">走行中の列車に乗車中は乗り換えできません。駅に停車中またはホーム上でお試しください。</div>';
-    }else if(!dirs.length&&!brs.length){
+    }else if(!dirs.length&&!brs.length&&!paxline.length){
       bodyHtml+='<div style="font-size:12.5px;color:#94a3b8;padding:10px;background:rgba(148,163,184,0.1);border-radius:10px;margin-bottom:10px;">「'+(curName||'この駅')+'」には乗り換え可能な他路線・別種別がありません。乗換駅（汐見・白峰・紫雲新都・天宮など）へ移動すると乗り換えできます。</div>';
     }else{
       if(dirs.length)bodyHtml+='<div style="font-size:13px;font-weight:800;color:#fbbf24;margin:6px 0;">環状線の列車に乗り換え</div>'+grid(dirs);
       if(brs.length)bodyHtml+='<div style="font-size:13px;font-weight:800;color:#fbbf24;margin:12px 0 6px;">支線に乗り換え</div>'+grid(brs);
+      if(paxline.length)bodyHtml+='<div style="font-size:13px;font-weight:800;color:#fbbf24;margin:12px 0 6px;">路線を乗り換え（乗客モードのまま）</div>'+grid(paxline);
     }
   }else{
     bodyHtml+='<div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">※ 乗り換えは乗客モードで乗換駅にいるときのみ利用できます。</div>';
@@ -11740,7 +11797,7 @@ function startPassenger(si){PAX=true;window.__PAX=true;for(const id of ['paxView
   G.walkOn=true;rig.remove(camera);scene.add(camera);camera.layers.enable(1);camera.layers.disable(2);
   document.getElementById('walkUI').classList.remove('hide');document.getElementById('holdBack').classList.add('hide');document.getElementById('paxBtns').classList.remove('hide');
   document.getElementById('walkHint').textContent=STAFF?'ホームを見回ります。列車が来たら「安全確認」、ドアが閉まったら「発車合図」':'左側スワイプで移動　右側スワイプで視点　開いたドアへ歩くと乗車　階段に入ると別のホームへ';
-  paxPlace(st,0,false);updSpawns();initAudio();initOTAudio();if(typeof setWalkAreaUI==='function')setWalkAreaUI();toast(STAFF?st.name+'駅に着任しました':st.name+'駅に来ました','info');showTripNoticeIfNeeded();}
+  paxPlace(st,0,false);updSpawns();try{paxEnsureTrain(st);}catch(e){}initAudio();initOTAudio();if(typeof setWalkAreaUI==='function')setWalkAreaUI();toast(STAFF?st.name+'駅に着任しました':st.name+'駅に来ました','info');showTripNoticeIfNeeded();}
 /* ================= 駅員の仕事 ================= */
 function updStaff(dt){staffTask=null;return;if(!STAFF||RIDE||W.area==='conc'){staffTask=null;return;}
   const st=W.st,plat=PX.plats[PX.pi];if(!plat){staffTask=null;return;}
@@ -11811,8 +11868,11 @@ function useFacility(){const f=nearFacility();if(!f)return;
   else if(f==='kids')toast('こどもトイレを利用しました','ok');
   else if(f==='shop')toast('売店で飲み物を買いました','ok');}
 function openPlatSel(){if(!W.st||RIDE)return;const st=W.st;PX.plats=platformsOf(st);
-  if(PX.plats.length<2){toast('この駅に他のホームはありません','info');return;}
-  const btns=[];PX.plats.forEach((q,i)=>{
+  const xf=paxLineTransfer(st); /* v20261213a：接続駅なら相手路線へ乗り換えできる */
+  if(PX.plats.length<2&&!xf){toast('この駅に他のホームはありません','info');return;}
+  const btns=[];
+  if(xf)btns.push([xf.label+'へ乗り換え',()=>{PX.inStair=false;PX.skipStair=true;window.__transferTo(xf.svc);},true]);
+  PX.plats.forEach((q,i)=>{
     const cur=i===PX.pi?'（現在）':'';
     btns.push([q.label+cur,()=>{paxPlace(st,i,true);toast(st.name+'　'+q.label,'ok');},i!==PX.pi]);
   });
@@ -11833,11 +11893,12 @@ function paxStairCheck(){if(!W.st||!PX.plats.length||RIDE||W.area!=='plat')retur
   const inZ=Math.abs(sdiff(W.s,sb))<9&&Math.abs(W.o-so)<1.8&&W.o>=p.rng[0]-0.8&&W.o<=p.rng[1]+0.8;
   if(!inZ){if(!G.askOpen)PX.inStair=false;PX.skipStair=false;return;}
   if(PX.skipStair||PX.inStair||G.askOpen)return;
-  PX.inStair=true;const btns=[];
+  PX.inStair=true;const btns=[];const xfT=paxLineTransfer(st); /* v20261213a：路線の乗り換え */
+  if(xfT)btns.push([xfT.label+'へ乗り換え',()=>{PX.inStair=false;PX.skipStair=true;window.__transferTo(xfT.svc);},true]);
   PX.plats.forEach((q,i)=>{if(i!==PX.pi)btns.push([q.label,()=>{paxPlace(st,i,true);toast(st.name+'　'+q.label,'info');},true]);});
   btns.push(['別の駅へ移動',()=>{PX.inStair=false;PX.skipStair=true;openPaxSel();},false]);
   btns.push(['もどる',()=>{PX.inStair=false;PX.skipStair=true;},false]);
-  openAsk('階段（'+st.name+'）',PX.plats.length>1?'どのホームへ行きますか？':'別の駅へ移動できます',btns,0);}
+  openAsk('階段（'+st.name+'）',(PX.plats.length>1||xfT)?'どのホームへ行きますか？':'別の駅へ移動できます',btns,0);}
 _on(document.getElementById('paxStation'),'click',()=>openPaxSel());
 /* 改札口・コンコースへの入退場ボタン（ホーム見学中に表示） */
 {const wrap=document.getElementById('walkUI'),box=document.getElementById('paxBtns');
@@ -16150,6 +16211,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 63,
+        date: '2026/12/13',
+        sender: '721さん',
+        q: '環状線から白峰支線に乗り換えようとしたら電車が行っちゃったのです。直してください。お願いいたします🙇',
+        a: 'ご報告ありがとうございます！バグでした。白峰駅で乗り換えようとしても白峰支線に乗れなかったのは、乗客モードの「いまいる駅」を取り違えていたためです。乗り換え画面がずっと「現在駅：汐見」のままになっていて、白峰支線へ乗り換えるボタンが出ず、ホーム移動の画面にも白峰支線のホームが出てきませんでした。\nいまは、立っている駅（白峰駅）で乗り換え先を選べるようにし、ホーム移動の画面と階段の案内にも「白峰支線へ乗り換え」を出しました。\nまた、乗り換えようとしたら電車が行ってしまうことがないよう、乗り換え先の駅に着いたときは乗れる電車の停車時間を延ばして待つようにし、電車がいないときは1本停めておくようにしました。\n白峰駅のホームで「🚉乗り換え」→「乗客モード（白峰支線）」を選ぶか、ホーム移動の「白峰支線へ乗り換え」から、奥峰行きに乗ってみてください！'
+      },
       {
         id: 62,
         date: '2026/12/12',
