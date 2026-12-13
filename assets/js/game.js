@@ -5481,7 +5481,7 @@ function updSemiPanel(){
 function toggleSemiPanel(){
   if(!semiLineOK()){toast('半自動ドアは白峰支線・港見支線だけの設定です','warn');return;}
   const el=semiPanelEl();const show=el.classList.contains('hide');
-  if(show){updSemiPanel();el.classList.remove('hide');}
+  if(show){el.classList.remove('hide');updSemiPanel();}
   else el.classList.add('hide');
 }
 
