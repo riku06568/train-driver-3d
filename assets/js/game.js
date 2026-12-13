@@ -5371,7 +5371,7 @@ function semiTickOwn(dt){
   }else if(s.flow&&openJ.length!==s.pulled){s.pulled=openJ.length;try{pullWaiters(st,fkey(),openJ);}catch(e){}}
 }
 /* --- AI列車（乗客モードで乗る列車も同じ） --- */
-function semiAiList(a,st){const k=a.key||'A',gc=greenCarsFor(k),NC=carsFor(k);return {gc:gc,NC:NC,doors:doorList(st.s+TK[k].so,TK[k].dir<0,gc,NC)};}
+function semiAiList(a,st){const k=a.key||'A',gc=greenCarsFor(k),NC=carsFor(k),fl=((a.dir!=null?a.dir:TK[k].dir)<0);return {gc:gc,NC:NC,doors:doorList(st.s+TK[k].so,fl,gc,NC)};}
 function semiPressDoorAI(a,j){
   if(!a||!a.semia)return;a.semia.at[j]=(a.semia.el||0);
   a.t=Math.max(a.t||0,6.5);try{playAt(a.tr.cars[0].position,doorOpenSnd);}catch(e){}
