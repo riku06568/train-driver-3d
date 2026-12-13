@@ -11474,7 +11474,9 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   for(const p of active.slice())freePerson(p);for(const s2 of STATIONS){s2.sp={};s2.staff=null;for(const k in s2.wait)s2.wait[k].length=0;}
   if(!G.depotRun)spawnWait(st,G.key);updSpawns();
   const loc=localSide(st);G.door=(G.depotRun)?{state:'closed',frac:0,side:loc*G.dir,local:loc}:(DEPOT_START&&!BRANCH&&!PAX&&TK[G.key].dir>0)?{state:'closed',frac:0,side:1,local:1}:{state:'open',frac:1,side:loc*G.dir,local:loc};
-  G.phase='play';G._spawnMs=nowMs();clearAiAroundPlayerSpawn();G.zoom=null;G.flowV=(G.depotRun||DEPOT_START&&!BRANCH&&!PAX)?-1:G.nv;G.asked=false;if(G.isTest||G.depotRun){G.load=0;}else{if(G.load==null||G.load<10)G.load=trainLoadFor(G.key);if(!(DEPOT_START&&!BRANCH&&!PAX))startFlows(st,G.key,G.s,'OWN');}salFill((G.isTest||G.depotRun)?0:saloonFromLoad(G.load,carsFor(G.key)));planFrom(nowMs()+30000);
+  const _semiStart=!G.depotRun&&G.door.state==='open'&&semiOn(st);
+  if(_semiStart)semiBeginOwn(); /* 半自動の駅から乗務を始めるときも、ドアはボタンで開ける */
+  G.phase='play';G._spawnMs=nowMs();clearAiAroundPlayerSpawn();G.zoom=null;G.flowV=(G.depotRun||DEPOT_START&&!BRANCH&&!PAX)?-1:G.nv;G.asked=false;if(G.isTest||G.depotRun){G.load=0;}else{if(G.load==null||G.load<10)G.load=trainLoadFor(G.key);if(!(DEPOT_START&&!BRANCH&&!PAX)&&!_semiStart)startFlows(st,G.key,G.s,'OWN');}salFill((G.isTest||G.depotRun)?0:saloonFromLoad(G.load,carsFor(G.key)));planFrom(nowMs()+30000);
   if(G.depotRun){
     setTimeout(()=>{if(G.phase!=='play')return;toast('🛠️ 入庫作業：汐見駅 → 汐見車両基地 2番留置線。構内はゆっくり（15km/h以下）で、停止位置にぴたりと停めてください','ok');},1200);
     drawOwnDest();
