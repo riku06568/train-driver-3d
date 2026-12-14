@@ -1206,6 +1206,7 @@ function handleRemotePlayerUpdate(data) {
       door: data.door || 'closed',
       doorSide: data.doorSide || 1,
       doorFrac: data.doorFrac || 0,
+      semiFrac: data.semiFrac || null,
       load: data.load || 180,
       stName: data.stName || '',
       smoothS: data.s,
@@ -1254,7 +1255,7 @@ function handleRemotePlayerUpdate(data) {
     // 位置情報からの推測再生は二重に鳴るため行わない（v2.2.1）
     // 他プレイヤーのドア開閉音・チャイム再生
     if (data.door && data.door !== p.lastDoor) {
-      if (data.door === 'opening') {
+      if (data.door === 'opening' || (data.door === 'semi' && p.lastDoor === 'closed')) {
         playRemoteTrainSound(p, 'doorOpen');
       } else if (data.door === 'closing') {
         playRemoteTrainSound(p, 'doorClose');
@@ -1283,6 +1284,7 @@ function handleRemotePlayerUpdate(data) {
     p.door = data.door;
     p.doorSide = data.doorSide;
     p.doorFrac = data.doorFrac;
+    p.semiFrac = data.semiFrac || null;
     p.load = data.load != null ? data.load : p.load;
     p.stName = data.stName;
     p.dest = data.dest || p.dest || '';
@@ -2339,6 +2341,9 @@ function publishPresence(force) {
     door: (isDriving && curG.door) ? curG.door.state : 'closed',
     doorSide: (isDriving && curG.door) ? curG.door.side : 1,
     doorFrac: (isDriving && curG.door) ? curG.door.frac : 0,
+    semiFrac: (isDriving && curG.door && curG.door.state === 'semi' && curG.door.semi && curG.door.semi.frac)
+      ? Object.fromEntries(Object.entries(curG.door.semi.frac).filter(([,v]) => v > 0.01).map(([k,v]) => [k, Math.round(v * 100) / 100]))
+      : null,
     hornT: (isDriving && curG.hornT) ? curG.hornT : 0,
     hornKind: (isDriving && curG.hornKind) ? curG.hornKind : 'elec',
     mhornT: (isDriving && curG.mhornT) ? curG.mhornT : 0,
@@ -9966,7 +9971,7 @@ function updCrew(dt){if(G.phase!=='play'||!G.twoMan)return;const D=G.door;if(G.v
 function condBoxS(){return G.s-G.dir*(carsFor(G.key)*CARL-6);}
 function nearCondBox(){return G.crew==='twoC'&&G.walkOn&&W.st&&Math.abs(sdiff(W.s,condBoxS()))<9;}
 function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;ui.classList.toggle('hide',G.crew!=='twoC'||G.phase!=='play');if(G.crew!=='twoC'){const ap=document.getElementById('crewAnnPanel');if(ap)ap.classList.add('hide');return;}
-  const D=G.door,b=id=>document.getElementById(id),open=D.state==='open'||D.state==='opening',stn=G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv,d=stopDist(G.nv);
+  const D=G.door,b=id=>document.getElementById(id),open=D.state==='open'||D.state==='opening'||D.state==='semi',stn=G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv,d=stopDist(G.nv);
   const atStop=G.v===0&&!sigStopped()&&(G.atStation!==null||G.depCheck!==null||(d>-6.5&&d<17.9));
   const vis=(id,on)=>{const e=b(id);if(e)e.style.display=on?'':'none';};
   vis('cExit',(!G.walkOn||G.walkArea==='train')&&canExit()&&!G.lean);vis('cSal',(!G.walkOn||(G.walkOn&&G.walkArea!=='train'))&&!G.lean);vis('cLean',!G.walkOn&&(G.crew==='twoC'||G.v<=0.05));vis('cMic',true);vis('cAnn',true);vis('cItv',true);vis('cStaf',true);vis('cView',true);
@@ -13732,7 +13737,7 @@ function frameBody(now){
           p.ai.s = p.smoothS;
           p.ai.v = p.v || 0;
           p.ai.frac = p.doorFrac != null ? p.doorFrac : (p.door === 'open' ? 1.0 : 0.0);
-          p.ai.state = ((p.v || 0) < 0.6 && (p.door === 'open' || p.door === 'opening' || p.ai.frac > 0.3)) ? 'dwell' : 'run';
+          p.ai.state = ((p.v || 0) < 0.6 && (p.door === 'open' || p.door === 'opening' || p.door === 'semi' || p.ai.frac > 0.3)) ? 'dwell' : 'run';
           
           let curStObj = null;
           if (typeof STATIONS !== 'undefined' && STATIONS && TK[k]) {
@@ -13766,7 +13771,13 @@ function frameBody(now){
             placeTrain(p.tr, p.smoothS, s=>ownTrackOff(k, s), TK[k].y);
             if (p.tr) {
               const dFrac = p.doorFrac != null ? p.doorFrac : (p.door === 'open' ? 1.0 : (p.door === 'closed' ? 0.0 : 0.5));
-              setDoors(p.tr, p.doorSide || 1, dFrac);
+              p.tr.semiWait = (p.door === 'semi');
+              if (p.door === 'semi' && p.semiFrac) {
+                const _gc = greenCarsFor(k), _NC = carsFor(k);
+                setDoors(p.tr, p.doorSide || 1, dFrac, (ci, di) => (p.semiFrac[semiJFromCD(ci, di, _gc, _NC)] || 0));
+              } else {
+                setDoors(p.tr, p.doorSide || 1, dFrac);
+              }
             }
           } else {
             if (p.tr && p.tr.grp) p.tr.grp.visible = false;
