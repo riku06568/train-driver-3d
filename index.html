@@ -195,6 +195,7 @@ html,body{overscroll-behavior:none}
 #cPanel{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(calc(100vw - 12px),420px);background:rgba(8,14,24,.94);border:1px solid rgba(148,163,184,.4);border-radius:14px;padding:8px;pointer-events:auto;box-shadow:0 10px 28px rgba(0,0,0,.55)}
 #cPanel.hide{display:none}
 #condUI.menu-open .lt{display:none}
+body.cond-walk #condUI,body.cond-lean #condUI{bottom:calc(126px + env(safe-area-inset-bottom,0px))}
 #cPanel button{height:38px;border-radius:10px;background:#1b2740;color:#e8eef8;border:1px solid rgba(148,163,184,.45);font-size:12px}
 #cPanel #cPanelClose{grid-column:1 / -1;height:32px;background:#334155;color:#cbd5e1;font-size:11.5px}
 #crewPanelBackdrop{position:fixed;inset:0;z-index:67;background:rgba(2,6,14,.18);pointer-events:auto;touch-action:none}

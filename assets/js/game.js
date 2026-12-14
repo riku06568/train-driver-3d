@@ -9977,7 +9977,7 @@ function anyCrewPanelOpen(){try{return ['crewMicPanel','crewItvPanel','crewStafP
 function syncCrewPanelState(){const open=anyCrewPanelOpen();const bd=document.getElementById('crewPanelBackdrop');if(bd)bd.classList.toggle('hide',!open);document.body.classList.toggle('crew-panel-open',open);if(open)setCondMenu(false);}
 function closeCrewPanels(){['crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel'].forEach(function(id){const p=document.getElementById(id);if(p)p.classList.add('hide');});syncCrewPanelState();}
 function toggleCondMenu(){const open=!condMenuOpen();if(open)closeCrewPanels();setCondMenu(open);}
-function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;const _onUI=(G.crew==='twoC'&&G.phase==='play');ui.classList.toggle('hide',!_onUI);document.body.classList.toggle('crew-cond',_onUI);if(!_onUI){closeCrewPanels();setCondMenu(false);return;}
+function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;const _onUI=(G.crew==='twoC'&&G.phase==='play');ui.classList.toggle('hide',!_onUI);document.body.classList.toggle('crew-cond',_onUI);document.body.classList.toggle('cond-walk',!!G.walkOn);document.body.classList.toggle('cond-lean',!!G.lean);if(!_onUI){closeCrewPanels();setCondMenu(false);return;}
   const D=G.door,b=id=>document.getElementById(id),open=D.state==='open'||D.state==='opening'||D.state==='semi',stn=G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv,d=stopDist(G.nv);
   const atStop=G.v===0&&!sigStopped()&&(G.atStation!==null||G.depCheck!==null||(d>-6.5&&d<17.9));
   const vis=(id,on)=>{const e=b(id);if(e)e.style.display=on?'':'none';};
