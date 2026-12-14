@@ -9970,7 +9970,14 @@ function updCrew(dt){if(G.phase!=='play'||!G.twoMan)return;const D=G.door;if(G.v
 /* 車掌でプレイ：最後尾の乗務員室に立つ。ボタン */
 function condBoxS(){return G.s-G.dir*(carsFor(G.key)*CARL-6);}
 function nearCondBox(){return G.crew==='twoC'&&G.walkOn&&W.st&&Math.abs(sdiff(W.s,condBoxS()))<9;}
-function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;ui.classList.toggle('hide',G.crew!=='twoC'||G.phase!=='play');if(G.crew!=='twoC'){const ap=document.getElementById('crewAnnPanel');if(ap)ap.classList.add('hide');return;}
+/* ===== v20261214b：車掌UIの整理（基本操作だけ常時表示・補助操作は「☰ メニュー」へ）===== */
+function condMenuOpen(){const p=document.getElementById('cPanel');return !!p&&!p.classList.contains('hide');}
+function setCondMenu(on){const p=document.getElementById('cPanel');if(p)p.classList.toggle('hide',!on);const m=document.getElementById('cMore');if(m)m.classList.toggle('on',!!on);const ui=document.getElementById('condUI');if(ui)ui.classList.toggle('menu-open',!!on);}
+function anyCrewPanelOpen(){try{return ['crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel'].some(function(id){const e=document.getElementById(id);return !!e&&!e.classList.contains('hide');});}catch(e){return false;}}
+function syncCrewPanelState(){const open=anyCrewPanelOpen();const bd=document.getElementById('crewPanelBackdrop');if(bd)bd.classList.toggle('hide',!open);document.body.classList.toggle('crew-panel-open',open);if(open)setCondMenu(false);}
+function closeCrewPanels(){['crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel'].forEach(function(id){const p=document.getElementById(id);if(p)p.classList.add('hide');});syncCrewPanelState();}
+function toggleCondMenu(){const open=!condMenuOpen();if(open)closeCrewPanels();setCondMenu(open);}
+function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;const _onUI=(G.crew==='twoC'&&G.phase==='play');ui.classList.toggle('hide',!_onUI);document.body.classList.toggle('crew-cond',_onUI);if(!_onUI){closeCrewPanels();setCondMenu(false);return;}
   const D=G.door,b=id=>document.getElementById(id),open=D.state==='open'||D.state==='opening'||D.state==='semi',stn=G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv,d=stopDist(G.nv);
   const atStop=G.v===0&&!sigStopped()&&(G.atStation!==null||G.depCheck!==null||(d>-6.5&&d<17.9));
   const vis=(id,on)=>{const e=b(id);if(e)e.style.display=on?'':'none';};
@@ -9982,7 +9989,7 @@ function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;ui
   const sp=b('crewStafPanel');if(sp&&!sp.classList.contains('hide'))drawCrewStaf();
   const cs=b('cSal');if(cs)cs.textContent=(G.walkOn&&G.walkArea==='train')?'🚪 乗務員室へ':'🚶 車内を歩く';
   const cv=b('cView');if(cv)cv.textContent=AV3P?'👁️ 三人称':'👁️ 一人称';
-  const m=b('cMelo');if(m)m.textContent=G.promoOn?'再生中…':'発車メロディ';const h=b('cHint');
+  const m=b('cMelo');if(m)m.textContent=G.promoOn?'🎵 再生中…':'🎵 メロディ';const h=b('cHint');
   if(h)h.textContent=G.lean?'窓から顔を出して確認中（ドラッグで見回し）':G.walkOn?(G.walkArea==='train'?('車内巡回中（'+(G.walkCar+1)+'号車）'):(open?(nearCondBox()?'メロディのボタンの前です':'ホーム確認中（ITVモニタも使えます）'):'ドアを開けてください')):(G.v>0.5?'乗務中（「車内を歩く」ボタンで車内を歩けます）':open?'ホームや車内・ITVモニタで確認して戸閉→合図':G.depCheck!==null&&!G.condOK?'ドアを閉めたら運転士へ合図を送ります':'停車したらホームに出るかITVモニタを確認して戸開');}
 let _lastCrewStafKey='';
 function drawCrewStaf(force){
@@ -13976,19 +13983,21 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('paxPhone',()=>openDev('phone'));on('paxTab',()=>openDev('tablet'));on('paxResv',()=>goReserved());
   on('devClose',()=>closeDev());on('devHome',()=>devHome());
   _on(window,'keydown',e=>{if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.isContentEditable))return;if(G.phase==='play'&&e.code==='KeyV'&&(PAX||G.crew==='twoC'))toggle3P();});
-  on('cExit',()=>enterWalk());on('cSal',()=>enterSalWalk());on('cLean',()=>{if(G.lean){leanBack();return;}const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);const sd=(st?localSide(st)*SIDEINV:-1)||-1;toggleLean(sd);});on('cView',()=>toggle3P());
-  on('cMic',()=>{const p=document.getElementById('crewMicPanel');if(p)p.classList.toggle('hide');});
-  on('btnCrewMicFab',()=>{const p=document.getElementById('crewMicPanel');if(p)p.classList.toggle('hide');});
-  on('crewMicClose',()=>{const p=document.getElementById('crewMicPanel');if(p)p.classList.add('hide');});
+  on('cMore',()=>toggleCondMenu());on('cPanelClose',()=>setCondMenu(false));
+  on('crewPanelBackdrop',()=>closeCrewPanels());
+  on('cExit',()=>{setCondMenu(false);enterWalk();});on('cSal',()=>{setCondMenu(false);enterSalWalk();});on('cLean',()=>{setCondMenu(false);if(G.lean){leanBack();return;}const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);const sd=(st?localSide(st)*SIDEINV:-1)||-1;toggleLean(sd);});on('cView',()=>{setCondMenu(false);toggle3P();});
+  on('cMic',()=>{setCondMenu(false);const p=document.getElementById('crewMicPanel');if(p){p.classList.toggle('hide');syncCrewPanelState();}});
+  on('btnCrewMicFab',()=>{const p=document.getElementById('crewMicPanel');if(p){p.classList.toggle('hide');syncCrewPanelState();}});
+  on('crewMicClose',()=>{const p=document.getElementById('crewMicPanel');if(p)p.classList.add('hide');syncCrewPanelState();});
   on('micInBtn',()=>startCrewMic('in'));
   on('micOutBtn',()=>startCrewMic('out'));
   on('micOffBtn',()=>stopCrewMic());
-  on('cItv',()=>{const p=document.getElementById('crewItvPanel');if(p)p.classList.toggle('hide');});
-  on('crewItvClose',()=>{const p=document.getElementById('crewItvPanel');if(p)p.classList.add('hide');});
-  on('cStaf',()=>{const p=document.getElementById('crewStafPanel');if(!p)return;const show=p.classList.contains('hide');p.classList.toggle('hide',!show);if(show)drawCrewStaf(true);});
-  on('crewStafClose',()=>{const p=document.getElementById('crewStafPanel');if(p)p.classList.add('hide');});
-  on('cAnn',()=>{const p=document.getElementById('crewAnnPanel');if(p){const show=p.classList.contains('hide');p.classList.toggle('hide');if(show)setAnnTab(false);}});
-  on('crewAnnClose',()=>{const p=document.getElementById('crewAnnPanel');if(p)p.classList.add('hide');});
+  on('cItv',()=>{setCondMenu(false);const p=document.getElementById('crewItvPanel');if(p){p.classList.toggle('hide');syncCrewPanelState();}});
+  on('crewItvClose',()=>{const p=document.getElementById('crewItvPanel');if(p)p.classList.add('hide');syncCrewPanelState();});
+  on('cStaf',()=>{setCondMenu(false);const p=document.getElementById('crewStafPanel');if(!p)return;const show=p.classList.contains('hide');p.classList.toggle('hide',!show);if(show)drawCrewStaf(true);syncCrewPanelState();});
+  on('crewStafClose',()=>{const p=document.getElementById('crewStafPanel');if(p)p.classList.add('hide');syncCrewPanelState();});
+  on('cAnn',()=>{setCondMenu(false);const p=document.getElementById('crewAnnPanel');if(p){const show=p.classList.contains('hide');p.classList.toggle('hide');if(show)setAnnTab(false);}syncCrewPanelState();});
+  on('crewAnnClose',()=>{const p=document.getElementById('crewAnnPanel');if(p)p.classList.add('hide');syncCrewPanelState();});
   on('annTabIn',()=>setAnnTab(false));on('annTabOut',()=>setAnnTab(true));
   on('annOutBtn0',()=>coOutSay('arrive'));on('annOutBtn1',()=>coOutSay('doorOpen'));on('annOutBtn2',()=>coOutSay('kakekomi'));on('annOutBtn3',()=>coOutSay('depart'));
   on('annOutAuto',()=>toggleCoOutAuto());
@@ -13999,7 +14008,7 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('itvMeloBtn',()=>promote('st'));
   on('cOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);openDoor(localSide(st));});on('cClose',()=>closeDoor(G.door.local));
   on('cMelo',()=>promote('st'));on('cPromo',()=>promote(1));on('cSig',()=>giveSignal());on('meloBtn',()=>promote(defaultPromo()));
-  on('cSemi',()=>toggleSemiPanel());on('leanSemi',()=>toggleSemiPanel());
+  on('cSemi',()=>{setCondMenu(false);toggleSemiPanel();});on('leanSemi',()=>toggleSemiPanel());
   on('qSemiBtn',()=>{const q=document.getElementById('qualSheet');if(q)q.classList.add('hide');toggleSemiPanel();});
   updSemiUI();
   if(!semiLineOK()){['cSemi','leanSemi','paxSemi'].forEach(_id=>{const _sb=document.getElementById(_id);if(_sb)_sb.classList.add('hide');});const _qr=document.getElementById('qSemiRow');if(_qr)_qr.style.display='none';}

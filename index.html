@@ -187,10 +187,21 @@ html,body{overscroll-behavior:none}
 #mascon.hide{display:none}#mascon button{height:56px;border-radius:12px;border:1px solid var(--edge);background:rgba(12,20,34,.9);color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer}
 #mascon #mcUp{background:#1f6a3e}#mascon #mcDn{background:#7a2420}#mascon #mcEB{background:#c8322b;height:44px}#mascon #mcN{height:40px}
 #mcVal{text-align:center;font-size:34px;font-weight:900;background:rgba(0,0,0,.65);border-radius:10px;padding:4px 0}#mcSpd{text-align:center;font-weight:800;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 0;color:#fff}
-#condUI{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
-#condUI .lt{background:rgba(8,12,22,.78);color:#fff;padding:6px 14px;border-radius:10px;font-size:13px}
-#condUI .lb{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
-#condUI button{min-width:84px;height:50px;padding:0 12px;border-radius:12px;border:1px solid var(--edge);background:#e8e4d8;color:#111;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+#condUI{position:fixed;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:9;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#condUI .lt{background:rgba(8,12,22,.66);color:#fff;padding:4px 10px;border-radius:9px;font-size:11.5px;line-height:1.35;max-width:min(94vw,520px);text-align:center}
+#condUI .lb{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;pointer-events:auto;width:min(calc(100vw - 12px),520px)}
+#condUI button{min-width:0;flex:0 1 auto;height:40px;padding:0 8px;border-radius:11px;border:1px solid var(--edge);background:#e8e4d8;color:#111;font:inherit;font-weight:700;font-size:12px;line-height:1.1;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:manipulation}
+#condUI button.on{outline:2px solid #ffd23f}
+#cPanel{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:min(calc(100vw - 12px),420px);background:rgba(8,14,24,.94);border:1px solid rgba(148,163,184,.4);border-radius:14px;padding:8px;pointer-events:auto;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+#cPanel.hide{display:none}
+#condUI.menu-open .lt{display:none}
+#cPanel button{height:38px;border-radius:10px;background:#1b2740;color:#e8eef8;border:1px solid rgba(148,163,184,.45);font-size:12px}
+#cPanel #cPanelClose{grid-column:1 / -1;height:32px;background:#334155;color:#cbd5e1;font-size:11.5px}
+#crewPanelBackdrop{position:fixed;inset:0;z-index:67;background:rgba(2,6,14,.18);pointer-events:auto;touch-action:none}
+#crewPanelBackdrop.hide{display:none}
+body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #mascon{display:none!important}
+body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut{display:none!important}
+@media (min-width:700px){#condUI button{height:44px;font-size:13px;padding:0 12px}#condUI .lt{font-size:12.5px}#cPanel button{height:42px;font-size:13px}}
 #leanUI{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 #leanUI .lt{background:rgba(8,12,22,.75);color:#fff;padding:6px 14px;border-radius:10px;font-size:13px}
 #leanUI .lb{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
@@ -2718,11 +2729,34 @@ body.disp-monitor #xmasBadge{display:none!important}
 <div id="condBadge" class="hide" style="position:fixed;left:10px;top:calc(max(10px,env(safe-area-inset-top)) + 44px);z-index:66;pointer-events:none;background:rgba(8,18,32,0.72);border:1px solid rgba(125,211,252,0.35);border-radius:10px;padding:5px 10px;font-size:11.5px;font-weight:700;color:#dbeafe;line-height:1.35;box-shadow:0 3px 10px rgba(0,0,0,0.35);"></div>
 <div id="mascon" class="hide"><div id="mcSpd">0 km/h</div><button id="mcUp">▲ 加速</button><div id="mcVal">B4</div><button id="mcDn">▼ ブレーキ</button><button id="mcN">N</button><button id="mcEB">非常</button></div>
 <div id="dev" class="hide"><div id="devFrame"><div id="devBar"><button id="devHome">◯</button><span id="devTitle"></span><button id="devClose">✕</button></div><div id="devScreen"></div></div></div><div id="devFlash" class="hide"></div>
-<div id="condUI" class="hide"><div class="lt" id="cHint"></div><div class="lb"><button id="cExit" style="background:#34445e;color:#fff">ホームに出る</button><button id="cSal" style="background:#0f766e;color:#fff">🚶 車内を歩く</button><button id="cLean" style="background:#7a4a12;color:#fff">🪟 窓から顔を出す</button><button id="cMic" style="background:#0e7490;color:#fff">🎤 マイク</button><button id="cAnn" style="background:#2563eb;color:#fff">📢 放送</button><button id="cItv" style="background:#1d4ed8;color:#fff">📺 ITVモニタ</button><button id="cStaf" style="background:#b45309;color:#fff">📋 行路表</button><button id="cView" style="background:#475569;color:#fff">👁️ 視点</button><button id="cOpen">戸開</button><button id="cClose" style="background:#c22f28;color:#fff">戸閉</button><button id="cSemi" style="background:#0f766e;color:#fff">🚪 半自動</button><button id="cMelo" style="background:#e0a21a">発車メロディ</button><button id="cPromo" style="background:#f2d27a">乗降促進</button><button id="cSig" style="background:#1f7a4a;color:#fff">合図（発車）</button></div></div>
-<div id="crewMicPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:69;width:min(360px,92vw);background:rgba(10,18,34,0.95);border:2px solid #22d3ee;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
+<div id="crewPanelBackdrop" class="hide"></div>
+<div id="condUI" class="hide">
+  <div id="cPanel" class="hide">
+    <button id="cExit" style="background:#34445e;color:#fff">🏠 ホームに出る</button>
+    <button id="cSal" style="background:#0f766e;color:#fff">🚶 車内を歩く</button>
+    <button id="cLean" style="background:#7a4a12;color:#fff">🪟 窓から顔を出す</button>
+    <button id="cMic" style="background:#0e7490;color:#fff">🎤 マイク</button>
+    <button id="cAnn" style="background:#2563eb;color:#fff">📢 放送</button>
+    <button id="cItv" style="background:#1d4ed8;color:#fff">📺 ITVモニタ</button>
+    <button id="cStaf" style="background:#b45309;color:#fff">📋 行路表</button>
+    <button id="cView" style="background:#475569;color:#fff">👁️ 視点</button>
+    <button id="cSemi" style="background:#0f766e;color:#fff">🚪 半自動</button>
+    <button id="cPanelClose">✕ 閉じる</button>
+  </div>
+  <div class="lt" id="cHint"></div>
+  <div class="lb">
+    <button id="cOpen">戸開</button>
+    <button id="cClose" style="background:#c22f28;color:#fff">戸閉</button>
+    <button id="cMelo" style="background:#e0a21a">🎵 メロディ</button>
+    <button id="cPromo" style="background:#f2d27a">乗降促進</button>
+    <button id="cSig" style="background:#1f7a4a;color:#fff">合図</button>
+    <button id="cMore" style="background:#334155;color:#fff">☰ メニュー</button>
+  </div>
+</div>
+<div id="crewMicPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(360px,92vw);background:rgba(10,18,34,0.95);border:2px solid #22d3ee;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
     <div style="font-weight:800;font-size:14px;color:#67e8f9;">🎤 乗務員マイク放送</div>
-    <button id="crewMicClose" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700;cursor:pointer;">✕ 閉じる</button>
+    <button id="crewMicClose" style="background:#334155;color:#fff;border:none;border-radius:9px;padding:8px 14px;min-height:36px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;position:relative;z-index:2;">✕ 閉じる</button>
   </div>
   <div id="crewMicStatus" style="font-size:12px;color:#cbd5e1;margin-bottom:8px;">マイクOFF：放送先を選んでオンにしてください</div>
   <div style="height:8px;background:#0f172a;border-radius:999px;overflow:hidden;margin-bottom:10px;border:1px solid rgba(148,163,184,0.25);">
@@ -2734,10 +2768,10 @@ body.disp-monitor #xmasBadge{display:none!important}
     <button id="micOffBtn" style="padding:10px 10px;border:none;border-radius:10px;background:#475569;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">OFF</button>
   </div>
 </div>
-<div id="crewItvPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:68;width:min(440px,92vw);background:rgba(10,18,34,0.94);border:2px solid #38bdf8;border-radius:14px;padding:10px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
+<div id="crewItvPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(440px,92vw);background:rgba(10,18,34,0.94);border:2px solid #38bdf8;border-radius:14px;padding:10px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
     <div id="crewItvTitle" style="font-weight:800;font-size:14px;color:#7dd3fc;">📺 車掌用 ITVモニタ</div>
-    <button id="crewItvClose" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700;cursor:pointer;">✕ 閉じる</button>
+    <button id="crewItvClose" style="background:#334155;color:#fff;border:none;border-radius:9px;padding:8px 14px;min-height:36px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;position:relative;z-index:2;">✕ 閉じる</button>
   </div>
   <canvas id="crewItvCanvas" width="512" height="384" style="width:100%;height:auto;border-radius:8px;background:#071226;display:block;border:1px solid rgba(148,163,184,0.35);"></canvas>
   <div id="crewItvInfo" style="margin-top:6px;font-size:12px;color:#cbd5e1;text-align:center;">停車中・駅接近時にホーム全体（1〜12両）を表示します</div>
@@ -2747,10 +2781,10 @@ body.disp-monitor #xmasBadge{display:none!important}
     <button id="itvMeloBtn" style="flex:1;padding:8px 6px;border:none;border-radius:8px;background:#e0a21a;color:#111;font-weight:800;font-size:13px;cursor:pointer;">発車メロディ</button>
   </div>
 </div>
-<div id="crewStafPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:68;width:min(380px,92vw);max-height:72vh;display:flex;flex-direction:column;background:#faf8f0;border:3px solid #b91c1c;border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,0.6);color:#0f172a;pointer-events:auto;overflow:hidden;">
+<div id="crewStafPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(380px,92vw);max-height:72vh;display:flex;flex-direction:column;background:#faf8f0;border:3px solid #b91c1c;border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,0.6);color:#0f172a;pointer-events:auto;overflow:hidden;">
   <div style="display:flex;align-items:center;justify-content:space-between;background:#b91c1c;color:#fff;padding:8px 12px;">
     <div style="font-weight:800;font-size:14px;">📋 乗務行路表（スタフ）</div>
-    <button id="crewStafClose" style="background:rgba(0,0,0,0.28);color:#fff;border:none;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;cursor:pointer;">✕ 閉じる</button>
+    <button id="crewStafClose" style="background:rgba(0,0,0,0.35);color:#fff;border:none;border-radius:9px;padding:8px 14px;min-height:36px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;position:relative;z-index:2;">✕ 閉じる</button>
   </div>
   <div id="crewStafMeta" style="padding:8px 12px;background:#f1ead8;border-bottom:1px solid #cbd5e1;font-size:12px;font-weight:700;line-height:1.5;color:#1e293b;"></div>
   <div style="display:grid;grid-template-columns:1fr 68px 68px;padding:5px 12px;background:#e2e8f0;font-size:11.5px;font-weight:800;color:#334155;border-bottom:1px solid #cbd5e1;">
@@ -2758,10 +2792,10 @@ body.disp-monitor #xmasBadge{display:none!important}
   </div>
   <div id="crewStafBody" style="overflow-y:auto;max-height:50vh;font-size:13px;"></div>
 </div>
-<div id="crewAnnPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:69;width:min(380px,94vw);background:rgba(10,18,34,0.95);border:2px solid #3b82f6;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
+<div id="crewAnnPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(380px,94vw);background:rgba(10,18,34,0.95);border:2px solid #3b82f6;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
     <div style="font-weight:800;font-size:14px;color:#93c5fd;">📢 放送</div>
-    <button id="crewAnnClose" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:13px;font-weight:700;cursor:pointer;">✕ 閉じる</button>
+    <button id="crewAnnClose" style="background:#334155;color:#fff;border:none;border-radius:9px;padding:8px 14px;min-height:36px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;position:relative;z-index:2;">✕ 閉じる</button>
   </div>
   <div style="display:flex;gap:6px;margin-bottom:10px;">
     <button id="annTabIn" style="flex:1;padding:9px 6px;border:1px solid #3b82f6;border-radius:10px;background:#2563eb;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">🚃 車内放送</button>
@@ -2815,7 +2849,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261214a', function() {});
+      loadScript('assets/js/game.js?v=20261214b', function() {});
     });
   });
 })();
