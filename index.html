@@ -457,17 +457,18 @@ body.disp-monitor #xmasBadge{display:none!important}
 @media (max-height:500px){
   #xmasBadge{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%)}
 }
-/* 縦向きスマホ：画面下の空き帯に横並びのマスコン（xマスイベント帯と重なっても左1/3は空けて押せる） */
+/* 縦向きスマホ：画面下の空き帯に横並びのマスコン（イベント表示の上に出さない） */
 @media (max-width:600px) and (orientation:portrait){
-  #mascon{top:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(46% + env(safe-area-inset-left,0px));right:calc(8px + env(safe-area-inset-right,0px));
-    transform:none;width:auto;display:grid;grid-template-columns:1fr 70px 1fr;gap:6px;align-items:stretch}
+  #mascon{top:auto;bottom:calc(52px + env(safe-area-inset-bottom,0px));left:calc(8px + env(safe-area-inset-left,0px));right:calc(8px + env(safe-area-inset-right,0px));
+    transform:none;width:auto;display:grid;grid-template-columns:1fr 82px 1fr;gap:7px;align-items:stretch}
   #mascon.hide{display:none}
-  #mascon #mcSpd{grid-column:1 / -1;grid-row:1;font-size:13px;padding:3px 0}
+  #mascon #mcSpd{grid-column:1 / -1;grid-row:1;font-size:13.5px;padding:3px 0}
   #mascon #mcUp{grid-column:1;grid-row:2;height:58px;font-size:15px}
   #mascon #mcVal{grid-column:2;grid-row:2;font-size:24px;padding:6px 0}
-  #mascon #mcDn{grid-column:3;grid-row:2;height:58px;font-size:15px}
-  #mascon #mcN{grid-column:1;grid-row:3;height:44px;font-size:14px}
-  #mascon #mcEB{grid-column:2 / 4;grid-row:3;height:44px;font-size:14px}
+  #mascon #mcDn{grid-column:3;grid-row:2;height:58px;font-size:15px;white-space:nowrap}
+  #mascon #mcN{grid-column:1 / 3;grid-row:3;height:44px;font-size:14px}
+  #mascon #mcEB{grid-column:3;grid-row:3;height:44px;font-size:14px}
+  #xmasBadge{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);height:26px;font-size:10.5px}
 }
 /* 横向きスマホ：右端に細く縦置き（運転台のボタンの上に出さない） */
 @media (max-height:500px) and (orientation:landscape){
