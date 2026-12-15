@@ -6666,7 +6666,8 @@ function doorCarOf(j,gc,nc){const G2=gc||[],NC=nc||NCAR;let n=0;for(let k=0;k<NC
    乗降・号車・専用車は、すべて「ホームに表示されている号車」に合わせる。 */
 function platNumFlip(st,k){if(!BRANCH||!st||!TK[k])return false;const pk=platKey(st,k);if(pk===k||!TK[pk])return false;return TK[pk].dir!==TK[k].dir;}
 function flowDoorsAt(st,trainKey,frontS,flipFlow,gc,NC){
-  if(platNumFlip(st,trainKey)){const P=TK[platKey(st,trainKey)];return {doors:doorList(st.s+P.so,P.dir<0,gc,NC),flip:true};}
+  /* 号車の並びだけホーム側に合わせる（ドアの位置は列車の実際の位置。前後を入れ替えるだけ） */
+  if(platNumFlip(st,trainKey))return {doors:doorList(frontS,flipFlow,gc,NC).reverse(),flip:true};
   return {doors:doorList(frontS,flipFlow,gc,NC),flip:false};
 }
 function flowCarOf(flip,j,gc,NC){const cd=doorCarOf(j,gc,NC);return flip?[NC-1-cd[0],-cd[1]]:cd;}
