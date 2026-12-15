@@ -3422,13 +3422,15 @@ if ('serviceWorker' in navigator) {
   }
   btn.addEventListener('click',function(e){e.stopPropagation();setOpen(!isOpen());});
   if(cls)cls.addEventListener('click',function(e){e.stopPropagation();setOpen(false);});
-  /* ☰ でもチップでもメニュー背景でもない場所を押したら閉じる（チップの動作は先に走らせる） */
+  /* メニュー背景（チップ以外の部分）を押したら閉じる */
+  if(back)back.addEventListener('click',function(e){e.stopPropagation();setOpen(false);});
+  /* ☰ でもチップでもメニューでもない場所を押したら閉じる（stopPropagationされても効くように capture で拾う） */
   document.addEventListener('click',function(e){
     if(!isOpen())return;
     var t=e.target;
     if(btn.contains(t)||(cls&&cls.contains(t))||(back&&back.contains(t)))return;
     setOpen(false);
-  },false);
+  },true);
   var mo=new MutationObserver(sync);
   for(var j=0;j<chips.length;j++)mo.observe(chips[j],{attributes:true,attributeFilter:['class']});
   sync();
