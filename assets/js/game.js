@@ -917,6 +917,10 @@ let ONLINE_SESSION_TS = Date.now();
 window.__ONLINE_TAKEN_OVER = false;
 const ONLINE_PLAYERS = {}; // pid -> player state
 window.ONLINE_PLAYERS = ONLINE_PLAYERS;
+/* v20261215e：AI列車の同期リーダー判定（isAiSyncLeader）は window.ONLINE_CLIENT_ID を見るため、
+   ここで公開しておく。未公開だと全員が「リーダー」と判定され、同じ列車の状態を全員が発信し合い、
+   受信側で位置・停車状態が交互に上書きされて、走行中にドアが開かない・駅に着いても降りられない等の不具合になる。 */
+window.ONLINE_CLIENT_ID = ONLINE_CLIENT_ID;
 let onlinePubInterval = null;
 
 function getDriverSessionSig() {
@@ -7968,6 +7972,10 @@ window.handleAiPacket=(topic,ap)=>{
     _aiLastRx=rxMs;_aiLeaderId=ap.leader;
     for(const t of ap.trains){
       const a=OT.find(x=>x&&x.name===t.n);if(!a)continue;
+      /* v20261215e：駅で待たせた接続列車（paxConn）と、いま自分が乗っている列車は、他所の状態で上書きしない。
+         乗客モードで駅に呼び出した列車が別の位置へ飛ばされると乗れなくなり、乗車中の列車が飛ばされると
+         停車中でもドアが閉じたまま扱いになり「降車する」が出なくなるため。 */
+      if(a.paxConn||(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a))continue;
       const cmdLock=(a._cmdTs&&(rxMs-a._cmdTs)<5000);
       if(!PAX&&G.phase==='play'&&G.v<1.0&&(nowMs()-(G._spawnMs||0))<15000&&isNearPlayerSpawn(a,t.s)){
         const ownLen=(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars?ownTrain.cars.length:carsFor(G.key))*CARL;
@@ -13393,7 +13401,10 @@ function update(dt,now){
     const a = RIDE.a;
     const isStopped = a.state === 'dwell' || (a.v || 0) < 0.6;
     const isDoorOpen = (a.frac || 0) > 0.15 || (a.p && (a.p.door === 'open' || a.p.door === 'opening'));
-    if (isStopped && isDoorOpen) canAlight = true;
+    /* v20261215e：駅に停まっているのにドアが開かない（オンライン同期ずれ・半自動の押ボタン待ちなど）ときでも
+       降りられなくならないよう、停車して5秒たってもドアが閉まったままなら「降車する」を出す。 */
+    const stoppedLong = a.state === 'dwell' && !!a.stSt && a.dwellTot != null && a.t != null && ((a.dwellTot - a.t) >= 5);
+    if (isStopped && (isDoorOpen || stoppedLong)) canAlight = true;
   }
   const btn = document.getElementById('paxAlight');
   if (btn) btn.classList.toggle('hide', !canAlight);
