@@ -6823,7 +6823,9 @@ function startFlowsBody(st,k,frontS,train,allow){
   const list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:(st.wait[pk]||[]);
   if(!noBoard){
   for(const p of list){if(p.kind!=='wait')continue;
-    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){let _bj=allowJ[0],_bd=1e9;for(const _j2 of allowJ){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j];
+    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){ /* 半自動：開いているドアへ振り替え（専用車の性別が合うドアを優先） */
+      const _psx=pSexOf(p.g),_ltd=KIND[k]==='ltd',_okj=allowJ.filter(_j2=>doorGenderOK(_j2,gc,NC,_psx,_ltd)),_pool=_okj.length?_okj:allowJ;
+      let _bj=_pool[0],_bd=1e9;for(const _j2 of _pool){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     /* 待たずにすぐ乗り込む */
     const bq=(ac[p.j]||0);p.delay=rand(0,0.1)+Math.min(0.9,bq*0.16);
@@ -7133,7 +7135,9 @@ function pullWaitersBody(st,k,train,allow){
   if(fNum&&allowJ&&allowJ.length)allowJ=allowJ.map(j=>NC-1-j);
   let n=0;
   for(const p of list.slice()){if(p.kind!=='wait')continue;
-    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){let _bj=allowJ[0],_bd=1e9;for(const _j2 of allowJ){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j]||doors[0];
+    if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){ /* 半自動：開いているドアへ振り替え（専用車の性別が合うドアを優先） */
+      const _psx=pSexOf(p.g),_ltd=KIND[k]==='ltd',_okj=allowJ.filter(_j2=>doorGenderOK(_j2,gc,NC,_psx,_ltd)),_pool=_okj.length?_okj:allowJ;
+      let _bj=_pool[0],_bd=1e9;for(const _j2 of _pool){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j]||doors[0];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     const bq=n;p.delay=rand(0,0.08)+Math.min(0.9,bq*0.14);
     p.path=[[ds,base+sd*2.55],[ds+((bq%2)?0.12:-0.12),base+sd*(1.12+0.16*(bq%2))]];p.speed=rand(1.6,2.2);p.end='board';
