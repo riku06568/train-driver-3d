@@ -9,7 +9,7 @@
  *  - 外部オリジン（フォント・MQTTブローカー・FormSubmit・YouTube等）は素通し
  *  - 新しい sw.js を見つけたら即座に有効化（skipWaiting + clients.claim）
  */
-const VERSION = '38';
+const VERSION = '39';
 const PAGE_CACHE = 'shiomi3d-page-v' + VERSION;
 const MEDIA_CACHE = 'shiomi3d-media-v' + VERSION;
 

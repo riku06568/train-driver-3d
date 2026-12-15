@@ -272,7 +272,10 @@ function _lineConfig(id){
   /* 紫雲地下線：v2.4.0で駅間距離を1kmに統一して作り直し（全15駅・起点から終点まで1,000m間隔）
      深雪駅の先はトンネルが続くため、線路全長には余裕（約2.4km）を持たせている */
   if(id==='branch2')return {id,branch:true,L:19000,s0:2600,R:4400,names:B2_NAMES,seed:9181,gapList:Array(15).fill(1000),extra:{},mains:[],junction:0,islSet:[1,3,5,7,9,11,13], /* 途中駅1・3・5・7・9・11・13を島式（全15駅のうち7駅） */
-    sections:[{k:'under',a:0,b:14,h:-14}],cross:[],limits:[],trackRange:true};
+    /* juncRamp：接続駅（紫雲新都）の高さを環状線（高架9.5m）に合わせるためのすりつけ勾配。
+       1,000m先の銀杏坂（駅1）まで勾配が残ると、ホーム上が -6.8m より浅くなって
+       トンネルの天井が作られず、空と高層ビルが見えてしまうため短くする。 */
+    juncRamp:700,sections:[{k:'under',a:0,b:14,h:-14}],cross:[],limits:[],trackRange:true};
   if(id==='branch4')return {id,branch:true,mini:{loop:2,coast:[1,2],port:1},ncar:3,L:16000,s0:1800,R:1500,names:B4_NAMES.split('|').map(x=>x.split(',')),seed:4421,gapBase:1750,extra:{1:350},mains:[],junction:0,isl:false,
     sections:[],cross:[[2,3]],limits:[],trackRange:true}; /* 港見支線：単線・3両・港前で行き違い */
   if(id==='branch5'){ /* 四嶺連絡線：末尾の4支線の終点を結ぶ連絡線。
@@ -4301,7 +4304,7 @@ function buildStation(st,c){
   /* 停止位置目標（運転士から見えるホーム端の両数標識：進行方向に合わせて表を向ける） */
   for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){
     const T=TK[k],sd=T.side(st),flip=T.dir<0,fr=st.s+T.so,len=carsFor(k)*CARL;
-    const sn=flip?fr:fr-len,om=T.off(sn)+sd*(1.72+0.34);
+    const sn=fr,om=T.off(sn)+sd*(1.72+0.34); /* 停止位置目標は必ず「先頭が止まる位置」（以前は逆方向だけ後ろの車両の端に付いていた） */
     plane(c,cmat(c,new THREE.MeshBasicMaterial({map:stopTexFor(carsFor(k)),side:THREE.FrontSide})),0.6,0.76,sn,om,PH+1.5,-P(sn)[2]+(flip?Math.PI:0));
     const pl=new THREE.Mesh(boxGeo(0.07,1.15,0.07),IMATS.fpost);pl.position.copy(offs(sn,om,PH+0.58));addTo(c,pl);
   }
@@ -5838,6 +5841,14 @@ function legPartsOf(vi,child){const D=(child?VDC:VD)[vi],tights=(D.child||D.av)&
   return P;}
 const NVAR=26,NVARC=36; /* 子どもは36通り（スカート14種類×色・長さ・靴下・靴） */
 for(let vi=0;vi<Math.max(NVAR,NVARC);vi++){VD.push(vdef(vi,false));VDC.push(vdef(vi,true));}
+/* 冬（12〜2月）は半袖・短パンの乗客を出さない（寒そうに見えるため）。
+   見た目のバリエーションは起動時に一度だけ作るので、ここで服装を整えておく（端末間で同じ見た目）。 */
+(function seasonalLooks(){
+  let m=0;try{m=new Date(nowMs()).getMonth()+1;}catch(e){return;}
+  if(!(m===12||m===1||m===2))return;
+  VD.forEach((D,i)=>{if(!D)return;if(D.style==='shorts'&&(i%9)!==4)D.style='long';if(D.bare&&(i%7)!==2)D.bare=false;});
+  VDC.forEach((D,i)=>{if(!D)return;if(D.style==='shorts'&&(i%5)!==1)D.style='long';if(D.bare&&(i%6)!==3)D.bare=false;});
+})();
 const STRAPG=[],UPPERG=[],STANDG=[],SITG=[],CUPPERG=[],CSTANDG=[],CSITG=[],LEGG=[],CLEGG=[],SUPPERG=[],SSTANDG=[],SSITG=[],SLEGG=[];
 for(let vi=0;vi<NVAR;vi++){STRAPG.push(colored(partsOf(vi,false,'strap')));UPPERG.push(colored(partsOf(vi,false,'upper')));STANDG.push(colored(partsOf(vi,false,'stand')));SITG.push(colored(partsOf(vi,false,'sit')));LEGG.push(colored(legPartsOf(vi,false)));
   SUPPERG.push(colored(partsOf(vi,false,'upper',true)));SSTANDG.push(colored(partsOf(vi,false,'stand',true)));SSITG.push(colored(partsOf(vi,false,'sit',true)));SLEGG.push(colored(legPartsOf(vi,false)));}
@@ -6648,6 +6659,24 @@ function pickDoorIdx(doors,st){const sb=st.s-75;let tot=0;const w=doors.map(d=>{
 function doorList(frontS,flip,gc,nc){const r=[];const G2=gc||[],NC=nc||NCAR;for(let k=0;k<NC;k++){const c=flip?frontS+CARHALF+k*CARL:frontS-CARHALF-k*CARL;
   for(const dz of (G2.indexOf(k)>=0?GDOORZ:DOORZ))r.push(flip?c+dz:c-dz);}return r;}
 function doorCarOf(j,gc,nc){const G2=gc||[],NC=nc||NCAR;let n=0;for(let k=0;k<NC;k++){const c=(G2.indexOf(k)>=0?GDOORZ:DOORZ).length;if(j<n+c)return [k,(G2.indexOf(k)>=0?GDOORZ:DOORZ)[j-n]];n+=c;}return [NCAR-1,0];}
+/* ===== 同じホームを両方向で使う駅（支線の起点・終点）の「号車」の扱い =====
+   その駅のホーム案内（乗車位置ステッカー・ホームドア・専用車の表示）は「ホーム側の番線」の号車で作ってある。
+   到着した列車は逆向きなので号車の並びが前後入れ替わり、そのままだと
+   3号車（女性専用）の案内の前に男性の車両が停まる・乗客が反対側のドアまで歩く、といったズレが出る。
+   乗降・号車・専用車は、すべて「ホームに表示されている号車」に合わせる。 */
+function platNumFlip(st,k){if(!BRANCH||!st||!TK[k])return false;const pk=platKey(st,k);if(pk===k||!TK[pk])return false;return TK[pk].dir!==TK[k].dir;}
+function flowDoorsAt(st,trainKey,frontS,flipFlow,gc,NC){
+  if(platNumFlip(st,trainKey)){const P=TK[platKey(st,trainKey)];return {doors:doorList(st.s+P.so,P.dir<0,gc,NC),flip:true};}
+  return {doors:doorList(frontS,flipFlow,gc,NC),flip:false};
+}
+function flowCarOf(flip,j,gc,NC){const cd=doorCarOf(j,gc,NC);return flip?[NC-1-cd[0],-cd[1]]:cd;}
+/* 車両（室内）の専用車の判定も、停車駅のホーム側の号車に合わせる */
+function carGenderForCar(a,idx){
+  const n=(a&&a.tr&&a.tr.cars&&a.tr.cars.length)?a.tr.cars.length:NCAR;
+  const key=(a&&a.key)||((typeof G!=='undefined'&&G&&G.key)?G.key:'A');
+  const st=(a&&a.stSt)||null;
+  if(st&&platNumFlip(st,key))return carGender(n-1-idx,isTrainLtd(a));
+  return carGender(idx,isTrainLtd(a));}
 /* 電車が着いてからドアが閉まり始めるまで */
 function trainArrivedAt(st,k){
   if(!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey((B3&&G.trackKey)?G.trackKey:G.key,st.s)===k&&G.door.state!=='closed'&&G.door.state!=='closing')return true;
@@ -6753,8 +6782,9 @@ function startFlows(st,k,frontS,train,allow){
 }
 function startFlowsBody(st,k,frontS,train,allow){
   if(k==='G'||k==='H')return {a:0,b:0}; /* 特急の地下ホームは乗降の列を作らない（地下駅の空間を優先） */
-  const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k),flipFlow=own?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TO.dir<0)),doors=doorList(frontS,flipFlow,gc,NC),ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
-  const allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
+  const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k),flipFlow=own?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TO.dir<0)),_fdp=flowDoorsAt(st,own?((B3&&G.trackKey)?G.trackKey:G.key):((train&&train.key)||k),frontS,flipFlow,gc,NC),doors=_fdp.doors,fNum=_fdp.flip,ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
+  let allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
+  if(fNum&&allowJ&&allowJ.length)allowJ=allowJ.map(j=>NC-1-j); /* 半自動ドアの番号は列車側→ホーム側の号車へ */
   const last=!!G.list&&stOf(G.list.length-1)===st,lastAI=BRANCH&&train&&train!=='OWN'&&((train.dir>0&&st.i===NST-1)||(train.dir<0&&st.i===0));
   const major=isMajorStation(st);
   const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
@@ -6767,7 +6797,7 @@ function startFlowsBody(st,k,frontS,train,allow){
   const atOrigin=!!G.list&&train==='OWN'&&stOf(0)===st;
   const noBoard=!!(train&&train!=='OWN'&&train.terminate); /* v2.8.0：最終電車・減便で運用終了する電車には新しい乗客を乗せない */
   const aN=noBoard?Math.min(2000,Math.max(0,Math.round(train.load||0))):(atOrigin?0:((last||lastAI)?Math.min(120,Math.max(1,Math.round(own?(G.load||0):(train.load||0)))):Math.min(isRushHour()?64:42,rawA))),ac={};let nb=0;
-  for(let i=0;i<aN;i++){const j=allowJ?allowJ[irand(0,allowJ.length-1)]:irand(0,doors.length-1);ac[j]=(ac[j]||0);const [ex,eo]=exitPt(st,k),[car,dz]=doorCarOf(j,gc,NC),ds0=doors[j];
+  for(let i=0;i<aN;i++){const j=allowJ?allowJ[irand(0,allowJ.length-1)]:irand(0,doors.length-1);ac[j]=(ac[j]||0);const [ex,eo]=exitPt(st,k),[car,dz]=flowCarOf(fNum,j,gc,NC),ds0=doors[j];
     const mk=(vis,srcG)=>{const p=getPerson();p.st=st.i;p.kind='alight';p.flow=k;p.trackO=base;p.doorS=ds0;
       if(srcG)copyPersonLook(p.g,srcG);
       p.s=vis?ds0:ds0+rand(-0.25,0.25);p.o=vis?base+sd*1.25:base+sd*0.15;
@@ -6799,7 +6829,7 @@ function startFlowsBody(st,k,frontS,train,allow){
     /* 同じドアに全員が1点で重ならないよう、人ごとに前後・左右へ少しずらして並ばせる */
     p.path=[[ds+(p.s>ds?0.25:-0.25)+((bq%3)-1)*0.42, base+sd*(1.9+0.34*(bq%2))],[ds+((bq%2)?0.22:-0.22)+rand(-0.08,0.08), base+sd*(1.12+0.16*(bq%2))]];
     p.speed=rand(1.55,2.1);p.end='board';nb++;
-    p.train=train||null;{const cd=doorCarOf(p.j,gc,NC);p.car=cd[0];p.dz=cd[1];}p.ls=ls;ac[p.j]=(ac[p.j]||0)+1;}
+    p.train=train||null;{const cd=flowCarOf(fNum,p.j,gc,NC);p.car=cd[0];p.dz=cd[1];}p.ls=ls;ac[p.j]=(ac[p.j]||0)+1;}
   list.length=0;}
   if(k===fkey()){G.doorS=allowJ?allowJ.map(_jj=>doors[_jj]):doors;G.runnerPlanned=Math.random()<0.55;G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
   return {a:aN,b:nb};
@@ -7046,6 +7076,10 @@ function updPeople(dt){sweepStranded();
     else{const t=P(p.s)[2];p.yaw=Math.atan2(Math.cos(t)*p.face,Math.sin(t)*p.face);crowdPush(p,dt);}
     if(moving&&Math.hypot(sdiff(_mvS,p.s),p.o-_mvO)<0.004){moving=false;p._stuckT=(p._stuckT||0)+dt;}else p._stuckT=0; /* 前の人に詰まって進めないときは足踏みしない */
     if(p._stuckT>1.6&&p.path&&p.path.length){ /* 詰まり時：ホームドアを越えてワープさせず、乗車待ちは列へ戻す */
+      /* ドアの目の前で前の人に詰まっているだけなら、そのまま乗せる（列へ戻しては来る繰り返しで
+         ドアの前から動かない「固まり」になっていた） */
+      if(p.kind==='board'&&p.doorS!=null&&Math.abs(sdiff(p.s,p.doorS))<2.4&&p.train&&boardOpen(p)){
+        boardIntoTrain(p);p.train=null;p.forceIn=false;freePerson(p);continue;}
       if(p.kind==='board'||p.kind==='runner'){requeue(p);continue;}
       else if(p.kind!=='jam'){p.path.length=0;p._stuckT=0;}}
     if(p.trackO!==-99&&p.st>=0){const stP=STATIONS[p.st],prP=stP&&p.flow?platRange(stP,p.flow):null;
@@ -7091,16 +7125,18 @@ function pullWaitersBody(st,k,train,allow){
   const T=TK[k],okey=(train==='OWN'&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,sd=TO.side(st),base=TO.off(st.s),gc=greenCarsFor(k),NC=carsFor(k);
   const frontS=train==='OWN'?(st.s+sdiff(st.s,G.s)):(train&&train.s!=null?(st.s+sdiff(st.s,train.s)):(st.s+T.so));
   const flipPull=train==='OWN'?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TK[k].dir<0));
-  const doors=doorList(frontS,flipPull,gc,NC),ls=train==='OWN'?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):((sd*(train.tr?trSgn(train.tr):1))||sd);
+  const _fdp=flowDoorsAt(st,train==='OWN'?((B3&&G.trackKey)?G.trackKey:G.key):((train&&train.key)||k),frontS,flipPull,gc,NC);
+  const doors=_fdp.doors,fNum=_fdp.flip,ls=train==='OWN'?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):((sd*(train.tr?trSgn(train.tr):1))||sd);
   if(!allow)allow=semiAllowFor(train,st,k);
-  const allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
+  let allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
+  if(fNum&&allowJ&&allowJ.length)allowJ=allowJ.map(j=>NC-1-j);
   let n=0;
   for(const p of list.slice()){if(p.kind!=='wait')continue;
     if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){let _bj=allowJ[0],_bd=1e9;for(const _j2 of allowJ){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j]||doors[0];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     const bq=n;p.delay=rand(0,0.08)+Math.min(0.9,bq*0.14);
     p.path=[[ds,base+sd*2.55],[ds+((bq%2)?0.12:-0.12),base+sd*(1.12+0.16*(bq%2))]];p.speed=rand(1.6,2.2);p.end='board';
-    p.train=train;const cd=doorCarOf(p.j,gc,NC);p.car=cd[0];p.dz=cd[1];p.ls=ls;n++;}
+    p.train=train;const cd=flowCarOf(fNum,p.j,gc,NC);p.car=cd[0];p.dz=cd[1];p.ls=ls;n++;}
   list.length=0;
   if(train==='OWN'&&n)G.load=clamp((G.load||0)+0,0,maxLoadFor(G.key)); /* load は乗車完了時に加算 */
   return n;}
@@ -7136,7 +7172,11 @@ function sweepPeople(dt){SWEEPT+=dt;if(SWEEPT<1.5)return;SWEEPT=0;const here=PAX
   for(let i=JOBS.length-1;i>=0;i--)if(!(JOBS[i].t<600))JOBS.splice(i,1);                      /* 予定が溜まり続けないように */
   if(G.said&&Object.keys(G.said).length>4000)G.said={};}
 function updSpawns(){
-  for(const st of STATIONS){const dd=G.dir*sdiff(G.s,st.s);
+  /* 駅までの距離は「停車位置（先頭が止まる位置）」を基準に測る。
+     先頭位置G.sで測ると、逆向き（B・Dなど）の列車は停車時に -121m になり、
+     終点駅で待っている乗客を出せない（すでに片付けたまま）不具合になっていた。 */
+  const _so=(TK[G.key]&&TK[G.key].so)||0;
+  for(const st of STATIONS){const dd=G.dir*sdiff(G.s,st.s+_so);
     if(PAX?Math.abs(dd)<650:(dd>-120&&dd<1100)){for(const k of ((B3&&st.cls==='Q')?['A','B','C','D']:KEYS)){if(!serves(st,k)||st.sp[k])continue;if(G.flowV>=0&&flowSt()===st.i&&k===fkey())continue;spawnWait(st,k);}
       if(!st.sp.idle&&st.extra.length)spawnIdle(st);}
     if((PAX?Math.abs(dd)>950:(dd<-280||dd>1500))&&Object.keys(st.sp).length){for(const p of active.slice())if(p.st===st.i)freePerson(p);st.sp={};st.staff=null;for(const k in st.wait)st.wait[k].length=0;}}
@@ -7337,12 +7377,13 @@ function aiRun(a,dt){
     { // 同じ線路の前の電車（AI・自列車・他プレイヤー）に追突しないよう先行列車の全長と閉塞で制御
       let clearGap=Infinity,leadAi=null;
       for(const o of OT){
-        if(o===a||o.state==='off'||!o.dir||!sameTrack(a,o.key,o.s,o.dir))continue;
+        if(o===a||o.state==='off'||!o.dir)continue;
+        if(!sameTrack(a,o.key,o.s,o.dir)&&!samePlatNear(a,o))continue;
         const dd=a.dir*sdiff(a.s,o.s);
         const prevLen=(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
         if(dd>0){const cg=dd-prevLen;if(cg<clearGap){clearGap=cg;leadAi=o;}}
       }
-      if(!PAX&&!b3OwnInMidSid()&&G.dir===a.dir&&sameTrack(a,G.key,G.s,G.dir)){
+      if(!PAX&&!b3OwnInMidSid()&&((G.dir===a.dir&&sameTrack(a,G.key,G.s,G.dir))||samePlatNear(a,{key:G.key,s:G.s,dir:G.dir}))){
         const dd=a.dir*sdiff(a.s,G.s);
         const prevLen=(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars?ownTrain.cars.length:carsFor(G.key))*CARL;
         if(dd>0){const cg=dd-prevLen;if(cg<clearGap){clearGap=cg;leadAi=null;}}
@@ -7752,10 +7793,29 @@ function aiSpawnAtStation(a,k,st,empty,delaySec){
   a.load=empty?0:trainLoadFor(k);a.pa={};a.sq=(a.sq|0)+1;
   if(a.tr)a.tr.lastFrac=-1;
 }
+/* 支線の起点・終点は、上り下りが同じホームを使う。
+   向きが違っても「同じホームに停まっている」列車は在線として扱う（重なって出現・発車する不具合の修正）。 */
+function samePlatNear(a,o){
+  if(!BRANCH||!a||!o||!a.key||!o.key||!TK[a.key]||!TK[o.key])return false;
+  const st=stationNear(o.s);if(!st)return false;
+  if(platKey(st,a.key)!==platKey(st,o.key))return false;
+  return Math.abs(sdiff(a.s,o.s))<carsFor(o.key)*CARL+400;}
+function platOccupied(k,st,pos){
+  /* そのホーム（同じ乗り場）に、他の列車・プレイヤーの列車が停まっていないか */
+  if(!st||!TK[k])return null;
+  const pk=platKey(st,k);
+  for(const a of OT){
+    if(!a||a.state==='off'||!a.key||a.follower||!TK[a.key])continue;
+    if(platKey(st,a.key)!==pk)continue;
+    if(Math.abs(sdiff(pos,a.s))<carsFor(a.key)*CARL+120)return a;
+  }
+  if(!PAX&&G.phase==='play'&&G.key&&TK[G.key]&&platKey(st,G.key)===pk&&Math.abs(sdiff(pos,G.s))<carsFor(G.key)*CARL+120)return 'OWN';
+  return null;}
 function spawnPointClear(k,st){
-  /* 出現してよいか：同じ線路の前後1km以内に他のAI列車・プレイヤーの列車がいないこと */
+  /* 出現してよいか：同じ線路（同じホーム）の前後1km以内に他のAI列車・プレイヤーの列車がいないこと */
   if(!st)return false;
   const pos=st.s+TK[k].so,sep=1000;
+  if(platOccupied(k,st,pos))return false;
   for(const a of OT){
     if(!a||a.state==='off'||!a.key||a.follower)continue;
     if(!sameTrack({key:k,dir:TK[k].dir},a.key,a.s,a.dir))continue;
@@ -7823,6 +7883,7 @@ function initSyncedAiTrains(){
       let pos=mod(v.s,L);
       if(!hasTrack(pos))pos=clamp(pos,TRK0+40,TRK1-40);
       if(isNearPlayerSpawn(a,pos))pos=clamp(pos+(TRK1-TRK0)*0.5,TRK0+40,TRK1-40);
+      {const _st0=stationNear(pos);if(!PAX&&G.phase==='play'&&_st0&&platOccupied(v.key,_st0,pos))continue;} /* 同じホームにプレイヤーの列車がいれば置かない */
       a.key=v.key;a.dir=TK[v.key].dir;
       const st=stationNear(pos),endSt=!!(st&&(st.i===0||st.i===NST-1)&&Math.abs(sdiff(pos,st.s+TK[v.key].so))<220);
       if(endSt&&ttFirstWave(v.key,nowB))aiSpawnAtStation(a,v.key,st,true);
@@ -8007,7 +8068,7 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
     const act=pool.filter(a=>a.state!=='off');
     if(LINE_ID==='branch'&&bCap<99){let tot=0;for(const kk of ALLK)for(const aa of POOL[kk])if(aa.state!=='off')tot++;if(tot>=bCap)continue;}
     if(sp>50000||act.length>=Math.min(pool.length,Math.ceil(7400/sp)+1))continue;   // 見える範囲（約7.4km）に入る本数まで
-    const minSep=carsFor(k)*CARL+220,clearAt2=p2=>act.every(a=>Math.abs(sdiff(a.s,p2))>minSep)&&(!(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:d},G.key,p2,G.dir))||(G.dir*sdiff(G.s,p2)<-minSep||G.dir*sdiff(G.s,p2)>1750));
+    const minSep=carsFor(k)*CARL+220,clearAt2=p2=>act.every(a=>Math.abs(sdiff(a.s,p2))>minSep)&&(!(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:d},G.key,p2,G.dir))||(G.dir*sdiff(G.s,p2)<-minSep||G.dir*sdiff(G.s,p2)>1750))&&(!(()=>{const _s=stationNear(p2);return _s&&platOccupied(k,_s,p2);})());
     const rels=act.map(a=>d*sdiff(G.s,a.s));
     if(own){const ahead=rels.filter(r=>r>0),near=ahead.length?Math.min(...ahead):Infinity;
       if(near>Math.min(4100,sp*1.2)&&(sp<4100||POOLT[k]<=0)){
@@ -12463,7 +12524,7 @@ function populateCarsBody(a,cars){if(isNoPaxTrain(a))return;a.inside=a.inside||[
   const doorZs=(a.tr.cars[0]&&a.tr.cars[0].userData.green)?GDOORZ:DOORZ;
   const doorDist=z=>Math.min(...doorZs.map(d=>Math.abs(z-d)));
   for(const k of cars){if(a.insideSet.has(k)||!a.tr.cars[k])continue;a.insideSet.add(k);const car=a.tr.cars[k],sl=carSlots(a,k),SE=seatsOf(a,k);const rr=()=>Math.random();
-    const gsex=carGender(k,isTrainLtd(a)),prio=SE.map(st2=>Math.abs(st2.z)>=(car.userData.green?PRIO_GZ:PRIO_Z));
+    const gsex=carGenderForCar(a,k),prio=SE.map(st2=>Math.abs(st2.z)>=(car.userData.green?PRIO_GZ:PRIO_Z));
     const order=SE.map((v,i)=>[rr(),i]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]),maxSeat=PAX?Math.max(0,SE.length-4):SE.length,seated=Math.min(perCar,maxSeat);
     if(RESV&&RESV.a===a&&RESV.k===k&&!sl.seat[RESV.si])sl.seat[RESV.si]='RES'; /* 予約席は空けておく */
     const bl=[]; // 静止した人（まとめ描画に入れる）
@@ -12483,7 +12544,7 @@ function populateCarsBody(a,cars){if(isNoPaxTrain(a))return;a.inside=a.inside||[
       p.g.position.set(c2.x,1.16,c2.z);p.g.rotation.set(0,c2.yaw!=null?c2.yaw:rr()*6.28,0);personPose(p.g,'stand');}
     pbAddMany(car,bl);}}
 // a passenger who just stepped in: take a free seat if there is one, otherwise stand
-function boardInside(a,k,dz,ls,srcG){if(a.tr&&a.tr.rev)dz=-dz;const car=a.tr.cars[k];if(!car)return false;const sl=carSlots(a,k),SE=seatsOf(a,k);const p=intPerson(srcG&&srcG.userData&&srcG.userData.child?'child':null);if(srcG)copyPersonLook(p.g,srcG);const gsex2=carGender(k,isTrainLtd(a));if(gsex2&&pSexOf(p.g)!==gsex2)setPersonSex(p,gsex2);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);
+function boardInside(a,k,dz,ls,srcG){if(a.tr&&a.tr.rev)dz=-dz;const car=a.tr.cars[k];if(!car)return false;const sl=carSlots(a,k),SE=seatsOf(a,k);const p=intPerson(srcG&&srcG.userData&&srcG.userData.child?'child':null);if(srcG)copyPersonLook(p.g,srcG);const gsex2=carGenderForCar(a,k);if(gsex2&&pSexOf(p.g)!==gsex2)setPersonSex(p,gsex2);car.add(p.g);p.g.traverse(o2=>o2.layers.mask=car.layers.mask);a.inside.push(p);
   p.g.position.set(ls*1.12,1.16,dz);p.g.rotation.set(0,0,0);personPose(p.g,'stand');
   const free=[];sl.seat.forEach((v,i)=>{if(!v)free.push(i);});
   /* 優先席は子供・高齢者を優先し、一般客はなるべく一般席へ */
@@ -12587,9 +12648,14 @@ function ownAI(){if(PAX)return null;
   if(!isNoPaxTrain(OWNAI)&&(G.load==null||G.load<10))G.load=trainLoadFor(G.key);
   OWNAI.load=clamp(isNoPaxTrain(OWNAI)?0:G.load,0,maxLoadFor(G.key));return OWNAI;}
 function updInterior(){const want=new Map();
+  /* 同じホームを両方向で使う駅（支線の起点・終点）に停まったら、室内をいったん片付けて、
+     ホームに表示されている号車（女性専用・男性専用）に合わせて並べ直す。
+     到着した列車は逆向きなので、そのままだと3号車（女性専用）の案内の前に男性が並ぶ。 */
+  const platFlipReset=a=>{if(!a||!a.tr||!a.insideSet||a.state!=='dwell'||!a.stSt||!platNumFlip(a.stSt,a.key))return false;
+    const tag=a.stSt.i+'|'+a.key+'|'+Math.round(a.s);if(a._pfTag===tag)return false;a._pfTag=tag;releaseInterior(a);return true;};
   if(!PAX){const o=ownAI();
     if(isNoPaxTrain(o)){o.load=0;if(o.insideSet)releaseInterior(o);}
-    else if(o&&o.tr&&o.tr.cars){const all=[];for(let i=0;i<o.tr.cars.length;i++)all.push(i);want.set(o,all);}}
+    else if(o&&o.tr&&o.tr.cars){const all=[];for(let i=0;i<o.tr.cars.length;i++)all.push(i);if(!platFlipReset(o))want.set(o,all);}}
   if(RIDE&&RIDE.a&&RIDE.a.tr&&RIDE.a.tr.cars){const NC=RIDE.a.tr.cars.length;want.set(RIDE.a,Array.from({length:NC},(_,i)=>i));}
   const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
   const allTrains = [...OT];
@@ -12604,6 +12670,7 @@ function updInterior(){const want=new Map();
   }
   for(const a of allTrains){if(!a.key||a.state==='off'||!a.tr||!a.tr.cars||want.has(a))continue;
     if(isNoPaxTrain(a)){a.load=0;if(a.insideSet)releaseInterior(a);continue;}
+    if(platFlipReset(a))continue;
     if(!a.vis)continue;
     const R0=(a.state==='dwell'?200:160)*(QMODE==='heavy'?1.5:1),dist=[];let any=false;
     for(let i=0;i<a.tr.cars.length;i++){const cs=a.s-(a.dir||1)*(CARHALF+i*CARL),dd=Math.abs(sdiff(camS,cs));dist.push([dd,i]);if(dd<R0)any=true;}
@@ -14296,7 +14363,9 @@ window.__T={
   }).catch(e=>String(e)),
   annState:()=>({playing:annPlaying, queued:annQ.length, cached:annMergeCache.size}),
   annPlay:(urls)=>{ try{ playAnnQueue(urls); return true; }catch(e){ return String(e); } },
-  AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
+  AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,
+  /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
+  platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
 }
 /* ================= home screen (before the world is built) ================= */
 // audio must be started inside the user's tap (iOS / Chrome autoplay rules)
