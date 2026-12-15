@@ -9957,7 +9957,7 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
         if(d<=0.25&&v<0.35&&G.mnotch<=0){G.v=0;G.mnotch=-4;G.notch=-4;updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車）','ok');}return;}
         const areq=v*v/(2*Math.max(d-0.05,0.05))+9.8*trkSlope()*G.dir;
         const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
-        if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._tascToast){G._tascToast=true;toast('オーバーラン防止：自動ブレーキ作動中','warn');}}
+        if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._tascToast){G._tascToast=true;toast('🛑 オーバーラン防止ブレーキ作動中（停止位置で自動停車）','warn');}}
       }else{G._tascToast=false;}
     }else{G._tascToast=false;}
   }
@@ -17179,7 +17179,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     /* v2.5.3：運転中の設定画面（画質シート）の同じ項目も連動 */
     const qOn=document.getElementById('qTascOn'), qOff=document.getElementById('qTascOff');
     if(qOn)qOn.classList.toggle('on',TASC_ENABLED); if(qOff)qOff.classList.toggle('on',!TASC_ENABLED);
-    try{if(!silent)toast(TASC_ENABLED?'🛑 駅接近の自動ブレーキ：あり（停止位置で自動停車）':'🛑 駅接近の自動ブレーキ：なし（自分でブレーキ）','info');}catch(e){}
+    try{if(!silent)toast(TASC_ENABLED?'🛑 オーバーラン防止（自動ブレーキ）：あり（停止位置で自動停車）':'🛑 オーバーラン防止（自動ブレーキ）：なし（自分でブレーキ）','info');}catch(e){}
   };
   window.TUTORIAL_ENABLED = TUTORIAL_ENABLED;
   function setTutorialEnabled(on) {

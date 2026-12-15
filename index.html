@@ -416,6 +416,68 @@ body.disp-monitor #xmasBadge{display:none!important}
 #driveModeRow .qd b{color:#fbbf24}
 #eventRow .ql{font-weight:700;margin-right:4px}
 #eventRow .qd{font-size:12.5px;line-height:1.5;opacity:.85}
+
+/* ===== v20261215d：スマホ向け運転UI =====
+   ・右上に縦に並んでいたボタン列（タイトル／チャット／タブレット／マイク／方向幕／路線図／窓／乗換）を
+     スマホでは「☰ メニュー」1個にまとめ、押したときだけ2列のメニューで開く（前面展望を遮らない）
+   ・マスコン（加速・ブレーキ・N・非常）を、縦向きは画面下の帯に横並び、横向きは右端に細く縦置きにして
+     3Dの運転台ボタンと重ならないようにする */
+#btnMobileMenu,#mmBack,#mmClose{display:none}
+#mmBack{position:fixed;z-index:40;pointer-events:auto}
+@media (max-width:600px),(max-height:500px){
+  #btnMobileMenu{position:fixed;top:calc(54px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:43;
+    height:38px;padding:0 12px;border-radius:19px;border:1px solid rgba(148,163,184,.55);background:rgba(12,24,44,.92);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#e2e8f0;font:inherit;font-weight:800;font-size:12.5px;
+    cursor:pointer;display:none;align-items:center;gap:5px;box-shadow:0 4px 14px rgba(0,0,0,.45);touch-action:manipulation}
+  #btnMobileMenu:not(.hide){display:flex}
+  #btnMobileMenu.on{border-color:#ffd23f;color:#ffe9a8;background:rgba(58,47,14,.95)}
+  body.crew-panel-open #btnMobileMenu,body.disp-monitor #btnMobileMenu{display:none!important}
+  /* 運転中は右上のボタン列を隠しておく（☰の中に同じボタンを出す） */
+  #btnTitleReturn,#btnChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnExtraStopToggle{display:none!important}
+  body.mm-open #mmBack{display:block;top:calc(96px + env(safe-area-inset-top,0px));right:calc(4px + env(safe-area-inset-right,0px));
+    width:min(322px,calc(100vw - 8px));height:250px;border-radius:16px;background:rgba(8,14,24,.96);
+    border:1px solid rgba(148,163,184,.45);box-shadow:0 12px 30px rgba(0,0,0,.6)}
+  body.mm-open #mmClose{display:flex;position:fixed;top:calc(302px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:44;
+    width:min(310px,calc(100vw - 16px));height:34px;align-items:center;justify-content:center;border-radius:11px;
+    border:1px solid rgba(148,163,184,.45);background:#334155;color:#e2e8f0;font:inherit;font-weight:700;font-size:12px;cursor:pointer;touch-action:manipulation}
+  body.mm-open #btnTitleReturn:not(.hide),body.mm-open #btnChatFab:not(.hide),body.mm-open #btnDriverTablet:not(.hide),body.mm-open #btnCrewMicFab:not(.hide),
+  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide){
+    display:flex!important;position:fixed;z-index:44;width:146px;min-width:0;height:44px;padding:0 6px;border-radius:11px;
+    font-size:11.5px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
+  body.mm-open #btnTitleReturn{top:calc(102px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnDriverTablet{top:calc(150px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnTransfer{top:calc(198px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnLeanOut{top:calc(246px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnChatFab{top:calc(102px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnCrewMicFab{top:calc(150px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnCabRouteMap{top:calc(198px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnExtraStopToggle{top:calc(246px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
+}
+/* 横向きスマホ：イベントの帯が左下の運転台ボタンに重ならないよう上中央へ */
+@media (max-height:500px){
+  #xmasBadge{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%)}
+}
+/* 縦向きスマホ：画面下の空き帯に横並びのマスコン */
+@media (max-width:600px) and (orientation:portrait){
+  #mascon{top:auto;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(8px + env(safe-area-inset-left,0px));right:calc(8px + env(safe-area-inset-right,0px));
+    transform:none;width:auto;display:grid;grid-template-columns:1fr 78px 1fr;gap:6px;align-items:stretch}
+  #mascon.hide{display:none}
+  #mascon #mcSpd{grid-column:1 / -1;grid-row:1;font-size:13px;padding:3px 0}
+  #mascon #mcUp{grid-column:1;grid-row:2;height:58px;font-size:15px}
+  #mascon #mcVal{grid-column:2;grid-row:2;font-size:24px;padding:6px 0}
+  #mascon #mcDn{grid-column:3;grid-row:2;height:58px;font-size:15px}
+  #mascon #mcN{grid-column:1 / 3;grid-row:3;height:44px;font-size:14px}
+  #mascon #mcEB{grid-column:3;grid-row:3;height:44px;font-size:14px}
+}
+/* 横向きスマホ：右端に細く縦置き（運転台のボタンの上に出さない） */
+@media (max-height:500px) and (orientation:landscape){
+  #mascon{width:58px;right:calc(6px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);gap:4px}
+  #mascon button{height:50px;font-size:12.5px;border-radius:10px;padding:0}
+  #mascon #mcSpd{font-size:10px;padding:2px 0}
+  #mascon #mcVal{font-size:20px;padding:2px 0}
+  #mascon #mcN{height:30px;font-size:11.5px}
+  #mascon #mcEB{height:36px;font-size:11.5px}
+}
 </style>
 </head>
 <body>
@@ -428,6 +490,10 @@ body.disp-monitor #xmasBadge{display:none!important}
 <button id="btnCabRouteMap" class="hide" title="運転中の路線・全駅路線図を表示">🗺️ 路線図</button>
 <button id="btnLeanOut" class="hide" title="運転席の窓から顔を出してホームや前後の線路を確認する">🪟 窓から顔を出す</button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
+<!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
+<button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー</button>
+<div id="mmBack"></div>
+<button id="mmClose" type="button">✕ 閉じる</button>
 <button id="btnOnlineHud" class="online-hud-btn">🌐 乗務中: <span id="onlineCountBadge">1</span>名</button>
 <!-- 期間限定イベント（クリスマス）開催中の表示 -->
 <div id="xmasBadge" class="hide">🎄 クリスマスイベント開催中（〜12/25）</div>
@@ -486,12 +552,12 @@ body.disp-monitor #xmasBadge{display:none!important}
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">↑↓キーと画面右のマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
-  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🛑 駅接近の自動ブレーキ</div>
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🛑 オーバーラン防止（駅接近の自動ブレーキ）</div>
   <div style="display:flex;gap:8px;">
     <button id="qTascOn" class="q-tut-btn on">あり</button>
     <button id="qTascOff" class="q-tut-btn">なし</button>
   </div>
-  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます</div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">手動運転で駅に近づくと、停止位置を超えないよう自動でブレーキをかけます（停止位置にぴったり停車）。ホーム画面の「設定・操作」と同じ設定で、ここで切り替えても保存され、すぐに反映されます</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
 <div id="qSemiRow" style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;display:none;">
@@ -833,7 +899,7 @@ body.disp-monitor #xmasBadge{display:none!important}
       <div id="tutRow"><span class="ql">チュートリアル表示</span><button id="btnTutOff">OFF</button><button id="btnTutOn" class="on">ON</button><div class="qd" id="tutDesc">ONにすると、ゲーム中やメニュー画面に運転手順や操作説明が分かりやすく表示されます。</div></div>
       <div id="autoAnnRow" style="margin-top:12px;"><span class="ql">自動次駅放送</span><button id="btnAutoAnnOff">OFF</button><button id="btnAutoAnnOn" class="on">ON</button><div class="qd" id="autoAnnDesc">ONまたは完全オート時、発車後と駅手前600mで自動的に車内アナウンス（次は〜 / まもなく〜）を流します。</div></div>
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
-      <div id="tascRow" style="margin-top:12px;"><span class="ql">駅接近の自動ブレーキ</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。</div></div>
+      <div id="tascRow" style="margin-top:12px;"><span class="ql">🛑 オーバーラン防止（駅接近の自動ブレーキ）</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけ、停止位置にぴったり停めます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
       <div id="driveModeRow" style="margin-top:12px;"><span class="ql">自動運転モード</span><button id="btnDriveManual" class="on">手動</button><button id="btnDriveArrive">到着時だけ自動</button><button id="btnDriveAuto">完全オート</button><div class="qd" id="driveModeDesc"><b>到着時だけ自動</b>：発車から駅間は手動のまま、次の駅まで<b>200m</b>を切ったところから停車するまでだけ自動運転（ATO）になります。停車すると自動で解除され、ドア操作・次の発車はまた手動です。<br>設定は次の乗務から反映されます（運転中に切り替えたときも、その場で反映されます）。</div></div>
       <div id="eventRow" style="margin-top:12px;"><span class="ql">期間限定イベント</span><div class="qd" id="eventDesc">現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。</div></div>
       <div class="help" style="margin-top:20px;">
@@ -3334,6 +3400,39 @@ if ('serviceWorker' in navigator) {
   btnClose.addEventListener('click', closeMovie);
   btnCloseEnd.addEventListener('click', closeMovie);
   btnReplay.addEventListener('click', startMovie);
+})();
+</script>
+<script>
+/* v20261215d：スマホ運転UI — 右上のボタン列を「☰ メニュー」にまとめる */
+(function(){
+  var btn=document.getElementById('btnMobileMenu'), back=document.getElementById('mmBack'), cls=document.getElementById('mmClose');
+  if(!btn) return;
+  var ids=['btnTitleReturn','btnChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnExtraStopToggle'];
+  var chips=[];
+  for(var i=0;i<ids.length;i++){var e=document.getElementById(ids[i]);if(e)chips.push(e);}
+  function isOpen(){return document.body.classList.contains('mm-open');}
+  function setOpen(on){document.body.classList.toggle('mm-open',!!on);btn.classList.toggle('on',!!on);btn.setAttribute('aria-expanded',on?'true':'false');}
+  function vis(e){return !e.classList.contains('hide')&&!e.closest('.hide');}
+  function sync(){
+    var any=false;
+    for(var i=0;i<chips.length;i++){if(vis(chips[i])){any=true;break;}}
+    btn.classList.toggle('hide',!any);
+    if(!any&&isOpen())setOpen(false);
+  }
+  btn.addEventListener('click',function(e){e.stopPropagation();setOpen(!isOpen());});
+  if(cls)cls.addEventListener('click',function(e){e.stopPropagation();setOpen(false);});
+  /* ☰ でもチップでもメニュー背景でもない場所を押したら閉じる（チップの動作は先に走らせる） */
+  document.addEventListener('click',function(e){
+    if(!isOpen())return;
+    var t=e.target;
+    if(btn.contains(t)||(cls&&cls.contains(t))||(back&&back.contains(t)))return;
+    setOpen(false);
+  },false);
+  var mo=new MutationObserver(sync);
+  for(var j=0;j<chips.length;j++)mo.observe(chips[j],{attributes:true,attributeFilter:['class']});
+  sync();
+  window.addEventListener('resize',sync);
+  window.__mmSync=sync;
 })();
 </script>
 </body>
