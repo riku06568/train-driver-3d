@@ -8577,6 +8577,10 @@ try{window.__PAXCHAT={open:(i)=>{const n=paxNearAny();if(!n.length)return false;
     auto:(typeof PAXAUTO!=='undefined')?{moves:PAXAUTO.moves,last:PAXAUTO.last,stats:Object.assign({},PAXAUTO.stats)}:null}),
   talk:()=>{const pr=paxNearbyPairs();if(!pr.length)return 'nopair';return paxStartTalk(pr[0],null);},
   pick:(x,y)=>{const p=paxPickAt(x,y);return p?{name:paxDisplayName(p),child:paxIsChildBody(p),inCar:!!paxCarOf(p)}:null;},
+  list:(n)=>paxTapCands().slice(0,n||12).map((p,i)=>({i,child:paxIsChildBody(p),name:paxDisplayName(p)})),
+  talkPair:(i,j)=>{const L=paxTapCands();const a=L[i],b=L[j];if(!a||!b)return 'nopair';
+    const ok=paxStartTalk([a,b],null);const cur=PAXTALK.cur;
+    return ok?{a:paxDisplayName(a),b:paxDisplayName(b),aChild:paxIsChildBody(a),bChild:paxIsChildBody(b),kind:cur&&cur.kind,q:cur&&(cur.la?cur.la.text:(cur.ex?cur.ex.q:'')),s:cur&&(cur.lb?cur.lb.text:(cur.ex?cur.ex.a:'')),why:(cur&&cur.why)||'',dur:cur&&cur.dur}:'fail';},
   tap:(x,y)=>{const p=paxPickAt(x,y);if(!p)return false;openPaxChat(p);return true;},
   talkLog:()=>({cd:Math.round(PAXTALK.cd*10)/10,cur:PAXTALK.cur?{kind:PAXTALK.cur.kind,q:(PAXTALK.cur.la?PAXTALK.cur.la.text:(PAXTALK.cur.ex?PAXTALK.cur.ex.q:'')),s:(PAXTALK.cur.lb?PAXTALK.cur.lb.text:(PAXTALK.cur.ex?PAXTALK.cur.ex.a:'')),why:PAXTALK.cur.why||''}:null,log:(PAXTALK.log||[]).slice(-6)}),
   voiceCount:()=>PAXV.ready?PAXV.chars.length:-1,audio:()=>({played:PAXV.played,muted:PAXV.muted,ac:!!AC,state:AC?AC.state:''}),
@@ -15857,6 +15861,12 @@ function updIntWalkers(dt){
       if(p.lastD!=null&&nd>p.lastD-0.004){p.stuckT=(p.stuckT||0)+dt;if(p.stuckT>0.7){paxHotAdd(g.position.x,g.position.z,0.5);p.stuckT=0;PAXAUTO.stats.bump++;}}
       else p.stuckT=0;
       p.lastD=nd;
+      /* 目標にたどり着けないまま長くさまよったら、いったん諦めて立ち止まる（その場で震えない） */
+      if(p.stuckT>2.4){
+        if(p.sit){try{const c3=paxCtxOf(p);if(c3&&c3.sl&&c3.sl.seat){for(let i3=0;i3<c3.sl.seat.length;i3++)if(c3.sl.seat[i3]===p)c3.sl.seat[i3]=null;}}catch(e){}p.sit=null;}
+        p.path=[];p.auto=false;p.tgt=null;p.stuckT=0;
+        try{personPose(g,'stand');if(g.parent&&g.parent.userData&&g.parent.userData.cabF!==undefined)pbAdd(p);}catch(e){}
+      }
       g.rotation.y=Math.atan2(ux,uz);
     }
   }}
