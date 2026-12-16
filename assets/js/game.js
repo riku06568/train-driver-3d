@@ -16148,7 +16148,6 @@ function paxAutoTick(dt){
       if(Math.random()>0.6)continue;
       try{if(paxAutoThink(it[1]))budget--;}catch(e2){PAXAUTO.err='in:'+String((e2&&e2.message)||e2);}
     }
-    if(PAXAUTO.err)PAXAUTO.err='';
     PAXAUTO.dbg.cands=cands.length;
   }catch(e){PAXAUTO.err='loop:'+String((e&&e.message)||e);}
   try{paxAutoSal();}catch(e){}
