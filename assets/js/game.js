@@ -15612,6 +15612,26 @@ function rideGhostTrain(p){
   return true;
 }
 window.__RIDEHOOK={ghost:rideGhostTrain,get:()=>RIDE};
+window.__PAXVOICE={
+  check:()=>{
+    const list=[];for(const p of active)list.push(p);
+    try{for(const q of INTP)if(q.used)list.push(q);}catch(e){}
+    let kid=0,adult=0;const bad=[];
+    for(const p of list){
+      if(!p||!p.g||!p.g.userData)continue;
+      const c=paxVoiceOf(p);const isKid=!!p.g.userData.child;
+      if(!c)continue;
+      if(isKid)kid++;else adult++;
+      let okAge,okSex=true;
+      if(isKid)okAge=c.age<13;else okAge=c.age>=18;
+      try{if(p.g.userData.vi!=null&&c.gender){const looked=p.g.userData.child?'小学生':'';}}catch(e){}
+      if(!okAge)bad.push({voice:c.id,age:c.age,ageGroup:c.ageGroup,look:p.g.userData.child?'child':'adult'});
+    }
+    return {total:list.length,kid,adult,mismatch:bad.length,bad:bad.slice(0,8),
+      chars:(PAXV.chars||[]).map(c=>({id:c.id,age:c.age,g:c.ageGroup}))};
+  },
+  of:(i)=>{const p=paxTapCands()[i];if(!p)return null;const c=paxVoiceOf(p);return c?{voice:c.id,age:c.age,group:c.ageGroup,look:p.g.userData.child?'child':'adult'}:null;}
+};
 window.__PAXAUTO={get:()=>({t:Math.round(PAXAUTO.t*100)/100,ticks:PAXAUTO.ticks,moves:PAXAUTO.moves,last:PAXAUTO.last,err:PAXAUTO.err,stats:PAXAUTO.stats,dbg:PAXAUTO.dbg,sal:SAL?{on:SAL.on,n:SAL.people.length,seat:SAL.seat.filter(x=>!!x).length,stand:SAL.stand.length}:null,walkers:INTW.length}),
   poke:()=>{PAXAUTO.t=0;return 'poked';}};
 function rideGangway(nk,nz){const cars=RIDE.a.tr.cars;cars[RIDE.k].remove(camera);cars[nk].add(camera);RIDE.k=nk;RIDE.lz=nz;RIDE.lx=clamp(RIDE.lx,-0.4,0.4);RIDE.fl='deck';
