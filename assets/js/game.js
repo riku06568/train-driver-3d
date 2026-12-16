@@ -7832,7 +7832,7 @@ function moveCar(p,k2){
      （Pollinations／設定で入れたGemini APIキー）が年齢・性格・状況に合わせて生成し、
      失敗したときだけローカルの文脈応答にフォールバックする。
    ・プレイヤーの指示（来て・座って・上着脱いで…）は日本語コマンド解析で必ず実行する。 */
-const PAXV={ready:false,loading:false,chars:[],byId:{},conv:[],amp:new Map(),rot:0,voiceOf:new WeakMap()};
+const PAXV={ready:false,loading:false,chars:[],byId:{},conv:[],amp:new Map(),rot:0,played:0,muted:0,voiceOf:new WeakMap()};
 function paxVoiceLoad(){
   if(PAXV.ready||PAXV.loading)return;PAXV.loading=true;
   try{fetch('assets/audio/pax/manifest.json',{cache:'force-cache'}).then(r=>r.json()).then(d=>{
@@ -7862,7 +7862,7 @@ function paxPosOf(p){
 /* 3D位置音声（乗客同士の会話だけ。プレイヤーとの会話は無音） */
 function paxPlayPos(url,pos){
   if(!AC||!pos||!url)return;
-  if(typeof G!=='undefined'&&G&&G.sound===false)return;
+  if(typeof G!=='undefined'&&G&&G.sound===false){PAXV.muted++;return;}
   paxBuf(url).then(buf=>{
     if(!buf||!AC)return;
     try{
@@ -7873,7 +7873,7 @@ function paxPlayPos(url,pos){
       let out=g;
       try{const pn=AC.createStereoPanner();const cr=new THREE.Vector3(1,0,0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
         pn.pan.value=clamp(new THREE.Vector3().subVectors(pos,cw).dot(cr)/(d+0.5),-0.9,0.9);g.connect(pn);pn.connect(dest);}catch(e){g.connect(dest);}
-      const src=AC.createBufferSource();src.buffer=buf;src.connect(g);src.start();
+      const src=AC.createBufferSource();src.buffer=buf;src.connect(g);src.start();PAXV.played++;
     }catch(e){}
   });
 }
@@ -8292,7 +8292,7 @@ function updPaxChatUI(dt){
 try{window.__PAXCHAT={open:(i)=>{const n=paxNearAny();if(!n.length)return false;openPaxChat(n[Math.min(i||0,n.length-1)][1]);return true;},
   send:paxChatSend,close:closePaxChat,state:()=>({open:PAXCHAT.open,who:PAXCHAT.p?paxDisplayName(PAXCHAT.p):null,log:PAXCHAT.log.slice(-6),busy:PAXCHAT.busy,last:PAXCHAT.lastReply||null,lastSelf:PAXCHAT.lastSelf||null}),
   talk:()=>{const pr=paxNearbyPairs();if(!pr.length)return 'nopair';return paxStartTalk(pr[0],PAXV.conv[0]);},
-  voiceCount:()=>PAXV.ready?PAXV.chars.length:-1,
+  voiceCount:()=>PAXV.ready?PAXV.chars.length:-1,audio:()=>({played:PAXV.played,muted:PAXV.muted,ac:!!AC,state:AC?AC.state:''}),
   bubbles:()=>PAXB.list.map(r=>({text:r.el.textContent,t:+r.t.toFixed(1)})),
   cmd:paxCmdParse,
   act:(a)=>{const n=paxNearAny();if(!n.length)return false;return paxRunAction(n[0][1],a);},
