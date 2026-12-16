@@ -9524,7 +9524,7 @@ function b6synthBuffer(name){
   if(B6_SYNTH_CACHE.has(key))return B6_SYNTH_CACHE.get(key);
   const pcm=b6synthRender(name,sr);if(!pcm)return null;
   const buf=AC.createBuffer(2,pcm.len,sr);
-  buf.copyToChannel(pcm.L,0);buf.copyToChannel(pcm.R,1);
+  buf.getChannelData(0).set(pcm.L);buf.getChannelData(1).set(pcm.R);
   B6_SYNTH_CACHE.set(key,buf);return buf;
 }
 function playB6Gugak(name,dest,vol){
