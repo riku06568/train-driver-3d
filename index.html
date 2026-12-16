@@ -662,6 +662,13 @@ body.disp-monitor #xmasBadge{display:none!important}
           <div>開発者よりお願いです。SNSなどでゲームの紹介や共有をしてくれると嬉しいです。ご協力お願い致します。</div>
         </div>
 
+        <button id="btnNavNews" class="menu-btn" style="border-color:rgba(250,204,21,0.55);background:linear-gradient(135deg, rgba(250,204,21,0.16), rgba(234,88,12,0.14));">
+          <span class="m-icon">📢</span>
+          <div class="m-info">
+            <span class="m-title">お知らせ</span>
+            <span class="m-desc">開催中のイベント・最新アップデート・開発者からのお知らせ</span>
+          </div>
+        </button>
         <button id="btnNavDuty" class="menu-btn primary-menu-btn" style="background:linear-gradient(135deg, #0284c7, #0369a1);border-color:#38bdf8;">
           <span class="m-icon">🚃</span>
           <div class="m-info">
@@ -770,9 +777,9 @@ body.disp-monitor #xmasBadge{display:none!important}
 
         <button id="btnSelectBranch" class="duty-cat-card cat-branch">
           <div class="cat-badge">支線</div>
-          <h3>🔀 各支線（5路線）</h3>
-          <p>白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線。港見支線以外はオンライン対応です。</p>
-          <div class="meta"><span>5路線</span><span>4路線オンライン対応</span><span>港見支線オフライン専用</span></div>
+          <h3>🔀 各支線（7路線）</h3>
+          <p>白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線・空港支線・白樺ローカル線（乗客モード専用）。港見支線と白樺ローカル線以外はオンライン対応です。</p>
+          <div class="meta"><span>7路線</span><span>新規：空港支線・白樺ローカル線</span><span>白樺ローカル線は乗客モード専用（運転不可）</span></div>
         </button>
 
         <button id="btnSelectDispatch" class="duty-cat-card hide" style="background:linear-gradient(135deg, rgba(245,158,11,0.18), rgba(180,83,9,0.22));border:1px solid #f59e0b;">
@@ -874,7 +881,7 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>支線・種別選択</h2>
       </div>
       <div class="sub">乗務する支線と種別を選択してください</div>
-      <div class="menu-tut-tip">💡【チュートリアル】白峰・紫雲・天宮・四嶺の4支線はオンライン対応、港見支線はローカル単線のオフライン専用です。</div>
+      <div class="menu-tut-tip">💡【チュートリアル】白峰・紫雲・天宮・四嶺・空港支線はオンライン対応、港見支線はローカル単線のオフライン専用です。白樺ローカル線は乗客モード専用（運転はできません）の1両編成ディーゼルカーです。</div>
       <div class="cards" id="cardsBranch"></div>
     </div>
 
@@ -938,7 +945,7 @@ body.disp-monitor #xmasBadge{display:none!important}
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・韓国語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
           <div class="cr-item"><strong>3D描画エンジン</strong><span>three.js (WebGL)</span></div>
           <div class="cr-item"><strong>フォント</strong><span>Google Fonts（DotGothic16 / Zen Kaku Gothic New）</span></div>
-          <div class="cr-item"><strong>路線・種別</strong><span>汐見環状線（各停・快速・快特）、白峰支線、紫雲地下線、天宮高架線、港見支線、四嶺連絡高速線</span></div>
+          <div class="cr-item"><strong>路線・種別</strong><span>汐見環状線（各停・快速・快特）、白峰支線、紫雲地下線、天宮高架線、港見支線、四嶺連絡高速線、空港支線、白樺ローカル線（乗客モード専用）</span></div>
         </div>
         <p style="font-size:11.5px;opacity:0.6;margin-top:18px;">※ 本作に登場する駅名、路線名、団体名等はすべて架空のものであり、実在の人物・団体・鉄道会社とは一切関係ありません。</p>
       </div>
@@ -963,6 +970,57 @@ body.disp-monitor #xmasBadge{display:none!important}
         <div style="margin-bottom:6px;">
           <h3 style="color:#38bdf8;margin:0 0 6px;font-size:17px;">Q. バグを見つけたらどうすればいいですか？</h3>
           <p style="margin:0;font-size:14.5px;color:#e2e8f0;font-weight:700;">スタート画面の下にあるご意見箱で報告してください</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 7b: お知らせ（ホーム画面の「📢 お知らせ」タブ） -->
+    <div id="viewNews" class="home-view hide">
+      <div class="view-header">
+        <button id="btnBackFromNews" class="backbtn">← タイトルに戻る</button>
+        <h2>📢 お知らせ</h2>
+      </div>
+      <div class="sub">開催中のイベント・最新アップデート・開発者からのお知らせをまとめて確認できます</div>
+      <div style="max-width:640px;margin:12px auto 30px;text-align:left;display:flex;flex-direction:column;gap:12px;">
+        <div style="background:rgba(18,28,48,0.92);border:1px solid rgba(56,189,248,0.4);border-radius:14px;padding:14px 16px;">
+          <div style="font-size:15px;font-weight:800;color:#38bdf8;margin-bottom:6px;">🎉 開催中のイベント</div>
+          <div id="newsEventList" style="font-size:13.5px;line-height:1.7;color:#e2e8f0;">読み込み中…</div>
+        </div>
+        <div style="background:rgba(18,28,48,0.92);border:1px solid rgba(56,189,248,0.4);border-radius:14px;padding:14px 16px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">NEW</span>
+            <span style="font-size:15px;font-weight:800;color:#38bdf8;">最新アップデート（2026.12.16）</span>
+          </div>
+          <ul style="margin:0;padding-left:20px;color:#e2e8f0;font-size:13.5px;line-height:1.75;">
+            <li><strong>✈️ 新しい支線「空港支線」を追加</strong>：汐見環状線の波止場口から汐見空港まで5駅。空港ターミナルビル・管制塔・滑走路・駐機する航空機を眺めながら、空港アクセス線らしいブルーのラインの4両編成で運転できます。運転モード・乗客モードの両方に対応しています。</li>
+            <li><strong>🌲 乗客モード専用「白樺ローカル線」を追加</strong>：天宮高架線の遠峰から分岐する北海道風の単線ローカル線です。1両編成のワンマンディーゼルカーに乗って、雪原の車窓をのんびり楽しめます（<strong>運転はできません</strong>・乗客モード専用）。</li>
+            <li><strong>🎵 ご意見箱から音声ファイルを添付できるようになりました</strong>：ご意見箱のフォームに音声ファイル添付欄を追加しました（MP3 / WAV / M4A / OGG / WebM など・5MBまで）。発車メロディなどの音声をそのまま送れます。</li>
+            <li><strong>📢 ホーム画面に「お知らせ」タブを追加</strong>：このページです。イベント情報・最新アップデート・開発者からのお知らせをここで確認できます。</li>
+          </ul>
+        </div>
+        <div style="background:rgba(18,28,48,0.92);border:1px solid rgba(56,189,248,0.4);border-radius:14px;padding:14px 16px;">
+          <div style="font-size:15px;font-weight:800;color:#38bdf8;margin-bottom:6px;">📣 開発者からのお知らせ</div>
+          <div style="font-size:13.5px;line-height:1.8;color:#e2e8f0;">
+            いつも汐見環状線3Dで遊んでいただきありがとうございます。<br>
+            ご意見箱に寄せられたご要望から、<strong>空港支線</strong>と<strong>白樺ローカル線（乗客モード専用）</strong>を追加しました。ご意見箱では音声ファイルも送れるようになっています。<br>
+            これからも新しい路線や車両、イベントを増やしていきます。SNSなどでゲームの紹介や共有をしてくれると嬉しいです。ご協力お願いいたします。
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnNewsToChangelog" class="menu-btn" style="flex:1;min-width:240px;border-color:rgba(56,189,248,0.4);">
+            <span class="m-icon">📜</span>
+            <div class="m-info">
+              <span class="m-title">アプデ履歴を見る</span>
+              <span class="m-desc">これまでのアップデート・修正内容の一覧</span>
+            </div>
+          </button>
+          <button id="btnNewsToFeedback" class="menu-btn" style="flex:1;min-width:240px;border-color:rgba(56,189,248,0.4);">
+            <span class="m-icon">📮</span>
+            <div class="m-info">
+              <span class="m-title">ご意見箱</span>
+              <span class="m-desc">ご感想・ご要望を作者へ（音声ファイルも送れます）</span>
+            </div>
+          </button>
         </div>
       </div>
     </div>
@@ -1962,6 +2020,13 @@ body.disp-monitor #xmasBadge{display:none!important}
             <label for="fbMessage" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">ご意見・ご感想・ご要望 <span style="color:#ef4444;">*</span></label>
             <textarea id="fbMessage" required rows="5" maxlength="2000" placeholder="例：〇〇駅の到着放送がリアルで良かったです！〇〇支線の本数をもっと増やしてほしいです、など" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;resize:vertical;line-height:1.5;"></textarea>
           </div>
+          <div>
+            <label for="fbAudio" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">🎵 音声ファイルを添付（任意）</label>
+            <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">自作の発車メロディ・効果音などを送れます（MP3 / WAV / M4A / OGG / AAC / WebM など・5MBまで）。添付しなくても従来どおり送信できます。</div>
+            <input type="file" id="fbAudio" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.webm,.3gp,.amr" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#cbd5e1;font-size:13px;">
+            <div id="fbAudioInfo" style="font-size:12px;color:#94a3b8;margin-top:6px;">音声ファイル未選択</div>
+            <audio id="fbAudioPreview" controls style="display:none;width:100%;height:40px;margin-top:8px;"></audio>
+          </div>
           <button type="submit" id="fbSubmitBtn" style="background:linear-gradient(135deg, #0284c7, #0369a1);border:1px solid #38bdf8;color:#fff;padding:14px 20px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(2,132,199,0.4);transition:all 0.2s;">
             📨 意見を送信する
           </button>
@@ -2917,7 +2982,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261215e', function() {});
+      loadScript('assets/js/game.js?v=20261216a', function() {});
     });
   });
 })();
