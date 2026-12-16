@@ -7612,6 +7612,7 @@ try{window.__PAXDBG={
     paxRigOn(p);if(p.rig)p.rig.owner=p;
     return {vi:p.g.userData.vi,pose:p.rig?p.rig.pose:null};},
   dbg:()=>PAXRIG_DBG,
+  benches:()=>({n:(W&&W.st&&W.st.benches)?W.st.benches.length:-1,obst:(W&&W.st&&W.st.obst)?W.st.obst.length:-1,st:W&&W.st?W.st.i:-1}),
   obst:()=>({stations:STATIONS.filter(st=>st.obst&&st.obst.length).length,near:(W&&W.st&&W.st.obst)?W.st.obst.length:0}),
   obstHit:()=>{let n=0,worst=null;for(const p of active){if(!p.g||!p.g.visible||p.st<0)continue;const st=STATIONS[p.st];if(!st||!st.obst)continue;
     for(const q of st.obst){const dS=Math.abs(sdiff(p.s,q.s))-q.hs,dO=Math.abs(p.o-q.o)-q.ho;if(dS<0.05&&dO<0.05){n++;if(!worst)worst={vi:p.g.userData.vi,kind:p.kind,s:+p.s.toFixed(1),o:+p.o.toFixed(2)};break;}}}
@@ -7635,6 +7636,7 @@ try{window.__PAXDBG={
     W.yaw=Math.atan2(-(pp.x-cp.x),-(pp.z-cp.z));W.pitch=-0.06;
     paxRigOn(p);if(p.rig){p.rig.owner=p;}
     return {vi:p.g.userData.vi,pose:p.rig?p.rig.pose:null};},
+  demoSit:()=>{for(const p of active)if(p.demo){const st=p.st>=0?STATIONS[p.st]:null;const b=PAX_BENCH_OF(st,p);const ds=(st&&st.benches)?st.benches.slice(0,3).map(q=>[+q.s.toFixed(1),+q.o.toFixed(1),+Math.hypot(sdiff(q.s,p.s),q.o-p.o).toFixed(1)]):null;return {st:p.st,pS:+p.s.toFixed(1),pO:+p.o.toFixed(2),benches:st&&st.benches?st.benches.length:-1,ds,b:b?{s:+b.s.toFixed(1),o:+b.o.toFixed(1)}:null,r:goSeat(p),kind:p.kind,path:p.path.length};}return 'nodemo';},
   demoSet:(pose,coat)=>{for(const p of active)if(p.demo){if(pose)p.cmdPose={name:pose,t:1e9};if(coat)paxRigSetCoat(p,coat);return true;}return false;},
   demoClear:()=>{for(const p of active.slice())if(p.demo)freePerson(p);return true;},
   portrait:(dist,vi)=>{const cw=camera.getWorldPosition(new THREE.Vector3());
@@ -7740,7 +7742,7 @@ function setPaxPose(p,name,sec){
 }
 function PAX_BENCH_OF(st,p){
   if(!st||!st.benches||!st.benches.length)return null;
-  let best=null,bd=60;
+  let best=null,bd=150;
   for(const b of st.benches){const d=Math.hypot(sdiff(b.s,p.s),b.o-p.o);if(d<bd){bd=d;best=b;}}
   return best;
 }
@@ -7792,7 +7794,8 @@ function goSeat(p){
   /* ホーム：いちばん近いベンチに座る */
   const st=p.st>=0?STATIONS[p.st]:null;const b=PAX_BENCH_OF(st,p);
   if(!b)return false;
-  p.benchSit=null;p.benchWait=b;p.path=[[b.s,b.o]];p.kind='move';p.end='bench';p.speed=1.25;return true;
+  p.benchSit=null;p.benchWait=b;p.train=null;p.doorS=null;p.flow=p.flow||'A';
+  p.path=[[b.s,b.o]];p.kind='move';p.end='bench';p.speed=1.25;p.face=0;return true;
 }
 function PAX_TRAIN_OF(car){
   try{
@@ -8193,17 +8196,19 @@ function paxChatInit(){
 function paxToast(t){
   try{if(typeof toast==='function')toast(t,'info');}catch(e){}
 }
+function paxStationary(p){return p&&((p.kind==='wait'||p.kind==='idle'||p.kind==='sit'||p.kind==='demo'||p.kind==='stand')||(p.kind!=='alight'&&p.kind!=='board'&&p.kind!=='runner'&&p.kind!=='jam'));}
 function paxNearestForChat(){
   const cw=camera.getWorldPosition(new THREE.Vector3());
-  let best=null,bd=9;
-  for(const p of active){if(!p.g||!p.g.visible||p.hidden)continue;const d=p.g.position.distanceTo(cw);if(d<bd){bd=d;best=p;}}
+  let best=null,bd=1e9;
+  for(const p of active){if(!p.g||!p.g.visible||p.hidden)continue;
+    const d=p.g.position.distanceTo(cw)+(paxStationary(p)?0:7);if(d<bd&&d<14){bd=d;best=p;}}
   if(!best){ /* 車内の乗客 */
     try{for(const q of INTP){if(!q.used||!q.g||!q.g.visible)continue;const d=q.g.position.distanceTo(cw);if(d<bd){bd=d;best=q;}}}catch(e){}}
   return best;
 }
-function paxNearAny(){ /* 車内を含めた近くの乗客（会話相手） */
+function paxNearAny(){ /* 車内を含めた近くの乗客（会話相手）。歩いている人より立ち止まっている人を優先 */
   const cw=camera.getWorldPosition(new THREE.Vector3());const out=[];
-  for(const p of active)if(p.g&&p.g.visible&&!p.hidden)out.push([p.g.position.distanceTo(cw),p]);
+  for(const p of active)if(p.g&&p.g.visible&&!p.hidden)out.push([p.g.position.distanceTo(cw)+(paxStationary(p)?0:6),p]);
   try{for(const q of INTP)if(q.used&&q.g&&q.g.visible)out.push([q.g.position.distanceTo(cw),q]);}catch(e){}
   out.sort((a,b)=>a[0]-b[0]);return out;
 }
