@@ -3546,6 +3546,20 @@ function islandPlat(c,s0,s1,eA,eB,roof){
 }
 function boards(c,st,s0,s1,o,dir,prev,next,sub){const mat=cmat(c,new THREE.MeshBasicMaterial({map:signTex(st,prev,next,sub),side:THREE.FrontSide,color:0xe8e8e8}));
   const ttMat=cmat(c,new THREE.MeshBasicMaterial({map:timetableTex(st,dir,sub),side:THREE.FrontSide,color:0xe8e8e8}));
+  if(LINE_ID==='branch6'&&st&&st.cls!=='L'&&!sub){
+    /* v20261216b：空港支線の島式ホームでは、駅名標・時刻表が柱／ベンチ／ゴミ箱／自販機／階段／SOS柱に
+       めり込まないよう、障害物のない位置を探して配置する（以前は柱と同じs位置に看板が重なり貫通していた）。 */
+    const ob=[],addOb=(a,b)=>ob.push([a,b]);
+    if(!st.under)for(let s=s0+16;s<s1-3;s+=10)addOb(s-0.5,s+0.5);           /* 屋根のH鋼柱 */
+    const sA=s0+10,sB=s1-8,LL=sB-sA;
+    if(LL>26){for(const f of [0.30,0.66]){const bs=sA+LL*f;addOb(bs-1.0,bs+1.0);addOb(bs+0.9,bs+1.3);addOb(bs+3.2,bs+3.6);}addOb(sA+LL*0.5-0.51,sA+LL*0.5+0.51);} /* ベンチ・SOS・ゴミ箱・自販機 */
+    addOb(st.s-75-4.5,st.s-75+4.5);                                        /* 階段 */
+    const hit=s=>ob.some(([a,b])=>s+2.66+0.25>a&&s-1.45-0.25<b);
+    let last=-1e9;
+    for(let s=s0+14;s<s1-9;s+=0.5){if(s-last<27)continue;if(hit(s))continue;
+      plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+1.9,o,2.14,faceSide(s+1.9,dir));last=s;}
+    return;
+  }
   for(let s=s0+16;s<s1-6;s+=30){plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+2.15,o,2.14,faceSide(s+2.15,dir));}}
 const STFAC=[];
 function stationBuilding(c,sb,lo,hi,h0,h1,big,ground){
@@ -3628,6 +3642,17 @@ function mkHdLeafMesh(q,tall){
   if(HD_STICKER)for(const sx of [-1,1]){const stk=new THREE.Mesh(HD_STICKER_GEO,HD_STICKER);stk.position.set(sx*0.016,tall?0.95:0.10,0);stk.rotation.y=sx>0?Math.PI/2:-Math.PI/2;g.add(stk);}
   return g;
 }
+/* v20261216b：停止位置（frontS）に停車した列車の、車両q・車両ローカルz=dzのドアのs座標。
+   placeTrain と同じ「弦の長さがCARLになる」計算で車両中心と向きを求め、ホームドア・床面ステッカー・乗車位置を
+   実際の停車車両のドアと1mm単位で一致させる（曲線ホームでの弧長と弦長のズレを補正）。 */
+function stopCarChord(frontS,flip,q){
+  const dir=flip?1:-1;let sf=frontS-dir*(CARL/2-CARHALF),sr=sf;
+  for(let k=0;k<=q;k++){let ds=CARL;sr=sf+dir*ds;let pf=P(sf),pr=P(sr);
+    for(let it=0;it<4;it++){const d=Math.hypot(pr[0]-pf[0],pr[1]-pf[1]);if(d<1e-6||Math.abs(d-CARL)<0.003)break;ds*=CARL/d;sr=sf+dir*ds;pr=P(sr);}
+    if(k===q)return {sf,sr,dir,len:Math.abs(sr-sf)};sf=sr;}
+  return {sf,sr,dir,len:CARL};
+}
+function stopDoorS(frontS,flip,q,dz){const h=stopCarChord(frontS,flip,q);const c=(h.sf+h.sr)/2;return c+h.dir*dz*(h.len/CARL);}
 function buildHomeDoors(c,st,k,isSiding){
   const T=TK[k],sd=isSiding?-T.side(st):T.side(st);
   const offAt=s=>isSiding?ownTrackOff(k,s):T.off(s);
@@ -3639,8 +3664,8 @@ function buildHomeDoors(c,st,k,isSiding){
   const hdpH=tall?2.16:1.26,hdCapY=tall?2.12:1.27,hdPostH=tall?2.24:1.30,hdPostY=tall?1.12:0.65;
   const doorMeta=[];
   for(let q=0;q<NC;q++){
-    const green=GCs.indexOf(q)>=0,cc=flip?fr+CARHALF+q*CARL:fr-CARHALF-q*CARL;
-    for(const dz of (green?GDOORZ:DOORZ)){const ds=flip?cc+dz:cc-dz;doors.push(ds);doorMeta.push({ds,q,green});}
+    const green=GCs.indexOf(q)>=0;
+    for(const dz of (green?GDOORZ:DOORZ)){const ds=stopDoorS(fr,flip,q,dz);doors.push(ds);doorMeta.push({ds,q,green});}
   }
   doors.sort((a,b)=>a-b);const leaves=[];const edges=[st.s-PBof(st)+2,...doors.flatMap(d=>[d-1.45,d+1.45]),st.s+PF-2];
   const lcdMeshes=[],lampMeshes=[];
@@ -3773,7 +3798,7 @@ function boardingMarks(c,st,k,isSiding){if(!serves(st,k))return;const T=TK[k];if
     const green=GC.indexOf(q)>=0,gq=carGender(q,isLtdBm),key='bm'+(green?'g':(gq||'n'))+(q+1);
     if(!BOARDMAT[key])continue;
     for(const dz of (green?GDOORZ:DOORZ)){
-      const ds=flip?fr+CARHALF+q*CARL+dz:fr-CARHALF-q*CARL-dz;
+      const ds=(LINE_ID==='branch6')?stopDoorS(fr,flip,q,dz):(flip?fr+CARHALF+q*CARL+dz:fr-CARHALF-q*CARL-dz);
       const m=new THREE.Mesh(UNIT_PLANE,BOARDMAT[key]);
       m.scale.set(gq?1.15:0.95,gq?0.50:0.42,1);
       m.position.copy(offs(ds,off,PH+0.015));
@@ -4352,7 +4377,11 @@ function buildStation(st,c){
   /* 停止位置目標（運転士から見えるホーム端の両数標識：進行方向に合わせて表を向ける） */
   for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){
     const T=TK[k],sd=T.side(st),flip=T.dir<0,fr=st.s+T.so,len=carsFor(k)*CARL;
-    const sn=fr,om=T.off(sn)+sd*(1.72+0.34); /* 停止位置目標は必ず「先頭が止まる位置」（以前は逆方向だけ後ろの車両の端に付いていた） */
+    let sn=fr;
+    /* v20261216b：空港支線は停止位置目標を先頭車の運転台（運転士の目線の位置）に合わせる。
+       先頭車の先端（ノーズ）より前に出ないので、運転台を標識に合わせて停車すれば、そのまま正しい停止位置（fr）に一致する。 */
+    if(LINE_ID==='branch6')sn=stopDoorS(fr,flip,0,ZE+0.3-CARHALF);
+    const om=T.off(sn)+sd*(1.72+0.34); /* 停止位置目標は必ず「先頭が止まる位置」（以前は逆方向だけ後ろの車両の端に付いていた） */
     plane(c,cmat(c,new THREE.MeshBasicMaterial({map:stopTexFor(carsFor(k)),side:THREE.FrontSide})),0.6,0.76,sn,om,PH+1.5,-P(sn)[2]+(flip?Math.PI:0));
     const pl=new THREE.Mesh(boxGeo(0.07,1.15,0.07),IMATS.fpost);pl.position.copy(offs(sn,om,PH+0.58));addTo(c,pl);
   }
@@ -6933,7 +6962,8 @@ function transferKey(st,k){ // 同じホームの反対側の線路
   const t=st.cls==='M'?M[k]:isl[k];return t&&serves(st,t)?t:null;}
 function pickDoorIdx(doors,st){const sb=st.s-75;let tot=0;const w=doors.map(d=>{const v=1+1.4*Math.exp(-Math.abs(sdiff(d,sb))/95);tot+=v;return v;});
   let r=Math.random()*tot;for(let i=0;i<w.length;i++){r-=w[i];if(r<=0)return i;}return doors.length-1;}
-function doorList(frontS,flip,gc,nc){const r=[];const G2=gc||[],NC=nc||NCAR;for(let k=0;k<NC;k++){const c=flip?frontS+CARHALF+k*CARL:frontS-CARHALF-k*CARL;
+function doorList(frontS,flip,gc,nc){const r=[];const G2=gc||[],NC=nc||NCAR;if(LINE_ID==='branch6'){for(let k=0;k<NC;k++)for(const dz of (G2.indexOf(k)>=0?GDOORZ:DOORZ))r.push(stopDoorS(frontS,flip,k,dz));return r;}
+  for(let k=0;k<NC;k++){const c=flip?frontS+CARHALF+k*CARL:frontS-CARHALF-k*CARL;
   for(const dz of (G2.indexOf(k)>=0?GDOORZ:DOORZ))r.push(flip?c+dz:c-dz);}return r;}
 function doorCarOf(j,gc,nc){const G2=gc||[],NC=nc||NCAR;let n=0;for(let k=0;k<NC;k++){const c=(G2.indexOf(k)>=0?GDOORZ:DOORZ).length;if(j<n+c)return [k,(G2.indexOf(k)>=0?GDOORZ:DOORZ)[j-n]];n+=c;}return [NCAR-1,0];}
 /* ===== 同じホームを両方向で使う駅（支線の起点・終点）の「号車」の扱い =====
@@ -10277,7 +10307,7 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
     if(d>-2&&d<450){
       const reqD=(v*v)/(2*0.65);
       if((d<=reqD+3.0||(d<=0.5&&v>0.1))&&!(G.mnotch>0&&d<0)){
-        if(d<=0.25&&v<0.35&&G.mnotch<=0){G.v=0;G.mnotch=-4;G.notch=-4;updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車）','ok');}return;}
+        if(d<=0.25&&v<0.35&&G.mnotch<=0){G.v=0;G.mnotch=-4;G.notch=-4;if(LINE_ID==='branch6')G.s=stopS(G.nv);updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車）','ok');}return;}
         const areq=v*v/(2*Math.max(d-0.05,0.05))+9.8*trkSlope()*G.dir;
         const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
         if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._tascToast){G._tascToast=true;toast('🛑 オーバーラン防止ブレーキ作動中（停止位置で自動停車）','warn');}}
@@ -11325,7 +11355,7 @@ function atoControl(){
     }
   }
   const tgt=Math.min(d,sd);const vs=Math.sqrt(2*0.7*Math.max(tgt-0.1,0));let n;
-  if(tgt<0.25&&v<0.35){n=-8;if(v===0&&d<0.3){G.ato=false;const e=stopDist(G.nv);toast(stOf(G.nv).name+' 停止位置'+(BRANCH&&Math.abs(e)>0.2?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）':''),'ok');}}
+  if(tgt<0.25&&v<0.35){n=-8;if(v===0&&d<0.3){if(LINE_ID==='branch6')G.s=stopS(G.nv);G.ato=false;const e=stopDist(G.nv);toast(stOf(G.nv).name+' 停止位置'+(BRANCH&&Math.abs(e)>0.2?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）':''),'ok');}}
   else if(vs<v+0.8&&tgt<Math.max(500,v*v/1.2+120)&&tgt>-20){const areq=v*v/(2*Math.max(tgt-0.05,0.05))+9.8*trkSlope()*G.dir;n=-clamp(Math.round(areq/(1.15/8)+0.3),1,8);}
   else if(v>vt+0.8)n=-2;
   else if(v>vt+0.2 && G.notch<0)n=G.notch;
