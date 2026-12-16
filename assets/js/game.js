@@ -573,7 +573,7 @@ function updateBranchLockUI() {
     badge.style.color = '#fff';
   }
   if (meta) {
-    meta.innerHTML = `<span>5路線</span><span>条件なし</span><span>オンライン対応</span>`;
+    meta.innerHTML = `<span>7路線</span><span>条件なし</span><span>空港支線・白樺ローカル線 追加</span>`;
   }
 }
 
