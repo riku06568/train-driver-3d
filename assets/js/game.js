@@ -3550,13 +3550,14 @@ function boards(c,st,s0,s1,o,dir,prev,next,sub){const mat=cmat(c,new THREE.MeshB
     /* v20261216b：空港支線の島式ホームでは、駅名標・時刻表が柱／ベンチ／ゴミ箱／自販機／階段／SOS柱に
        めり込まないよう、障害物のない位置を探して配置する（以前は柱と同じs位置に看板が重なり貫通していた）。 */
     const ob=[],addOb=(a,b)=>ob.push([a,b]);
-    if(!st.under)for(let s=s0+16;s<s1-3;s+=10)addOb(s-0.5,s+0.5);           /* 屋根のH鋼柱 */
-    const sA=s0+10,sB=s1-8,LL=sB-sA;
+    const s0p=st.s-PBof(st),s1p=st.s+PF; /* ホーム本体の基準（boards の s0 は +5 されているため実際の柱・什器の位置はこちら） */
+    if(!st.under)for(let s=s0p+16;s<s1p-3;s+=10)addOb(s-0.5,s+0.5);         /* 屋根のH鋼柱 */
+    const sA=s0p+10,sB=s1p-8,LL=sB-sA;
     if(LL>26){for(const f of [0.30,0.66]){const bs=sA+LL*f;addOb(bs-1.0,bs+1.0);addOb(bs+0.9,bs+1.3);addOb(bs+4.4,bs+4.8);}addOb(sA+LL*0.5-0.51,sA+LL*0.5+0.51);} /* ベンチ・SOS・ゴミ箱・自販機 */
     addOb(st.s-75-4.5,st.s-75+4.5);                                        /* 階段 */
     const hit=s=>ob.some(([a,b])=>s+2.66+0.25>a&&s-1.45-0.25<b);
     let last=-1e9;
-    for(let s=s0+14;s<s1-9;s+=0.5){if(s-last<27)continue;if(hit(s))continue;
+    for(let s=s0p+14;s<s1p-9;s+=0.5){if(s-last<27)continue;if(hit(s))continue;
       plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+1.9,o,2.14,faceSide(s+1.9,dir));last=s;}
     return;
   }
