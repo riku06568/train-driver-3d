@@ -15442,6 +15442,8 @@ function rideGhostTrain(p){
   return true;
 }
 window.__RIDEHOOK={ghost:rideGhostTrain,get:()=>RIDE};
+window.__PAXAUTO={get:()=>({t:Math.round(PAXAUTO.t*100)/100,ticks:PAXAUTO.ticks,moves:PAXAUTO.moves,last:PAXAUTO.last,err:PAXAUTO.err,stats:PAXAUTO.stats,dbg:PAXAUTO.dbg,sal:SAL?{on:SAL.on,n:SAL.people.length,seat:SAL.seat.filter(x=>!!x).length,stand:SAL.stand.length}:null,walkers:INTW.length}),
+  poke:()=>{PAXAUTO.t=0;return 'poked';}};
 function rideGangway(nk,nz){const cars=RIDE.a.tr.cars;cars[RIDE.k].remove(camera);cars[nk].add(camera);RIDE.k=nk;RIDE.lz=nz;RIDE.lx=clamp(RIDE.lx,-0.4,0.4);RIDE.fl='deck';
   toast((nk+1)+'号車に移りました','info');}
 function rideWalk(dt){
@@ -15729,7 +15731,7 @@ function updInterior(){const want=new Map();
    ・ぶつかって進めなかった場所を「hot（通りにくい）」として覚え、次の目標選びで避ける。
    ・乗客ごとに落ち着く場所の好み（前寄り/後ろ寄り・座りたさ・歩き回りたさ）を持ち、
      実際に落ち着いた場所を記憶（localStorage）へ書き戻す。 */
-const PAXAUTO={t:2.2,moves:0,last:null,stats:{seat:0,strap:0,inward:0,door:0,wander:0,nextcar:0,bump:0}};
+const PAXAUTO={t:2.2,moves:0,last:null,err:'',ticks:0,stats:{seat:0,strap:0,inward:0,door:0,wander:0,nextcar:0,bump:0},dbg:{calls:0,standing:0,seatNo:0,strapNo:0,inNo:0,wan:0}};
 function paxHotKey(x,z){return (Math.round(x*2)/2).toFixed(1)+'|'+(Math.round(z*2)/2).toFixed(1);}
 function paxHotAt(x,z){return (PAXMEM.place.hot[paxHotKey(x,z)]||0);}
 function paxHotAdd(x,z,v){const k=paxHotKey(x,z);PAXMEM.place.hot[k]=(PAXMEM.place.hot[k]||0)+v;PAXMEM.dirty=true;}
@@ -15876,17 +15878,20 @@ function paxAutoThink(p){
 }
 /* 運転台ビュー（車内後方の SAL）でも同じ自律行動：歩いて座る・つり革・奥へ・ぶらぶら */
 function paxAutoSal(){
-  if(PAX||!SAL.on||!SAL.people.length)return false;
-  if(RIDE&&RIDE.a)return false;
+  PAXAUTO.dbg.calls++;
+  if(PAX||!SAL.on||!SAL.people.length){PAXAUTO.err='sal-off or PAX';return false;}
+  if(RIDE&&RIDE.a){PAXAUTO.err='ride';return false;}
   const walkers=SAL.people.filter(q=>q&&q.used&&q.g&&q.g.visible&&(!q.path||!q.path.length));
-  if(!walkers.length)return false;
+  if(!walkers.length){PAXAUTO.err='no walker '+SAL.people.length;return false;}
   const p=walkers[(Math.random()*walkers.length)|0];
-  if(!p||p.talkMode||(p.cmdPose&&p.cmdPose.t>0))return false;
+  if(!p||p.talkMode||(p.cmdPose&&p.cmdPose.t>0)){PAXAUTO.err='busy';return false;}
+  if(p.sit==null)PAXAUTO.dbg.standing++;
   const z=p.g.position.z,x=p.g.position.x,doors=salLayout(true,false).doors.map(d=>d+CARHALF);
   const doorDist=Math.min.apply(null,doors.map(d=>Math.abs(d-z)));
   const hit=(t)=>{PAXAUTO.moves++;PAXAUTO.last={t:t,ts:Date.now()};return true;};
   if(p.sit==null&&p.strapI==null&&Math.random()<0.62){
     const free=[];SAL.seat.forEach((v,i)=>{if(!v&&SALSEAT[i])free.push([i,SALSEAT[i]]);});
+    if(!free.length)PAXAUTO.dbg.seatNo++;
     if(free.length){
       let best=null,bs=-1e9;
       for(const it of free){const st=it[1],d=Math.abs(st.z-z)+0.45*Math.abs(st.x-x);if(d>7)continue;const sc=-d*0.5-paxHotAt(st.x,st.z)*1.5+Math.random()*0.5;if(sc>bs){bs=sc;best=it;}}
@@ -15918,6 +15923,7 @@ function paxAutoSal(){
 }
 function paxAutoTick(dt){
   try{if(!G||G.phase!=='play')return;}catch(e){return;}
+  PAXAUTO.ticks++;
   PAXAUTO.t-=dt;if(PAXAUTO.t>0)return;
   PAXAUTO.t=rand(2.0,3.4);
   try{paxAutoDecay();}catch(e){}
