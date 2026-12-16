@@ -7988,7 +7988,7 @@ function paxExPick(a,b,inCar){
   const pool=PAXEX.filter(e=>tags.indexOf(e[0])>=0);
   const list=pool.length?pool:PAXEX;
   const e=list[(Math.random()*list.length)|0];
-  return {tag:e[0],q:ga?e[2]:e[3],a:gb?e[4]:e[5]};
+  return {tag:e[0],q:(ga?e[1]:e[2])||e[2],a:(gb?e[3]:e[4])||e[4]};
 }
 function paxLineChar(id){const m=String(id||'').match(/^(pax\d+)_/);return m?(PAXV.byId[m[1]]||null):null;}
 function paxLineOf(id){const c=paxLineChar(id);return (c&&c.byLine)?c.byLine[id]:null;}
