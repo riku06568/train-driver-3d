@@ -159,7 +159,8 @@ html,body{overscroll-behavior:none}
 #paxBtns button{height:46px;padding:0 16px;border-radius:23px;border:1px solid var(--edge);background:rgba(12,20,34,.88);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 #paxWhere{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.75);color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;line-height:1.5;max-width:60vw}
 #exitGoBtn{pointer-events:auto;position:absolute;left:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--edge);background:rgba(12,20,34,.9);color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
-#paxSel{position:fixed;inset:0;z-index:11;display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.9);overflow:auto;touch-action:pan-y}
+#paxSel{position:fixed;inset:0;z-index:11;display:flex;align-items:flex-start;justify-content:center;padding:calc(108px + env(safe-area-inset-top,0px)) 16px calc(64px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.92);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+#paxSel .wrap{margin:auto 0;flex:0 0 auto;min-height:0;padding-bottom:8px}
 #paxGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:14px}
 #paxGrid button{min-height:48px;border-radius:9px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 #paxGrid button.big{border-color:#ffd23f}
@@ -993,6 +994,7 @@ body.disp-monitor #xmasBadge{display:none!important}
           </div>
           <ul style="margin:0;padding-left:20px;color:#e2e8f0;font-size:13.5px;line-height:1.75;">
             <li><strong>✈️ 空港支線を駅間短縮・車掌モード対応・AREX専用車両へ</strong>：汐見環状線の波止場口から汐見空港第2ターミナルまで<b>14駅・約22km</b>に駅間短縮（通常1.2〜1.4km・海上連絡橋2.8km）し、テンポよく運転・乗車できるようになりました。都市部の地下区間→川を渡る鉄橋→高架→約2.5kmの<b>海上連絡橋（汐見大橋・斜張橋）</b>→空港島の<b>汐見空港第1ターミナル・第2ターミナル</b>へ。空港支線でも<b>車掌モード</b>（4ヶ国語放送・国楽風メロディ・車内巡回・ITVモニタ・行路表）が選べます。車両は韓国AREXを参考にした<b>空港支線専用車両</b>（メタリックシルバーの車体・ブラックフェイス＋流線形ノーズ・スカイブルー＋オレンジ帯・AREXロゴ・青いシート・大型スーツケース用ラゲッジラック）を新規設計し、AI列車も同じ6両編成です。最高110km/h・<b>本格的なVVVFインバータ音</b>も搭載。クリスマス期間中も専用塗装を優先し、ラッピングで隠れません（ヘッドマーク・車内装飾のみ）。</li>
+            <li><strong>🛠 乗客モードの不具合を2件修正</strong>：スマホ縦画面で「駅を移動」の駅一覧が最後までスクロールできず一部の駅しか表示されない不具合（Pixel 9aなどの縦画面で全駅をスクロール・タップ可能に）と、乗客モードでAI列車に乗車中にほかの運転士がオンラインになるとその列車が駅を通過してしまう不具合を修正しました。</li>
             <li><strong>🌲 乗客モード専用「白樺ローカル線」を追加</strong>：天宮高架線の遠峰から分岐する北海道風の単線ローカル線です。1両編成のワンマンディーゼルカーに乗って、雪原の車窓をのんびり楽しめます（<strong>運転はできません</strong>・乗客モード専用）。</li>
             <li><strong>🎵 ご意見箱から音声ファイルを添付できるようになりました</strong>：ご意見箱のフォームに音声ファイル添付欄を追加しました（MP3 / WAV / M4A / OGG / WebM など・5MBまで）。発車メロディなどの音声をそのまま送れます。</li>
             <li><strong>📢 ホーム画面に「お知らせ」タブを追加</strong>：このページです。イベント情報・最新アップデート・開発者からのお知らせをここで確認できます。</li>
@@ -2982,7 +2984,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261216f', function() {});
+      loadScript('assets/js/game.js?v=20261216g', function() {});
     });
   });
 })();
