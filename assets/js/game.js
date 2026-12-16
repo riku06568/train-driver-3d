@@ -198,6 +198,11 @@ const BRANCH_NAMES=`白峰,しらみね,Shiramine|山吹,やまぶき,Yamabuki|�
 const B5_NAMES=`奥峰,おくみね,Okumine|白嶺,はくれい,Hakurei|深雪,みゆき,Miyuki|紫嶺,しれい,Shirei|峰月,ほうげつ,Hogetsu|天嶺,てんれい,Tenrei|奥港,おくみなと,Okuminato`.split('|').map(x=>x.split(','));
 /* v20261216b：空港支線（韓国・仁川国際空港鉄道 AREX 風）：波止場口から汐見空港第2ターミナルまで14駅・約63.8km */
 const B6_NAMES=`波止場口,はとばぐち,Hatobaguchi|湊橋,みなとばし,Minatobashi|学園前,がくえんまえ,Gakuen-mae|中央埠頭,ちゅうおうふとう,Chuo-futo|麻見,あさみ,Asami|見浜空港,みはまくうこう,Mihama Airport|海門,かいもん,Kaimon|汐見島口,しおみじまぐち,Shiomijima-guchi|青葉新都,あおばしんと,Aoba-shinto|汐見島,しおみじま,Shiomijima|雲出,くもで,Kumode|空港貨物,くうこうかもつ,Kukokamotsu|汐見空港第1ターミナル,しおみくうこうだいいちたーみなる,Shiomi Airport Terminal 1|汐見空港第2ターミナル,しおみくうこうだいにたーみなる,Shiomi Airport Terminal 2`.split('|').map(x=>x.split(','));
+/* v20261216e：空港支線（AREX風）多言語表示・放送用の韓国語／中国語駅名（B6_NAMESと同じ並び） */
+const B6_KO_NAMES=['하토바구치','미나토바시','가쿠엔마에','주오 부두','아사미','미하마 공항','가이몬','시오미지마구치','아오바 신도','시오미지마','구모데','공항 화물','시오미 공항 제일 터미널','시오미 공항 제이 터미널'];
+const B6_ZH_NAMES=['波止场口','凑桥','学园前','中央码头','麻见','见滨机场','海门','汐见岛口','青叶新都','汐见岛','云出','机场货运','汐见机场第一航站楼','汐见机场第二航站楼'];
+const b6KoName=st=>(st&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&B6_KO_NAMES[st.i])?B6_KO_NAMES[st.i]:'';
+const b6ZhName=st=>(st&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&B6_ZH_NAMES[st.i])?B6_ZH_NAMES[st.i]:'';
 /* v20261216a：白樺ローカル線：天宮高架線の遠峰から分岐する北海道風の単線ローカル線（乗客モード専用・1両ディーゼルカー） */
 const B7_NAMES=`遠峰,とおみね,Tomine|白樺台,しらかばだい,Shirakabadai|雪野,ゆきの,Yukino|牧場前,ぼくじょうまえ,Bokujomae|霧氷,むひょう,Muhyo|流氷浜,りゅうひょうはま,Ryuhyohama|星霜,せいそう,Seiso|最北,さいほく,Saihoku`.split('|').map(x=>x.split(','));
 const MAINS=[4,13,21,30,38,47,55,64,72,81];
@@ -2627,6 +2632,7 @@ function offsG(s,o,y){const p=P(s);return new THREE.Vector3(p[0]+Math.cos(p[2])*
    ・天宮高架線・港見支線・連絡高速線は従来どおり */
 const HOMEDOOR=new Set((MINI||LINE_ID==='branch')?[]:(LINE_ID==='branch2'?STATIONS.filter(st=>st.i!==0):STATIONS.filter(st=>{const y=Yat(st.s);return st.i%5===1||st.i%5===3||y<-5||y>5||MAINS.includes(st.i)||st.cls==='M'||st.cls==='X'||st.cls==='Q';})).map(st=>st.i));
 if(LINE_ID==='branch')HOMEDOOR.add(0);
+if(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')for(const st of STATIONS)HOMEDOOR.add(st.i); /* v20261216e：空港支線は全駅フルハイトPSD */
 const CROSS=CFG.cross.map(([a,b])=>({s:mod(STATIONS[a].s+sdiff(STATIONS[a].s,STATIONS[b].s)*0.4,L),act:false,arm:0,t:0}));
 const DEPOT=BRANCH?{a:-1e9,b:-1e9,base:14,n:0,gap:5}:{a:STATIONS[0].s-62-2570,b:STATIONS[0].s-62-920,base:16,n:28,gap:5.2};
 function freqF(h){if(h<0.5)return 0.35;if(h<4.5)return 0.08;if(h<6)return 0.3;if(h<7)return 0.7;if(h<9)return 1;if(h<16)return 0.55;if(h<17)return 0.75;if(h<19.5)return 1;if(h<22)return 0.65;return 0.35;}
@@ -3324,13 +3330,20 @@ function signTex(st,prev,next,sub){
     x.fillStyle='#ffffff';x.textAlign='center';x.textBaseline='middle';
     x.font='700 24px '+FONT;x.fillText(LINECODE,54,42);
     x.font='800 42px '+FONT;x.fillText(('0'+(st.i+1)).slice(-2),54,80);
-    /* 駅名・ひらがな・ローマ字 */
+    /* 駅名・ひらがな・ローマ字（v20261216e：空港支線は韓国語・中国語の駅名も併記） */
     x.fillStyle='#16181c';x.font='800 64px '+FONT;
-    fitText(x,st.name,306,66,296,64,'800','center');
-    x.fillStyle='#3b4048';x.font='600 23px '+FONT;
-    fitText(x,st.yomi,306,110,296,23,'600','center');
-    x.fillStyle='#6b7280';x.font='500 19px '+FONT;
-    fitText(x,st.kana,306,138,296,19,'500','center');
+    fitText(x,st.name,306,62,296,62,'800','center');
+    if(LINE_ID==='branch6'&&B6_KO_NAMES[st.i]){
+      x.fillStyle='#0f6fa8';x.font='700 24px '+FONT;
+      fitText(x,B6_KO_NAMES[st.i],306,105,296,24,'700','center');
+      x.fillStyle='#3b4048';x.font='600 18px '+FONT;
+      fitText(x,B6_ZH_NAMES[st.i]+' · '+st.kana,306,135,296,18,'600','center');
+    }else{
+      x.fillStyle='#3b4048';x.font='600 23px '+FONT;
+      fitText(x,st.yomi,306,110,296,23,'600','center');
+      x.fillStyle='#6b7280';x.font='500 19px '+FONT;
+      fitText(x,st.kana,306,138,296,19,'500','center');
+    }
     /* 下段：前後の駅名と路線名 */
     x.fillStyle='#123b2f';x.fillRect(0,148,w,20);
     x.fillStyle='#ffffff';x.textAlign='left';x.font='600 14px '+FONT;
@@ -3575,6 +3588,11 @@ IMATS.hdcap=lam(HD_LINE_COL);IMATS.hdpost=lam(0x9aa2ac);IMATS.hdp=lam(0x2a3038);
 const hdGlassMat=new THREE.MeshLambertMaterial({color:0xd6ecff,transparent:true,opacity:0.26,depthWrite:false,side:DS});
 const hdSteelMat=new THREE.MeshPhongMaterial({color:0xb9c0c9,specular:0xffffff,shininess:55});
 const hdBandMat=new THREE.MeshLambertMaterial({color:HD_LINE_COL});
+/* v20261216e：空港支線のフルハイトPSD用素材（ガラス・オレンジ帯） */
+IMATS.psdglass=new THREE.MeshLambertMaterial({color:0xcfe6fa,transparent:true,opacity:0.20,depthWrite:false,side:DS});
+IGEO.psdglass=boxGeo(1,1,1);SHARED.add(IGEO.psdglass);IMATKEY.psdglass='psdglass';
+IMATS.psdband=lam(0xf47b20);
+IGEO.psdband=boxGeo(1,1,1);SHARED.add(IGEO.psdband);IMATKEY.psdband='psdband';
 const hdLcdGeo=UNIT_PLANE,hdLampGeo=boxGeo(0.12,0.045,0.26);
 function hdStickerTex(){return canvasTex(320,112,(x,w,h)=>{
   x.clearRect(0,0,w,h);
@@ -3663,8 +3681,11 @@ function buildHomeDoors(c,st,k,isSiding){
   const line=lineAt(st.s);
   const flip=T.dir<0,fr=st.s+T.so,doors=[];const NC=carsFor(k),GCs=greenCarsFor(k);
   if(!HD_STICKER){HD_STICKER=new THREE.MeshBasicMaterial({map:hdStickerTex(),transparent:true,side:DS,depthWrite:false});SHARED.add(HD_STICKER.map);}
-  const tall=!!st.under;
+  const PSD=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'); /* v20261216e：空港支線は韓国式フルハイト・ガラススクリーンドア */
+  const tall=!!st.under||PSD;
   const hdpH=tall?2.16:1.26,hdCapY=tall?2.12:1.27,hdPostH=tall?2.24:1.30,hdPostY=tall?1.12:0.65;
+  const psdTop=PSD?(st.under?6.35:4.82):0;
+  const psdPostH=PSD?(psdTop-PH):hdPostH,psdPostY=PSD?(PH+(psdTop-PH)/2):PH+hdPostY;
   const doorMeta=[];
   for(let q=0;q<NC;q++){
     const green=GCs.indexOf(q)>=0;
@@ -3677,22 +3698,52 @@ function buildHomeDoors(c,st,k,isSiding){
     const a=edges[q],b=edges[q+1],w=b-a;
     if(w>0.2){
       const mid=(a+b)/2,lm=lineAt(mid);
-      inst(c,'hdp',mid,lm,PH+hdpH/2,0.11,hdpH,w);
-      inst(c,'hdcap',mid,lm,PH+hdCapY,0.13,0.05,w+0.04);
-      inst(c,'hdpost',a,lineAt(a),PH+hdPostY,0.15,hdPostH,0.14);
-      inst(c,'hdpost',b,lineAt(b),PH+hdPostY,0.15,hdPostH,0.14);
+      if(PSD){
+        /* v20261216e：空港支線（AREX風）フルハイト・ガラススクリーンドア（PSD）。
+           腰高タイプではなく、ホーム床から天井までガラス張り。シルバー枠＋スカイブルー＋オレンジ帯のヘッダー。 */
+        const gy0=PH+2.38,gh=psdTop-gy0;
+        inst(c,'psdglass',mid,lm,PH+(psdTop-PH)/2,0.045,psdTop-PH,w);
+        inst(c,'hdpost',a,lineAt(a),psdPostY,0.16,psdPostH,0.16);
+        inst(c,'hdpost',b,lineAt(b),psdPostY,0.16,psdPostH,0.16);
+        inst(c,'hdpost',mid,lm,PH+2.30,0.17,0.16,w);
+        inst(c,'hdcap',mid,lm,PH+2.30,0.185,0.06,w);
+        inst(c,'psdband',mid,lm,PH+2.30+0.055,0.19,0.035,w);
+        if(gh>0.3)inst(c,'psdglass',mid,lm,gy0+gh/2,0.04,gh,w-0.04);
+        inst(c,'hdcap',mid,lm,psdTop-0.02,0.20,0.07,w+0.06);
+        if(gh>1.4)inst(c,'hdpost',mid,lm,gy0+gh*0.5,0.075,0.075,w);
+        inst(c,'hdpost',mid,lm,gy0,0.11,0.07,w);
+      }else{
+        inst(c,'hdp',mid,lm,PH+hdpH/2,0.11,hdpH,w);
+        inst(c,'hdcap',mid,lm,PH+hdCapY,0.13,0.05,w+0.04);
+        inst(c,'hdpost',a,lineAt(a),PH+hdPostY,0.15,hdPostH,0.14);
+        inst(c,'hdpost',b,lineAt(b),PH+hdPostY,0.15,hdPostH,0.14);
+      }
       /* 戸袋に横長フルカラーLCDと開閉状態LEDランプを内蔵 */
       if(w>=1.7){
         const lcd=new THREE.Mesh(hdLcdGeo,HD_LCD_MATS.wait);
         lcd.scale.set(1.12,0.32,1);
-        lcd.position.copy(offs(mid,lm+sd*0.068,PH+(tall?1.55:1.02)));
+        lcd.position.copy(offs(mid,lm+sd*(PSD?0.09:0.068),PSD?PH+1.62:(PH+(tall?1.55:1.02))));
         lcd.rotation.y=faceSide(mid,sd);
         CHUNKS[c].g.add(lcd);lcdMeshes.push(lcd);
         const lamp=new THREE.Mesh(hdLampGeo,HD_LAMP_MATS.wait);
-        lamp.position.copy(offs(mid,lm,PH+(tall?2.05:1.31)));
+        lamp.position.copy(offs(mid,lm,PSD?PH+2.02:(PH+(tall?2.05:1.31))));
         lamp.rotation.y=-P(mid)[2];
         CHUNKS[c].g.add(lamp);lampMeshes.push(lamp);
       }
+    }
+  }
+  if(PSD){
+    /* ドア開口部の上もヘッダー＋上部固定ガラスで天井までつなぐ（フルハイトPSD） */
+    const gy0=PH+2.38,gh=psdTop-gy0;
+    for(const d of doors){
+      const lm=lineAt(d);
+      inst(c,'hdpost',d,lm,PH+2.30,0.17,0.16,2.90);
+      inst(c,'hdcap',d,lm,PH+2.30,0.185,0.06,2.90);
+      inst(c,'psdband',d,lm,PH+2.30+0.055,0.19,0.035,2.90);
+      if(gh>0.3)inst(c,'psdglass',d,lm,gy0+gh/2,0.04,gh,2.86);
+      inst(c,'hdcap',d,lm,psdTop-0.02,0.20,0.07,2.96);
+      if(gh>1.4)inst(c,'hdpost',d,lm,gy0+gh*0.5,0.075,0.075,2.90);
+      inst(c,'hdpost',d,lm,gy0,0.11,0.07,2.90);
     }
   }
   /* ホームドア一体型の号車・乗車位置案内（ドア脇の戸袋上部に表裏平行で配置） */
@@ -8561,6 +8612,7 @@ function preloadGuides(){if(guideReady)return;guideReady=true;
   for(const k of Object.keys(GUIDE_URI)){try{const a=new Audio();a.preload='auto';a.src=GUIDE_URI[k];a.volume=1;a.load();guideEls[k]=a;}catch(e){}}}
 const guideBufCache={};
 function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
+  if(kind==='tab_doors'&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&typeof b6PlayDoorClose==='function'){b6PlayDoorClose();return;} /* v20261216e：空港支線の戸閉放送は韓国語＋英語 */
   /* v1.9.8：戸締め放送は「呼んだ時点」で終了予定時刻を確保する（音声の読み込みに時間がかかっても、その間に戸閉してしまわない） */
   if(kind==='tab_doors'){lastTabDoorsAt=nowMs();doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
   try{initAudio();
@@ -9257,7 +9309,7 @@ function branchSong(i){if(BR_SONG[i])return BR_SONG[i];let sd=((i+1)*2654435761)
 /* 環状線（快速特急ツーマン）：駅ごとに違う発車メロディ */
 function ltdSong(i){const S=branchSong(6000+i);S.name=STATIONS[i]?STATIONS[i].name+'の調べ':S.name;return S;}
 /* 支線の駅ごとのメロディ（路線ごとの番号帯＋駅番号で、全支線の全駅が別の曲になる） */
-function branchSongFor(st){if(!st)return branchSong(1000);const S=branchSong(songUid(LINE_ID,st.i));S.name=st.name+'の調べ';return S;}
+function branchSongFor(st){if(!st)return branchSong(1000);if(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'){const S=branchSong(songUid(LINE_ID,st.i));const dir=(typeof G!=='undefined'&&G&&G.dir)||1;S.name=(dir<0?'海風の伽耶琴（上り）':'空港の朝（下り）');return S;}const S=branchSong(songUid(LINE_ID,st.i));S.name=st.name+'の調べ';return S;}
 /* 天宮高架線：上下線で同じメロディ・音階（高さ）だけを変えて統一する */
 function transposeSong(S,st){const sh=n=>n+st;
   return Object.assign({},S,{lead:S.lead.map(([m,d])=>[sh(m),d]),chords:S.chords.map(c=>c.map(sh)),
@@ -9300,6 +9352,194 @@ function playB2Melody(dir,dest,vol){
     return t+0.25;
   }
 }
+/* ===== v20261216e：空港支線（AREX風）国楽風オリジナル・メロディ（Web Audio 合成） =====
+   伽耶琴（カヤグム）風の撥弦、やわらかい竹笛（テデグム）風、鐘（梵鐘）風の音色を、
+   1サンプルずつ計算して AudioBuffer に合成する専用シンセ。
+   音階は5音音階（ペンタトニック＝D・E・F#・A・B）だけを使った、このゲームのための完全オリジナル旋律で、
+   実在曲・既存曲の旋律は一切使っていない。
+   ・chime / chimeShort … 車内到着放送・乗換案内の前のチャイム
+   ・approach … ホームの列車接近メロディ
+   ・departDown / departUp … 空港支線の発車メロディ（汐見空港第2ターミナル方面／波止場口方面） */
+const B6_GUGAK_SCORES=(()=>{
+  const g=(m,t,d,v,o)=>({i:'g',m,t,d,v,o:o||{}});
+  const s=(m,t,d,v,o)=>({i:'s',m,t,d,v,o:o||{}});
+  const f=(m,t,d,v,o)=>({i:'f',m,t,d,v,o:o||{}});
+  const b=(m,t,v)=>({i:'b',m,t,d:2.2,v,o:{}});
+  const S={};
+  S.chime={len:2.7,ev:[
+    g(69,0.00,1.5,0.50,{bend:-1.4,pan:-0.18}),
+    g(74,0.14,1.5,0.46,{pan:-0.05}),
+    g(78,0.28,1.6,0.44,{pan:0.10}),
+    g(71,0.45,1.5,0.38,{pan:-0.10}),
+    g(76,0.63,1.9,0.42,{vib:0.10,pan:0.08}),
+    g(74,0.88,2.2,0.38,{vib:0.12,pan:-0.08}),
+    f(62,0.38,1.9,0.15,{pan:0.18}),f(69,0.86,1.6,0.12,{pan:-0.16}),
+    b(86,0.30,0.09),b(81,0.82,0.07)
+  ]};
+  S.chimeShort={len:1.55,ev:[
+    g(74,0.00,1.1,0.42,{pan:-0.12}),g(69,0.13,1.1,0.38,{pan:0.06}),
+    g(78,0.29,1.2,0.40,{pan:0.12}),g(74,0.52,1.3,0.36,{vib:0.09,pan:-0.04}),
+    f(69,0.18,0.9,0.12,{pan:0.16}),b(86,0.29,0.06)
+  ]};
+  S.approach={len:5.6,ev:[
+    g(69,0.00,0.95,0.42,{bend:-1.6,pan:-0.20}),
+    g(71,0.34,0.90,0.40,{pan:-0.08}),
+    g(74,0.68,1.00,0.45,{pan:0.04}),
+    g(76,1.04,1.00,0.42,{vib:0.08,pan:0.14}),
+    g(78,1.40,1.50,0.48,{vib:0.10,pan:0.06}),
+    g(76,1.96,0.80,0.38,{pan:-0.06}),
+    g(74,2.26,1.40,0.42,{vib:0.11,pan:-0.14}),
+    g(71,2.76,0.90,0.36,{pan:-0.04}),
+    g(69,3.08,0.95,0.38,{pan:0.08}),
+    g(66,3.40,0.90,0.34,{bend:-0.8,pan:0.14}),
+    s(50,3.40,1.5,0.26,{pan:-0.10}),
+    g(69,3.72,0.90,0.36,{pan:-0.02}),
+    g(71,4.04,0.95,0.40,{pan:0.06}),
+    g(74,4.36,2.10,0.46,{vib:0.12,pan:-0.06}),
+    f(62,0.22,2.10,0.15,{pan:0.20}),f(69,0.95,1.80,0.13,{pan:-0.18}),
+    f(66,2.25,2.10,0.13,{pan:0.18}),f(62,3.42,1.70,0.12,{pan:-0.16}),
+    f(69,4.18,1.90,0.14,{pan:0.16}),
+    b(81,1.42,0.08),b(86,2.28,0.075),b(81,4.38,0.08)
+  ]};
+  S.departDown={len:4.9,ev:[
+    g(74,0.00,0.78,0.46,{pan:-0.14}),g(76,0.22,0.62,0.42,{pan:-0.04}),
+    g(78,0.42,0.74,0.45,{pan:0.06}),g(81,0.68,0.92,0.50,{vib:0.10,pan:0.14}),
+    g(78,1.02,0.62,0.40,{pan:0.04}),g(76,1.24,0.62,0.40,{pan:-0.06}),
+    g(74,1.46,0.82,0.44,{vib:0.08,pan:-0.14}),g(71,1.80,0.72,0.38,{pan:-0.02}),
+    g(74,2.04,0.72,0.40,{pan:0.06}),g(76,2.28,0.82,0.42,{pan:0.12}),
+    g(74,2.68,1.95,0.46,{vib:0.13,pan:0.00}),
+    f(69,0.00,1.45,0.15,{pan:0.20}),f(74,0.90,1.25,0.13,{pan:-0.18}),
+    f(71,1.80,1.40,0.13,{pan:0.18}),f(69,2.62,1.75,0.14,{pan:-0.16}),
+    b(86,0.68,0.08),b(81,1.46,0.07),b(86,2.70,0.08)
+  ]};
+  S.departUp={len:5.0,ev:[
+    g(69,0.00,0.74,0.46,{bend:-1.2,pan:-0.12}),g(71,0.22,0.62,0.42,{pan:-0.02}),
+    g(74,0.42,0.82,0.45,{pan:0.06}),g(78,0.72,0.92,0.48,{vib:0.10,pan:0.12}),
+    g(76,1.04,0.62,0.40,{pan:0.04}),g(74,1.26,0.72,0.42,{pan:-0.06}),
+    g(71,1.52,0.72,0.38,{pan:-0.12}),g(69,1.78,0.82,0.42,{vib:0.08,pan:-0.02}),
+    g(66,2.08,0.72,0.38,{bend:-0.6,pan:0.08}),g(64,2.30,0.62,0.34,{pan:0.12}),
+    g(62,2.56,2.00,0.44,{vib:0.13,pan:0.00}),
+    f(62,0.00,1.50,0.15,{pan:0.20}),f(69,0.90,1.30,0.13,{pan:-0.18}),
+    f(66,1.80,1.30,0.13,{pan:0.18}),f(62,2.62,1.80,0.14,{pan:-0.16}),
+    b(81,0.72,0.08),b(86,1.52,0.07),b(74,2.62,0.09)
+  ]};
+  return S;
+})();
+function b6synthHz(m){return 440*Math.pow(2,(m-69)/12);}
+function b6synthRng(seed){let s=(seed>>>0)||1;return function(){s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+const B6_SYNTH_CACHE=new Map();
+function b6synthRender(name,sr){
+  const sc=B6_GUGAK_SCORES[name];if(!sc)return null;
+  let need=sc.len;
+  for(const ev of sc.ev){if(ev.i==='g'||ev.i==='s')need=Math.max(need,(ev.t||0)+Math.min(1.9,Math.max(0.55,ev.d*1.9))+0.10);else if(ev.i==='f'||ev.i==='d')need=Math.max(need,(ev.t||0)+ev.d+0.42+0.05);else need=Math.max(need,(ev.t||0)+2.4+0.05);}
+  const len=Math.max(1,Math.ceil(need*sr));
+  const L=new Float32Array(len),R=new Float32Array(len);
+  function put(idx,lv,rv){if(idx>=0&&idx<len){L[idx]+=lv;R[idx]+=rv;}}
+  for(let ei=0;ei<sc.ev.length;ei++){
+    const e=sc.ev[ei],opt=e.o||{},i0=Math.floor((e.t||0)*sr);
+    const f0=b6synthHz(e.m),vel=e.v||0.4;
+    const pan=Math.max(-0.8,Math.min(0.8,opt.pan||0));
+    const gl=Math.cos((pan+1)*Math.PI/4),gr=Math.sin((pan+1)*Math.PI/4);
+    if(e.i==='g'||e.i==='s'){
+      /* 伽耶琴（カヤグム）風：カルプラス・ストロング法の撥弦。ノンヒョン風のビブラートと押し引きのベンド付き */
+      const ring=Math.min(1.9,Math.max(0.55,e.d*1.9));
+      const n=Math.floor(ring*sr);
+      const rng=b6synthRng((ei+1)*7919+e.m*131+Math.floor((e.t||0)*1000));
+      const N=Math.max(2,Math.round(sr/f0));
+      const ex=new Float32Array(N);
+      let pk=0;for(let i=0;i<N;i++){ex[i]=rng()*2-1;if(Math.abs(ex[i])>pk)pk=Math.abs(ex[i]);}
+      for(let i=0;i<N;i++)ex[i]/=(pk||1);
+      for(let i=1;i<N;i++)ex[i]=0.55*ex[i]+0.45*ex[i-1];
+      const M=Math.max(64,Math.round(sr/f0*2.4)+24);
+      const cb=new Float32Array(M);
+      for(let i=0;i<M;i++)cb[i]=ex[i%N];
+      let widx=0,prevRead=0;
+      const bend=opt.bend||0,vib=opt.vib?((opt.vib===true)?0.12:opt.vib):0;
+      const amp=vel*0.72*(e.i==='s'?0.9:1);
+      const dec=e.i==='s'?0.9968:0.9952;
+      for(let i=0;i<n;i++){
+        const tt=i/sr;
+        let cents=0;
+        if(bend){const bb=Math.max(0,1-tt/0.17);cents+=bend*100*bb*bb;}
+        if(vib){const vg=Math.min(1,Math.max(0,(tt-0.16)/0.28));cents+=Math.sin(2*Math.PI*5.1*tt)*vib*vg;}
+        const delay=Math.max(1.2,sr/(f0*Math.pow(2,cents/1200)));
+        let rp=widx-delay;while(rp<0)rp+=M;
+        const iA=Math.floor(rp),fr=rp-iA,iB=(iA+1)%M;
+        const read=cb[iA]*(1-fr)+cb[iB]*fr;
+        const filt=0.5*(read+prevRead);
+        cb[widx]=filt*dec;
+        prevRead=read;widx++;if(widx>=M)widx=0;
+        let env=tt<0.004?tt/0.004:1;
+        const fo=Math.floor(sr*0.06);
+        if(i>n-1-fo)env*=Math.max(0,(n-1-i)/fo);
+        const smp=read*amp*env;
+        put(i0+i,smp*gl,smp*gr);
+      }
+    }else if(e.i==='f'||e.i==='d'){
+      /* 竹笛（テデグム）風：やわらかい息とビブラートをもつフルート */
+      const n=Math.floor((e.d+0.42)*sr),atk=0.09,rel=0.24;
+      const rng=b6synthRng((ei+1)*104729+e.m*31);
+      let ph=0,lpN=0;
+      for(let i=0;i<n;i++){
+        const tt=i/sr;
+        let env=tt<atk?Math.pow(tt/atk,0.8):(tt>e.d?Math.max(0,1-(tt-e.d)/rel):1);
+        const vg=Math.min(1,Math.max(0,(tt-0.12)/0.30));
+        const ff=f0*(1+Math.sin(2*Math.PI*5.0*tt)*0.006*vg);
+        ph+=2*Math.PI*ff/sr;
+        let sig=Math.sin(ph)+0.26*Math.sin(2*ph+0.3)+0.07*Math.sin(3*ph)+0.03*Math.sin(4*ph);
+        const nz=rng()*2-1;lpN=lpN*0.86+nz*0.14;
+        const breath=(nz-lpN)*0.10*Math.exp(-tt*1.3);
+        sig=(sig*0.90+breath)*env*vel*0.60;
+        put(i0+i,sig*gl,sig*gr);
+      }
+    }else if(e.i==='b'){
+      /* 鐘（梵鐘）風：非整数倍音をふくむやわらかな鐘 */
+      const n=Math.floor(2.4*sr);
+      const parts=[[1,1.0,1.0],[2.76,0.34,0.62],[5.40,0.14,0.36],[8.93,0.05,0.20]];
+      for(const pt of parts){const ff=f0*pt[0],ph0=pt[1],dec=pt[2];
+        for(let i=0;i<n;i++){
+          const tt=i/sr;const env=tt<0.004?tt/0.004:Math.exp(-tt*(2.4/dec));
+          const smp=Math.sin(2*Math.PI*ff*tt)*env*vel*ph0*0.35;
+          put(i0+i,smp*gl,smp*gr);
+        }}
+    }
+  }
+  /* やわらかなホール感（左右で少しずらした短い残響） */
+  const d1=Math.floor(sr*0.067),d2=Math.floor(sr*0.089),d3=d1+d2;
+  const dryL=L.slice(),dryR=R.slice();
+  for(let i=0;i<len;i++){
+    if(i>=d1)L[i]+=dryR[i-d1]*0.16;
+    if(i>=d2)R[i]+=dryL[i-d2]*0.16;
+    if(i>=d3){L[i]+=dryL[i-d3]*0.06;R[i]+=dryR[i-d3]*0.06;}
+  }
+  let peak=0;for(let i=0;i<len;i++){const a=Math.abs(L[i]),bb=Math.abs(R[i]);if(a>peak)peak=a;if(bb>peak)peak=bb;}
+  const boost=1.55;const k=(peak*boost>0.88)?(0.88/peak):boost;
+  const fo=Math.floor(sr*0.10);
+  for(let i=0;i<len;i++){let f=1;const rem=len-1-i;if(rem<fo)f=rem/fo;L[i]*=k*f;R[i]*=k*f;}
+  return {L,R,len};
+}
+function b6synthBuffer(name){
+  if(!AC)return null;
+  const sr=AC.sampleRate||44100,key=name+'|'+sr;
+  if(B6_SYNTH_CACHE.has(key))return B6_SYNTH_CACHE.get(key);
+  const pcm=b6synthRender(name,sr);if(!pcm)return null;
+  const buf=AC.createBuffer(2,pcm.len,sr);
+  buf.copyToChannel(pcm.L,0);buf.copyToChannel(pcm.R,1);
+  B6_SYNTH_CACHE.set(key,buf);return buf;
+}
+function playB6Gugak(name,dest,vol){
+  if(!AC)return 0;
+  const buf=b6synthBuffer(name);if(!buf)return 0;
+  try{
+    if(AC.state==='suspended')AC.resume();
+    const s=AC.createBufferSource(),g=AC.createGain();
+    g.gain.value=(vol==null?1:vol);s.buffer=buf;s.connect(g);
+    const out=dest||master;g.connect(out);
+    if(out===master){try{g.connect(getReverb());}catch(e){}}
+    s.start(0);return buf.duration;
+  }catch(e){return 0;}
+}
+try{window.__B6_GUGAK={scores:Object.keys(B6_GUGAK_SCORES),render:b6synthRender,buffer:b6synthBuffer,play:playB6Gugak};}catch(e){}
 function promoPlay(fn){if(!AC)return 0;promoCut();const b=AC.createGain();b.gain.value=1;b.connect(master);b.connect(getReverb());promoOnce=b;return fn(b);}
 function promoCut(){if(promoOnce){const b=promoOnce;promoOnce=null;try{b.gain.setTargetAtTime(0,AC.currentTime,0.06);setTimeout(()=>{try{b.disconnect();}catch(e){}},800);}catch(e){}}}
 // music horn: a short brass fanfare with harmony, like the real thing
@@ -9754,6 +9994,7 @@ function promoRun(n,ctx,dest,vol){
   }
   if(branch&&LINE_ID==='branch2')return playB2Melody(dir,d,V); /* 紫雲地下線：御堂筋線風の上下別メロディ */
   if(branch&&LINE_ID==='branch3')return playSong(b3MelodyFor(dir),d,V); /* 天宮高架線：上下線共通メロディ・音階違い */
+  if(branch&&LINE_ID==='branch6')return playB6Gugak(dir<0?'departUp':'departDown',d,V); /* v20261216e：空港支線 国楽風オリジナル発車メロディ */
   if(branch&&stIdx!=null&&STATIONS[stIdx])return playSong(branchSongFor(STATIONS[stIdx]),d,V);
   if(ltd&&n==='st'&&stIdx!=null&&STATIONS[stIdx])return playSong(ltdSong(stIdx),d,V);
   if(n===2)return playSong(SONG_A,d,V);
@@ -9961,6 +10202,11 @@ function playApproachAnn(st,k){
   _apCool.set(key,now);
   try{
     const ext=getExtBus()||master;
+    if(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'){
+      /* v20261216e：空港支線の接近メロディは国楽風オリジナル（伽耶琴・竹笛・鐘のWeb Audio合成） */
+      setTimeout(()=>{try{if(typeof listenerSealed==='function'&&listenerSealed())return;playB6Gugak('approach',getExtBus()||master,0.95);}catch(e){}},180);
+      return;
+    }
     if(AC){
       const t0=AC.currentTime;
       [[880,0,0.18],[659.25,0.19,0.28]].forEach(([f,dt0,dur])=>{
@@ -10102,7 +10348,7 @@ function updHomeDoors(dt){
             }
             const blinkOn=Math.floor(nowR/400)%2===0;
             if(isClosing){
-              drawHdLcdLive(slot,'closing','ドアが閉まります','Doors Closing · ご注意ください',blinkOn?'#b91c1c':'#7f1d1d','#ef4444',true,blinkOn);
+              drawHdLcdLive(slot,'closing','ドアが閉まります',((typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?'Doors Closing · 문 닫힘 · 车门关闭':'Doors Closing · ご注意ください'),blinkOn?'#b91c1c':'#7f1d1d','#ef4444',true,blinkOn);
             }else if(dwellTrain || (nextBest && nextBest.D<95)){
               const tk=dwellTrain?dwellTrain.key:nextBest.key;
               const kd=KIND[tk]||'local';
@@ -10542,6 +10788,12 @@ function getAnnTrimBounds(url, buf){
 }
 function loadAnnBuffer(url){
   if(annBufCache.has(url)) return Promise.resolve(annBufCache.get(url));
+  if(typeof url==='string'&&url.indexOf('b6synth:')===0){
+    try{const sb=(typeof b6synthBuffer==='function')?b6synthBuffer(url.slice(8)):null;
+      if(sb){annBufCache.set(url,sb);getAnnTrimBounds(url,sb);return Promise.resolve(sb);}
+    }catch(e){}
+    return Promise.reject(new Error('b6 synth buffer unavailable'));
+  }
   if(annLoadPromises.has(url)) return annLoadPromises.get(url);
   const p=fetch(url).then(r=>{
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -10570,9 +10822,10 @@ function annLangOf(fname){
   if(!fname) return 'ja';
   if(fname.startsWith('ainu_')) return 'ainu';
   if(fname.startsWith('oki_')) return 'oki';
-  if(fname.startsWith('en_')||fname.startsWith('st_en_')||fname.includes('_en_')) return 'en';
-  if(fname.startsWith('ko_')||fname.startsWith('st_ko_')) return 'ko';
-  if(fname.startsWith('zh_')||fname.startsWith('st_zh_')) return 'zh';
+  if(fname.startsWith('en_')||fname.startsWith('st_en_')||fname.includes('_en_')||fname.startsWith('b6_en_')||fname.startsWith('st_b6_en_')) return 'en';
+  if(fname.startsWith('ko_')||fname.startsWith('st_ko_')||fname.startsWith('b6_ko_')||fname.startsWith('st_b6_ko_')||fname.includes('_ko_')) return 'ko';
+  if(fname.startsWith('zh_')||fname.startsWith('st_zh_')||fname.startsWith('b6_zh_')||fname.startsWith('st_b6_zh_')||fname.includes('_zh_')) return 'zh';
+  if(fname.startsWith('b6_ja_')||fname.startsWith('st_b6_ja_')) return 'ja';
   if(fname.startsWith('de_')||fname.startsWith('st_de_')) return 'de';
   if(fname.startsWith('fr_')||fname.startsWith('st_fr_')) return 'fr';
   if(fname.startsWith('pt_')||fname.startsWith('st_pt_')) return 'pt';
@@ -10595,6 +10848,9 @@ function getAnnGapSec(prevUrl, nextUrl){
   const p=(prevUrl||'').split('/').pop();
   const n=(nextUrl||'').split('/').pop();
   if(!p||!n) return 0;
+  /* v20261216e：空港支線の国楽風チャイム（Web Audio合成バッファ）の前後 */
+  if((nextUrl||'').indexOf('b6synth:')===0) return 0.32;
+  if((prevUrl||'').indexOf('b6synth:')===0) return 0.10;
   if(p==='station_jingle.mp3') return 0.12;
   if(p===n) return 0.12;
   /* v2.6.6：支線の新しい放送（bra_=1本録り、brs_=共通パーツ）の継ぎ目 */
@@ -10635,6 +10891,7 @@ function buildMergedAnnBuffer(items){
     /* v1.9.7：パーツごとの録音レベルをそろえる（声の大きさが急に変わらない） */
     let gain=1;
     if(/station_jingle\.mp3/.test(url||'')) gain=1.0;
+    else if((url||'').indexOf('b6synth:')===0) gain=1.0;
     else if(tb.rms>1e-4) gain=clamp(ANN_TARGET_RMS/tb.rms,0.7,1.7);
     segs.push({url, buf, tb, outLen, ratio:bSr/sr, gain});
   }
@@ -10755,6 +11012,16 @@ function annPump(){
       s.start(0);
     }).catch(()=>{ done(); });
   }catch(e){ console.warn('playAnnQueue error',e); annPlaying=false; }
+}
+/* v20261216e：空港支線（AREX風）の戸閉放送。韓国語 → 英語の順で案内する */
+function b6PlayDoorClose(){
+  if(typeof G!=='undefined'&&G&&G.sound===false)return;
+  try{initAudio();}catch(e){}
+  const urls=['assets/audio/ann/parts/b6_ko_door_close.mp3','assets/audio/ann/parts/b6_en_door_close.mp3'];
+  doorWarnT=nowMs();
+  if(!doorAnnBusy())doorAnnUntil=nowMs()+4300;
+  try{prepareAnnBuffer(urls).then(b=>{if(b)doorAnnUntil=Math.max(doorAnnUntil,nowMs()+b.duration*1000+180);}).catch(()=>{});}catch(e){}
+  try{playAnnQueue(urls);}catch(e){}
 }
 function stPartJa(st){
   if(!st)return '';
@@ -10962,9 +11229,46 @@ function buildAnnouncementData(st, mode){
     return finish([base+'_ja.mp3?v=20261209j',base+'_en.mp3?v=20261209j'],text,{isLtd:false,chimeType:'branch2pt'}); /* 2026-12-09：島式化で差し替えた音声を確実に読み直す */
   }
 
-  if(BRANCH && (LINE_ID==='branch6' || LINE_ID==='branch7')){
-    /* v20261216a：空港支線・白樺ローカル線の車内放送。
-       録音の専用放送はないため、共通パーツ（次は・まもなく・です・出口）＋駅名音声（あれば）＋画面テキストで案内する。 */
+  if(BRANCH && LINE_ID==='branch6'){
+    /* v20261216e：空港支線（AREX風）4ヶ国語自動放送。
+       韓国語 → 英語 → 中国語 → 日本語の順で、共通フレーズパーツ＋駅名パーツを組み立てる。
+       到着放送前・乗換案内前には国楽風オリジナルメロディ（b6synth:chime）を鳴らす。 */
+    const B='assets/audio/ann/parts/';
+    const CH_SOON='b6synth:chime', CH_SHORT='b6synth:chimeShort';
+    const nm=st?st.name:'';
+    const termIdx=dir>0?NST-1:0;
+    const termSt=STATIONS[termIdx];
+    const atTerm=!!(st&&st.i===termIdx);
+    const sc=sideIsLeft?'l':'r';
+    const sideJa=sideIsLeft?'左':'右';
+    const K=n=>B+'b6_ko_'+n+'.mp3', E=n=>B+'b6_en_'+n+'.mp3', Z=n=>B+'b6_zh_'+n+'.mp3', J=n=>B+'b6_ja_'+n+'.mp3';
+    const sko=B+'st_b6_ko_'+st.i+'.mp3', sen=B+'st_b6_en_'+st.i+'.mp3', szh=B+'st_b6_zh_'+st.i+'.mp3', sja=B+'st_b6_ja_'+st.i+'.mp3';
+    if(mode==='firstStop'){
+      const ud=dir>0?'u':'d';
+      const termLabel=dir>0?termSt.name:'波止場口';
+      const parts=[CH_SHORT,K('first_'+ud),E('first_'+ud),Z('first_'+ud),J('first_'+ud)];
+      return finish(parts,'本日も空港支線をご利用いただきありがとうございます。この電車は'+termLabel+'行きです。終点まで各駅に停まります。（韓国語・英語・中国語・日本語）',{isLtd:false,chimeType:'branch2pt'});
+    }
+    if(mode==='soon'){
+      const parts=[CH_SOON,
+        K('soon_pre'),sko,K('desu'),...(atTerm?[K('terminal')]:[]),K('exit_'+sc),...(atTerm?[K('thanks')]:[]),
+        E('soon_pre'),sen,...(atTerm?[E('terminal')]:[]),E('exit_'+sc),...(atTerm?[E('thanks')]:[]),
+        Z('soon_pre'),szh,...(atTerm?[Z('terminal')]:[]),Z('exit_'+sc),...(atTerm?[Z('thanks')]:[]),
+        J('soon_pre'),sja,J('desu'),...(atTerm?[J('terminal')]:[]),J('exit_'+sc),...(atTerm?[J('thanks')]:[])];
+      let text='まもなく、'+nm+'です。お出口は'+sideJa+'側です。'+(atTerm?'終点です。ご乗車ありがとうございました。':'')+'（韓国語・英語・中国語・日本語）';
+      if(st&&transferLines(st).length){
+        /* 乗換案内の前にも国楽風チャイムを鳴らす */
+        parts.push(CH_SOON,K('transfer'),E('transfer'),Z('transfer'),J('transfer'));
+        text+='お乗り換えのご案内です。';
+      }
+      return finish(parts,text,{isLtd:false,chimeType:'branch2pt'});
+    }
+    const parts=[CH_SHORT,K('next_pre'),sko,K('desu'),E('next_pre'),sen,Z('next_pre'),szh,J('next_pre'),sja,J('desu')];
+    return finish(parts,'次は、'+nm+'です。（韓国語・英語・中国語・日本語）',{isLtd:false,chimeType:'branch2pt'});
+  }
+
+  if(BRANCH && LINE_ID==='branch7'){
+    /* 白樺ローカル線の車内放送（日本語・英語の共通パーツ＋駅名音声） */
     const nm=st?st.name:'';
     const termSt=STATIONS[dir>0?NST-1:0];
     if(mode==='firstStop'){
@@ -11234,7 +11538,8 @@ function triggerRideAnnounce(a, mode){
   const isSoon=(mode==='soon');
   if(isSoon)stopAdBroadcast();
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
-  const parts=['assets/audio/ann/station_jingle.mp3',...info.parts];
+  const _b6j=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?null:'assets/audio/ann/station_jingle.mp3';
+  const parts=_b6j?[_b6j,...info.parts]:info.parts.slice();
   preloadAnnUrls(parts);
   try{prepareAnnBuffer(parts);}catch(e){}
   const run=()=>{
@@ -11265,7 +11570,8 @@ function triggerNextStationAnnounce(mode){
   if(mode==='soon')stopAdBroadcast();
   const isSoon=mode==='soon';
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
-  const parts=['assets/audio/ann/station_jingle.mp3',...info.parts];
+  const _b6j=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?null:'assets/audio/ann/station_jingle.mp3';
+  const parts=_b6j?[_b6j,...info.parts]:info.parts.slice();
   preloadAnnUrls(parts);
   try{ prepareAnnBuffer(parts); }catch(e){}   /* v1.9.7：鳴らす前に結合しておく（途切れ防止） */
   if(!isSoon&&G.atStation===null)brCutWelcomeOnDepart();
@@ -13166,7 +13472,12 @@ function stationInfo(st){const tl=transferLines(st).map(l=>l[0]);
 /* 車内の横長案内液晶ディスプレイ（旧電光掲示板を液晶へ刷新）とドア開閉予告灯 */
 const OLS={msg:'',w:0,x:0};
 function drawOLED(dt){if(!BRANCH)return;const inf=curTrainInfo(),x=OLED.x,W=768,H=80;let msg='';
-  if(inf){const n=inf.next;if(inf.at)msg=inf.at.name+'（'+enName(inf.at)+'）　｜　'+(n?'次は '+n.name+'（Next: '+enName(n)+'）':'終点です。ご乗車ありがとうございました。');
+  if(LINE_ID==='branch6'){
+    const koN=s2=>(B6_KO_NAMES[s2.i]||''),zhN=s2=>(B6_ZH_NAMES[s2.i]||'');
+    if(inf){const n=inf.next;if(inf.at)msg=inf.at.name+' ('+enName(inf.at)+' / '+koN(inf.at)+' / '+zhN(inf.at)+')　｜　'+(n?'次は '+n.name+' (Next: '+enName(n)+' · '+koN(n)+' · '+zhN(n)+')':'終点です。ご乗車ありがとうございました。');
+      else if(n)msg='空港支線 普通 '+(inf.dir>0?STATIONS[NST-1]:STATIONS[0]).name+'行き　｜　次は '+n.name+' (Next: '+enName(n)+' · '+koN(n)+' · '+zhN(n)+')';}
+    else msg='ご乗車ありがとうございます。';
+  }else if(inf){const n=inf.next;if(inf.at)msg=inf.at.name+'（'+enName(inf.at)+'）　｜　'+(n?'次は '+n.name+'（Next: '+enName(n)+'）':'終点です。ご乗車ありがとうございました。');
     else if(n)msg='この電車は 普通 '+(inf.dir>0?STATIONS[NST-1]:STATIONS[0]).name+'行き　｜　次は '+n.name+'（Next: '+enName(n)+'）';}
   else msg='ご乗車ありがとうございます。';
   x.font='700 34px '+FONT;if(msg!==OLS.msg){OLS.msg=msg;OLS.w=x.measureText(msg).width;OLS.x=W;}
@@ -13199,7 +13510,7 @@ function drawDoorWarn(cv,txt){const x=cv.x,W=cv.w||512,H=cv.h||274,nowp=performa
   x.textAlign='center';x.textBaseline='middle';
   x.fillStyle='#ffffff';fitText(x,txt||'ドアが閉まります',W/2,H*0.60,W-30,H*0.19,'700','center');
   x.fillStyle=on?'#ffe08a':'#ffc24a';fitText(x,'Doors are closing',W/2,H*0.79,W-40,H*0.10,'700','center');
-  x.fillStyle='rgba(255,255,255,.88)';fitText(x,'ご注意ください',W/2,H*0.91,W-40,H*0.075,'500','center');
+  x.fillStyle='rgba(255,255,255,.88)';fitText(x,(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?'문이 닫힙니다 · 车门即将关闭':'ご注意ください',W/2,H*0.91,W-40,H*0.075,'500','center');
   cv.tex.needsUpdate=true;}
 
 function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
@@ -13214,10 +13525,18 @@ function drawInfoPanel(){const x=DLED.x,W=512,H=274,inf=curTrainInfo();
   const st=inf.at||inf.next;if(!st){DLED.tex.needsUpdate=true;return;}
   const page=Math.floor(performance.now()/6500)%5,sd=TK[inf.key].side(st)*inf.dir;
   if(page===0){ // 次の駅
-    x.fillStyle='#9fb0c8';fitText(x,inf.at?'ただいま':'次は　Next',18,78,300,22,'500');
-    x.fillStyle='#fff';fitText(x,st.name,18,130,W-40,62,'700');x.fillStyle='#cfe0ff';fitText(x,st.kana,20,172,W-40,26,'500');
+    const b6=(LINE_ID==='branch6'&&B6_KO_NAMES[st.i]);
+    x.fillStyle='#9fb0c8';fitText(x,inf.at?'ただいま':'次は　Next',18,b6?70:78,300,22,'500');
+    x.fillStyle='#fff';fitText(x,st.name,18,b6?108:130,W-40,b6?54:62,'700');
     const tl=transferLines(st).map(l=>l[0]);
-    if(tl.length){x.fillStyle='#ffd23f';fitText(x,'のりかえ：'+tl.join('・'),18,208,W-36,20,'500');}}
+    if(b6){
+      x.fillStyle='#8fd6ff';fitText(x,B6_KO_NAMES[st.i],20,152,W-40,26,'700');
+      x.fillStyle='#cfe0ff';fitText(x,B6_ZH_NAMES[st.i]+' · '+st.kana,20,184,W-40,21,'600');
+      if(tl.length){x.fillStyle='#ffd23f';fitText(x,'のりかえ：'+tl.join('・'),18,214,W-36,18,'500');}
+    }else{
+      x.fillStyle='#cfe0ff';fitText(x,st.kana,20,172,W-40,26,'500');
+      if(tl.length){x.fillStyle='#ffd23f';fitText(x,'のりかえ：'+tl.join('・'),18,208,W-36,20,'500');}
+    }}
   else if(page===1){ // この先の停車駅と到着時刻
     x.fillStyle='#9fb0c8';fitText(x,'この先の停車駅　Stops ahead',18,74,W-36,22,'500');
     const rows=etaList(4);
@@ -13290,11 +13609,19 @@ function drawWidePanel(){const x=DLED2.x,W=640,H=240,inf=curTrainInfo();
   const sd=TK[inf.key].side(st)*inf.dir;
   x.fillStyle=XMAS?'rgba(6,26,18,0.52)':'#0d1e34';x.fillRect(0,34,400,H-34);
   x.fillStyle='#7fd7ff';fitText(x,inf.at?'ただいま　Now at':'次は　Next',16,58,240,18,'500');
-  x.fillStyle='#fff';fitText(x,st.name,16,104,300,52,'700');
-  x.fillStyle='#bcd6f0';fitText(x,st.kana,18,142,300,22,'500');
+  const b6=(LINE_ID==='branch6'&&B6_KO_NAMES[st.i]);
+  x.fillStyle='#fff';fitText(x,st.name,16,b6?100:104,300,b6?46:52,'700');
   const tl=transferLines(st).map(l=>l[0]);
-  x.fillStyle='#ffd23f';fitText(x,'のりかえ　'+(tl.length?tl.join('・'):'—'),16,172,330,18,'500');
-  x.fillStyle='#8fd6ff';fitText(x,(sd<0?'◀ 左側':'右側 ▶')+'のドアが開きます',16,202,330,20,'700');
+  if(b6){
+    x.fillStyle='#8fd6ff';fitText(x,B6_KO_NAMES[st.i],18,136,300,20,'700');
+    x.fillStyle='#bcd6f0';fitText(x,B6_ZH_NAMES[st.i]+' · '+st.kana,18,162,320,16,'500');
+    x.fillStyle='#ffd23f';fitText(x,'のりかえ　'+(tl.length?tl.join('・'):'—'),16,188,330,16,'500');
+    x.fillStyle='#8fd6ff';fitText(x,(sd<0?'◀ 左側':'右側 ▶')+'のドアが開きます',16,214,330,18,'700');
+  }else{
+    x.fillStyle='#bcd6f0';fitText(x,st.kana,18,142,300,22,'500');
+    x.fillStyle='#ffd23f';fitText(x,'のりかえ　'+(tl.length?tl.join('・'):'—'),16,172,330,18,'500');
+    x.fillStyle='#8fd6ff';fitText(x,(sd<0?'◀ 左側':'右側 ▶')+'のドアが開きます',16,202,330,20,'700');
+  }
   x.fillStyle=XMAS?'rgba(8,16,26,0.60)':'#0a1626';x.fillRect(400,34,W-400,H-34);
   x.fillStyle=col;x.fillRect(400,34,6,H-34);
   x.fillStyle='#9fb0c8';fitText(x,'この先の停車駅',414,55,200,16,'500');
@@ -13334,9 +13661,11 @@ function sledSegs(inf){const kk=(inf.own&&annManualKind())||KIND[inf.key]||'loca
   const dir=TK[inf.key].dir,dest=inf.dest||(BRANCH?(dir>0?STATIONS[NST-1]:STATIONS[0]):null);
   const dJ=dest?dest.name+'行':(dir>0?'外回り':'内回り'),dE=dest?'for '+enName(dest):(dir>0?'Outer Circle':'Inner Circle');
   if(!inf.at)return [[K[0],K[2]],['　'+dJ,AMB],['　　'+K[1],K[2]],['  '+dE,WH]];
+  const isB6=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6');
   const S=[['ただいま ',DIM],[inf.at.name,AMB],['  '+enName(inf.at),WH]];
-  if(inf.term){S.push(['　終点',AMB],['  Terminal',WH]);return S;}
-  const nx=inf.stops[0];if(nx)S.push(['　次は ',DIM],[nx.name,AMB],['  Next: '+enName(nx),WH]);
+  if(isB6&&B6_KO_NAMES[inf.at.i])S.push(['  '+B6_KO_NAMES[inf.at.i]+' · '+B6_ZH_NAMES[inf.at.i],WH]);
+  if(inf.term){S.push(['　終点',AMB],['  Terminal',WH]);if(isB6)S.push(['  종점 · 终点站',WH]);return S;}
+  const nx=inf.stops[0];if(nx){S.push(['　次は ',DIM],[nx.name,AMB],['  Next: '+enName(nx),WH]);if(isB6&&B6_KO_NAMES[nx.i])S.push(['  '+B6_KO_NAMES[nx.i]+' · '+B6_ZH_NAMES[nx.i],WH]);}
   if(inf.stops.length){S.push(['　停車駅 ',DIM],[inf.stops.map(s2=>s2.name).join('・'),AMB],['  Stops: '+inf.stops.map(enName).join(', '),WH]);}
   return S;}
 function sledDraw(sl,dt){const x=sl.k.x,W=SLED.W,H=SLED.H;
@@ -13715,6 +14044,7 @@ function drawLED(led,k){const x=k.x,now=nowMs(),st=led.st,W=1024,H=288,ph=Math.f
   else segs.push(['本日も'+(BRANCH?LINENAME:'汐見環状線')+'をご利用いただき、ありがとうございます。',AMB],['　　Thank you for using the '+(BRANCH?LINEEN+'.':'Shiomi Loop Line.'),WH]);
   if(isRushHour())segs.push(['　　ただいま大変混雑しています。車内の奥までお進みください。',AMB],['　The trains are very crowded. Please move inside the car.',WH]);
   if(hd)segs.push(['　　ホームドアに寄りかからないでください。',AMB]);
+  if(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'){segs.push(['　　Please mind the gap. 请注意站台与列车之间的间隙。 출입문과 승강장 사이의 틈을 주의하십시오.',WH]);segs.push(['　　공항지선 · 机场支线 · Airport Branch Line',AMB]);}
   tickerDraw(k,segs);}
 function hms2(t){const d=new Date(t);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
 function updLEDs(){const here=G.s,gkOf=l=>l.st.i+'|'+l.keys.join(','),groups=new Map();
