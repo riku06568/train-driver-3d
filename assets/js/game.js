@@ -4751,16 +4751,18 @@ function airportChunk(c,c0,rnd){
     const a0=Math.max(c0,aA),b0=Math.min(c1,aB);
     strip(c,a0,b0,40,[[15,0.06],[215,0.06]],'conc',true);          /* エプロン（コンクリート舗装） */
     strip(c,a0,b0,40,[[-270,0.08],[-212,0.08]],'concD',true);      /* 滑走路（長さ約2.6km・幅58m） */
-    for(let s2=Math.ceil(a0/60)*60;s2<b0;s2+=60){                  /* 滑走路のセンターライン・端の白線 */
+    for(let s2=Math.ceil(a0/60)*60;s2<b0;s2+=60){                  /* 滑走路のセンターライン */
       if(s2>aA+120&&s2<aB-120)inst(c,'field',s2,-241,0.12,1.0,0.02,26,white);
-      if(s2>aA+60&&s2<aA+420)inst(c,'field',s2,-212+5+ (s2-aA)/3,0.12,0.7,0.02,22,white);
-      if(s2>aA+60&&s2<aA+420)inst(c,'field',s2,-270-5- (s2-aA)/3,0.12,0.7,0.02,22,white);
     }
+    for(const ts of [aA+70,aB-70]){if(ts>=c0&&ts<c1){              /* 滑走路の端の白い帯（しき） */
+      for(let q=-3;q<=3;q++)inst(c,'field',ts,-241+q*8,0.12,2.6,0.02,14,white);
+    }}
+    for(const es of [-216,-266])for(let s2=Math.ceil(a0/30)*30;s2<b0;s2+=30)inst(c,'field',s2,es,0.12,0.5,0.02,6,white); /* 滑走路の縁 */
     /* 誘導路（滑走路とエプロンを行き来する道） */
     for(let s2=Math.ceil(a0/400)*400;s2<b0;s2+=400)inst(c,'field',s2,-115,0.07,190,0.02,22,tax);
     for(let s2=Math.ceil(a0/400)*400;s2<b0;s2+=400)inst(c,'field',s2,-40,0.07,120,0.02,18,tax);
     /* 第1ターミナルビル（線路の右側）と看板 */
-    if(Math.abs(sT-60-(c0+CH/2))<900){
+    if(chunkOf(sT-60)===c){
       inst(c,'bldA',sT-60,95,11,46,22,170,new THREE.Color(0xc9d2df));
       inst(c,'bldA',sT-60,95,22.7,50,1.4,176,new THREE.Color(0x8f9aa8));  /* 屋根 */
       inst(c,'bldA',sT-60,71.5,8,2.2,14,150,new THREE.Color(0x7fb7d9));    /* ガラス面 */
@@ -4778,13 +4780,13 @@ function airportChunk(c,c0,rnd){
       inst(c,'bldA',sT+170,120,28.5,28,1.0,62,new THREE.Color(0x8f9aa8));
     }
     /* 第2ターミナル（空港公園の先） */
-    if(Math.abs(sC+520-(c0+CH/2))<700){
+    if(chunkOf(sC+520)===c){
       inst(c,'bldA',sC+520,90,9,40,18,150,new THREE.Color(0xcfd8e4));
       inst(c,'bldA',sC+520,90,18.6,44,1.2,156,new THREE.Color(0x8f9aa8));
       airportPlane(c,sC+490,42,0);airportPlane(c,sC+560,42,0);
     }
     /* 航空貨物ターミナル・格納庫（空港貨物駅のまわり） */
-    if(Math.abs(sC-(c0+CH/2))<800){
+    if(chunkOf(sC)===c){
       inst(c,'bldA',sC-70,70,8,44,16,120,new THREE.Color(0xb9c2cc));
       inst(c,'bldA',sC-70,70,16.5,48,1.0,124,new THREE.Color(0x7e8894));
       for(const hs of [sC+90,sC+180]){inst(c,'bldA',hs,80,9,50,18,80,new THREE.Color(0xa9b3bf));inst(c,'bldA',hs,80,18.4,54,0.8,84,new THREE.Color(0x7e8894));}
