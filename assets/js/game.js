@@ -3476,7 +3476,7 @@ function platFurniture(c,st,e,wd,s0,s1,dir){
     inst(c,'bench',s,e(far+0.27),PH+0.70,0.06,0.42,2.0);
     for(const d of [-0.78,0.78])inst(c,'benchLeg',s+d,e(far),PH+0.21,0.46,0.42,0.07);
     if(st&&st.s!=null&&Math.abs(sdiff(s,st.s))<250){st.benches=st.benches||[];const bo=e(far)(s);if(!st.benches.some(b=>Math.abs(b.s-s)<0.5&&Math.abs(b.o-bo)<0.5))st.benches.push({s,o:bo,dir:-(dir||1),ug:false});}
-    inst(c,'bin',s+3.4,e(far-0.05),PH+0.42,0.55,0.84,0.55);
+    inst(c,'bin',s+4.6,e(far-0.05),PH+0.42,0.55,0.84,0.55);
     inst(c,'cctv',s-2.2,e(far+0.1),PH+3.25,0.15,0.15,0.34);
     inst(c,'sos',s+1.1,e(far+0.06),PH+1.12,0.32,0.5,0.16);
   }
@@ -3538,7 +3538,7 @@ function islandPlat(c,s0,s1,eA,eB,roof){
       inst(c,'bench',s,mid(0),PH+0.72,0.06,0.44,2.0);
       for(const d of [-0.8,0.8]){inst(c,'benchLeg',s+d,mid(-0.28),PH+0.21,0.46,0.42,0.07);inst(c,'benchLeg',s+d,mid(0.28),PH+0.21,0.46,0.42,0.07);}
       if(st&&st.s!=null&&Math.abs(sdiff(s,st.s))<250){st.benches=st.benches||[];const boL=mid(-0.28)(s),boR=mid(0.28)(s);if(!st.benches.some(b=>Math.abs(b.s-s)<0.5&&Math.abs(b.o-boL)<0.5))st.benches.push({s,o:boL,dir:-1,ug:false},{s,o:boR,dir:1,ug:false});}
-      inst(c,'bin',s+3.4,mid(0.1),PH+0.42,0.55,0.84,0.55);
+      inst(c,'bin',s+4.6,mid(0.1),PH+0.42,0.55,0.84,0.55);
       inst(c,'cctv',s-2.2,mid(0),PH+3.25,0.34,0.15,0.15);
       inst(c,'sos',s+1.1,mid(0),PH+1.12,0.16,0.5,0.32);}
     const sv=sA+LL*0.5;if(ok(sv))inst(c,'vend',sv,mid(0),PH+0.93,1.02,1.86,0.74);}
@@ -3552,7 +3552,7 @@ function boards(c,st,s0,s1,o,dir,prev,next,sub){const mat=cmat(c,new THREE.MeshB
     const ob=[],addOb=(a,b)=>ob.push([a,b]);
     if(!st.under)for(let s=s0+16;s<s1-3;s+=10)addOb(s-0.5,s+0.5);           /* 屋根のH鋼柱 */
     const sA=s0+10,sB=s1-8,LL=sB-sA;
-    if(LL>26){for(const f of [0.30,0.66]){const bs=sA+LL*f;addOb(bs-1.0,bs+1.0);addOb(bs+0.9,bs+1.3);addOb(bs+3.2,bs+3.6);}addOb(sA+LL*0.5-0.51,sA+LL*0.5+0.51);} /* ベンチ・SOS・ゴミ箱・自販機 */
+    if(LL>26){for(const f of [0.30,0.66]){const bs=sA+LL*f;addOb(bs-1.0,bs+1.0);addOb(bs+0.9,bs+1.3);addOb(bs+4.4,bs+4.8);}addOb(sA+LL*0.5-0.51,sA+LL*0.5+0.51);} /* ベンチ・SOS・ゴミ箱・自販機 */
     addOb(st.s-75-4.5,st.s-75+4.5);                                        /* 階段 */
     const hit=s=>ob.some(([a,b])=>s+2.66+0.25>a&&s-1.45-0.25<b);
     let last=-1e9;
