@@ -3645,14 +3645,16 @@ function mkHdLeafMesh(q,tall){
 /* v20261216b：停止位置（frontS）に停車した列車の、車両q・車両ローカルz=dzのドアのs座標。
    placeTrain と同じ「弦の長さがCARLになる」計算で車両中心と向きを求め、ホームドア・床面ステッカー・乗車位置を
    実際の停車車両のドアと1mm単位で一致させる（曲線ホームでの弧長と弦長のズレを補正）。 */
-function stopCarChord(frontS,flip,q){
+function stopCarPt(s,k){const p=P(s);if(k&&TK[k]){const o=TK[k].off(s);return [p[0]+Math.cos(p[2])*o,p[1]+Math.sin(p[2])*o];}return [p[0],p[1]];}
+function stopCarChord(frontS,flip,q,k){
+  /* 列車が走る線路（A線/B線）のオフセットを含めた位置で、placeTrain と同じ弦長計算をする */
   const dir=flip?1:-1;let sf=frontS-dir*(CARL/2-CARHALF),sr=sf;
-  for(let k=0;k<=q;k++){let ds=CARL;sr=sf+dir*ds;let pf=P(sf),pr=P(sr);
-    for(let it=0;it<4;it++){const d=Math.hypot(pr[0]-pf[0],pr[1]-pf[1]);if(d<1e-6||Math.abs(d-CARL)<0.003)break;ds*=CARL/d;sr=sf+dir*ds;pr=P(sr);}
-    if(k===q)return {sf,sr,dir,len:Math.abs(sr-sf)};sf=sr;}
+  for(let i=0;i<=q;i++){let ds=CARL;sr=sf+dir*ds;let pf=stopCarPt(sf,k),pr=stopCarPt(sr,k);
+    for(let it=0;it<4;it++){const d=Math.hypot(pr[0]-pf[0],pr[1]-pf[1]);if(d<1e-6||Math.abs(d-CARL)<0.003)break;ds*=CARL/d;sr=sf+dir*ds;pr=stopCarPt(sr,k);}
+    if(i===q)return {sf,sr,dir,len:Math.abs(sr-sf)};sf=sr;}
   return {sf,sr,dir,len:CARL};
 }
-function stopDoorS(frontS,flip,q,dz){const h=stopCarChord(frontS,flip,q);const c=(h.sf+h.sr)/2;return c+h.dir*dz*(h.len/CARL);}
+function stopDoorS(frontS,flip,q,dz,k){if(!k)k=flip?'B':'A';const h=stopCarChord(frontS,flip,q,k);const c=(h.sf+h.sr)/2;return c+h.dir*dz*(h.len/CARL);}
 function buildHomeDoors(c,st,k,isSiding){
   const T=TK[k],sd=isSiding?-T.side(st):T.side(st);
   const offAt=s=>isSiding?ownTrackOff(k,s):T.off(s);
@@ -3665,7 +3667,7 @@ function buildHomeDoors(c,st,k,isSiding){
   const doorMeta=[];
   for(let q=0;q<NC;q++){
     const green=GCs.indexOf(q)>=0;
-    for(const dz of (green?GDOORZ:DOORZ)){const ds=stopDoorS(fr,flip,q,dz);doors.push(ds);doorMeta.push({ds,q,green});}
+    for(const dz of (green?GDOORZ:DOORZ)){const ds=stopDoorS(fr,flip,q,dz,k);doors.push(ds);doorMeta.push({ds,q,green});}
   }
   doors.sort((a,b)=>a-b);const leaves=[];const edges=[st.s-PBof(st)+2,...doors.flatMap(d=>[d-1.45,d+1.45]),st.s+PF-2];
   const lcdMeshes=[],lampMeshes=[];
@@ -3798,7 +3800,7 @@ function boardingMarks(c,st,k,isSiding){if(!serves(st,k))return;const T=TK[k];if
     const green=GC.indexOf(q)>=0,gq=carGender(q,isLtdBm),key='bm'+(green?'g':(gq||'n'))+(q+1);
     if(!BOARDMAT[key])continue;
     for(const dz of (green?GDOORZ:DOORZ)){
-      const ds=(LINE_ID==='branch6')?stopDoorS(fr,flip,q,dz):(flip?fr+CARHALF+q*CARL+dz:fr-CARHALF-q*CARL-dz);
+      const ds=(LINE_ID==='branch6')?stopDoorS(fr,flip,q,dz,k):(flip?fr+CARHALF+q*CARL+dz:fr-CARHALF-q*CARL-dz);
       const m=new THREE.Mesh(UNIT_PLANE,BOARDMAT[key]);
       m.scale.set(gq?1.15:0.95,gq?0.50:0.42,1);
       m.position.copy(offs(ds,off,PH+0.015));
