@@ -909,6 +909,14 @@ body.disp-monitor #xmasBadge{display:none!important}
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
       <div id="tascRow" style="margin-top:12px;"><span class="ql">🛑 オーバーラン防止（駅接近の自動ブレーキ）</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけ、停止位置にぴったり停めます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
       <div id="driveModeRow" style="margin-top:12px;"><span class="ql">自動運転モード</span><button id="btnDriveManual" class="on">手動</button><button id="btnDriveArrive">到着時だけ自動</button><button id="btnDriveAuto">完全オート</button><div class="qd" id="driveModeDesc"><b>到着時だけ自動</b>：発車から駅間は手動のまま、次の駅まで<b>200m</b>を切ったところから停車するまでだけ自動運転（ATO）になります。停車すると自動で解除され、ドア操作・次の発車はまた手動です。<br>設定は次の乗務から反映されます（運転中に切り替えたときも、その場で反映されます）。</div></div>
+      <div id="paxAiRow" style="margin-top:12px;"><span class="ql">💬 乗客との会話AI</span>
+        <div style="display:flex;gap:8px;width:100%;align-items:center;flex-wrap:wrap;">
+          <input id="paxGeminiKey" type="password" maxlength="120" placeholder="Gemini APIキー（任意・無料枠／未入力でもOK）" autocomplete="off" style="flex:1;min-width:200px;background:rgba(30,41,59,0.95);border:1px solid rgba(148,163,184,0.35);border-radius:8px;color:#fff;font-size:13px;padding:8px 10px;font-family:inherit;">
+          <button id="paxKeySave" type="button" style="background:#1d4ed8;border:1px solid #60a5fa;border-radius:8px;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:8px 14px;cursor:pointer;">保存</button>
+          <button id="paxKeyClear" type="button" style="background:#334155;border:1px solid #64748b;border-radius:8px;color:#e2e8f0;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer;">消す</button>
+        </div>
+        <div class="qd" id="paxAiDesc">乗客と話すときの返事は、無料のテキストAI（Pollinations）が年齢・性格・駅・天気に合わせて毎回作ります。混雑や通信できないときは、同じ文脈から作る返事に自動で切り替わります（会話は止まりません）。<br>Gemini APIキー（Google AI Studioの無料枠）を入れておくと、こちらのAIが優先して使われます。キーはこの端末の中だけに保存され、外部には送りません（AIの呼び出しにのみ使います）。<span id="paxKeyState" style="display:block;margin-top:4px;color:#7dd3fc"></span></div>
+      </div>
       <div id="eventRow" style="margin-top:12px;"><span class="ql">期間限定イベント</span><div class="qd" id="eventDesc">現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。</div></div>
       <div class="help" style="margin-top:20px;">
         <h3 style="color:#fff;margin:0 0 8px;font-size:16px;">運転操作ガイド</h3>
@@ -1034,6 +1042,20 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f59e0b;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.1</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.1 (2026.12.16)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🧍 乗客が多関節モデルになりました</strong>：首・肩・肘・手首・腰・股関節・膝・足首の関節を持つ乗客に刷新。歩くときは腕を振り、膝と足首を曲げ、腰が上下に揺れます。座るときは膝を曲げて足を組んだり、スマホを見たり、居眠りで首が傾いたりと、一人ひとり違う姿勢をとります。つり革につかまる人、スマホをのぞき込む人、手を振る・お辞儀する・指差しするといった動きにも対応しました。</li>
+            <li><strong>🧥 服も動く・脱ぎ着できる</strong>：コートの裾・スカート・マフラー・ネクタイが、歩く速さ・腕の振り・車両の揺れ・風に合わせて揺れます。寒い日はコートとマフラーを着て、暖かい車内では脱いで腕に抱える人もいます（着る／手に持つ／脱ぐの3つの状態）。</li>
+            <li><strong>🚶 乗客が自分でぶつからないように歩く</strong>：ホームの柱・ベンチ・自販機・ゴミ箱・SOS箱、閉まっているホームドア、他の乗客やプレイヤーを避けて歩きます。前の人が詰まっていれば減速して道をゆずります。車内でも座席や他の乗客をよけて歩き、街の歩行者も車や人をよけます。</li>
+            <li><strong>🗣 乗客同士が声でおしゃべり</strong>：30人分の固有ボイス（60本の録音）を乗客に割り当て、近くの乗客同士が向き合って掛け合いや相槌、独り言を話します。声は3D位置音声で、その場の方向から聞こえます（サウンドOFFのときは鳴りません）。</li>
+            <li><strong>💬 乗客とテキストで会話</strong>：運転モード・車掌モード・乗客モードのどこでも、近くの乗客と会話できます（右下の「💬 乗客と話す」）。乗客の年齢・性格・駅・天気・服装に合わせて、無料のテキストAIが毎回ちがう返事を作ります（設定・操作からGemini APIキーを入れるとGeminiを使います。通信できないときは同じ文脈から作る返事に切り替わります）。乗客から「この電車、◯◯に止まりますか？」などと話しかけてくることもあります。</li>
+            <li><strong>🙋 言われたことを実行します</strong>：「近くに来て」「座って」「立って」「上着脱いで／着て／持って」「つり革つかまって」「窓の外見て」「手を振って」「お辞儀して」「静かにして」「後ろ下がって」「隣の車両に行って」「次の駅で降りて」など、会話で頼んだ動きを乗客が実際に行います。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#10b981;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.0</span>
@@ -2984,7 +3006,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261216i', function() {});
+      loadScript('assets/js/game.js?v=20261216j', function() {});
     });
   });
 })();
@@ -3502,6 +3524,21 @@ if ('serviceWorker' in navigator) {
   sync();
   window.addEventListener('resize',sync);
   window.__mmSync=sync;
+})();
+</script>
+<script>
+(function(){
+  var K='td_gemini_key';
+  function refresh(){var t=document.getElementById('paxKeyState');if(!t)return;var v='';try{v=localStorage.getItem(K)||'';}catch(e){}
+    t.textContent=v?('Gemini APIキー：保存済み（'+v.slice(0,4)+'…'+v.slice(-4)+'）→ 乗客の返事にGeminiを使います'):'Gemini APIキー：未設定（無料のPollinationsで返事を作ります）';}
+  var inp=document.getElementById('paxGeminiKey');
+  if(inp){try{var v=localStorage.getItem(K)||'';if(v)inp.value=v;}catch(e){}}
+  var sv=document.getElementById('paxKeySave');
+  if(sv)sv.addEventListener('click',function(){try{var v=(document.getElementById('paxGeminiKey').value||'').trim();if(v)localStorage.setItem(K,v);else localStorage.removeItem(K);}catch(e){}
+    try{if(typeof toast==='function')toast('乗客AIの設定を保存しました','ok');}catch(e){}refresh();});
+  var cl=document.getElementById('paxKeyClear');
+  if(cl)cl.addEventListener('click',function(){try{localStorage.removeItem(K);document.getElementById('paxGeminiKey').value='';}catch(e){}refresh();});
+  refresh();
 })();
 </script>
 </body>

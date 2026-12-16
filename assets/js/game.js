@@ -3763,11 +3763,12 @@ function platFurniture(c,st,e,wd,s0,s1,dir){
     inst(c,'bench',s,e(far+0.27),PH+0.70,0.06,0.42,2.0);
     for(const d of [-0.78,0.78])inst(c,'benchLeg',s+d,e(far),PH+0.21,0.46,0.42,0.07);
     if(st&&st.s!=null&&Math.abs(sdiff(s,st.s))<250){st.benches=st.benches||[];const bo=e(far)(s);if(!st.benches.some(b=>Math.abs(b.s-s)<0.5&&Math.abs(b.o-bo)<0.5))st.benches.push({s,o:bo,dir:-(dir||1),ug:false});}
+    if(st){const bo=e(far)(s);addObst(st,s,bo,1.05,0.42);addObst(st,s+4.6,e(far-0.05)(s),0.34,0.34);addObst(st,s+1.1,e(far+0.06)(s),0.26,0.26);}
     inst(c,'bin',s+4.6,e(far-0.05),PH+0.42,0.55,0.84,0.55);
     inst(c,'cctv',s-2.2,e(far+0.1),PH+3.25,0.15,0.15,0.34);
     inst(c,'sos',s+1.1,e(far+0.06),PH+1.12,0.32,0.5,0.16);
   }
-  const sv=sA+LL*0.5;if(ok(sv))inst(c,'vend',sv,e(far+0.1),PH+0.93,0.74,1.86,1.02);
+  const sv=sA+LL*0.5;if(ok(sv)){inst(c,'vend',sv,e(far+0.1),PH+0.93,0.74,1.86,1.02);if(st)addObst(st,sv,e(far+0.1)(sv),0.45,0.55);}
 }
 function platform(c,s0,s1,edge,dir,wd,opts){
   const e=d=>s=>ov(edge,s)+dir*d;
@@ -3783,7 +3784,7 @@ function platform(c,s0,s1,edge,dir,wd,opts){
   strip(c,s0,s1,3,[[e(0.72),PH+0.009],[e(0.78),PH+0.009]],'innerline');
   if(wd>=4.6){const og=Math.max(2.3,wd*0.55);strip(c,s0+8,s1-8,3,[[e(og-0.15),PH+0.008],[e(og+0.15),PH+0.008]],'tactileLine');}
   if(opts.roof){strip(c,s0+12,s1-2,3,[[e(0.6),4.95],[e(wd+0.4),5.3]],'roof');strip(c,s0+12,s1-2,3,[[e(2.0),4.93],[e(2.3),4.93]],'lamp');
-    for(let s=s0+16;s<s1-3;s+=10){inst(c,'hcol',s,e(3.9),PH+(4.95-PH)/2+0.1,1,4.0,1);inst(c,'rbeam',s,e(wd*0.5),4.86,wd+0.2,0.14,0.12);}
+    for(let s=s0+16;s<s1-3;s+=10){inst(c,'hcol',s,e(3.9),PH+(4.95-PH)/2+0.1,1,4.0,1);inst(c,'rbeam',s,e(wd*0.5),4.86,wd+0.2,0.14,0.12);if(CUR_ST)addObst(CUR_ST,s,e(3.9)(s),0.55,0.55);}
     for(let s=s0+21;s<s1-3;s+=10)inst(c,'lfix',s,e(2.15),4.90,0.14,0.10,1.30);
     const sm=(s0+s1)/2,ym=Yat(sm);addRoofBox(CUR_ROOFS_TARGET,s0+12,s1-2,ov(edge,sm)+dir*0.6,ov(edge,sm)+dir*(wd+0.4),ym-0.5,ym+5.4);}
   else strip(c,s0+4,s1-2,3,[[e(2.0),6.9],[e(2.3),6.9]],'lampU');
@@ -3811,7 +3812,7 @@ function islandPlat(c,s0,s1,eA,eB,roof){
   /* 中央の誘導ブロック（両方向の流れを分ける） */
   strip(c,s0+8,s1-8,3,[[mid(-0.15),PH+0.008],[mid(0.15),PH+0.008]],'tactileLine');
   if(roof){strip(c,s0+12,s1-2,3,[[s=>ea(s)+0.6,5.1],[mid(0),5.35],[s=>eb(s)-0.6,5.1]],'roof');
-    for(let s=s0+16;s<s1-3;s+=10){inst(c,'hcol',s,mid(0),PH+(5.3-PH)/2+0.1,1,4.2,1);inst(c,'rbeam',s,mid(0),5.16,Math.abs(eb(s)-ea(s))+0.2,0.14,0.12);}
+    for(let s=s0+16;s<s1-3;s+=10){inst(c,'hcol',s,mid(0),PH+(5.3-PH)/2+0.1,1,4.2,1);inst(c,'rbeam',s,mid(0),5.16,Math.abs(eb(s)-ea(s))+0.2,0.14,0.12);if(CUR_ST)addObst(CUR_ST,s,mid(0)(s),0.55,0.55);}
     for(let s=s0+21;s<s1-3;s+=10)inst(c,'lfix',s,mid(-1.05),5.06,0.14,0.10,1.30);
     const sm=(s0+s1)/2,ym=Yat(sm);addRoofBox(CUR_ROOFS_TARGET,s0+12,s1-2,ea(sm)+0.6,eb(sm)-0.6,ym-0.5,ym+5.45);}
   const ly=roof?5.02:6.9,lm=roof?'lamp':'lampU';strip(c,s0+12,s1-2,3,[[mid(-1.9),ly],[mid(-1.6),ly]],lm);strip(c,s0+12,s1-2,3,[[mid(1.6),ly],[mid(1.9),ly]],lm);
@@ -3825,6 +3826,7 @@ function islandPlat(c,s0,s1,eA,eB,roof){
       inst(c,'bench',s,mid(0),PH+0.72,0.06,0.44,2.0);
       for(const d of [-0.8,0.8]){inst(c,'benchLeg',s+d,mid(-0.28),PH+0.21,0.46,0.42,0.07);inst(c,'benchLeg',s+d,mid(0.28),PH+0.21,0.46,0.42,0.07);}
       if(st&&st.s!=null&&Math.abs(sdiff(s,st.s))<250){st.benches=st.benches||[];const boL=mid(-0.28)(s),boR=mid(0.28)(s);if(!st.benches.some(b=>Math.abs(b.s-s)<0.5&&Math.abs(b.o-boL)<0.5))st.benches.push({s,o:boL,dir:-1,ug:false},{s,o:boR,dir:1,ug:false});}
+      if(st){addObst(st,s,mid(0)(s),1.05,0.62);addObst(st,s+4.6,mid(0.1)(s),0.34,0.34);addObst(st,s+1.1,mid(0)(s),0.26,0.26);}
       inst(c,'bin',s+4.6,mid(0.1),PH+0.42,0.55,0.84,0.55);
       inst(c,'cctv',s-2.2,mid(0),PH+3.25,0.34,0.15,0.15);
       inst(c,'sos',s+1.1,mid(0),PH+1.12,0.16,0.5,0.32);}
@@ -5545,7 +5547,16 @@ function updTraffic(dt){if(G.phase!=='play')return;trafInit();TRAF.t+=dt;const c
   T.cars=T.cars.filter(c=>!c.dead);
   for(const im of [T.body,T.cab,T.whl,T.hl,T.tl]){im.count=ci;im.instanceMatrix.needsUpdate=true;}if(T.body.instanceColor)T.body.instanceColor.needsUpdate=true;
   let pi=0;const tt=performance.now()/1000;
-  for(const q of T.peds){if(pi>=T.MP)break;q.s+=q.dirS*q.v*dt;const o=roadOff(q.s,q.side,q.j)+q.e*(roadHalf(q.j)+1.55)+q.dx*0.4,rp=roadPose(q.s,o,q.dirS),sw=Math.sin(tt*q.v*5.5+q.ph)*0.5,bob=Math.abs(Math.sin(tt*q.v*5.5+q.ph))*0.03;
+  for(const q of T.peds){if(pi>=T.MP)break;
+    /* v20261216j：歩行者も自分で判断して避ける（前を歩く人・車道側の車をよける） */
+    let wantDx=0;
+    for(const r of T.peds){if(r===q||r.side!==q.side||r.j!==q.j)continue;const ds=sdiff(r.s,q.s)*q.dirS;if(ds<-0.3||ds>1.8)continue;
+      const dLat=(r.dx-q.dx);wantDx+=(dLat>=0?-1:1)*(1-Math.max(0,ds)/1.8)*0.5;}
+    for(const c of T.cars){if(c.cross||c.side!==q.side||c.j!==q.j)continue;const ds=sdiff(c.s,q.s)*q.dirS;if(ds<0.5||ds>6)continue;
+      wantDx-=0.6*(1-ds/6);}
+    wantDx=clamp(wantDx,-1.1,1.1);
+    q.dx+=clamp(wantDx-q.dx,-1.6*dt,1.6*dt);
+    q.s+=q.dirS*q.v*dt;const o=roadOff(q.s,q.side,q.j)+q.e*(roadHalf(q.j)+1.55)+q.dx*0.4,rp=roadPose(q.s,o,q.dirS),sw=Math.sin(tt*q.v*5.5+q.ph)*0.5,bob=Math.abs(Math.sin(tt*q.v*5.5+q.ph))*0.03;
     set(T.pb,pi,rp.x,0.13,rp.z,rp.yaw,0,1.12+bob,0);set(T.ph,pi,rp.x,0.13,rp.z,rp.yaw,0,1.58+bob,0);
     set(T.pl,pi*2,rp.x,0.13,rp.z,rp.yaw,-0.1,0.82+bob,0,sw);set(T.pl,pi*2+1,rp.x,0.13,rp.z,rp.yaw,0.1,0.82+bob,0,-sw);pi++;}
   T.pb.count=pi;T.ph.count=pi;T.pl.count=pi*2;for(const im of [T.pb,T.ph,T.pl])im.instanceMatrix.needsUpdate=true;}
@@ -7180,6 +7191,1116 @@ const ELDER_VI=[],ELDER_F=[],ELDER_M=[];
 })();
 
 const upperMat=new THREE.MeshLambertMaterial({vertexColors:true});
+
+/* ================= v20261216j：多関節の乗客モデル（PaxRig） =================
+   これまでの乗客は「立つ・歩く・座る・つり革」の4種類の焼き込み形状を切り替えるだけだった。
+   ここでは 首・肩・肘・手首・腰・股関節・膝・足首 の階層ボーンを持つスキンメッシュの乗客を作り、
+   歩行・座る・つり革・スマホ・会話リアクションなどのポーズをボーンの回転で作る。
+   服（スカート・コートの裾・マフラー・ネクタイ）も専用ボーンに頂点を割り当てるので、
+   歩行や車両の揺れに合わせて裾が自然に揺れる。上着は wear / hold / off を切り替えられる。
+   描画はボーン付きメッシュ2枚（体＋上着）なので、何人いても描画回数は人数×2で済む。 */
+const PAX_BONE_NAMES=['hips','spine','chest','neck','head','shoulderL','shoulderR','armL','armR','foreL','foreR','handL','handR',
+  'thighL','thighR','shinL','shinR','footL','footR','skirtF','skirtB','skirtL','skirtR','coatF','coatB','coatL','coatR','scarf1','scarf2','tie'];
+const PAX_BI={};PAX_BONE_NAMES.forEach((n,i)=>{PAX_BI[n]=i;});
+const PAX_PARENT={spine:'hips',chest:'spine',neck:'chest',head:'neck',shoulderL:'chest',shoulderR:'chest',armL:'shoulderL',armR:'shoulderR',
+  foreL:'armL',foreR:'armR',handL:'foreL',handR:'foreR',thighL:'hips',thighR:'hips',shinL:'thighL',shinR:'thighR',footL:'shinL',footR:'shinR',
+  skirtF:'hips',skirtB:'hips',skirtL:'hips',skirtR:'hips',coatF:'chest',coatB:'chest',coatL:'chest',coatR:'chest',scarf1:'neck',scarf2:'scarf1',tie:'chest'};
+const PAX_REST={hips:[0,0.92,0],spine:[0,0.10,0],chest:[0,0.20,0],neck:[0,0.20,0],head:[0,0.10,0],
+  shoulderL:[-0.06,0.15,0],shoulderR:[0.06,0.15,0],armL:[-0.20,0,0],armR:[0.20,0,0],foreL:[0,-0.24,0.012],foreR:[0,-0.24,0.012],
+  handL:[0,-0.21,0.015],handR:[0,-0.21,0.015],thighL:[-0.085,-0.02,0],thighR:[0.085,-0.02,0],shinL:[0,-0.42,0],shinR:[0,-0.42,0],
+  footL:[0,-0.42,0.012],footR:[0,-0.42,0.012],skirtF:[0,-0.02,0.10],skirtB:[0,-0.02,-0.10],skirtL:[-0.17,-0.02,0],skirtR:[0.17,-0.02,0],
+  coatF:[0,0.18,0.11],coatB:[0,0.18,-0.11],coatL:[-0.15,0.18,0],coatR:[0.15,0.18,0],scarf1:[0,0.02,0.05],scarf2:[0,-0.11,0.01],tie:[0,0.05,0.11]};
+const paxArmX=D=>D.shoulder/2+0.022;
+const paxRigMat=new THREE.MeshLambertMaterial({vertexColors:true});
+const paxCoatMat=new THREE.MeshLambertMaterial({vertexColors:true});
+const paxCoatOffMat=new THREE.MeshLambertMaterial({color:0x6b3a3f});
+const PAXGEO=new Map();              /* 見た目（バリエーション）×大人/子どものスキン形状キャッシュ */
+const PAX_COATC=[0x2b3a52,0x4a2a2a,0x3a3a42,0x6b5a3a,0x22303f,0x8a8070,0x3f3a52,0x5a3038];
+const PAX_SCARFC=[0xb03040,0x2f5a8a,0x3a6b4a,0xc9a24a,0x8a3f5f,0xd8d3c4];
+function paxRigWeight(bone,x,y,z,D){
+  if(bone==='skirt'){const wy=D.child?0.985:0.93,h=Math.max(0.1,D.skirtH);
+    let t=clamp((wy-y)/h,0,1);t=Math.pow(t,0.85);
+    const ang=Math.atan2(x,z),cf=Math.cos(ang),sf=Math.sin(ang);
+    const ws=[[PAX_BI.skirtF,Math.max(0,cf)],[PAX_BI.skirtB,Math.max(0,-cf)],[PAX_BI.skirtR,Math.max(0,sf)],[PAX_BI.skirtL,Math.max(0,-sf)]];
+    ws.sort((a,b)=>b[1]-a[1]);const out=[[PAX_BI.hips,1-t]];
+    let rest=t;for(let i=0;i<3;i++){if(ws[i][1]<=0.001)continue;out.push([ws[i][0],rest*ws[i][1]]);}
+    return out;}
+  if(bone==='coat'){const wy=1.02,h=0.58;let t=clamp((wy-y)/h,0,1);t=Math.pow(t,0.8);
+    const ang=Math.atan2(x,z),cf=Math.cos(ang),sf=Math.sin(ang);
+    const ws=[[PAX_BI.coatF,Math.max(0,cf)],[PAX_BI.coatB,Math.max(0,-cf)],[PAX_BI.coatR,Math.max(0,sf)],[PAX_BI.coatL,Math.max(0,-sf)]];
+    ws.sort((a,b)=>b[1]-a[1]);const out=[[PAX_BI.chest,1-t]];let rest=t;
+    for(let i=0;i<3;i++){if(ws[i][1]<=0.001)continue;out.push([ws[i][0],rest*ws[i][1]]);}
+    return out;}
+  return [[PAX_BI[bone]||0,1]];
+}
+function paxMergeSkin(parts,D){
+  let total=0;const geos=[];
+  for(const p of parts){const g=p.g.index?p.g.toNonIndexed():p.g.clone();g.applyMatrix4(p.m);geos.push([g,p]);total+=g.attributes.position.count;}
+  const pos=new Float32Array(total*3),nor=new Float32Array(total*3),col=new Float32Array(total*3),
+    si=new Uint16Array(total*4),sw=new Float32Array(total*4);let o=0;
+  for(const [g,p] of geos){
+    const P=g.attributes.position.array,N=g.attributes.normal?g.attributes.normal.array:null,n=g.attributes.position.count;
+    const cc=new THREE.Color(p.c);
+    for(let i=0;i<n;i++){
+      const x=P[i*3],y=P[i*3+1],z=P[i*3+2];
+      pos[(o+i)*3]=x;pos[(o+i)*3+1]=y;pos[(o+i)*3+2]=z;
+      if(N){nor[(o+i)*3]=N[i*3];nor[(o+i)*3+1]=N[i*3+1];nor[(o+i)*3+2]=N[i*3+2];}
+      col[(o+i)*3]=cc.r;col[(o+i)*3+1]=cc.g;col[(o+i)*3+2]=cc.b;
+      const w=p.bone==='skirt'||p.bone==='coat'?paxRigWeight(p.bone,x,y,z,D):[[PAX_BI[p.bone]||0,1]];
+      let k=0;for(const [bi,bw] of w){if(k>=4)break;si[(o+i)*4+k]=bi;sw[(o+i)*4+k]=bw;k++;}
+    }
+    o+=n;
+  }
+  const r=new THREE.BufferGeometry();
+  r.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  r.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+  r.setAttribute('color',new THREE.BufferAttribute(col,3));
+  r.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));
+  r.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4));
+  r.computeBoundingSphere();r.boundingSphere.radius=2.2;
+  return r;
+}
+/* 見た目ごとのスキン形状（体・上着）を作る。家の外観と同じ「バリエーション番号」で見た目が決まる */
+function paxRigGeom(vi,child){
+  const key=(child?'c':'a')+vi;const hit=PAXGEO.get(key);if(hit)return hit;
+  const D=(child?VDC:VD)[vi];
+  const body=[],coatL=[];
+  const mk=list=>(g,x,y,z,c,bone,rx,rz,ry)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx||0,ry||0,rz||0);dummy.scale.set(1,1,1);dummy.updateMatrix();list.push({g,m:dummy.matrix.clone(),c,bone});};
+  const addB=mk(body),addC=mk(coatL);
+  const style=D.style,top=D.col,skin=D.skin,hair=D.hair,legC=D.leg,ax=paxArmX(D),bare=!!D.bare;
+  /* --- 腰・胴・肩 --- */
+  addB(boxGeo(D.torso*0.92,0.26,0.20),0,0.97,0,style==='skirt'?top:legC,'hips');
+  addB(boxGeo(D.torso,0.52,0.21),0,1.16,0,top,'chest');
+  addB(boxGeo(D.shoulder,0.13,0.23),0,1.395,0,top,'chest');
+  /* バッグ（肩かけ・リュック）は胴に付ける */
+  if(D.bag===2){addB(boxGeo(0.28,0.30,0.14),0,1.18,-0.17,D.bagC,'chest');addB(boxGeo(0.05,0.34,0.05),-0.13,1.28,-0.08,D.bagC,'chest');addB(boxGeo(0.05,0.34,0.05),0.13,1.28,-0.08,D.bagC,'chest');}
+  /* --- 首・頭（顔・髪・帽子は首から上） --- */
+  addB(boxGeo(0.10,0.09,0.10),0,1.495,0,skin,'neck');
+  const S=D.headScale;
+  const hd=new THREE.SphereGeometry(0.115*S,10,8);hd.scale(1,1.12,0.95);
+  addB(hd,0,1.63,0,skin,'head');
+  const hc=new THREE.SphereGeometry(0.122*S,10,6,0,Math.PI*2,0,Math.PI/2);hc.scale(1,1.1,1);
+  addB(hc,0,1.63,0,hair,'head');
+  if(D.fringe)addB(boxGeo(0.20*S,0.034,0.05),0,1.63+0.072*S,0.082*S,hair,'head');
+  if(D.hairLong){const bh=new THREE.SphereGeometry(0.112*S,8,6);bh.scale(1,1.05,0.8);addB(bh,0,1.575,-0.045,hair,'head');}
+  if(D.tails)for(const sgn of [-1,1]){const t=new THREE.SphereGeometry(0.055,7,6);addB(t,sgn*0.125*S,1.60,-0.02,hair,'head');}
+  faceParts(D,(g,x,y,z,c,rx,rz,ry)=>addB(g,x,y,z,c,'head',rx,rz,ry));
+  if(D.av&&D.hat){if(D.hat===1){addB(new THREE.CylinderGeometry(0.135*S,0.16*S,0.05,14),0,1.735,0,0x1e3a8a,'head');}
+    else if(D.hat===2){addB(new THREE.CylinderGeometry(0.125*S,0.13*S,0.07,14),0,1.72,0,0x1e3a8a,'head');addB(boxGeo(0.26*S,0.02,0.13),0,1.70,0.10*S,0x1e3a8a,'head');}}
+  /* --- 腕：肩→肘→手首→手 --- */
+  for(const sx of [-1,1]){
+    const side=sx<0?'L':'R';
+    addB(boxGeo(0.085,0.27,0.11),sx*ax,1.245,0.004,bare?skin:top,'arm'+side);
+    addB(boxGeo(0.078,0.23,0.10),sx*ax,1.025,0.018,bare?skin:top,'fore'+side);
+    addB(boxGeo(0.075,0.115,0.09),sx*ax,0.878,0.030,skin,'hand'+side);
+  }
+  if(D.bag===1){const bx=ax+0.03;addB(boxGeo(0.10,0.24,0.20),bx,0.80,0.02,D.bagC,'handR');addB(boxGeo(0.02,0.16,0.02),bx,0.99,0.02,D.bagC,'handR');}
+  /* --- 脚：股関節→膝→足首 --- */
+  const isPants=style==='long'||style==='jeans'||style==='wide'||style==='cargo';
+  for(const sx of [-1,1]){
+    const side=sx<0?'L':'R';
+    addB(boxGeo(0.142,0.46,0.152),sx*0.085,0.675,0,isPants?legC:(style==='shorts'?legC:skin),'thigh'+side);
+    addB(boxGeo(0.122,0.44,0.136),sx*0.085,0.265,0.004,isPants?legC:skin,'shin'+side);
+    if(!isPants&&(D.child||D.av)&&(D.sock===2||D.sock===3))addB(boxGeo(0.128,0.20,0.142),sx*0.085,0.16,0.004,D.sockC,'shin'+side);
+    addB(boxGeo(0.132,0.062,0.23),sx*0.085,0.032,0.030,D.shoeC||0x2a2a2a,'foot'+side);
+  }
+  /* --- スカート（裾の4方向ボーンで揺れる） --- */
+  if(style==='skirt')skirtParts(D,(g,x,y,z,c,rx,rz,ry)=>addB(g,x,y,z,c,'skirt',rx,rz,ry));
+  /* --- 上着（コート）：胴＋裾。裾は coatF/B/L/R ボーンで揺れる --- */
+  const coatCol=PAX_COATC[vi%PAX_COATC.length],coat2=(vi%2)?0x1e2632:0x3a2b22;
+  addC(boxGeo(D.torso*1.04,0.42,0.245),0,1.215,0,coatCol,'chest');                      /* 胴（着ている間は体の上） */
+  addC(boxGeo(D.torso*1.02,0.10,0.235),0,1.415,-0.005,coat2,'chest');                   /* 肩章・襟ぐり */
+  {const wy=1.005,h=0.44;const cg=skirtGeo(D.torso*0.5+0.015,D.torso*0.52+0.055,h,wy,{curve:0.9,wave:0.02,waves:9});
+    addC(cg,0,0,0,coatCol,'coat');}                                                       /* 裾（スカート状・裾が揺れる） */
+  for(const sx of [-1,1]){const side=sx<0?'L':'R';
+    addC(boxGeo(0.10,0.30,0.13),sx*ax,1.245,0.004,coatCol,'arm'+side);                    /* 袖（腕と一緒に振れる） */
+    addC(boxGeo(0.094,0.24,0.12),sx*ax,1.025,0.018,coatCol,'fore'+side);}                 /* 前腕の袖 */
+  if(!child&&(vi%3===0))addC(boxGeo(0.26,0.09,0.19),0,1.50,0.02,0x6b3a3a,'chest');        /* ファー襟 */
+  /* --- マフラー（首の2本のボーンが揺れる。上着の上に巻いて、前へ垂らす） --- */
+  const scarfCol=PAX_SCARFC[vi%PAX_SCARFC.length];
+  addC(boxGeo(0.20,0.10,0.21),0,1.475,0.005,scarfCol,'chest');
+  addC(boxGeo(0.062,0.24,0.042),0.045,1.33,0.128,scarfCol,'scarf1');
+  addC(boxGeo(0.055,0.22,0.038),0.045,1.11,0.146,scarfCol,'scarf2');
+  /* --- ネクタイ（スーツ風の人だけ） --- */
+  if(!child&&!bare&&(vi%5===2))addC(boxGeo(0.045,0.28,0.02),0,1.19,0.132,0x8a2f3f,'tie');
+  const out={body:paxMergeSkin(body,D),coat:paxMergeSkin(coatL,D)};
+  PAXGEO.set(key,out);return out;
+}
+/* ===== リグ（1人分のボーン一式） ===== */
+const PAXRIG_POOL=[];
+let PAXRIG_LIVE=0;
+function paxRigNew(){
+  const root=new THREE.Group();root.rotation.order='YXZ';
+  const bones=[],byName={};
+  for(const n of PAX_BONE_NAMES){const b=new THREE.Bone();b.name=n;bones.push(b);byName[n]=b;}
+  for(const n of PAX_BONE_NAMES){const p=PAX_PARENT[n];if(p)byName[p].add(byName[n]);else root.add(byName[n]);}
+  for(const n of PAX_BONE_NAMES){const r=PAX_REST[n];byName[n].position.set(r[0],r[1],r[2]);}
+  root.updateMatrixWorld(true);
+  const skel=new THREE.Skeleton(bones);
+  const mesh=new THREE.SkinnedMesh(paxRigGeom(0,false).body,paxRigMat);root.add(mesh);mesh.bind(skel);
+  const coat=new THREE.SkinnedMesh(paxRigGeom(0,false).coat,paxCoatMat);root.add(coat);coat.bind(skel);
+  const held=new THREE.Mesh(boxGeo(0.20,0.13,0.30),paxCoatOffMat);held.visible=false;byName.handR.add(held);
+  const phone=new THREE.Mesh(boxGeo(0.07,0.13,0.012),new THREE.MeshLambertMaterial({color:0x1a1c20}));phone.visible=false;
+  phone.position.set(0,-0.10,0.05);phone.rotation.x=-1.15;byName.handR.add(phone);
+  const rig={root,mesh,coat,skel,bones:byName,held,phone,rest:{},vi:-1,child:false,
+    pose:'stand',poseT:0,coatMode:'off',coatT:0,walkW:0,ph:0,idleT:Math.random()*6,active:false,owner:null};
+  for(const n of PAX_BONE_NAMES){const b=byName[n];rig.rest[n]={x:b.position.x,y:b.position.y,z:b.position.z};}
+  PAXRIG_POOL.push(rig);return rig;
+}
+function paxRigLook(rig,vi,child){
+  if(rig.vi===vi&&rig.child===child&&rig.mesh.geometry)return;
+  const g=paxRigGeom(vi,child);rig.mesh.geometry=g.body;rig.coat.geometry=g.coat;
+  rig.vi=vi;rig.child=!!child;
+  const D=(child?VDC:VD)[vi];if(!D)return;
+  const ax=paxArmX(D);
+  rig.bones.armL.position.x=-(ax-0.06);rig.bones.armR.position.x=(ax-0.06);
+  rig.bones.shoulderL.position.x=-0.06;rig.bones.shoulderR.position.x=0.06;
+}
+/* 人（person）にリグを付ける／外す */
+function paxRigOn(p){
+  if(!p||!p.g||p.rig)return p&&p.rig;
+  const u=p.g.userData;if(!u||u.staff)return null;
+  let rig=null;for(const r of PAXRIG_POOL)if(!r.active){rig=r;break;}
+  if(!rig){if(PAXRIG_POOL.length>=PAXRIG_LIMIT())return null;rig=paxRigNew();}
+  rig.active=true;PAXRIG_LIVE++;
+  try{paxRigLook(rig,u.vi|0,!!u.child);}catch(e){}
+  rig.pose=u.mode==='sit'?'sit':(u.mode==='walk'?'walk':(u.mode==='strap'?'strap':'stand'));
+  rig.poseT=0;rig.ph=(p.walk||0);rig.coatMode='off';rig.coatT=0;
+  for(const n of PAX_BONE_NAMES){const b=rig.bones[n];b.rotation.set(0,0,0);b.position.set(rig.rest[n].x,rig.rest[n].y,rig.rest[n].z);}
+  p.g.add(rig.root);p.rig=rig;rig.owner=p;u.rig=rig;
+  if(u.mesh)u.mesh.visible=false;
+  if(u.legs)for(const l of u.legs)l.visible=false;
+  return rig;
+}
+function paxRigOff(p){
+  if(!p||!p.rig)return;
+  const rig=p.rig;p.rig=null;rig.active=false;rig.owner=null;PAXRIG_LIVE--;if(p.g&&p.g.userData)p.g.userData.rig=null;
+  if(rig.root.parent)rig.root.parent.remove(rig.root);
+  rig.held.visible=false;rig.phone.visible=false;
+  const u=p.g&&p.g.userData;if(u){if(u.mesh)u.mesh.visible=true;}
+}
+function PAXRIG_LIMIT(){return QMODE==='extreme'?10:(QMODE==='ultralight'?16:(QMODE==='light'?26:(LOWMEM?22:44)));}
+/* ===== ポーズとアニメーション =====
+   rig.pose（歩く・立つ・座る・つり革・スマホ・手を振る・お辞儀・指差し）を、
+   ボーンの目標角度にして毎フレームなめらかに近づける。歩行・揺れは位相で動かす。 */
+function paxRigFrame(rig,dt,opt){
+  if(!rig||!rig.active)return;
+  opt=opt||{};
+  const B=rig.bones,sp=(opt.speed==null?0:opt.speed),k=Math.min(1,dt*11);
+  const ease=(b,x,y,z)=>{b.rotation.x+=(x-b.rotation.x)*k;b.rotation.y+=(y-b.rotation.y)*k;b.rotation.z+=(z-b.rotation.z)*k;};
+  const pose=opt.pose||rig.pose;if(pose!==rig.pose){rig.pose=pose;rig.poseT=0;}
+  rig.poseT+=dt;
+  rig.idleT+=dt;
+  const walkW=rig.walkW+=(clamp(sp/1.4,0,1)-rig.walkW)*Math.min(1,dt*6);
+  rig.ph+=(opt.phase!=null?0:dt*(sp>0.05?sp*3.4:0));
+  const ph=(opt.phase!=null?opt.phase:rig.ph);
+  const sway=(opt.sway||0),lean=(opt.lean||0);
+  /* 基本（立ち） */
+  let hx=0,hy=0,hz=0,sx=0,sy=0,sz=0;      /* hips / spine */
+  let neckX=0,neckY=0,headX=0,headY=0;
+  let thLx=0,thLz=0,thRx=0,thRz=0,shLx=0,shRx=0,ftLx=0,ftRx=0;
+  let aLx=0.06,aLz=-0.06,aRx=0.06,aRz=0.06,fLx=-0.12,fRx=-0.12;
+  let skirtX=0,scarfX=0,tieX=0;
+  const breathe=Math.sin(rig.idleT*1.7)*0.012;
+  if(pose==='walk'||walkW>0.5){
+    const w=Math.max(walkW,pose==='walk'?1:0);
+    const sw=Math.sin(ph),cw=Math.cos(ph);
+    thLx=-sw*0.62*w;thRx=sw*0.62*w;
+    shLx=Math.max(0,Math.sin(ph+0.9))*0.85*w;shRx=Math.max(0,Math.sin(ph+0.9+Math.PI))*0.85*w;
+    ftLx=-Math.sin(ph+0.4)*0.25*w;ftRx=-Math.sin(ph+0.4+Math.PI)*0.25*w;
+    aLx=sw*0.55*w;aLz=-0.07;aRx=-sw*0.55*w;aRz=0.07;
+    fLx=-0.18-Math.max(0,sw)*0.35*w;fRx=-0.18-Max0(-sw)*0.35*w;
+    hy=Math.abs(Math.sin(ph))*0.035*w;hz=Math.sin(ph)*0.05*w;hx=-sw*0.05*w;
+    sy=sw*0.13*w;sx=0.03*w;
+    headY=-sw*0.05*w;
+    skirtX=Math.sin(ph*2)*0.10*w;scarfX=Math.sin(ph+1.2)*0.25*w;tieX=Math.sin(ph+0.8)*0.22*w;
+  }else if(pose==='sit'){
+    hx=0;hy=-0.13;hz=0;thLx=-1.45;thRx=-1.45;shLx=1.42;shRx=1.42;ftLx=0.10;ftRx=0.10;
+    sx=0.10;sx+=breathe*0.5;
+    aLx=-0.35;fLx=-1.05;aRx=-0.35;fRx=-1.05;aLz=-0.12;aRz=0.12;
+    const v=opt.sitV||0;
+    if(v===1){thLz=-0.22;thRz=0.30;shLx=1.5;shRx=1.25;}            /* 足を組む */
+    else if(v===2){aRx=-0.95;fRx=-1.75;neckY=-0.28;headX=0.22;neckX=0.12;} /* スマホを見る */
+    else if(v===3){neckX=0.18+Math.sin(rig.idleT*0.9)*0.09;headX=0.12+Math.sin(rig.idleT*0.9)*0.06;} /* 居眠りで首が傾く */
+    else if(v===4){neckY=Math.sin(rig.idleT*0.6)*0.5;headY=Math.sin(rig.idleT*0.6+0.4)*0.4;}      /* きょろきょろ */
+    if(opt.sitCross!=null){thLz=-0.22*opt.sitCross;thRz=0.30*opt.sitCross;}
+  }else if(pose==='strap'){
+    aRz=2.45;fRx=-0.55;aRx=-0.12;aLx=0.12;aLz=-0.10;fLx=-0.2;
+    sx=Math.sin(rig.idleT*0.7)*0.02;hy=Math.sin(rig.idleT*0.8)*0.008;
+    thLx=-0.03;thRx=0.02;
+  }else if(pose==='phone'){
+    aLx=-0.75;aLz=-0.28;fLx=-1.45;aRx=-0.75;aRz=0.28;fRx=-1.45;
+    neckX=0.26;headX=0.12;sy=0.04;
+  }else if(pose==='wave'){
+    aRz=2.5;fRx=-0.35;aRx=-0.1;const wv=Math.sin(rig.idleT*7.5);aRz+=wv*0.18;fRx+=wv*0.25;
+    headY=0.1;
+  }else if(pose==='bow'){
+    sx=0.72;sx+=breathe*0.3;neckX=0.22;hy=-0.04;aLx=0.28;aLz=-0.12;aRx=0.28;aRz=0.12;
+  }else if(pose==='point'){
+    aRz=0.55;aRx=-1.15;fRx=-0.15;neckY=0.25;headY=0.2;
+  }else if(pose==='lookout'){     /* 窓の外を見る */
+    neckY=0.85;headY=0.45;sy=0.06;sx=-0.05;
+  }else if(pose==='talk'){        /* 向き合って話す */
+    const v=Math.sin(rig.idleT*2.6);
+    aRz=0.20;aRx=-0.55+v*0.10;fRx=-1.0;aRx+=opt.talkW||0;
+    aLx=-0.10;aLz=-0.10;neckX=0.05+v*0.04;headY=v*0.08;
+  }else{ /* stand */
+    sx=breathe;sx+=0.02;aLz=-0.08;aRz=0.08;
+    if(opt.idleV===1){neckY=Math.sin(rig.idleT*0.45)*0.45;headY=Math.sin(rig.idleT*0.45+0.3)*0.35;}  /* 周りを見る */
+    else if(opt.idleV===2){neckX=0.16+Math.sin(rig.idleT*1.1)*0.05;}                                     /* 首をかしげる */
+    else if(opt.idleV===3){aRz=2.35;fRx=-0.5;}                                                          /* 腕組み/つり革の手 */
+  }
+  if(opt.coat==='hold'&&pose!=='walk'&&pose!=='sit'){aLx=-0.55;fLx=-1.15;aLz=-0.16;aRx=-0.55;fRx=-1.15;aRz=0.16;}
+  /* 車両の揺れ・加減速（つり革・腰・膝で吸収する） */
+  const swy=clamp(sway,-1,1);
+  hz+=swy*0.10;hz+=lean*0.10;sx-=swy*0.12;sy+=lean*0.10;
+  thLz+=swy*0.06;thRz+=swy*0.06;
+  if(pose==='strap'){aRz+=swy*0.12;fRx+=Math.sin(rig.idleT*1.6)*0.05;thLx+=swy*0.10;thRx+=swy*0.10;}
+  if(pose==='sit'){thLz+=swy*0.03;thRz+=swy*0.03;sx-=swy*0.04;}
+  /* 首・頭（話しかけられた方を見る・会話中の視線） */
+  if(opt.turn!=null)neckY+=clamp(opt.turn,-1.2,1.2);
+  if(opt.look!=null)headX+=clamp(opt.look,-0.6,0.6);
+  /* 関節へ反映（なめらかに） */
+  ease(B.hips,hx,hy,hz);B.hips.position.y=rig.rest.hips.y+hy;
+  ease(B.spine,sx,sy,sz);
+  ease(B.chest,breathe*0.6,0,0);
+  ease(B.neck,neckX,neckY,0);
+  ease(B.head,headX,headY,0);
+  ease(B.thighL,thLx,0,thLz);ease(B.thighR,thRx,0,thRz);
+  ease(B.shinL,shLx,0,0);ease(B.shinR,shRx,0,0);
+  ease(B.footL,ftLx,0,0);ease(B.footR,ftRx,0,0);
+  ease(B.armL,aLx,0,aLz);ease(B.armR,aRx,0,aRz);
+  ease(B.foreL,fLx,0,0);ease(B.foreR,fRx,0,0);
+  ease(B.handL,0,0,0);ease(B.handR,0,0,0);
+  /* 服：裾・マフラー・ネクタイが動きに合わせて揺れる（歩行＋車両の揺れ＋風） */
+  const wind=opt.wind||0,spd=clamp(sp/1.6,0,1);
+  const wob=Math.sin(rig.idleT*1.9)*0.03;
+  ease(B.skirtF,-0.06-spd*0.32-skirtX+wob+wind*0.24,0,swy*0.10);
+  ease(B.skirtB,0.04+spd*0.22+skirtX*0.8+wob*0.6+wind*0.30,0,swy*0.10);
+  ease(B.skirtL,-0.02-spd*0.10+wob,0,-spd*0.16+swy*0.16);
+  ease(B.skirtR,-0.02-spd*0.10+wob,0,spd*0.16+swy*0.16);
+  ease(B.coatF,-0.05-spd*0.30+wob*1.2+wind*0.26,0,swy*0.12);
+  ease(B.coatB,0.05+spd*0.26+wob+wind*0.30,0,swy*0.12);
+  ease(B.coatL,-0.02-spd*0.12,0,-spd*0.16+swy*0.14);
+  ease(B.coatR,-0.02-spd*0.12,0,spd*0.16+swy*0.14);
+  ease(B.scarf1,0.10+scarfX*0.9+wind*0.5,0,Math.sin(rig.idleT*2.3)*0.06+swy*0.12);
+  ease(B.scarf2,0.14+Math.sin(rig.idleT*2.3+0.8)*0.18+wind*0.8+spd*0.3,0,Math.sin(rig.idleT*1.7)*0.10);
+  ease(B.tie,0.05+tieX*0.8+wind*0.4,0,swy*0.10);
+  /* 上着の状態（着る／手に持つ／脱ぐ） */
+  const cm=opt.coat||rig.coatMode;
+  if(cm!==rig.coatMode){rig.coatMode=cm;rig.coatT=0.9;}
+  if(rig.coatT>0)rig.coatT=Math.max(0,rig.coatT-dt);
+  rig.coat.visible=rig.coatMode==='wear';
+  rig.held.visible=rig.coatMode==='hold';
+  if(rig.coatMode==='hold'){rig.held.rotation.set(0.55,0,0.15);}
+  rig.phone.visible=opt.phone!=null?!!opt.phone:(pose==='phone');
+  if(rig.coatT>0.03){ /* 着脱の途中：腕を下ろして服を持つ動き */
+    const f=rig.coatT/0.9,add=Math.sin(f*Math.PI)*0.5;
+    rig.bones.armL.rotation.x-=add*0.9;rig.bones.armR.rotation.x-=add*0.9;
+    rig.bones.foreL.rotation.x-=add*0.8;rig.bones.foreR.rotation.x-=add*0.8;
+  }
+}
+function Max0(v){return v>0?v:0;}
+
+/* ===== 多関節乗客のLOD（近くの人だけリグで描く）と毎フレームの関節アニメーション ===== */
+const PAXRIG_SWAY={lat:0,v:0,acc:0,t:0};
+let PAXRIG_SCAN=0;const PAXRIG_DBG={sal:0,intp:0,cars:0,cand:0,made:0,err:''};
+function paxRigWorldPos(p){try{const v=p.g.position.clone();return p.g.parent?p.g.parent.localToWorld(v):v;}catch(e){return null;}}
+function paxRigSetCoat(p,mode){if(!p)return;if(!p.coatMode)p.coatMode='off';p.coatMode=mode;if(p.rig)p.rig.coatT=0.9;}
+function paxRigPoseOf(p){
+  if(p.poseOverride&&p.poseOverride.t>0)return p.poseOverride.name;
+  if(p.talkMode)return 'talk';
+  if(p.kind==='sit'||(p.g&&p.g.userData&&p.g.userData.mode==='sit'))return 'sit';
+  if(p.path&&p.path.length)return 'walk';
+  if(p.g&&p.g.userData&&p.g.userData.mode==='strap')return 'strap';
+  if(p.phone)return 'phone';
+  return 'stand';
+}
+function updPaxRigs(dt){
+  if(G.phase!=='play')return;
+  PAXRIG_SCAN+=dt;if(PAXRIG_SCAN<0.32)return;PAXRIG_SCAN=0;
+  const cw=camera.getWorldPosition(new THREE.Vector3());
+  const limit=PAXRIG_LIMIT();
+  /* 1) いまリグで描いている人が遠ざかったら外す */
+  for(const r of PAXRIG_POOL){if(!r.active)continue;const p=r.owner;if(!p||!p.g||!p.g.visible){paxRigOff(p);continue;}
+    const wp=paxRigWorldPos(p);if(!wp){continue;}
+    const d=wp.distanceTo(cw);if(d>26||PAXRIG_LIVE>limit){paxRigOff(p);if(p.rigKeep){p.rigKeep=false;if(typeof pbAdd==='function'&&p.pbH)pbAdd(p);}}}
+  /* 2) 近くにいるホーム・駅構内の乗客をリグにする（近い順） */
+  const cand=[];
+  for(const p of active){if(!p.g||!p.g.visible||p.rig)continue;if(p.st<0)continue;
+    const d=p.g.position.distanceTo(cw);if(d<17)cand.push([d,p]);}
+  cand.sort((a,b)=>a[0]-b[0]);
+  for(const [d,p] of cand){if(PAXRIG_LIVE>=limit)break;paxRigOn(p);}
+  /* 2b) 運転台の後ろの客室（振り返ると見える）の乗客もリグにする */
+  try{PAXRIG_DBG.sal=(typeof SAL!=='undefined'&&SAL.people)?SAL.people.length:-1;}catch(e){PAXRIG_DBG.err+=String(e).slice(0,40);}
+  try{if(typeof SAL!=='undefined'&&SAL.people)for(const q of SAL.people){
+    if(!q||!q.used||!q.g||q.rig)continue;const d=q.g.getWorldPosition(new THREE.Vector3()).distanceTo(cw);
+    if(d<14){paxRigOn(q);q.rigKeep=true;if(q.rig)q.rig.owner=q;}}}catch(e){}
+  /* 3) 車内：カメラが乗っている車両の乗客をリグにする（座り・つり革・スマホ・歩行） */
+  const cars=[];
+  try{if(RIDE&&RIDE.a&&RIDE.a.tr&&RIDE.a.tr.cars)for(const c of RIDE.a.tr.cars)if(c)cars.push(c);}catch(e){}
+  try{if(!PAX&&typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars)for(const c of ownTrain.cars)if(c)cars.push(c);}catch(e){}
+  PAXRIG_DBG.cars=cars.length;
+  try{PAXRIG_DBG.intp=(typeof INTP!=='undefined')?INTP.filter(q=>q.used).length:-1;}catch(e){}
+  if(!cars.length)return;
+  const cwp=new THREE.Vector3();
+  for(const car of cars){
+    car.getWorldPosition(cwp);const cd=cwp.distanceTo(cw);
+    if(cd>24){continue;}
+    let n=0;
+    for(const q of INTP){if(!q.used||q.rig||n>=16)continue;
+      if(q.pbH!==car&&q.g.parent!==car)continue;
+      const wp=q.g.parent?q.g.parent.localToWorld(q.g.position.clone()):car.localToWorld(q.g.position.clone());
+      if(wp.distanceTo(cw)>13)continue;
+      PAXRIG_DBG.cand++;
+      if(q.pb)pbRemove(q,true);
+      q.rigKeep=true;paxRigOn(q);
+      if(q.rig)PAXRIG_DBG.made++;
+      if(q.rig){q.rig.owner=q;q.coatMode=q.coatMode||((q.g.userData.vi%3===0)?'wear':'off');}
+      n++;
+    }
+  }
+}
+/* 車両の揺れ（横G・加減速）をリグに渡す */
+function paxRigSway(){
+  const t=performance.now()/1000;
+  let sway=Math.sin(t*1.9)*0.05,lean=0;
+  try{if(typeof G!=='undefined'&&G){lean+=clamp((G.notch*0.05),-0.4,0.4);}}catch(e){}
+  try{if(PAX&&RIDE&&RIDE.a){sway+=clamp((RIDE.a.v||0)*0.002,-0.2,0.2);}}catch(e){}
+  return {sway,lean};
+}
+function updPaxRigAnim(dt){
+  if(G.phase!=='play')return;
+  const sw=paxRigSway();
+  const t=performance.now()/1000;
+  for(const r of PAXRIG_POOL){
+    if(!r.active)continue;
+    const p=r.owner;if(!p)continue;
+    if(p.poseOverride&&p.poseOverride.t>0)p.poseOverride.t-=dt;
+    let pose=paxRigPoseOf(p);
+    if(p.cmdPose&&p.cmdPose.t>0){pose=p.cmdPose.name;p.cmdPose.t-=dt;}
+    const inCar=!!p.pbH||(p.g&&p.g.parent&&p.g.parent.userData&&p.g.parent.userData.cabF!==undefined);
+    const moving=!!(p.path&&p.path.length);
+    const opt={pose,speed:moving?1.25:0,sway:inCar?sw.sway:sw.sway*0.35,lean:inCar?sw.lean:0,
+      wind:(typeof WINDOW_WEATHER_WIND==='function'?WINDOW_WEATHER_WIND():0),
+      sitV:p.sitV|0,idleV:(p.idleV|0),phone:!!p.phone,coat:p.coatMode||'off'};
+    if(p.facing!=null)opt.turn=clamp(p.facing,-1,1)*0.9;
+    if(p.kind==='sit'||(p.g&&p.g.userData&&p.g.userData.mode==='sit'))opt.speed=0;
+    paxRigFrame(r,dt,opt);
+    if(moving){r.ph+=dt*1.25*3.4;}
+    if(p.coatMode==='hold'&&r.held)r.held.rotation.set(0.5,0,0.2);
+  }
+}
+try{window.__PAXDBG={
+  get live(){return PAXRIG_LIVE;},get pool(){return PAXRIG_POOL.length;},get act(){return active.length;},
+  rigs:()=>PAXRIG_POOL.filter(r=>r.active).map(r=>({vi:r.vi,child:r.child,pose:r.pose,coat:r.coatMode,owner:r.owner&&r.owner.kind})),
+  nearest:(n)=>{const cw=camera.getWorldPosition(new THREE.Vector3());return active.filter(p=>p.g&&p.g.visible&&p.st>=0).map(p=>[p.g.position.distanceTo(cw),p]).sort((a,b)=>a[0]-b[0]).slice(0,n||5).map(([d,p])=>({d:+d.toFixed(2),kind:p.kind,st:p.st,vi:p.g.userData.vi,rig:!!p.rig,pose:p.rig?p.rig.pose:null,coat:p.coatMode,o:+p.o.toFixed(2),s:+p.s.toFixed(1)}));},
+  forceRig:(n)=>{const cw=camera.getWorldPosition(new THREE.Vector3());const l=active.filter(p=>p.g&&p.g.visible&&p.st>=0).map(p=>[p.g.position.distanceTo(cw),p]).sort((a,b)=>a[0]-b[0]).slice(0,n||10);for(const [d,p] of l)paxRigOn(p);return l.map(x=>x[1].g.userData.vi);},
+  setCoat:(vi,mode)=>{for(const p of active)if(p.g.userData.vi===vi&&p.rig)paxRigSetCoat(p,mode);},
+  setPose:(vi,pose)=>{for(const p of active)if(p.g.userData.vi===vi&&p.rig)p.cmdPose={name:pose,t:6};},
+  testPose:(pose)=>{const cw=camera.getWorldPosition(new THREE.Vector3());const l=active.filter(p=>p.g&&p.g.visible&&p.st>=0&&p.rig).map(p=>[p.g.position.distanceTo(cw),p]).sort((a,b)=>a[0]-b[0]);if(!l.length)return 'none';l[0][1].cmdPose={name:pose,t:9};return l[0][1].g.userData.vi;},
+  frames:()=>PAXRIG_POOL.filter(r=>r.active).slice(0,3).map(r=>({pose:r.pose,ph:+r.ph.toFixed(2),armL:+r.bones.armL.rotation.x.toFixed(2),thighL:+r.bones.thighL.rotation.x.toFixed(2),skirtF:+r.bones.skirtF.rotation.x.toFixed(2)})),
+  demoAt:(vi,pose,coat,child,dist)=>{const cp=camera.getWorldPosition(new THREE.Vector3());
+    const q=camera.getWorldQuaternion(new THREE.Quaternion());
+    const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q);
+    const pos=cp.clone().add(fwd.multiplyScalar(dist||2.6));pos.y=cp.y-1.60;
+    const p=getPerson(child?'child':'adult');setPersonLook(p.g,vi|0,!!child,1.0);
+    p.st=(W.st?W.st.i:0);p.kind='demo';p.flow='';p.trackO=-99;p.path=[];p.end=null;p.speed=0;p.demo=true;
+    p.s=W.s;p.o=W.o;p.face=0;p.idleV=0;p.sitV=0;p.phone=(pose==='phone');p.coatMode=coat||'off';
+    p.cmdPose={name:pose||'stand',t:1e9};p._worldLock=pos;
+    p.yaw=Math.atan2(cp.x-pos.x,cp.z-pos.z);
+    paxRigOn(p);if(p.rig)p.rig.owner=p;
+    return {vi:p.g.userData.vi,pose:p.rig?p.rig.pose:null};},
+  dbg:()=>PAXRIG_DBG,
+  obst:()=>({stations:STATIONS.filter(st=>st.obst&&st.obst.length).length,near:(W&&W.st&&W.st.obst)?W.st.obst.length:0}),
+  obstHit:()=>{let n=0,worst=null;for(const p of active){if(!p.g||!p.g.visible||p.st<0)continue;const st=STATIONS[p.st];if(!st||!st.obst)continue;
+    for(const q of st.obst){const dS=Math.abs(sdiff(p.s,q.s))-q.hs,dO=Math.abs(p.o-q.o)-q.ho;if(dS<0.05&&dO<0.05){n++;if(!worst)worst={vi:p.g.userData.vi,kind:p.kind,s:+p.s.toFixed(1),o:+p.o.toFixed(2)};break;}}}
+    return {n,worst};},
+  nm:()=>{const out=[];try{scene.traverse(o=>{if(!o.isMesh&&!o.isSkinnedMesh)return;const m=o.matrixWorld.elements;let bad=false;for(const v of m)if(!isFinite(v))bad=true;if(bad)out.push(o.type+'/'+(o.geometry&&o.geometry.type)+'/'+(o.name||''));});}catch(e){return [String(e)];}return out.slice(0,8);},
+  hide:(on)=>{for(const r of PAXRIG_POOL)if(r.active)r.root.visible=!on;return true;},
+  cam:()=>{const c=camera.getWorldPosition(new THREE.Vector3());return {x:+c.x.toFixed(2),y:+c.y.toFixed(2),z:+c.z.toFixed(2),s:+W.s.toFixed(1),o:+W.o.toFixed(2),st:W.st?W.st.i:-1,area:W.area,yaw:+W.yaw.toFixed(2)};},
+  spot:(ds)=>{const st=W.st||STATIONS[0];const k=(typeof fkey==='function')?fkey():'A';const r=platRange(st,k)||[1.72,7];const lo=Math.min(r[0],r[1]),hi=Math.max(r[0],r[1]);
+    W.s=mod(st.s+((ds==null)?-40:ds),L);W.o=(lo+hi)/2;W.st=st;
+    const t=P(W.s)[2];const fx=Math.cos(t),fz=Math.sin(t);
+    W.yaw=Math.atan2(-fx,-fz);W.pitch=-0.06;return {s:+W.s.toFixed(1),o:+W.o.toFixed(2),k};},
+  demo:(vi,pose,coat,child,sOff,oOff)=>{const st=W.st||STATIONS[0];
+    const p=getPerson(child?'child':'adult');setPersonLook(p.g,vi|0,!!child,1.0);
+    p.st=st.i;p.kind='demo';p.flow='';p.trackO=-99;p.path=[];p.end=null;p.speed=0;p.demo=true;
+    p.s=mod(W.s-2.4+(sOff||0),L);p.o=W.o+(oOff||0);p.face=0;p.idleV=0;p.sitV=0;p.phone=(pose==='phone');p.coatMode=coat||'off';
+    p.cmdPose={name:pose||'stand',t:1e9};
+    const cp=camera.getWorldPosition(new THREE.Vector3());
+    p._worldLock=null;
+    const pp=offs(p.s,p.o,PH);
+    p.yaw=Math.atan2(cp.x-pp.x,cp.z-pp.z);
+    W.yaw=Math.atan2(-(pp.x-cp.x),-(pp.z-cp.z));W.pitch=-0.06;
+    paxRigOn(p);if(p.rig){p.rig.owner=p;}
+    return {vi:p.g.userData.vi,pose:p.rig?p.rig.pose:null};},
+  demoSet:(pose,coat)=>{for(const p of active)if(p.demo){if(pose)p.cmdPose={name:pose,t:1e9};if(coat)paxRigSetCoat(p,coat);return true;}return false;},
+  demoClear:()=>{for(const p of active.slice())if(p.demo)freePerson(p);return true;},
+  portrait:(dist,vi)=>{const cw=camera.getWorldPosition(new THREE.Vector3());
+    let cand=active.filter(p=>p.g&&p.g.visible&&p.rig&&p.kind!=='alight'&&((p.kind==='wait'||p.kind==='idle')||!(p.path&&p.path.length)));
+    if(vi!=null)cand=cand.filter(p=>p.g.userData.vi===vi);
+    cand.sort((a,b)=>a.g.position.distanceTo(cw)-b.g.position.distanceTo(cw));
+    const p=cand[0];if(!p)return 'none';
+    dist=dist||2.6;W.s=mod(p.s+dist,L);W.o=p.o+0.15;W.st=STATIONS[p.st];W.area='plat';
+    const tgt=p.g.position.clone(),camPos=offs(W.s,W.o,PH+1.62);
+    W.yaw=Math.atan2(-(tgt.x-camPos.x),-(tgt.z-camPos.z));W.pitch=-0.10;
+    return {vi:p.g.userData.vi,pose:p.rig.pose,kind:p.kind,coat:p.coatMode,d:dist};},
+  pose:(name,sec)=>{const cw=camera.getWorldPosition(new THREE.Vector3());
+    const l=active.filter(p=>p.g&&p.g.visible&&p.rig).map(p=>[p.g.position.distanceTo(cw),p]).sort((a,b)=>a[0]-b[0]);
+    if(!l.length)return 'none';l[0][1].cmdPose={name,t:sec||9};return l[0][1].g.userData.vi;},
+  coat:(mode)=>{const cw=camera.getWorldPosition(new THREE.Vector3());
+    const l=active.filter(p=>p.g&&p.g.visible&&p.rig).map(p=>[p.g.position.distanceTo(cw),p]).sort((a,b)=>a[0]-b[0]);
+    if(!l.length)return 'none';paxRigSetCoat(l[0][1],mode);return l[0][1].coatMode;}
+};}catch(e){}
+function WINDOW_WEATHER_WIND(){try{return (typeof WX!=='undefined'&&WX&&WX.rain)?0.35:0.08;}catch(e){return 0.06;}}
+
+/* ================= v20261216j：乗客の回避AI（ステアリング） =================
+   ホーム上・車内の乗客が、他の乗客・プレイヤー・柱・ベンチ・自販機・ゴミ箱・SOS箱・
+   閉まっているホームドアを避けて歩く。前方に人がいれば減速して道をゆずる。
+   障害物は駅ごとに st.obst へ登録する（ホーム什器を置くときに一緒に記録）。 */
+function addObst(st,s,o,hs,ho){
+  if(!st||st.s==null)return;if(Math.abs(sdiff(s,st.s))>260)return;
+  st.obst=st.obst||[];if(st.obst.length>260)return;
+  for(const q of st.obst)if(Math.abs(sdiff(q.s,s))<0.22&&Math.abs(q.o-o)<0.22)return;
+  st.obst.push({s:mod(s,L),o,hs,ho});
+}
+/* 個人スペース・障害物・ドア前を避ける向きを返す（(s,o)面の単位ベクトル） */
+function paxAvoidDir(p,st,ux,uy){
+  const R_OB=2.6,R_PP=1.9;
+  let ax=0,ay=0,slow=1;
+  /* 障害物 */
+  if(st.obst)for(const q of st.obst){
+    const dS=sdiff(p.s,q.s),dO=q.o-p.o;if(Math.abs(dS)>R_OB+2||Math.abs(dO)>R_OB+2)continue;
+    const ds=Math.abs(dS)-q.hs,doo=Math.abs(dO)-q.ho;if(ds>R_OB||doo>R_OB)continue;
+    const d=Math.hypot(Math.max(0,ds),Math.max(0,doo));const w=1-d/R_OB;if(w<=0)continue;
+    const dot=dS*ux+dO*uy;if(dot<-0.2*Math.max(0.6,d))continue;
+    /* 障害物の横へ回り込む（線路方向 or 直角方向のうち近い側） */
+    const px=-uy,py=ux,side=(dS*px+dO*py)>=0?-1:1;
+    const k=w*w*1.5;
+    ax+=px*side*k;ay+=py*side*k;
+    if(d<0.9&&dot>0)slow=Math.min(slow,0.45);
+  }
+  /* 他の乗客（同じ駅・同じ車両）とのパーソナルスペース */
+  const here=Math.floor(p.s/_CP_CELL),hre=Math.floor(p.o/_CP_CELL),base=(p.st+1)*262144;
+  for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+    const cell=CPG.get((base+here+a)*2048+(hre+b+1024));if(!cell)continue;
+    for(const q of cell){
+      if(q===p||!q.g.visible)continue;
+      const dS=sdiff(q.s,p.s),dO=q.o-p.o,d2=dS*dS+dO*dO;if(d2>R_PP*R_PP||d2<1e-6)continue;
+      const d=Math.sqrt(d2),w=1-d/R_PP;if(w<=0)continue;
+      const dot=(dS*ux+dO*uy)/d;
+      if(dot<-0.1)continue;                                  /* 後ろの人は気にしない */
+      const px=-uy,py=ux,side=(dS*px+dO*py)>=0?-1:1;
+      const k=w*w*1.35*(0.4+0.6*Math.max(0,dot));
+      ax+=px*side*k;ay+=py*side*k;
+      if(dot>0.55&&d<1.25)slow=Math.min(slow,0.25+0.45*d);     /* 前の人にゆずる */
+    }
+  }
+  /* プレイヤー（歩行中・乗客モード）も避ける */
+  try{if(W.st&&W.st===st&&Math.hypot(sdiff(W.s,p.s),W.o-p.o)<2.0){
+    const dS=sdiff(W.s,p.s),dO=W.o-p.o,d=Math.hypot(dS,dO)||1;
+    const dot=(dS*ux+dO*uy)/d;
+    if(dot>-0.1){const px=-uy,py=ux,side=(dS*px+dO*py)>=0?-1:1,k=(1-d/2.0)*1.2;ax+=px*side*k;ay+=py*side*k;if(dot>0.6&&d<1.2)slow=Math.min(slow,0.6);}
+  }}catch(e){}
+  let vx=ux+ax,vy=uy+ay;const l=Math.hypot(vx,vy);
+  if(l<1e-4)return {x:ux,y:uy,m:slow};
+  vx/=l;vy/=l;
+  /* 大きくそれて戻れなくならないよう、向きは最大55度まで */
+  const ang=Math.acos(clamp(vx*ux+vy*uy,-1,1));if(ang>0.96){const t=0.96/ang;vx=ux+(vx-ux)*t;vy=uy+(vy-uy)*t;const l2=Math.hypot(vx,vy)||1;vx/=l2;vy/=l2;}
+  return {x:vx,y:vy,m:slow};
+}
+/* 車内（車両ローカル x,z）の回避：座席・手すり・他の乗客 */
+function carAvoidDir(p,car,ux,uz,seats){
+  let ax=0,az=0,slow=1;
+  if(seats)for(const s of seats){
+    const dx=s.x-p.g.position.x,dz=s.z-p.g.position.z;if(Math.abs(dx)>1.4||Math.abs(dz)>1.4)continue;
+    const dd=Math.hypot(dx,dz);if(dd<0.15)continue;
+    const dot=(dx*ux+dz*uz)/dd;if(dot<0.1)continue;
+    if(dd<0.9){const px=-uz,pz=ux,side=(dx*px+dz*pz)>=0?-1:1,w=1-dd/0.9;ax+=px*side*w*w*1.4;az+=pz*side*w*w*1.4;
+      if(dd<0.6)slow=Math.min(slow,0.5);}
+  }
+  try{const g=p.g,par=g.parent;if(par&&par.isObject3D)for(const ch of par.children){
+    if(ch===g||!ch.visible||!ch.userData||!ch.userData.mesh)continue;
+    const dx=ch.position.x-g.position.x,dz=ch.position.z-g.position.z;const dd=Math.hypot(dx,dz);
+    if(dd>1.5||dd<0.05)continue;
+    const dot=(dx*ux+dz*uz)/dd;if(dot<0)continue;
+    const px=-uz,pz=ux,side=(dx*px+dz*pz)>=0?-1:1,w=1-dd/1.5;
+    ax+=px*side*w*w*1.2;az+=pz*side*w*w*1.2;
+    if(dot>0.6&&dd<0.9)slow=Math.min(slow,0.35);
+  }}catch(e){}
+  let vx=ux+ax,vz=uz+az;const l=Math.hypot(vx,vz);
+  if(l<1e-4)return {x:ux,z:uz,m:slow};
+  return {x:vx/l,z:vz/l,m:slow};
+}
+function setPaxPose(p,name,sec){
+  if(!p)return false;p.cmdPose={name:name||'stand',t:sec||6};
+  if(p.rig)try{p.rig.pose=name||'stand';}catch(e){}
+  return true;
+}
+function PAX_BENCH_OF(st,p){
+  if(!st||!st.benches||!st.benches.length)return null;
+  let best=null,bd=60;
+  for(const b of st.benches){const d=Math.hypot(sdiff(b.s,p.s),b.o-p.o);if(d<bd){bd=d;best=b;}}
+  return best;
+}
+/* ===== 第4弾から呼べる移動API ===== */
+function paxTarget(p){
+  if(!p)return null;
+  const h=PAXPLAYER();
+  if(h)return h;
+  return null;
+}
+function PAXPLAYER(){
+  try{
+    if(typeof RIDE!=='undefined'&&RIDE&&RIDE.a&&RIDE.lx!=null){const car=RIDE.a.tr&&RIDE.a.tr.cars?RIDE.a.tr.cars[RIDE.k]:null;if(car){const v=new THREE.Vector3(RIDE.lx,1.16,RIDE.lz);return car.localToWorld(v);}}
+    if(W&&W.st)return offs(W.s,W.o,PH);
+  }catch(e){}
+  return null;
+}
+function movePaxTo(p,target){
+  if(!p||!p.g)return false;
+  if(!target)return false;
+  if(target.st!=null&&STATIONS[target.st]&&target.s!=null){
+    p.st=target.st;p.path=[[target.s,target.o==null?p.o:target.o]];
+    p.kind='move';p.end=null;p.speed=target.speed||1.35;p.hidden=false;p.g.visible=true;
+    return true;}
+  /* 世界座標で指定されたときは、いちばん近い駅の (s,o) に直す */
+  let best=null,bd=1e9;
+  for(const st of STATIONS){const d=Math.abs(sdiff(st.s,p.s));if(d<bd){bd=d;best=st;}}
+  if(!best)return false;
+  const t=P(p.s)[2],dx=target.x-offs(p.s,p.o,0).x,dz=target.z-offs(p.s,p.o,0).z;
+  const ds=dx*Math.cos(t)+dz*Math.sin(t),dO=-dx*Math.sin(t)+dz*Math.cos(t);
+  p.path=[[mod(p.s+ds,L),p.o+dO]];p.kind='move';p.end=null;p.speed=1.35;return true;
+}
+function followPlayer(p){
+  if(!p)return false;p.follow=true;p.kind='follow';p.path=[];p.end=null;return true;
+}
+function goSeat(p){
+  if(!p||!p.g)return false;
+  const car=p.g.parent;
+  if(car&&car.userData&&car.userData.cabF!==undefined){ /* 車内：いちばん近い空席へ */
+    const a=PAX_TRAIN_OF(car);if(!a)return false;
+    const k=a.tr.cars.indexOf(car);if(k<0)return false;
+    const sl=carSlots(a,k),SE=seatsOf(a,k);
+    let bi=-1,bd=1e9;sl.seat.forEach((q,i)=>{if(q)return;const d=Math.abs(SE[i].z-p.g.position.z);if(d<bd){bd=d;bi=i;}});
+    if(bi<0)return false;
+    const st=SE[bi];sl.seat[bi]=p;p.sit=st;
+    const sb=sl.stand.indexOf(p);if(sb>=0)sl.stand.splice(sb,1);
+    p.path=[[p.g.position.x*0.45,p.g.position.z],[st.x*0.5,st.z],[st.x,st.z]];
+    if(!INTW.includes(p))INTW.push(p);return true;}
+  /* ホーム：いちばん近いベンチに座る */
+  const st=p.st>=0?STATIONS[p.st]:null;const b=PAX_BENCH_OF(st,p);
+  if(!b)return false;
+  p.benchSit=null;p.benchWait=b;p.path=[[b.s,b.o]];p.kind='move';p.end='bench';p.speed=1.25;return true;
+}
+function PAX_TRAIN_OF(car){
+  try{
+    if(typeof RIDE!=='undefined'&&RIDE&&RIDE.a&&RIDE.a.tr&&RIDE.a.tr.cars&&RIDE.a.tr.cars.indexOf(car)>=0)return RIDE.a;
+    if(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars&&ownTrain.cars.indexOf(car)>=0)return (typeof OWNAI!=='undefined'&&OWNAI)?OWNAI:null;
+    for(const a of OT)if(a.tr&&a.tr.cars&&a.tr.cars.indexOf(car)>=0)return a;
+  }catch(e){}
+  return null;
+}
+function paxStandUp(p){
+  if(!p||!p.g)return false;const car=p.g.parent;
+  if(car&&car.userData&&car.userData.cabF!==undefined){
+    const a=PAX_TRAIN_OF(car);if(a){const k=a.tr.cars.indexOf(car),sl=carSlots(a,k);
+      sl.seat.forEach((q,i)=>{if(q===p){sl.seat[i]=null;}});if(!sl.stand.includes(p))sl.stand.push(p);}
+    p.sit=null;p.path=[];personPose(p.g,'stand');return true;}
+  return false;
+}
+function moveCar(p,k2){
+  if(!p||!p.g)return false;const car=p.g.parent;const a=PAX_TRAIN_OF(car);if(!a||!a.tr||!a.tr.cars[k2])return false;
+  const k=a.tr.cars.indexOf(car),sl=carSlots(a,k),tgt=a.tr.cars[k2];
+  /* 貫通路の近くまで歩いてから、隣の車両の同じ位置へ移す */
+  const sl2=carSlots(a,k2);
+  p.path=[];p.sit=null;
+  sl.seat.forEach((q,i)=>{if(q===p)sl.seat[i]=null;});
+  const si=sl.stand.indexOf(p);if(si>=0)sl.stand.splice(si,1);
+  if(sl.strap)p.strapI!=null&&(sl.strap[p.strapI]=null);
+  a.tr.cars[k2].add(p.g);p.g.position.set(clamp(p.g.position.x,-1.05,1.05),1.16,clamp(p.g.position.z,-8,8));
+  sl2.stand.push(p);p.standYaw=rand(0,Math.PI*2);personPose(p.g,'stand');
+  if(!INTW.includes(p))INTW.push(p);
+  return true;
+}
+/* ================= v20261216j：乗客同士の音声会話・プレイヤーとのAIテキスト会話（第4弾） =================
+   ・乗客30人分の固有ボイス（assets/audio/pax/）を割り当て、近くの乗客同士が向き合って
+     掛け合い（問いかけ→返答・相槌）や独り言を、3D位置音声＋吹き出しで話す。
+     乗客同士の会話は声が出る。プレイヤーとの会話はテキストだけ（声は鳴らさない）。
+   ・プレイヤーは全モードで近くの乗客とテキスト会話できる。返答は無料のテキストAI
+     （Pollinations／設定で入れたGemini APIキー）が年齢・性格・状況に合わせて生成し、
+     失敗したときだけローカルの文脈応答にフォールバックする。
+   ・プレイヤーの指示（来て・座って・上着脱いで…）は日本語コマンド解析で必ず実行する。 */
+const PAXV={ready:false,loading:false,chars:[],byId:{},conv:[],amp:new Map(),rot:0,voiceOf:new WeakMap()};
+function paxVoiceLoad(){
+  if(PAXV.ready||PAXV.loading)return;PAXV.loading=true;
+  try{fetch('assets/audio/pax/manifest.json',{cache:'force-cache'}).then(r=>r.json()).then(d=>{
+    PAXV.chars=(d.characters||[]).map(c=>({id:c.id,age:c.age|0,ageGroup:c.ageGroup||'',gender:c.gender||'',persona:c.personality||'',voice:c.voice||'',lines:{}}));
+    for(const c of PAXV.chars){const src=(d.characters||[]).find(x=>x.id===c.id);for(const l of (src&&src.lines)||[])c.lines[l.category]=c.lines[l.category]||[],c.lines[l.category].push(l);
+      for(const l of (src&&src.lines)||[])(c.byLine=c.byLine||{})[l.id]=l;PAXV.byId[c.id]=c;}
+    PAXV.conv=d.conversations||[];PAXV.basePath=d.basePath||'assets/audio/pax/';PAXV.ready=true;
+  }).catch(()=>{PAXV.loading=false;});}catch(e){PAXV.loading=false;}
+}
+function paxVoiceOf(p){
+  if(!p)return null;
+  if(p.voiceId&&PAXV.byId[p.voiceId])return PAXV.byId[p.voiceId];
+  if(!PAXV.ready||!PAXV.chars.length)return null;
+  const c=PAXV.chars[(PAXV.rot++)%PAXV.chars.length];p.voiceId=c.id;return c;
+}
+function paxVoiceSet(p,id){if(p&&PAXV.byId[id])p.voiceId=id;return p&&p.voiceId;}
+/* 音声バッファ（初回だけdecode。以後は使い回す） */
+function paxBuf(url){
+  if(PAXV.amp.has(url))return PAXV.amp.get(url);
+  if(!AC)return null;
+  const pr=fetch(url).then(r=>r.arrayBuffer()).then(b=>new Promise((res,rej)=>AC.decodeAudioData(b,res,rej))).catch(()=>null);
+  PAXV.amp.set(url,pr);return pr;
+}
+function paxPosOf(p){
+  try{const v=new THREE.Vector3();if(p.rig&&p.rig.bones&&p.rig.bones.head)p.rig.bones.head.getWorldPosition(v);else p.g.getWorldPosition(v);return v.add(new THREE.Vector3(0,0.35,0));}catch(e){return null;}
+}
+/* 3D位置音声（乗客同士の会話だけ。プレイヤーとの会話は無音） */
+function paxPlayPos(url,pos){
+  if(!AC||!pos||!url)return;
+  if(typeof G!=='undefined'&&G&&G.sound===false)return;
+  paxBuf(url).then(buf=>{
+    if(!buf||!AC)return;
+    try{
+      const cw=camera.getWorldPosition(new THREE.Vector3());const d=pos.distanceTo(cw);
+      if(!isFinite(d)||d>70)return;
+      const dest=(typeof getExtBus==='function'&&getExtBus())||master;
+      const g=AC.createGain();g.gain.value=Math.min(1.6,1.9/(1+Math.pow(d/9,1.6)));
+      let out=g;
+      try{const pn=AC.createStereoPanner();const cr=new THREE.Vector3(1,0,0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        pn.pan.value=clamp(new THREE.Vector3().subVectors(pos,cw).dot(cr)/(d+0.5),-0.9,0.9);g.connect(pn);pn.connect(dest);}catch(e){g.connect(dest);}
+      const src=AC.createBufferSource();src.buffer=buf;src.connect(g);src.start();
+    }catch(e){}
+  });
+}
+/* 吹き出し（画面上のDOM。3Dの頭の位置に合わせて動く） */
+const PAXB={list:[],layer:null};
+function paxBubbleLayer(){
+  if(PAXB.layer&&PAXB.layer.isConnected)return PAXB.layer;
+  const d=document.createElement('div');d.id='paxBubbleLayer';
+  d.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:44;overflow:hidden';
+  document.body.appendChild(d);PAXB.layer=d;return d;
+}
+function paxBubble(p,text,sec,kind){
+  if(!p||!text)return;
+  const layer=paxBubbleLayer();
+  const el=document.createElement('div');el.className='pax-bubble'+(kind==='me'?' me':'');
+  el.style.cssText='position:absolute;transform:translate(-50%,-100%);max-width:260px;padding:7px 11px;border-radius:12px;'+
+    'background:rgba(15,23,42,0.92);border:1.5px solid rgba(56,189,248,0.55);color:#eaf4ff;font-size:12.5px;line-height:1.45;'+
+    'font-family:inherit;box-shadow:0 6px 18px rgba(0,0,0,0.5);white-space:pre-wrap;word-break:break-word;transition:opacity .3s';
+  el.textContent=text;layer.appendChild(el);
+  const rec={p,el,t:sec||3.2,ttl:sec||3.2};PAXB.list.push(rec);
+  el.addEventListener('pointerdown',()=>{try{openPaxChat(p);}catch(e){}});
+  el.style.pointerEvents='auto';
+  if(PAXB.list.length>7){const old=PAXB.list.shift();if(old.el.parentNode)old.el.parentNode.removeChild(old.el);}
+  return el;
+}
+function updPaxBubbles(dt){
+  if(!PAXB.list.length)return;
+  const cw=camera.getWorldPosition(new THREE.Vector3());
+  for(let i=PAXB.list.length-1;i>=0;i--){
+    const r=PAXB.list[i];r.t-=dt;
+    if(r.t<=0||!r.p||!r.p.g||!r.p.g.visible){if(r.el.parentNode)r.el.parentNode.removeChild(r.el);PAXB.list.splice(i,1);continue;}
+    const pos=paxPosOf(r.p);if(!pos){r.el.style.opacity='0';continue;}
+    const v=pos.clone().project(camera);
+    if(v.z>1||v.z<-1){r.el.style.opacity='0';continue;}
+    const x=(v.x*0.5+0.5)*innerWidth,y=(-v.y*0.5+0.5)*innerHeight;
+    r.el.style.left=x+'px';r.el.style.top=(y-18)+'px';
+    r.el.style.opacity=r.t<0.5?String(Math.max(0,r.t*2)):'1';
+  }
+}
+/* ===== 乗客同士の会話（声あり） ===== */
+const PAXTALK={cd:8,cur:null,t:0,stage:0};
+function paxNearbyPairs(){
+  const cw=camera.getWorldPosition(new THREE.Vector3());
+  const cand=active.filter(p=>p.g&&p.g.visible&&p.st>=0&&!p.hidden&&p.g.position.distanceTo(cw)<26);
+  const out=[];
+  for(let i=0;i<cand.length;i++)for(let j=i+1;j<cand.length;j++){
+    const a=cand[i],b=cand[j];if(a.st!==b.st)continue;
+    const d=Math.hypot(sdiff(a.s,b.s),a.o-b.o);
+    if(d>2.2||d<0.5)continue;
+    out.push([a,b,d,cw.distanceTo(a.g.position)]);
+  }
+  /* 車内（同じ車両）の乗客同士も掛け合う */
+  try{
+    let byCar=new Map();for(const q of INTP){if(!q.used||!q.g||!q.g.visible)continue;const car=q.g.parent;if(!car)continue;let a=byCar.get(car);if(!a){a=[];byCar.set(car,a);}a.push(q);}
+    for(const [car,arr] of byCar){
+      for(let i=0;i<arr.length;i++)for(let j=i+1;j<arr.length;j++){
+        const a=arr[i],b=arr[j];const d=a.g.position.distanceTo(b.g.position);
+        if(d>1.9||d<0.35)continue;
+        const dd=car.getWorldPosition(new THREE.Vector3()).distanceTo(cw);
+        if(dd>26)continue;
+        out.push([a,b,d,dd+d*0.1]);
+      }
+    }
+  }catch(e){}
+  out.sort((x,y)=>x[3]-y[3]);return out;
+}
+function paxSaySolo(p){
+  const c=paxVoiceOf(p);if(!c)return false;
+  const lines=(c.lines&&c.lines.solo)||[];if(!lines.length)return false;
+  const l=lines[(Math.random()*lines.length)|0];
+  paxBubble(p,l.text,2.6+(l.seconds||2)*0.6);
+  paxPlayPos(l.file||((PAXV.basePath||'')+l.id+'.mp3'),paxPosOf(p));
+  return true;
+}
+function paxStartTalk(pair,conv){
+  const [a,b]=pair;
+  PAXTALK.cur={a,b,conv,t:0,stage:0};
+  const ca=paxVoiceOf(a),cb=paxVoiceOf(b);
+  if(conv&&conv.type==='cross'){
+    const la=(ca&&ca.byLine)?ca.byLine[conv.a]:null;const lb=(cb&&cb.byLine)?cb.byLine[conv.b]:null;
+    if(la&&lb){PAXTALK.cur.la=la;PAXTALK.cur.lb=lb;PAXTALK.cur.dur=(la.seconds||2)+0.55+(lb.seconds||2);}
+  }
+  if(!PAXTALK.cur.la){ /* 会話の組が無ければ、その場の1行ずつ */
+    const la=ca&&ca.lines&&((ca.lines.talk_a||[])[0]||(ca.lines.solo||[])[0]);
+    const lb=cb&&cb.lines&&((cb.lines.reply||[])[0]||(cb.lines.aizuchi||[])[0]||(cb.lines.solo||[])[0]);
+    if(la&&lb){PAXTALK.cur.la=la;PAXTALK.cur.lb=lb;PAXTALK.cur.dur=(la.seconds||2)+0.55+(lb.seconds||2);}
+  }
+  /* 向き合う・話すポーズ */
+  for(const p of [a,b]){p.talkMode=1;p.talkT=(PAXTALK.cur.dur||4)+0.8;}
+  try{const va=a.g.position,vb=b.g.position;
+    a.faceYaw=Math.atan2(vb.x-va.x,vb.z-va.z);b.faceYaw=Math.atan2(va.x-vb.x,va.z-vb.z);
+    a.yaw=a.faceYaw;b.yaw=b.faceYaw;}catch(e){}
+  const la=PAXTALK.cur.la,lb=PAXTALK.cur.lb;
+  if(la){paxBubble(a,la.text,(la.seconds||2)+1.0);paxPlayPos(la.file||((PAXV.basePath||'')+la.id+'.mp3'),paxPosOf(a));}
+  if(lb)JOBS.push({t:(la&&la.seconds?la.seconds:2)+0.45,fn:()=>{if(PAXTALK.cur&&PAXTALK.cur.a===a){paxBubble(b,lb.text,(lb.seconds||2)+1.2);paxPlayPos(lb.file||((PAXV.basePath||'')+lb.id+'.mp3'),paxPosOf(b));}}});
+  PAXTALK.cd=rand(14,26);
+  return true;
+}
+function updPaxTalk(dt){
+  if(G.phase!=='play')return;
+  paxVoiceLoad();
+  for(const p of active){if(p.talkT>0){p.talkT-=dt;if(p.talkT<=0){p.talkMode=0;p.faceYaw=null;}}}
+  /* 独り言（近くに誰もいない人） */
+  if(PAXV.ready&&Math.random()<dt*0.06){
+    const cw=camera.getWorldPosition(new THREE.Vector3());
+    const solo=active.filter(p=>p.g&&p.g.visible&&p.st>=0&&!p.talkMode&&!p.hidden&&!p.path.length&&p.g.position.distanceTo(cw)<14);
+    if(solo.length)paxSaySolo(solo[(Math.random()*solo.length)|0]);
+  }
+  PAXTALK.cd-=dt;
+  if(PAXTALK.cd>0||!PAXV.ready||!PAXV.conv.length)return;
+  if(PAXTALK.cur){try{PAXTALK.cur.a.talkMode=0;PAXTALK.cur.b.talkMode=0;}catch(e){}PAXTALK.cur=null;}
+  const pairs=paxNearbyPairs();if(!pairs.length)return;
+  const conv=PAXV.conv[(Math.random()*PAXV.conv.length)|0];
+  const pair=pairs[(Math.random()*Math.min(3,pairs.length))|0];
+  if(pair)paxStartTalk(pair,conv);
+}
+/* ===== プレイヤーとの会話（テキストのみ・全モード） ===== */
+const PAXCHAT={open:false,p:null,log:[],busy:false,selfT:rand(20,40),history:[]};
+function paxDisplayName(p){
+  const v=paxVoiceOf(p);
+  const kid=(p.g&&p.g.userData&&p.g.userData.child)?'こども':'';
+  if(!v)return '乗客';
+  return (v.ageGroup||'乗客')+'（'+v.age+'歳・'+v.gender+'）';
+}
+function paxContextOf(p){
+  const st=p.st>=0?STATIONS[p.st]:null;
+  let next=null,line='';
+  try{line=LINENAME;next=st?stOf(st.i+ (p.dir||1)):null;}catch(e){}
+  const wx=(typeof WX!=='undefined'&&WX)?(WX.n||WX.id):'晴れ';
+  const coat=p.coatMode==='wear'?'コートを着ている':p.coatMode==='hold'?'コートを手に持っている':'上着を着ていない';
+  const inCar=!!(p.g&&p.g.parent&&p.g.parent.userData&&p.g.parent.userData.cabF!==undefined);
+  return {line:line||'汐見環状線',st:st?st.name:'',next:next?next.name:'',wx,coat,inCar,seat:!!p.sit,strap:p.g&&p.g.userData&&p.g.userData.mode==='strap'};
+}
+function paxPromptFor(p,userText){
+  const v=paxVoiceOf(p),c=paxContextOf(p);
+  const age=v?v.age:(p.g.userData.child?10:35),gen=v?v.gender:'',persona=v?v.persona:'';
+  return 'あなたは「汐見環状線 3D」という電車ゲームの乗客です。以下の人物として、運転士（プレイヤー）と日本語で話してください。\n'+
+   '年齢:'+age+'歳 / 性別:'+gen+' / 性格:'+persona+'\n'+
+   'いま:'+(c.inCar?'車内':'駅のホーム')+' / 路線:'+c.line+' / 駅:'+(c.st||'走行中')+' / 天気:'+c.wx+' / 服装:'+c.coat+'\n'+
+   'ルール: 年齢に合った話し方（子どもは子どもらしく、年配は落ち着いた口調）。1〜2文・40文字以内。\n'+
+   '運転士の発言: '+userText+'\n'+
+   '必ずJSONだけを返す: {"say":"返事","action":"指示があれば come|sit|stand|coat_wear|coat_hold|coat_off|strap|window|wave|bow|point|quiet|back|nextcar|alight|none のどれか"}';
+}
+/* AI呼び出し（Geminiキー → Pollinations → ローカル文脈応答） */
+function paxGeminiKey(){try{return (localStorage.getItem('td_gemini_key')||'').trim();}catch(e){return '';}}
+function paxAI(p,userText){
+  const key=paxGeminiKey();
+  const prompt=paxPromptFor(p,userText);
+  if(key){
+    const url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(key);
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.9,maxOutputTokens:200}})})
+      .then(r=>r.json()).then(j=>{const t=(((j.candidates||[])[0]||{}).content||{}).parts;const s=t&&t[0]&&t[0].text;if(!s)throw new Error('gemini empty');return s;});
+  }
+  const q=encodeURIComponent(prompt);
+  return fetch('https://text.pollinations.ai/'+q+'?model=openai-fast',{cache:'no-store'})
+    .then(r=>{if(!r.ok)throw new Error('pollinations '+r.status);return r.text();});
+}
+function paxParseAI(txt,sayFallback){
+  let say=String(txt||'').trim(),action='none';
+  const m=say.match(/\{[\s\S]*\}/);
+  if(m){try{const j=JSON.parse(m[0]);if(j.say)say=String(j.say);if(j.action)action=String(j.action);}catch(e){}}
+  say=say.replace(/^```[a-z]*|```$/g,'').replace(/^["「]|["」]$/g,'').trim();
+  if(!say||say.length>120)say=sayFallback||'うん。';
+  return {say,action};
+}
+/* ローカルの文脈応答（APIが落ちているときだけ使う） */
+const PAXFALL={
+  kid:['えっ、ほんと？','わあ、すごい！','ねえねえ、あと何駅？','ぼくも見てみたい！','うん、そうだよ！','えー、なんで？','ありがとう！'],
+  teen:['まじで？','あー、そうっすね。','いいっすね。','たぶんそうだと思います。','ちょっとわかんないです。','はい、気をつけます。'],
+  adult:['そうですね。','ありがとうございます。','ええ、助かります。','たしかに、そう思います。','すみません、よく分からなくて。','お疲れさまです。'],
+  old:['そうじゃなあ。','ありがとう、助かるよ。','ふむ、なるほどのう。','そうかそうか、えらいのう。','ゆっくりでいいよ。']
+};
+function paxLocalReply(p,userText){
+  const v=paxVoiceOf(p),age=v?v.age:(p.g.userData.child?10:35);
+  const bank=age<13?PAXFALL.kid:age<20?PAXFALL.teen:age<65?PAXFALL.adult:PAXFALL.old;
+  const t=String(userText||'');
+  let act='none';
+  if(/来て|こっち|近く|こちら/.test(t))act='come';
+  else if(/座って|座れ|席/.test(t))act='sit';
+  else if(/立って|立て/.test(t))act='stand';
+  else if(/脱いで|ぬいで/.test(t))act='coat_off';
+  else if(/着て|きて(?!ほ)|羽織/.test(t))act='coat_wear';
+  else if(/持って|もって/.test(t))act='coat_hold';
+  else if(/降りて|降りる/.test(t))act='alight';
+  let say='';
+  const c=paxContextOf(p);
+  if(act==='come')say='はい、いま行きます。';
+  else if(act==='sit')say='あ、すみません、座りますね。';
+  else if(act==='stand')say='はい、立ちます。';
+  else if(act==='coat_off')say='あ、暑いですもんね。脱ぎます。';
+  else if(act==='coat_wear')say='寒いですからね。着ますね。';
+  else if(act==='coat_hold')say='はい、手に持っておきます。';
+  else if(act==='alight')say='分かりました、降ります。';
+  else if(/どこ|駅|着く/.test(t))say=(c.st?c.st:'この駅')+'ですよ。次は'+(c.next||'次の駅')+'です。';
+  else if(/寒|暑|天気/.test(t))say='今日は'+c.wx+'ですね。'+(age>60?'足もとに気をつけてな。':''); 
+  else if(/こんにちは|おはよう|こんばんは/.test(t))say=age<13?'こんにちは！':age>60?'こんにちは、ご苦労さんです。':'こんにちは。';
+  else if(/ありがとう/.test(t))say=age<13?'どういたしまして！':'いえいえ、こちらこそ。';
+  else say=bank[(Math.random()*bank.length)|0];
+  return {say,action:act};
+}
+/* ===== 指示の実行（テキストコマンドは必ず実行する） ===== */
+function paxCmdParse(text){
+  const t=String(text||'');
+  const car=t.match(/(\d)\s*号車|隣の(車両|車)|次の車両/);
+  if(car)return {action:'nextcar',n:car[1]?(+car[1]-1):null};
+  if(/上着|コート|ジャケット|外套/.test(t)){
+    if(/脱|ぬい/.test(t))return {action:'coat_off'};
+    if(/持|もっ/.test(t))return {action:'coat_hold'};
+    if(/着|きて|羽織/.test(t))return {action:'coat_wear'};
+  }
+  if(/来て|こっち|こちら|近く|そば|傍/.test(t))return {action:'come'};
+  if(/座|すわ/.test(t))return {action:'sit'};
+  if(/立って|立て|立ちな|たちな/.test(t))return {action:'stand'};
+  if(/降りて|降りる|下車/.test(t))return {action:'alight'};
+  if(/つり革|吊り革|つりかわ/.test(t))return {action:'strap'};
+  if(/窓|外を見|景色/.test(t))return {action:'window'};
+  if(/手を振|バイバイ|さよなら/.test(t))return {action:'wave'};
+  if(/お辞儀|おじぎ|頭を下|礼を/.test(t))return {action:'bow'};
+  if(/指差|あっち|そこ/.test(t))return {action:'point'};
+  if(/静か|黙|しずか/.test(t))return {action:'quiet'};
+  if(/後ろ|下が|さがって|のいて/.test(t))return {action:'back'};
+  return {action:'none'};
+}
+function paxRunAction(p,action,n){
+  if(!p||!action||action==='none')return false;
+  const inCar=!!(p.g&&p.g.parent&&p.g.parent.userData&&p.g.parent.userData.cabF!==undefined);
+  switch(action){
+    case 'come':{
+      if(inCar){
+        /* 車内：プレイヤーの乗っている車両の自分の席の近くへ */
+        const tgt=paxPlayerLocal(p);
+        if(tgt){const car=p.g.parent;p.path=[[p.g.position.x*0.4,p.g.position.z],[tgt.x,tgt.z]];p.speed=1.45;if(!INTW.includes(p))INTW.push(p);}
+      }else{
+        const tgt=PAXPLAYER();
+        if(tgt){const s0=p.s,t2=P(s0)[2];const dx=tgt.x-offs(s0,p.o,0).x,dz=tgt.z-offs(s0,p.o,0).z;
+          const ds=dx*Math.cos(t2)+dz*Math.sin(t2),dO=-dx*Math.sin(t2)+dz*Math.cos(t2);
+          const dist=Math.hypot(ds,dO),k=Math.max(0,dist-1.4)/Math.max(0.01,dist);
+          p.path=[[mod(s0+ds*k,L),p.o+dO*k]];p.kind='move';p.end=null;p.speed=1.5;p.follow=false;}
+      }
+      p.cmdPose={name:'walk',t:0.1};return true;}
+    case 'sit':return goSeat(p);
+    case 'stand':{if(inCar)paxStandUp(p);else if(p.benchSit){p.benchSit=null;p.kind='stand';p.path=[];}return true;}
+    case 'coat_off':paxRigSetCoat(p,'off');return true;
+    case 'coat_hold':paxRigSetCoat(p,'hold');return true;
+    case 'coat_wear':paxRigSetCoat(p,'wear');return true;
+    case 'strap':p.cmdPose={name:'strap',t:8};return true;
+    case 'window':p.cmdPose={name:'lookout',t:9};return true;
+    case 'wave':p.cmdPose={name:'wave',t:4};return true;
+    case 'bow':p.cmdPose={name:'bow',t:3};return true;
+    case 'point':p.cmdPose={name:'point',t:4};return true;
+    case 'quiet':p.quiet=true;p.talkMode=0;p.cmdPose={name:'stand',t:0.1};return true;
+    case 'back':{
+      if(inCar){const z=p.g.position.z+ (p.g.position.z<0?-0.8:0.8);p.path=[[p.g.position.x*0.8,z]];if(!INTW.includes(p))INTW.push(p);}
+      else{p.path=[[mod(p.s-(p.st>=0?1.2:0),L),p.o]];p.kind='move';}
+      return true;}
+    case 'nextcar':{const car=p.g.parent;const a=PAX_TRAIN_OF(car);if(!a)return false;
+      const k=a.tr.cars.indexOf(car);let tgtK=(n==null?k+1:k);if(tgtK<0||tgtK>=a.tr.cars.length)tgtK=k-1;
+      return moveCar(p,tgtK);}
+    case 'alight':{
+      p.wantAlight=true;const st=p.st>=0?STATIONS[p.st]:null;
+      if(inCar){/* 車内：次の駅で降りる。停車中ならすぐホームへ */
+        const a=PAX_TRAIN_OF(car);const dw=(a&&a.state==='dwell');
+        if(dw){p.path=[[p.g.position.x*0.4,p.g.position.z],[1.15,p.g.position.z>0?-6.3:6.3]];if(!INTW.includes(p))INTW.push(p);}
+        return true;}
+      if(st){p.path=[[st.s-75,st.exitO['A']||p.o]];p.kind='move';p.end='free';return true;}
+      return false;}
+  }
+  return false;
+}
+function paxPlayerLocal(p){
+  try{
+    if(typeof RIDE!=='undefined'&&RIDE&&RIDE.a&&RIDE.a.tr&&RIDE.a.tr.cars){
+      const car=RIDE.a.tr.cars[RIDE.k];if(car&&car===p.g.parent)return {x:RIDE.lx,z:RIDE.lz};
+    }
+    if(W&&W.area==='train'&&W.st){const car=p.g.parent;const tgt=car.worldToLocal(offs(W.s,W.o,1.16));return {x:tgt.x,z:tgt.z};}
+  }catch(e){}
+  return null;
+}
+/* ===== 会話UI ===== */
+function paxChatInit(){
+  if(document.getElementById('paxChatBtn'))return;
+  const css=document.createElement('style');
+  css.textContent='#paxChatBtn{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:52;'+
+   'background:linear-gradient(180deg,#1d4ed8,#1e3a8a);border:1.5px solid #60a5fa;border-radius:22px;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:9px 14px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.5)}\n'+
+   '#paxChatBtn.hide{display:none}\n'+
+   '#paxChat{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:53;width:330px;max-width:92vw;'+
+   'background:rgba(10,16,28,0.97);border:1.5px solid rgba(96,165,250,0.6);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.7);display:flex;flex-direction:column;overflow:hidden}\n'+
+   '#paxChat.hide{display:none}\n'+
+   '#paxChat .ph{display:flex;align-items:center;gap:8px;padding:9px 12px;background:rgba(30,58,138,.55);color:#eaf4ff;font-size:12.5px;font-weight:800}\n'+
+   '#paxChat .ph .x{margin-left:auto;background:transparent;border:none;color:#cbd5e1;font-size:16px;cursor:pointer}\n'+
+   '#paxChatLog{max-height:210px;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;line-height:1.5}\n'+
+   '#paxChatLog .m{max-width:86%;padding:6px 10px;border-radius:11px;word-break:break-word}\n'+
+   '#paxChatLog .m.them{background:rgba(51,65,85,.9);color:#e8f1ff;align-self:flex-start}\n'+
+   '#paxChatLog .m.me{background:rgba(37,99,235,.9);color:#fff;align-self:flex-end}\n'+
+   '#paxChatLog .m.sys{background:transparent;color:#94a3b8;font-size:11px;align-self:center}\n'+
+   '#paxChatForm{display:flex;gap:6px;padding:8px;border-top:1px solid rgba(148,163,184,.25)}\n'+
+   '#paxChatIn{flex:1;min-width:0;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.35);border-radius:9px;color:#fff;font:inherit;font-size:13px;padding:8px 10px}\n'+
+   '#paxChatSend{background:#2563eb;border:none;border-radius:9px;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer}\n'+
+   '#paxChatQuick{display:flex;flex-wrap:wrap;gap:5px;padding:0 8px 8px}\n'+
+   '#paxChatQuick button{background:rgba(51,65,85,.9);border:1px solid rgba(148,163,184,.3);border-radius:8px;color:#e2e8f0;font:inherit;font-size:11.5px;padding:5px 8px;cursor:pointer}';
+  document.head.appendChild(css);
+  const btn=document.createElement('button');btn.id='paxChatBtn';btn.className='hide';btn.textContent='💬 乗客と話す';
+  btn.addEventListener('click',()=>{const p=paxNearestForChat();if(p)openPaxChat(p);else paxToast('近くに乗客がいません');});
+  document.body.appendChild(btn);
+  const box=document.createElement('div');box.id='paxChat';box.className='hide';
+  box.innerHTML='<div class="ph"><span id="paxChatWho">乗客</span><button class="x" id="paxChatClose">✕</button></div>'+
+   '<div id="paxChatLog"></div>'+
+   '<div id="paxChatQuick"></div>'+
+   '<form id="paxChatForm"><input id="paxChatIn" type="text" maxlength="80" placeholder="話しかける（例：近くに来て / 座って）" autocomplete="off"><button id="paxChatSend" type="submit">送信</button></form>';
+  document.body.appendChild(box);
+  document.getElementById('paxChatClose').addEventListener('click',()=>closePaxChat());
+  document.getElementById('paxChatForm').addEventListener('submit',e=>{e.preventDefault();const el=document.getElementById('paxChatIn');const t=el.value.trim();if(!t)return;el.value='';paxChatSend(t);});
+  const quick=['こんにちは','近くに来て','座って','立って','上着脱いで','手を振って','つり革つかまって','次の駅で降りて'];
+  const q=document.getElementById('paxChatQuick');
+  for(const s of quick){const b=document.createElement('button');b.type='button';b.textContent=s;b.addEventListener('click',()=>paxChatSend(s));q.appendChild(b);}
+}
+function paxToast(t){
+  try{if(typeof toast==='function')toast(t,'info');}catch(e){}
+}
+function paxNearestForChat(){
+  const cw=camera.getWorldPosition(new THREE.Vector3());
+  let best=null,bd=9;
+  for(const p of active){if(!p.g||!p.g.visible||p.hidden)continue;const d=p.g.position.distanceTo(cw);if(d<bd){bd=d;best=p;}}
+  if(!best){ /* 車内の乗客 */
+    try{for(const q of INTP){if(!q.used||!q.g||!q.g.visible)continue;const d=q.g.position.distanceTo(cw);if(d<bd){bd=d;best=q;}}}catch(e){}}
+  return best;
+}
+function paxNearAny(){ /* 車内を含めた近くの乗客（会話相手） */
+  const cw=camera.getWorldPosition(new THREE.Vector3());const out=[];
+  for(const p of active)if(p.g&&p.g.visible&&!p.hidden)out.push([p.g.position.distanceTo(cw),p]);
+  try{for(const q of INTP)if(q.used&&q.g&&q.g.visible)out.push([q.g.position.distanceTo(cw),q]);}catch(e){}
+  out.sort((a,b)=>a[0]-b[0]);return out;
+}
+function openPaxChat(p){
+  paxChatInit();if(!p)return;
+  PAXCHAT.p=p;PAXCHAT.open=true;
+  document.getElementById('paxChat').classList.remove('hide');
+  document.getElementById('paxChatBtn').classList.add('hide');
+  document.getElementById('paxChatWho').textContent='💬 '+paxDisplayName(p);
+  const log=document.getElementById('paxChatLog');log.innerHTML='';
+  PAXCHAT.log=[];
+  paxChatLog('sys','（'+paxDisplayName(p)+'と話しています）');
+  p.chatSeen=true;
+  try{PAXCHAT.p.talkMode=1;PAXCHAT.p.talkT=9999;}catch(e){}
+}
+function closePaxChat(){
+  PAXCHAT.open=false;document.getElementById('paxChat').classList.add('hide');
+  try{if(PAXCHAT.p&&PAXCHAT.p.talkT>900)PAXCHAT.p.talkT=0.5;}catch(e){}
+}
+function paxChatLog(cls,text){
+  const log=document.getElementById('paxChatLog');if(!log)return;
+  const d=document.createElement('div');d.className='m '+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;
+  PAXCHAT.log.push({cls,text});if(PAXCHAT.log.length>60)PAXCHAT.log.shift();
+}
+function paxChatSend(text){
+  const p=PAXCHAT.p;if(!p||!p.g)return;
+  if(!p.g.visible){paxChatLog('sys','（乗客は行ってしまいました）');closePaxChat();return;}
+  paxChatLog('me',text);
+  /* 1) 指示は必ず実行（AIの返答を待たず、まず動かす） */
+  const cmd=paxCmdParse(text);
+  if(cmd.action!=='none'){try{paxRunAction(p,cmd.action,cmd.n);}catch(e){}}
+  /* 2) 返答文はAIに作らせる */
+  const v=PAXV.byId[p.voiceId]||paxVoiceOf(p);
+  const ctx={age:v?v.age:35,gen:v?v.gender:'',persona:v?v.persona:''};
+  PAXCHAT.busy=true;
+  const done=(say,action,src)=>{
+    PAXCHAT.busy=false;
+    paxChatLog('them',say);
+    paxBubble(p,say,3.4);
+    if(action&&action!=='none'&&action!==cmd.action){try{paxRunAction(p,action);}catch(e){}}
+    PAXCHAT.lastReply={say,action,src};
+  };
+  let settled=false;
+  const fallback=()=>{if(settled)return;settled=true;const r=paxLocalReply(p,text);done(r.say,r.action,'local');};
+  try{
+    paxAI(p,text).then(raw=>{if(settled)return;settled=true;const r=paxParseAI(raw,'');done(r.say,r.action,'ai');})
+      .catch(()=>fallback());
+    setTimeout(()=>{fallback();},9000); /* 応答が遅いときは止まらないよう文脈応答へ */
+  }catch(e){fallback();}
+}
+/* 乗客からの自発的な話しかけ（テキストのみ） */
+function updPaxChatSelf(dt){
+  if(G.phase!=='play')return;
+  PAXCHAT.selfT-=dt;if(PAXCHAT.selfT>0)return;
+  PAXCHAT.selfT=rand(26,48);
+  if(PAXCHAT.open)return;
+  const near=paxNearAny();if(!near.length)return;
+  const [d,p]=near[0];if(d>4.2)return;
+  if(p.quiet)return;
+  const v=paxVoiceOf(p);if(!v)return;
+  const brief='短く話しかける';
+  const ctx=paxContextOf(p);
+  const local=(age)=>{
+    const kid=age<13,old=age>65;
+    const opts=kid?['ねえねえ、この電車どこまで行くの？','あのね、ぼく、次で降りるんだ！','わあ、いい眺めだね！']
+      :old?['今日は冷えるねえ。','お兄さん、ご苦労さんです。','この駅、久しぶりだよ。']
+      :ctx.inCar?['あ、すみません、ちょっと詰めてもらえますか。','今日は混んでますね。','あの、この電車、'+((ctx.next||'次の駅'))+'に止まりますか？']
+      :['今日は'+ctx.wx+'ですね。','すみません、'+((ctx.st||'この駅'))+'は初めてなんですけど、乗り換えはどこですか？','お疲れさまです。'];
+    return opts[(Math.random()*opts.length)|0];
+  };
+  const say=(t)=>{PAXCHAT.lastSelf={say:t};paxBubble(p,t,4.2);};
+  PAXCHAT.busy=true;
+  let settled=false;
+  try{
+    paxAI(p,brief).then(raw=>{if(settled)return;settled=true;PAXCHAT.busy=false;const r=paxParseAI(raw,local(v.age));say(r.say);})
+      .catch(()=>{if(settled)return;settled=true;PAXCHAT.busy=false;say(local(v.age));});
+    setTimeout(()=>{if(!settled){settled=true;PAXCHAT.busy=false;say(local(v.age));}},8000);
+  }catch(e){PAXCHAT.busy=false;say(local(v.age));}
+}
+function updPaxChatUI(dt){
+  paxChatInit();
+  const btn=document.getElementById('paxChatBtn');
+  if(btn){const show=(G.phase==='play');btn.classList.toggle('hide',!show||PAXCHAT.open);}
+  updPaxBubbles(dt);updPaxChatSelf(dt);
+}
+try{window.__PAXCHAT={open:(i)=>{const n=paxNearAny();if(!n.length)return false;openPaxChat(n[Math.min(i||0,n.length-1)][1]);return true;},
+  send:paxChatSend,close:closePaxChat,state:()=>({open:PAXCHAT.open,who:PAXCHAT.p?paxDisplayName(PAXCHAT.p):null,log:PAXCHAT.log.slice(-6),busy:PAXCHAT.busy,last:PAXCHAT.lastReply||null,lastSelf:PAXCHAT.lastSelf||null}),
+  talk:()=>{const pr=paxNearbyPairs();if(!pr.length)return 'nopair';return paxStartTalk(pr[0],PAXV.conv[0]);},
+  voiceCount:()=>PAXV.ready?PAXV.chars.length:-1,
+  bubbles:()=>PAXB.list.map(r=>({text:r.el.textContent,t:+r.t.toFixed(1)})),
+  cmd:paxCmdParse,
+  act:(a)=>{const n=paxNearAny();if(!n.length)return false;return paxRunAction(n[0][1],a);},
+  lastAction:()=>({pose:PAXCHAT.p&&PAXCHAT.p.cmdPose?PAXCHAT.p.cmdPose.name:null,coat:PAXCHAT.p?PAXCHAT.p.coatMode:null,path:PAXCHAT.p&&PAXCHAT.p.path?PAXCHAT.p.path.length:null,kind:PAXCHAT.p?PAXCHAT.p.kind:null})};}catch(e){}
+
+try{window.PAXAPI={movePaxTo,followPlayer,goSeat,standUp:paxStandUp,moveCar,setPaxPose:(p,n)=>setPaxPose(p,n),setPaxCoat:paxRigSetCoat,list:()=>active,nearest:(n)=>{const cw=camera.getWorldPosition(new THREE.Vector3());return active.filter(p=>p.g&&p.g.visible).map(p=>[p.g.position.distanceTo(cw),p]).sort((a,b)=>a[0]-b[0]).slice(0,n||1).map(x=>x[1]);}};}catch(e){}
+
+
 /* ===== 乗客モードの自分（アバター） ===== */
 let AVG=null,AVH=1.7,AV3P=false,AVPREV=null;
 function avatarDesc(A){const child=A.height<145,f=!!A.female,kt=A.skirtType|0;
@@ -7326,6 +8447,7 @@ function makePerson(kind){const child=kind==='child',staff=kind==='staff';const 
   g.userData={legs:[],mesh,vi,child,staff,mode:'stand'};return g;}
 // swap between the merged idle body (1 draw call) and the walking body with moving legs
 function personPose(g,mode){const u=g.userData;if(!u||u.mode===mode)return;u.mode=mode;
+  if(u.rig)return; /* 多関節リグ：形はそのまま、ボーンで動かす */
   if(mode==='walk'){u.mesh.geometry=u.staff?SUPPERG[u.vi]:u.child?CUPPERG[u.vi]:UPPERG[u.vi];
     if(!u.legs.length)for(const x of [-0.09,0.09]){const m=new THREE.Mesh(u.staff?SLEGG[u.vi]:u.child?CLEGG[u.vi]:LEGG[u.vi],upperMat);m.position.set(x,0.84,0);m.layers.mask=u.mesh.layers.mask;g.add(m);u.legs.push(m);}
     for(const l of u.legs){l.visible=true;l.rotation.x=0;}}
@@ -7960,7 +9082,7 @@ function getPerson(body){let det=null;
   let p=idx>=0?pool.splice(idx,1)[0]:null;if(!p){const g=makePerson(body==='child'?'child':body==='staff'?'staff':null);scene.add(g);p={g,body};}
   if(det)setPersonLook(p.g,det.vi,det.child,det.sc);
   p.g.visible=true;Object.assign(p,{path:[],delay:0,speed:1.3,end:null,kind:'wait',flow:'A',doorS:0,face:0,walk:0,st:-1,s:0,o:0,yaw:0,trackO:0,hidden:false,xk:null,train:null,forceIn:false,moving:false});active.push(p);return p;}
-function freePerson(p){p.g.visible=false;p.g.rotation.x=0;personPose(p.g,'stand');p.hidden=false;p.delay=0;p.path=[];p.end=null;p.train=null;p.xk=null;p.trackO=0;const i=active.indexOf(p);if(i>=0)active.splice(i,1);pool.push(p);}
+function freePerson(p){try{paxRigOff(p);}catch(e){}p.rigKeep=false;p.g.visible=false;p.g.rotation.x=0;personPose(p.g,'stand');p.hidden=false;p.delay=0;p.path=[];p.end=null;p.train=null;p.xk=null;p.trackO=0;const i=active.indexOf(p);if(i>=0)active.splice(i,1);pool.push(p);}
 function greenCarsFor(kk){if(BRANCH)return [];
   if(KIND[kk]==='ltd')return [3,4];                                  /* 快速特急：2階建てグリーン車2両 */
   if(KIND[kk]==='exp'){const n=carsFor(kk);return Array.from({length:n},(_,i)=>i);} /* 特急：全車グリーン車（1階） */
@@ -8375,9 +9497,19 @@ function updPeople(dt){sweepStranded();
       if(nearPl&&p.hidden){p.delay=0.25;p.g.visible=false;posePerson(p,false);continue;}
       p.g.visible=true;p.hidden=false;}}
     let moving=false;const _mvS=p.s,_mvO=p.o;
+    if(p.follow){p._fT=(p._fT||0)+dt;
+      if(p._fT>0.45){p._fT=0;const tgt=PAXPLAYER();
+        if(tgt&&(!p.path.length||p.path.length<2)){
+          const here2=P(p.s)[2];const dx=tgt.x-offs(p.s,p.o,0).x,dz=tgt.z-offs(p.s,p.o,0).z;
+          const ds2=dx*Math.cos(here2)+dz*Math.sin(here2),dO2=-dx*Math.sin(here2)+dz*Math.cos(here2);
+          if(Math.hypot(ds2,dO2)>1.5){p.path=[[mod(p.s+ds2*0.75,L),p.o+dO2*0.75]];p.speed=1.45;}
+          else if(!p.path.length){const cp2=camera.getWorldPosition(new THREE.Vector3());const pp2=p.g.position;
+            p.yaw=Math.atan2(cp2.x-pp2.x,cp2.z-pp2.z);}
+        }}}
     if(p.path.length){const ts=p.path[0][0],to=p.path[0][1],ds=sdiff(p.s,ts),dO=to-p.o,dist=Math.hypot(ds,dO),step=p.speed*dt;
       const t=P(p.s)[2];const wx=Math.sin(t)*ds+Math.cos(t)*dO,wz=-Math.cos(t)*ds+Math.sin(t)*dO;if(dist>0.01)p.yaw=Math.atan2(wx,wz);
       if(dist<=step){p.s=mod(ts,L);p.o=to;p.path.shift();if(!p.path.length&&p.end==='xfer'){xferArrive(p);continue;}
+        if(!p.path.length&&p.end==='bench'){p.end=null;p.benchSit=p.benchWait||p.benchSit;p.benchWait=null;p.kind='sit';p.face=0;p.path=[];p.speed=0;continue;}
         if(!p.path.length&&(p.end==='board'||p.end==='free')){
           if(p.end==='board'){
             if(!boardOpen(p)){requeue(p);continue;} /* 列車がいない・ドアが閉まっていたら消さずに待機列へ戻す */
@@ -8392,8 +9524,13 @@ function updPeople(dt){sweepStranded();
             p.train=null;p.forceIn=false;freePerson(p);continue;}
           if(p.end==='free'){freePerson(p);continue;}}
         }
-      else{p.s=mod(p.s+ds/dist*step,L);p.o+=dO/dist*step;}moving=true;p.walk+=dt*p.speed*5.5;crowdPush(p,dt);}
-    else{const t=P(p.s)[2];p.yaw=Math.atan2(Math.cos(t)*p.face,Math.sin(t)*p.face);crowdPush(p,dt);}
+      else{let ux=ds/dist,uy=dO/dist,spd=1;
+        const stA=p.st>=0?STATIONS[p.st]:null;
+        if(stA&&p.trackO!==-99&&!p.noAvoid){const av=paxAvoidDir(p,stA,ux,uy);ux=av.x;uy=av.y;spd=av.m;}
+        const mv=step*spd;p.s=mod(p.s+ux*mv,L);p.o+=uy*mv;
+        if(spd<1||ux!==ds/dist){const t2=P(p.s)[2];const wx2=Math.sin(t2)*ux+Math.cos(t2)*uy,wz2=-Math.cos(t2)*ux+Math.sin(t2)*uy;p.yaw=Math.atan2(wx2,wz2);}}
+        moving=true;p.walk+=dt*p.speed*5.5;crowdPush(p,dt);}
+    else{const t=P(p.s)[2];p.yaw=p.faceYaw!=null?p.faceYaw:Math.atan2(Math.cos(t)*p.face,Math.sin(t)*p.face);crowdPush(p,dt);}
     if(moving&&Math.hypot(sdiff(_mvS,p.s),p.o-_mvO)<0.004){moving=false;p._stuckT=(p._stuckT||0)+dt;}else p._stuckT=0; /* 前の人に詰まって進めないときは足踏みしない */
     if(p._stuckT>1.6&&p.path&&p.path.length){ /* 詰まり時：ホームドアを越えてワープさせず、乗車待ちは列へ戻す */
       /* ドアの目の前で前の人に詰まっているだけなら、そのまま乗せる（列へ戻しては来る繰り返しで
@@ -8414,11 +9551,16 @@ function updPeople(dt){sweepStranded();
 function posePerson(p,moving){let onPlat=true;
   if(p.trackO!==-99&&p.st>=0){const stP=STATIONS[p.st],prP=stP&&p.flow?platRange(stP,p.flow):null;
     if(prP){const loP=Math.min(prP[0],prP[1]),hiP=Math.max(prP[0],prP[1]);onPlat=(p.o>=loP-0.05&&p.o<=hiP+0.05);}}
+  if(p.benchSit){const b=p.benchSit;const tb=P(p.s)[2];
+    p.g.position.copy(offs(b.s,b.o,PH+0.44-0.79*p.g.scale.y));
+    p.g.rotation.y=-tb+(b.dir>0?-Math.PI/2:Math.PI/2);
+    const ub=p.g.userData;personPose(p.g,'sit');if(!ub.rig&&ub.legs)for(const l of ub.legs)l.visible=false;
+    return;}
   const stNow=p.st>=0?STATIONS[p.st]:null;
   const hasTrain=stNow&&p.flow&&trainOpenAt(stNow,physKey(p.flow,stNow.s));
   const yPos=(!onPlat&&hasTrain&&(p.kind==='board'||p.kind==='alight'||p.kind==='runner'||p.kind==='jam')&&Math.abs(p.o-p.trackO)<1.65)?1.15:PH;
-  p.g.position.copy(offs(p.s,p.o,yPos));p.g.rotation.y=p.yaw;
-  const u=p.g.userData;personPose(p.g,moving?'walk':'stand');if(moving){const a=Math.sin(p.walk)*0.55;u.legs[0].rotation.x=a;u.legs[1].rotation.x=-a;}}
+  if(p._worldLock){p.g.position.copy(p._worldLock);}else p.g.position.copy(offs(p.s,p.o,yPos));p.g.rotation.y=p.yaw;
+  const u=p.g.userData;personPose(p.g,moving?'walk':'stand');if(moving&&!u.rig&&u.legs&&u.legs.length>=2){const a=Math.sin(p.walk)*0.55;u.legs[0].rotation.x=a;u.legs[1].rotation.x=-a;}}
 function trainOpenAt(st,k){
   if(st&&!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey((B3&&G.trackKey)?G.trackKey:G.key,st.s)===k&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')&&G.door.frac>0.35)return 'OWN';
   for(const a of OT){if(!a.key||physKey(a.key,st.s)!==k||a.state!=='dwell'||a.stSt!==st)continue;if(a.semia){if(a.frac>0.15)return a;}else if(a.frac>0.55&&a.t>4.2)return a;}
@@ -14253,10 +15395,10 @@ function pbRebuild(b){if(!b.members.size){if(b.mesh){b.h.remove(b.mesh);b.mesh=n
   b.used=at;b.garbage=0;b.geo.setDrawRange(0,at);b.lo=0;b.hi=at;b.rebuild=false;PB_DIRTY.add(b);
   const f=b.members.keys().next().value;if(f&&b.mesh)b.mesh.layers.mask=f.g.userData.mesh.layers.mask;}
 function pbDetach(p,h){p.pb=h.userData.pb;p.pbH=h;h.remove(p.g);}
-function pbAdd(p){const h=p.g.parent;if(!h||p.pb||!p.used)return;const b=pbOf(h),n=p.g.userData.mesh.geometry.attributes.position.count;
+function pbAdd(p){if(p.rigKeep&&p.rig)return;const h=p.g.parent;if(!h||p.pb||!p.used)return;const b=pbOf(h),n=p.g.userData.mesh.geometry.attributes.position.count;
   if(!b.geo||b.used+n>b.cap){b.members.set(p,null);pbDetach(p,h);pbRebuild(b);return;}
   const at=b.used;pbWrite(b,p,at);b.members.set(p,[at,n]);b.used+=n;b.geo.setDrawRange(0,b.used);pbMark(b,at,at+n);pbDetach(p,h);}
-function pbAddMany(h,list){const b=pbOf(h);let any=false;for(const p of list)if(p&&p.used&&!p.pb&&p.g.parent===h){b.members.set(p,null);pbDetach(p,h);any=true;}if(any)pbRebuild(b);}
+function pbAddMany(h,list){const b=pbOf(h);let any=false;for(const p of list)if(p&&p.used&&!p.pb&&!(p.rigKeep&&p.rig)&&p.g.parent===h){b.members.set(p,null);pbDetach(p,h);any=true;}if(any)pbRebuild(b);}
 function pbRemove(p,reattach){const b=p.pb;if(!b)return;const r=b.members.get(p);b.members.delete(p);
   if(r){b.pos.fill(0,r[0]*3,(r[0]+r[1])*3);b.garbage+=r[1];pbMark(b,r[0],r[0]+r[1]);if(b.garbage>3000&&b.garbage>b.used*0.4)b.rebuild=true;}
   const h=p.pbH;p.pb=null;p.pbH=null;if(reattach!==false&&h){h.add(p.g);p.g.visible=true;}}
@@ -14374,7 +15516,7 @@ function updIntWalkers(dt){
   const carsToResolve=new Set();
   for(let i=INTW.length-1;i>=0;i--){const p=INTW[i];if(!p.used||!p.path||!p.path.length){INTW.splice(i,1);continue;}
   const t=p.path[0],g=p.g,dx=t[0]-g.position.x,dz=t[1]-g.position.z,d=Math.hypot(dx,dz),st=1.1*dt;
-  if(d>0.01)g.rotation.y=Math.atan2(dx,dz);personPose(g,'walk');p.walk=(p.walk||0)+dt*6;const sw=Math.sin(p.walk)*0.5;g.userData.legs[0].rotation.x=sw;g.userData.legs[1].rotation.x=-sw;
+  if(d>0.01)g.rotation.y=Math.atan2(dx,dz);personPose(g,'walk');p.walk=(p.walk||0)+dt*6;if(!g.userData.rig&&g.userData.legs&&g.userData.legs.length>=2){const sw=Math.sin(p.walk)*0.5;g.userData.legs[0].rotation.x=sw;g.userData.legs[1].rotation.x=-sw;}
   if(d<=st){g.position.x=t[0];g.position.z=t[1];p.path.shift();if(!p.path.length){INTW.splice(i,1);walkSet.delete(g);
       if(p.sit)sitPose(p,p.sit);else if(p.strapYaw!=null){g.rotation.y=p.strapYaw;personPose(g,'strap');}else{if(p.standYaw!=null)g.rotation.y=p.standYaw;personPose(g,'stand');}
       if(!p.sit&&g.parent&&g.parent.userData&&g.parent.userData.cabF!==undefined)carsToResolve.add(g.parent);
@@ -15159,7 +16301,7 @@ function update(dt,now){
   updChunks((window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null)?window.__DISP.focusS:(G.walkOn?W.s:G.s));
   if(!(window.__DISP&&window.__DISP.on))try{unloadFarChunks(G.walkOn?W.s:G.s,dt);}catch(e){}
   spT+=dt;if(spT>0.5){spT=0;updSpawns();}
-  updPeople(dt);updWander(dt);updPools(dt);updFT(dt);updShin(dt);updCity(dt);updCrossings(dt);updHomeDoors(dt);updWeather(dt);updConditionFx(dt);
+  updPeople(dt);updPaxRigs(dt);updPaxRigAnim(dt);updPaxTalk(dt);updPaxChatUI(dt);updWander(dt);updPools(dt);updFT(dt);updShin(dt);updCity(dt);updCrossings(dt);updHomeDoors(dt);updWeather(dt);updConditionFx(dt);
   sigT+=dt;if(sigT>0.2){sigT=0;updSignals();const dv=Math.abs(sdiff(G.s,(DEPOT.a+DEPOT.b)/2))<2200;depotTrains.forEach(t=>t.grp.visible=dv);}
   if(MINI&&miniHold()){G._miniWaitT=(G._miniWaitT||0)+dt;}else{G._miniWaitT=0;}
   updRepeaters();
