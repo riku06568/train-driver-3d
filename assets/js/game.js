@@ -8242,6 +8242,7 @@ function paxPromptFor(p,userText){
    (mem.length?('あなたの記憶（これまでの運転士とのやりとり）:\n'+mem.map(x=>'- '+x).join('\n')+'\n'):'')+
    'ルール: 年齢に合った話し方（子どもは子どもらしく、年配は落ち着いた口調）。1〜2文・40文字以内。\n'+
    '記憶の使い方: 2回目以降なら少し打ち解けた言い方にし、前に頼まれたこと・よく話す話題・前回の話があれば「さっきも話しましたね」「この前も〜って言ってましたよね」のように自然に一度だけ触れる（同じ言い回しを毎回くり返さない）。はじめてなら丁寧に。\n'+
+   (PAXCNOTE?('注意: '+PAXCNOTE+'\n'):'')+
    '運転士の発言: '+userText+'\n'+
    '必ずJSONだけを返す: {"say":"返事","action":"指示があれば come|sit|stand|coat_wear|coat_hold|coat_off|strap|window|wave|bow|point|quiet|back|nextcar|alight|none のどれか"}';
 }
@@ -8277,8 +8278,10 @@ const PAXFALL={
   adult:['そうですね。','ありがとうございます。','ええ、助かります。','たしかに、そう思います。','すみません、よく分からなくて。','お疲れさまです。'],
   old:['そうじゃなあ。','ありがとう、助かるよ。','ふむ、なるほどのう。','そうかそうか、えらいのう。','ゆっくりでいいよ。']
 };
-function paxLocalReply(p,userText){
+let PAXCNOTE='';
+function paxLocalReply(p,userText,note){
   const v=paxVoiceOf(p),age=v?v.age:(p.g.userData.child?10:35);
+  note=(note==null?PAXCNOTE:note);
   const bank=age<13?PAXFALL.kid:age<20?PAXFALL.teen:age<65?PAXFALL.adult:PAXFALL.old;
   const t=String(userText||'');
   let act='none';
@@ -8291,6 +8294,7 @@ function paxLocalReply(p,userText){
   else if(/降りて|降りる/.test(t))act='alight';
   let say='';
   const c=paxContextOf(p);
+  if(note&&act!=='none')return {say:(age<13?'ごめん、いまは行けないの。':'すみません、いまは動けません。'),action:'none'};
   if(act==='come')say='はい、いま行きます。';
   else if(act==='sit')say='あ、すみません、座りますね。';
   else if(act==='stand')say='はい、立ちます。';
@@ -8562,7 +8566,11 @@ function paxChatSend(text){
   paxChatLog('me',text);
   /* 1) 指示は必ず実行（AIの返答を待たず、まず動かす） */
   const cmd=paxCmdParse(text);
-  if(cmd.action!=='none'){try{paxRunAction(p,cmd.action,cmd.n);}catch(e){}}
+  let cmdOk=true;
+  if(cmd.action!=='none'){try{cmdOk=(paxRunAction(p,cmd.action,cmd.n)!==false);}catch(e){cmdOk=false;}}
+  /* 実行できない指示（運転台から離れたホームの人など）では「はい」と言わせない */
+  PAXCNOTE=cmdOk?'':'運転士の指示は今の状況では実行できません。実行しないで、動けない理由を一言添えて断ってください。';
+  const cmdNote=PAXCNOTE;
   /* 2) 返答文はAIに作らせる */
   const v=PAXV.byId[p.voiceId]||paxVoiceOf(p);
   const ctx={age:v?v.age:35,gen:v?v.gender:'',persona:v?v.persona:''};
@@ -8576,7 +8584,7 @@ function paxChatSend(text){
     try{paxMemLearn(p,text,say,action||cmd.action);}catch(e){}
   };
   let settled=false;
-  const fallback=()=>{if(settled)return;settled=true;const r=paxLocalReply(p,text);done(r.say,r.action,'local');};
+  const fallback=()=>{if(settled)return;settled=true;const r=paxLocalReply(p,text,cmdNote);done(r.say,r.action,'local');};
   try{
     paxAI(p,text).then(raw=>{if(settled)return;settled=true;const r=paxParseAI(raw,'');done(r.say,r.action,'ai');})
       .catch(()=>fallback());
@@ -8629,7 +8637,7 @@ try{window.__PAXCHAT={open:(i)=>{const n=paxNearAny();if(!n.length)return false;
     auto:(typeof PAXAUTO!=='undefined')?{moves:PAXAUTO.moves,last:PAXAUTO.last,stats:Object.assign({},PAXAUTO.stats)}:null}),
   talk:()=>{const pr=paxNearbyPairs();if(!pr.length)return 'nopair';return paxStartTalk(pr[0],null);},
   pick:(x,y)=>{const p=paxPickAt(x,y);return p?{name:paxDisplayName(p),child:paxIsChildBody(p),inCar:!!paxCarOf(p)}:null;},
-  list:(n)=>paxTapCands().slice(0,n||12).map((p,i)=>({i,child:paxIsChildBody(p),name:paxDisplayName(p)})),
+  list:(n)=>paxTapCands().slice(0,n||12).map((p,i)=>({i,child:paxIsChildBody(p),name:paxDisplayName(p),car:!!paxCarOf(p),sal:!!p.src,sit:!!p.sit})),
   talkPair:(i,j)=>{const L=paxTapCands();const a=L[i],b=L[j];if(!a||!b)return 'nopair';
     const ok=paxStartTalk([a,b],null);const cur=PAXTALK.cur;
     return ok?{a:paxDisplayName(a),b:paxDisplayName(b),aChild:paxIsChildBody(a),bChild:paxIsChildBody(b),kind:cur&&cur.kind,q:cur&&(cur.la?cur.la.text:(cur.ex?cur.ex.q:'')),s:cur&&(cur.lb?cur.lb.text:(cur.ex?cur.ex.a:'')),why:(cur&&cur.why)||'',dur:cur&&cur.dur}:'fail';},
