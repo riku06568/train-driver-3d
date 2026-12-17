@@ -19450,7 +19450,7 @@ window.__boot=boot;
     root.appendChild(cv);
     const hud=el('div','position:absolute;inset:0;pointer-events:none;');
     root.appendChild(hud);
-    const top=el('div','position:absolute;top:0;left:0;right:0;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 10px;display:flex;align-items:flex-start;gap:10px;background:linear-gradient(180deg,rgba(4,10,20,0.86),rgba(4,10,20,0));color:#eaf3fb;');
+    const top=el('div','position:absolute;top:0;left:0;right:0;padding:10px 12px 10px;padding-top:calc(10px + env(safe-area-inset-top,0px));display:flex;align-items:flex-start;gap:10px;background:linear-gradient(180deg,rgba(4,10,20,0.86),rgba(4,10,20,0));color:#eaf3fb;');
     hud.appendChild(top);
     const routeBox=el('div','flex:1;min-width:0;');
     routeBox.innerHTML='<div style="font-size:11px;letter-spacing:.08em;color:#8fd6ff;font-weight:800;">🚌 空港連絡バス<span id="bmMode" style="color:#fbbf24;margin-left:6px;"></span></div>'
@@ -19460,7 +19460,7 @@ window.__boot=boot;
     const spdBox=el('div','text-align:right;background:rgba(2,8,18,0.6);border:1px solid rgba(125,211,252,0.35);border-radius:12px;padding:6px 10px;min-width:88px;');
     spdBox.innerHTML='<div id="bmSpd" style="font-size:26px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;">0</div><div style="font-size:10px;color:#9fb6c9;">km/h</div>';
     top.appendChild(spdBox);
-    const bottom=el('div','position:absolute;left:0;right:0;bottom:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:flex-end;pointer-events:auto;');
+    const bottom=el('div','position:absolute;left:0;right:0;bottom:0;padding:8px 10px 10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:flex-end;pointer-events:auto;');
     hud.appendChild(bottom);
     const mkBtn=(id,label,style)=>{const b=el('button','',label);b.id=id;b.style.cssText='pointer-events:auto;border:none;border-radius:14px;font-family:'+ZF+';font-weight:800;font-size:15px;color:#fff;padding:14px 10px;touch-action:manipulation;user-select:none;'+style;bottom.appendChild(b);return b;};
     const bAcc=mkBtn('bmAcc','▲ アクセル','background:linear-gradient(180deg,#16a34a,#15803d);flex:1.25;box-shadow:0 6px 16px rgba(22,163,74,0.35);');
@@ -19668,7 +19668,7 @@ window.__boot=boot;
     const mOrange=new THREE.MeshPhongMaterial({color:0xf47b20,shininess:45,side:DS});
     const mGlass=new THREE.MeshPhongMaterial({color:0x3d5566,shininess:95,transparent:true,opacity:0.32,side:DS});
     const mGlassC=new THREE.MeshPhongMaterial({color:0xbfd8e6,shininess:100,transparent:true,opacity:0.12,side:DS});
-    const mSeat=new THREE.MeshLambertMaterial({color:0x1d5f9a});
+    const mSeat=new THREE.MeshLambertMaterial({color:0x1a4f80});
     const mFloor=new THREE.MeshLambertMaterial({color:0x6d7377,side:DS});
     const mCeil=new THREE.MeshLambertMaterial({color:0xf0f3f5,side:DS});
     const mRail=new THREE.MeshPhongMaterial({color:0xd8dee4,shininess:80});
@@ -19745,7 +19745,7 @@ window.__boot=boot;
       const fare=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.62,0.36),new THREE.MeshLambertMaterial({color:0x9aa2ab}));fare.position.set(-0.8,FY+0.31,-BL/2+1.4);bus.add(fare);
       for(let z=-3.2;z<=4.6;z+=1.0)for(const sx of [-0.9,0.45]){const s=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.26,0.03),mRail);s.position.set(sx,CY-0.35,z);bus.add(s);}
       /* つり革の輪 */
-      for(let z=-3.0;z<=4.4;z+=1.0)for(const sx of [-0.9,0.45]){const r=new THREE.Mesh(new THREE.TorusGeometry(0.07,0.015,6,12),mRail);r.position.set(sx,CY-0.5,z);bus.add(r);}
+      for(let z=-3.0;z<=4.4;z+=1.0)for(const sx of [-0.9,0.45]){const r=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.012,6,12),mRail);r.position.set(sx,CY-0.5,z);bus.add(r);}
     }
 
     /* ---------- 人（停留所で待つ人・車内の人） ---------- */
@@ -19896,8 +19896,9 @@ window.__boot=boot;
         camera.lookAt(hp.x,hp.y+2.0,hp.z);
       }else{
         const local=name==='driver'?new THREE.Vector3(0.62,FY+1.3,-BL/2+2.3)
-          :name==='passenger'?new THREE.Vector3(-0.62,FY+1.25,0.7)
-          :new THREE.Vector3(-0.62,FY+1.25,3.35);
+          :name==='seated'?new THREE.Vector3(-0.92,FY+1.26,-1.62)
+          :name==='front'?new THREE.Vector3(0.15,FY+1.5,-BL/2+1.15)
+          :new THREE.Vector3(0.1,FY+1.52,4.55);
         camera.position.copy(local.applyQuaternion(q).add(hp));
         camera.rotation.set(-0.02,bus.rotation.y,0);
         camPos.copy(camera.position);
