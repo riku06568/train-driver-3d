@@ -19896,8 +19896,8 @@ window.__boot=boot;
         camera.lookAt(hp.x,hp.y+2.0,hp.z);
       }else{
         const local=name==='driver'?new THREE.Vector3(0.62,FY+1.3,-BL/2+2.3)
-          :name==='seated'?new THREE.Vector3(-0.92,FY+1.26,-1.62)
-          :name==='front'?new THREE.Vector3(0.15,FY+1.5,-BL/2+1.15)
+                :name==='seated'?new THREE.Vector3(-0.92,FY+1.12,-1.72)
+          :name==='front'?new THREE.Vector3(0.12,FY+1.32,-BL/2+1.55)
           :new THREE.Vector3(0.1,FY+1.52,4.55);
         camera.position.copy(local.applyQuaternion(q).add(hp));
         camera.rotation.set(-0.02,bus.rotation.y,0);
