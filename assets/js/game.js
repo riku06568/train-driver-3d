@@ -17029,12 +17029,12 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const fbEmailInput = document.getElementById('fbEmail');
   if (fbForm) {
     const syncFbEmailField = () => {
-      const checkedMail = fbForm.querySelector('input[name="fbMailReply"]:checked');
+      const checkedMail = fbForm.querySelector('input[name="email_reply"]:checked');
       const wantMail = checkedMail ? checkedMail.value === '希望する' : false;
       if (fbEmailWrap) fbEmailWrap.style.display = wantMail ? 'block' : 'none';
       if (fbEmailInput) fbEmailInput.required = wantMail;
     };
-    fbForm.querySelectorAll('input[name="fbMailReply"]').forEach((r) => {
+    fbForm.querySelectorAll('input[name="email_reply"]').forEach((r) => {
       r.addEventListener('change', () => {
         syncFbEmailField();
         if (r.checked && r.value === '希望する' && fbEmailInput) fbEmailInput.focus();
@@ -17042,17 +17042,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     });
     syncFbEmailField();
 
-    /* v20261216a：ご意見箱から音声ファイルを添付できるように改良（音声提供コーナーと同じ Supabase Storage を使う）。
+    /* v20261217w：ご意見箱の音声ファイルを、作者のメールに直接添付して届ける（FormSubmitの通常フォーム送信）。
        ・5MBまで（MP3 / WAV / M4A / OGG / AAC / WebM など）
        ・音声を選ぶと再生して確認できる
-       ・送信すると Supabase Storage にアップロードし、その保存先（audio_url）を FormSubmit の送信データに自動で付ける
+       ・送信すると multipart/form-data でそのまま添付され、作者のメールに音声ファイルが届く（サーバーには置かない）
        ・添付なしのときは従来どおりテキストだけで送信できる */
     const fbAudio = document.getElementById('fbAudio');
     const fbAudioInfo = document.getElementById('fbAudioInfo');
     const fbAudioPreview = document.getElementById('fbAudioPreview');
-    const FB_SUPA_URL = 'https://wwpkafkmbzuknebvukgz.supabase.co';
-    const FB_SUPA_KEY = 'sb_publishable_FOndPkcPT2C6znKuD2ovxg_o7-xnFbt';
-    const FB_SUPA_BUCKET = 'audio-submissions';
     const FB_AUDIO_MAX = 5 * 1024 * 1024;
     const fbAudioExt = (f) => {
       const t = String((f && f.type) || '').toLowerCase();
@@ -17097,21 +17094,6 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         }
       });
     }
-    /* 音声ファイルを Supabase Storage にアップロードして、保存先パスを返す */
-    const uploadFbAudio = (file) => {
-      const ext = fbAudioExt(file);
-      const path = Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '_' + fbAudioSlug(name) + '_feedback.' + ext;
-      const hdrs = {
-        'Authorization': 'Bearer ' + FB_SUPA_KEY,
-        'apikey': FB_SUPA_KEY,
-        'Content-Type': file.type || 'application/octet-stream',
-        'cache-control': 'max-age=0',
-        'x-upsert': 'false'
-      };
-      return fetch(FB_SUPA_URL + '/storage/v1/object/' + FB_SUPA_BUCKET + '/' + path, { method: 'POST', headers: hdrs, body: file })
-        .then(r => { if (!r.ok) return r.text().then(t => { try { console.warn('fb audio upload', r.status, String(t).slice(0, 200)); } catch(e0) {} throw new Error('アップロードに失敗しました（コード ' + r.status + '）'); }); return FB_SUPA_BUCKET + '/' + path; });
-    };
-
     fbForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const btn = document.getElementById('fbSubmitBtn');
@@ -17121,15 +17103,19 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const gender = elGender ? elGender.value : '未回答';
       const elAge = document.getElementById('fbAge');
       const age = elAge ? (elAge.value.trim() || '未回答') : '未回答';
-      const elPub = fbForm.querySelector('input[name="fbPublish"]:checked');
+      const elPub = fbForm.querySelector('input[name="publish_reply"]:checked');
       const publishReply = elPub ? elPub.value : '希望する';
-      const elMail = fbForm.querySelector('input[name="fbMailReply"]:checked');
+      const elMail = fbForm.querySelector('input[name="email_reply"]:checked');
       const mailReply = elMail ? elMail.value : '希望しない';
       const replyEmail = mailReply === '希望する' ? (fbEmailInput ? fbEmailInput.value.trim() : '') : 'なし';
-      const elPri = fbForm.querySelector('input[name="fbPriority"]:checked');
+      const elPri = fbForm.querySelector('input[name="priority_reply"]:checked');
       const priorityReply = elPri ? elPri.value : '希望しない';
       const message = document.getElementById('fbMessage').value.trim();
-      if (!message) return;
+      if (!message) {
+        status.style.color = '#ef4444';
+        status.textContent = 'ご意見・ご感想を入力してください。';
+        return;
+      }
       if (mailReply === '希望する' && !replyEmail) {
         status.style.color = '#ef4444';
         status.textContent = 'メールアドレスに返信を希望する場合はメールアドレスを入力してください。';
@@ -17143,76 +17129,65 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         return;
       }
 
+      /* v20261217w：音声ファイルはメールに直接添付して届ける。
+         FormSubmit は AJAX(JSON) では添付ファイルを受け取らないため、通常のフォーム送信（multipart）を
+         隠しiframe「fbFormFrame」へ送る（フォーム自体に action/method/enctype/target を設定済み）。
+         アップロード先（Supabase）は使わない。 */
+      const subjectEl = document.getElementById('fbSubject');
+      if (subjectEl) {
+        subjectEl.value = (priorityReply === '希望する' ? '【優先】' : '') +
+          '【汐見環状線3D】ご意見箱から新しいメッセージが届きました (' + name + 'さん)';
+      }
+      /* 1. MQTTオンラインブローカーへテキストを即時配信（これまでどおり） */
+      try {
+        const payload = {
+          name: name, gender: gender, age: age,
+          publish_reply: publishReply, email_reply: mailReply, reply_email: replyEmail,
+          priority_reply: priorityReply, message: message, time: new Date().toISOString(),
+          audio_attached: audioFile ? (audioFile.name + '（' + Math.round(audioFile.size / 1024) + ' KB・メールに添付）') : 'なし',
+          _subject: subjectEl ? subjectEl.value : ''
+        };
+        if (typeof ONLINE_CLIENT !== 'undefined' && ONLINE_CLIENT && ONLINE_CLIENT.connected) {
+          try { ONLINE_CLIENT.publish('shiomi3d/v1/feedback', JSON.stringify(payload), { qos: 1 }); } catch(e) {}
+        }
+      } catch(e) {}
+
+      /* 2. 画面表示 */
       btn.disabled = true;
       btn.textContent = '送信中...';
       status.style.color = '#38bdf8';
-      status.textContent = audioFile ? '音声をアップロードしています...' : '送信しています...';
+      status.textContent = audioFile ? '音声ファイルを添付して送信しています…（少し時間がかかります）' : '送信しています…';
 
-      const finishSend = (audioInfo) => {
-       const nowIso = new Date().toISOString();
-        let msgBody = message;
-        const payload = {
-          name: name,
-          gender: gender,
-          age: age,
-          publish_reply: publishReply,
-          email_reply: mailReply,
-          reply_email: replyEmail,
-          priority_reply: priorityReply,
-          message: message,
-          time: nowIso,
-          _subject: (priorityReply === '希望する' ? '【優先】' : '') + '【汐見環状線3D】ご意見箱から新しいメッセージが届きました (' + name + 'さん)'
-        };
-        if (audioInfo) {
-          payload.audio_url = audioInfo.url;
-          payload.audio_file = audioInfo.path;
-          payload.audio_name = audioInfo.name;
-          payload.message = message + '\n\n🎵 音声ファイル添付: ' + audioInfo.name + '（' + Math.round(audioInfo.size / 1024) + ' KB）\n保存先: ' + audioInfo.path + '\nURL: ' + audioInfo.url;
-        }
-        // 1. MQTTオンラインブローカーへ即時配信（10ms・確実に作者側へ到達）
-        if (typeof ONLINE_CLIENT !== 'undefined' && ONLINE_CLIENT && ONLINE_CLIENT.connected) {
-          try {
-            ONLINE_CLIENT.publish('shiomi3d/v1/feedback', JSON.stringify(payload), { qos: 1 });
-          } catch(e) {}
-        }
-        // 2. FormSubmit（メール通知）へ非同期送信（UIをフリーズさせないようバックグラウンドで実行）
-        try {
-          fetch('https://formsubmit.co/ajax/77c0266b3c001f710fb0460bf4ef7d9e', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            },
-            body: JSON.stringify(payload),
-            keepalive: true
-          }).catch(() => {});
-        } catch(e) {}
-        // 3. ユーザーへ即座に送信成功フィードバックを提示
+      let fbDone = false;
+      const finish = () => {
+        if (fbDone) return;
+        fbDone = true;
+        status.style.color = '#22c55e';
+        status.textContent = audioFile ? '✨ 音声ファイル付きのご意見を送信しました！作者に届きました。ありがとうございます。' : '✨ ご意見を送信しました！作者に届きました。ありがとうございます。';
+        const m = document.getElementById('fbMessage');
+        if (m) m.value = '';
+        if (audioFile) resetFbAudio();
+        btn.textContent = '送信完了';
         setTimeout(() => {
-          status.style.color = '#22c55e';
-          status.textContent = audioInfo ? '✨ 音声ファイル付きのご意見を送信しました！作者に届きました。ありがとうございます。' : '✨ ご意見を送信しました！作者に届きました。ありがとうございます。';
-          document.getElementById('fbMessage').value = '';
-          if (audioInfo) resetFbAudio();
-          btn.textContent = '送信完了';
-          setTimeout(() => {
-            btn.disabled = false;
-            btn.textContent = '📨 意見を送信する';
-          }, 3000);
-        }, 350);
-      };
-      if (audioFile) {
-        uploadFbAudio(audioFile).then((path) => {
-          status.textContent = '送信しています...';
-          finishSend({ path: path, url: FB_SUPA_URL + '/storage/v1/object/public/' + path, name: audioFile.name, size: audioFile.size });
-        }).catch((err) => {
           btn.disabled = false;
           btn.textContent = '📨 意見を送信する';
-          status.style.color = '#ef4444';
-          status.textContent = '音声ファイルを送信できませんでした（' + ((err && err.message) || '通信エラー') + '）。通信環境を確認してもう一度お試しください。';
-        });
-      } else {
-        finishSend(null);
+        }, 3000);
+      };
+      const frame = document.getElementById('fbFormFrame');
+      if (frame) frame.onload = () => finish();
+      /* 3. 通常のフォーム送信（ブラウザがファイルを multipart で送る） */
+      try {
+        fbForm.submit();
+      } catch (err) {
+        fbDone = true;
+        btn.disabled = false;
+        btn.textContent = '📨 意見を送信する';
+        status.style.color = '#ef4444';
+        status.textContent = '送信できませんでした。通信環境を確認して、もう一度お試しください。';
+        return;
       }
+      /* 4. 応答が返ってこない端末向けの保険（音声つきは長めに待つ） */
+      setTimeout(finish, audioFile ? 15000 : 8000);
     });
   }
 
@@ -18680,6 +18655,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 76,
+        date: '2026/12/17',
+        sender: '肉っちさん',
+        q: '発車メロディー「テクニカル」',
+        a: 'ご提案ありがとうございます！お送りいただいた「テクニカル」の音声ファイルが、こちらのサーバー設定の関係で読み込めませんでした。ごめんなさい。\nご意見箱を、音声ファイルがそのまま添付されて届く形式に改良しましたので、お手数ですがもう一度ご意見箱から「テクニカル」を送っていただけますか？届き次第、紫雲地下線に組み込みます！'
+      },
       {
         id: 75,
         date: '2026/12/17',

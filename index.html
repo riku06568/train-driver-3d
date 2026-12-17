@@ -990,6 +990,12 @@ body.disp-monitor #xmasBadge{display:none!important}
       </div>
       <div class="sub">開催中のイベント・最新アップデート・開発者からのお知らせをまとめて確認できます</div>
       <div style="max-width:640px;margin:12px auto 30px;text-align:left;display:flex;flex-direction:column;gap:12px;">
+        <div style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.55);border-radius:14px;padding:14px 16px;">
+          <div style="font-size:15px;font-weight:800;color:#fbbf24;margin-bottom:6px;">📮 肉っちさんへ：発車メロディー再送のお願い</div>
+          <div style="font-size:13.5px;line-height:1.8;color:#e2e8f0;">
+            お送りいただいた発車メロディー<b>「テクニカル」</b>の音声ファイルが、サーバー設定の関係でこちらから読み込めませんでした。ご意見箱を<b>音声ファイルがそのまま添付されて届く形式</b>に改良したので、お手数ですがもう一度ご意見箱から「テクニカル」を送っていただけますか？届き次第、紫雲地下線に組み込みます！
+          </div>
+        </div>
         <div style="background:rgba(18,28,48,0.92);border:1px solid rgba(56,189,248,0.4);border-radius:14px;padding:14px 16px;">
           <div style="font-size:15px;font-weight:800;color:#38bdf8;margin-bottom:6px;">🎉 開催中のイベント</div>
           <div id="newsEventList" style="font-size:13.5px;line-height:1.7;color:#e2e8f0;">読み込み中…</div>
@@ -1041,6 +1047,16 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.4</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.4 (2026.12.17)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🎵 ご意見箱の音声ファイルが、作者のメールに直接添付されて届くようになりました</strong>：発車メロディや効果音を送ると、その音声ファイルがそのまま添付されて届きます（MP3 / WAV / M4A / OGG / AAC / WebM など・5MBまで）。🎙️ 音声提供コーナーも同じ方式になりました。</li>
+            <li><strong>🔄 空港支線の「🔄 クロスシート」ボタンの位置を修正</strong>：画面左上の天気・ダイヤ表示と重なっていたので、重ならない位置へ動かしました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.3</span>
@@ -1972,15 +1988,21 @@ body.disp-monitor #xmasBadge{display:none!important}
       <div class="sub">ゲームの感想・追加してほしい路線や機能・不具合報告などをお気軽にお寄せください！<br>送信された内容は作者に直接届きます。</div>
 
       <div style="position:relative;z-index:20;background:rgba(18,28,48,0.92);border:1px solid rgba(130,160,210,0.3);border-radius:16px;padding:22px;max-width:540px;margin:16px auto;box-shadow:0 8px 32px rgba(0,0,0,0.4);text-align:left;">
-        <form id="feedbackForm" style="display:flex;flex-direction:column;gap:14px;">
+        <iframe name="fbFormFrame" id="fbFormFrame" title="送信結果" style="display:none;width:0;height:0;border:0;"></iframe>
+        <form id="feedbackForm" action="https://formsubmit.co/77c0266b3c001f710fb0460bf4ef7d9e" method="POST" enctype="multipart/form-data" target="fbFormFrame" style="display:flex;flex-direction:column;gap:14px;">
+          <input type="hidden" name="_subject" id="fbSubject" value="【汐見環状線3D】ご意見箱から新しいメッセージが届きました">
+          <input type="hidden" name="_template" value="table">
+          <input type="hidden" name="_captcha" value="false">
+          <input type="hidden" name="_next" value="https://riku06568.github.io/train-driver-3d/fb-thanks.html">
+          <input type="hidden" name="送信元" value="汐見環状線3D ご意見箱（音声ファイル添付対応）">
           <div>
             <label for="fbName" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">ペンネーム（任意）</label>
-            <input type="text" id="fbName" maxlength="30" placeholder="名無し運転士" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;">
+            <input type="text" id="fbName" name="name" maxlength="30" placeholder="名無し運転士" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;">
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div>
               <label for="fbGender" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">性別（任意）</label>
-              <select id="fbGender" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
+              <select id="fbGender" name="gender" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
                 <option value="未回答">未回答</option>
                 <option value="男性">男性</option>
                 <option value="女性">女性</option>
@@ -1989,18 +2011,18 @@ body.disp-monitor #xmasBadge{display:none!important}
             </div>
             <div>
               <label for="fbAge" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">年齢（任意）</label>
-              <input type="text" id="fbAge" maxlength="20" placeholder="例：10代 / 16歳" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
+              <input type="text" id="fbAge" name="age" maxlength="20" placeholder="例：10代 / 16歳" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
             </div>
           </div>
           <div>
             <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">返信の公開を希望する / しない</label>
             <div style="display:flex;gap:10px;">
               <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
-                <input type="radio" name="fbPublish" value="希望する" checked style="accent-color:#38bdf8;">
+                <input type="radio" name="publish_reply" value="希望する" checked style="accent-color:#38bdf8;">
                 <span>希望する</span>
               </label>
               <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
-                <input type="radio" name="fbPublish" value="希望しない" style="accent-color:#38bdf8;">
+                <input type="radio" name="publish_reply" value="希望しない" style="accent-color:#38bdf8;">
                 <span>希望しない</span>
               </label>
             </div>
@@ -2009,16 +2031,16 @@ body.disp-monitor #xmasBadge{display:none!important}
             <label style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">メールアドレスに返信を希望する / しない</label>
             <div style="display:flex;gap:10px;">
               <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
-                <input type="radio" name="fbMailReply" value="希望する" style="accent-color:#38bdf8;">
+                <input type="radio" name="email_reply" value="希望する" style="accent-color:#38bdf8;">
                 <span>希望する</span>
               </label>
               <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
-                <input type="radio" name="fbMailReply" value="希望しない" checked style="accent-color:#38bdf8;">
+                <input type="radio" name="email_reply" value="希望しない" checked style="accent-color:#38bdf8;">
                 <span>希望しない</span>
               </label>
             </div>
             <div id="fbEmailWrap" style="display:none;margin-top:8px;">
-              <input type="email" id="fbEmail" maxlength="100" placeholder="返信先メールアドレス（例：example@email.com）" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #38bdf8;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
+              <input type="email" id="fbEmail" name="reply_email" maxlength="100" placeholder="返信先メールアドレス（例：example@email.com）" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #38bdf8;border-radius:8px;padding:12px;color:#fff;font-size:14.5px;outline:none;">
             </div>
           </div>
           <div>
@@ -2026,23 +2048,23 @@ body.disp-monitor #xmasBadge{display:none!important}
             <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">早めに返信したい人むけ</div>
             <div style="display:flex;gap:10px;">
               <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
-                <input type="radio" name="fbPriority" value="希望する" style="accent-color:#38bdf8;">
+                <input type="radio" name="priority_reply" value="希望する" style="accent-color:#38bdf8;">
                 <span>希望する</span>
               </label>
               <label style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#e2e8f0;font-size:14px;cursor:pointer;">
-                <input type="radio" name="fbPriority" value="希望しない" checked style="accent-color:#38bdf8;">
+                <input type="radio" name="priority_reply" value="希望しない" checked style="accent-color:#38bdf8;">
                 <span>希望しない</span>
               </label>
             </div>
           </div>
           <div>
             <label for="fbMessage" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">ご意見・ご感想・ご要望 <span style="color:#ef4444;">*</span></label>
-            <textarea id="fbMessage" required rows="5" maxlength="2000" placeholder="例：〇〇駅の到着放送がリアルで良かったです！〇〇支線の本数をもっと増やしてほしいです、など" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;resize:vertical;line-height:1.5;"></textarea>
+            <textarea id="fbMessage" name="message" required rows="5" maxlength="2000" placeholder="例：〇〇駅の到着放送がリアルで良かったです！〇〇支線の本数をもっと増やしてほしいです、など" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:12px;color:#fff;font-size:15px;outline:none;resize:vertical;line-height:1.5;"></textarea>
           </div>
           <div>
             <label for="fbAudio" style="display:block;font-size:13.5px;color:#cbd5e1;margin-bottom:6px;font-weight:700;">🎵 音声ファイルを添付（任意）</label>
             <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">自作の発車メロディ・効果音などを送れます（MP3 / WAV / M4A / OGG / AAC / WebM など・5MBまで）。添付しなくても従来どおり送信できます。</div>
-            <input type="file" id="fbAudio" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.webm,.3gp,.amr" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#cbd5e1;font-size:13px;">
+            <input type="file" id="fbAudio" name="attachment" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.webm,.3gp,.amr" style="width:100%;box-sizing:border-box;background:#0c1424;border:1px solid #334155;border-radius:8px;padding:10px;color:#cbd5e1;font-size:13px;">
             <div id="fbAudioInfo" style="font-size:12px;color:#94a3b8;margin-top:6px;">音声ファイル未選択</div>
             <audio id="fbAudioPreview" controls style="display:none;width:100%;height:40px;margin-top:8px;"></audio>
           </div>
@@ -2203,7 +2225,7 @@ body.disp-monitor #xmasBadge{display:none!important}
         <label class="ao-check"><input id="aoAgree" type="checkbox"><span>自分で録音した音声、またはゲーム内での使用許可がある音声のみ応募します（採用するかは作者が判断します）。</span></label>
         <button id="aoSubmit" type="button" class="ao-btn ao-send">📨 音声を送信する</button>
         <div id="aoStatus" class="ao-status"></div>
-        <div class="ao-note">送られた音声と内容は作者だけが確認します。ゲーム内に公開されることはありません。送信する前に、音声やコメントに本名・住所・電話番号などの個人情報を入れないよう気をつけてください。</div>
+        <div class="ao-note">音声ファイルは作者のメールに直接添付されて届きます（サーバーには置きません）。送られた音声と内容は作者だけが確認し、ゲーム内に公開されることはありません。送信する前に、音声やコメントに本名・住所・電話番号などの個人情報を入れないよう気をつけてください。</div>
       </div>
     </div>
     <script>
@@ -2212,7 +2234,7 @@ body.disp-monitor #xmasBadge{display:none!important}
     (function () {
       /* 送信先の設定（1か所）
          AO_MODE: 'supabase' / 'formsubmit' / 'gas' */
-      var AO_MODE = 'supabase';
+      var AO_MODE = 'formsubmit';
       var AO_ENDPOINT = ''; /* gas方式：GASウェブアプリのURL */
       var AO_SUPA_URL = 'https://wwpkafkmbzuknebvukgz.supabase.co'; /* supabase方式 */
       var AO_SUPA_KEY = 'sb_publishable_FOndPkcPT2C6znKuD2ovxg_o7-xnFbt'; /* supabase方式：publishable key（公開前提のキー） */
@@ -2498,33 +2520,72 @@ body.disp-monitor #xmasBadge{display:none!important}
         form.enctype = 'multipart/form-data'; form.target = 'aoSubmitFrame';
         form.style.display = 'none';
         function add(n, v) { var i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; form.appendChild(i); }
+        /* 添付ファイル名はASCIIにする（日本語ファイル名が化ける端末があるため）。元の名前は本文に残す。 */
+        var ext = extFor(blob.type, aoFileName);
+        var d = new Date();
+        var pad = function (v) { return (v < 10 ? '0' : '') + v; };
+        var fname = 'shiomi_audio_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.' + ext;
+        var sizeKb = Math.round(blob.size / 1024);
         add('_subject', '【汐見環状線3D】音声提供が届きました (' + (name || '名無し運転士') + 'さん)');
         add('_template', 'table');
         add('_captcha', 'false');
+        add('_next', 'https://riku06568.github.io/train-driver-3d/fb-thanks.html');
         add('送信元', '汐見環状線3D 音声提供コーナー');
         add('ニックネーム', name || '名無し運転士');
         add('使いたい場面', scene);
         add('コメント', comment || '（なし）');
+        add('元のファイル名', aoFileName || fname);
+        add('添付ファイル', fname + '（' + (blob.type || 'audio') + '・' + sizeKb + ' KB）');
+        add('送信日時', d.toLocaleString('ja-JP'));
+        add('message', '「汐見環状線3D」の音声提供フォームから応募が届きました。\n\n' +
+          'ニックネーム: ' + (name || '名無し運転士') + '\n' +
+          '使いたい場面: ' + scene + '\n' +
+          'コメント: ' + (comment || '（なし）') + '\n' +
+          '元のファイル名: ' + (aoFileName || fname) + '\n' +
+          '添付ファイル: ' + fname + '（' + (blob.type || 'audio') + '・' + sizeKb + ' KB）\n' +
+          '※ 音声ファイルはこのメールに添付されています。');
+        /* 添付：まず DataTransfer で File を入れる（Chrome / Safari など） */
         var input = document.createElement('input');
         input.type = 'file'; input.name = 'attachment';
         var attached = false;
         try {
           var dt = new DataTransfer();
-          var f = new File([blob], aoFileName || ('audio.' + extFor(blob.type, '')), { type: blob.type || 'audio/webm' });
+          var f = new File([blob], fname, { type: blob.type || 'audio/webm' });
           dt.items.add(f);
           input.files = dt.files;
           attached = !!(input.files && input.files.length);
         } catch (e) { attached = false; }
-        if (!attached) { cb(false, 'no-datatransfer'); return; }
-        form.appendChild(input);
+        /* DataTransferが使えない端末：選んでもらった本物のファイル入力欄をそのままフォームに入れる */
+        var moved = null, moveParent = null, moveNext = null;
+        if (attached) {
+          form.appendChild(input);
+        } else {
+          var picked = document.getElementById('aoFile');
+          var pf = picked && picked.files && picked.files[0];
+          if (pf && (pf === blob || pf.size === blob.size)) {
+            moved = picked; moveParent = picked.parentNode; moveNext = picked.nextSibling;
+            moved.name = 'attachment';
+            form.appendChild(moved);
+          }
+        }
+        if (!attached && !moved) { cb(false, 'no-datatransfer'); return; }
+        var restore = function () {
+          if (!moved) return;
+          try { moved.name = ''; if (moveParent) moveParent.insertBefore(moved, moveNext || null); } catch (e) { }
+          moved = null;
+        };
         document.body.appendChild(form);
         try {
           form.submit();
         } catch (e) {
+          restore();
+          try { form.parentNode.removeChild(form); } catch (e2) { }
           cb(false, 'submit');
           return;
         }
-        setTimeout(function () { try { form.parentNode.removeChild(form); } catch (e) { } }, 30000);
+        /* 送信が始まるまでフォームは残す（すぐ消すと送信が取り消されることがある） */
+        setTimeout(restore, 2000);
+        setTimeout(function () { try { form.parentNode.removeChild(form); } catch (e) { } }, 20000);
         setTimeout(function () { cb(true); }, 1200);
       }
 
@@ -2640,6 +2701,83 @@ body.disp-monitor #xmasBadge{display:none!important}
 
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
       else wire();
+    })();
+    </script>
+
+
+    <!-- 📮 肉っちさんへの再送案内（発車メロディー『テクニカル』） -->
+    <div id="tecResendModal" class="home-modal hide" role="dialog" aria-modal="true" aria-labelledby="tecResendTitle">
+      <div class="home-modal-box" style="max-width:520px;border-color:#f59e0b;">
+        <div class="home-modal-header" style="border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:12px;margin-bottom:14px;">
+          <h3 id="tecResendTitle" style="display:flex;align-items:center;gap:8px;font-size:18px;color:#fbbf24;">📮 肉っちさんへ</h3>
+        </div>
+        <div style="font-size:13.5px;line-height:1.85;color:#e2e8f0;">
+          <p style="margin:0 0 10px;">先日お送りいただいた発車メロディー<b>「テクニカル」</b>、ありがとうございました！</p>
+          <p style="margin:0 0 10px;">ただ、こちらのサーバーの設定の関係で、<b>お送りいただいた音声ファイルを読み込むことができませんでした</b>。ご意見箱を、<b>音声ファイルがそのまま添付されて届く形式</b>に改良しましたので、お手数ですがもう一度ご意見箱から「テクニカル」を送っていただけますか？</p>
+          <p style="margin:0 0 14px;color:#fbbf24;font-weight:700;">届き次第、紫雲地下線に組み込みます！</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="tecResendOpen" type="button" style="flex:1;min-width:180px;background:linear-gradient(135deg,#0284c7,#6d28d9);border:1px solid #38bdf8;color:#fff;padding:13px 16px;border-radius:10px;font:inherit;font-size:15px;font-weight:800;cursor:pointer;">📨 ご意見箱を開く</button>
+          <button id="tecResendLater" type="button" style="background:#1e293b;border:1px solid #475569;color:#e2e8f0;padding:13px 16px;border-radius:10px;font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;">あとで</button>
+        </div>
+        <button id="tecResendNever" type="button" style="margin-top:12px;width:100%;background:none;border:none;color:#94a3b8;font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;">もう表示しない</button>
+      </div>
+    </div>
+
+    <script>
+    /* 📮 肉っちさんへの発車メロディー再送案内（2026/12/17）
+       アカウント名（運転士名・オンライン名）に「肉っち」を含む人が次にゲームを開いたとき、1回案内を出す。 */
+    (function () {
+      var KEY_SEEN = 'td_tec_resend_done', KEY_SNOOZE = 'td_tec_resend_snooze';
+      function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+      function ss(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+      function setLs(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+      function setSs(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } }
+      function names() {
+        var out = [];
+        try { var a = JSON.parse(localStorage.getItem('shiomi_driver_account') || 'null'); if (a && a.name) out.push(a.name); } catch (e) { }
+        try { var o = localStorage.getItem('shiomi_online_name'); if (o) out.push(o); } catch (e) { }
+        try { if (window.CURRENT_DRIVER && window.CURRENT_DRIVER.name) out.push(window.CURRENT_DRIVER.name); } catch (e) { }
+        try { if (window.MY_PLAYER_NAME) out.push(window.MY_PLAYER_NAME); } catch (e) { }
+        try { var el = document.getElementById('onlineNameInput'); if (el && el.value) out.push(el.value); } catch (e) { }
+        return out;
+      }
+      function matchedName() {
+        var n = names();
+        for (var i = 0; i < n.length; i++) { if (String(n[i] || '').indexOf('肉っち') >= 0) return String(n[i]); }
+        return '';
+      }
+      function close() { var m = document.getElementById('tecResendModal'); if (m) m.classList.add('hide'); }
+      function ready(fn) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+      ready(function () {
+        var open = document.getElementById('tecResendOpen'), later = document.getElementById('tecResendLater'), never = document.getElementById('tecResendNever');
+        if (open) open.onclick = function () {
+          setLs(KEY_SEEN, '1'); setSs(KEY_SNOOZE, '1');
+          var who = matchedName();
+          try { var e = document.getElementById('fbName'); if (e && !String(e.value || '').trim() && who) e.value = who; } catch (ex) { }
+          close();
+          var b = document.getElementById('btnNavFeedback');
+          if (b) { try { b.click(); } catch (ex2) { } }
+          setTimeout(function () {
+            var a = document.getElementById('fbAudio');
+            if (a && a.scrollIntoView) { try { a.scrollIntoView({ block: 'center' }); } catch (ex3) { } }
+          }, 500);
+        };
+        if (later) later.onclick = function () { setSs(KEY_SNOOZE, '1'); close(); };
+        if (never) never.onclick = function () { setLs(KEY_SEEN, '1'); close(); };
+        var tries = 0;
+        var t = setInterval(function () {
+          tries++;
+          if (tries > 120) { clearInterval(t); return; }
+          if (!matchedName() || ls(KEY_SEEN) || ss(KEY_SNOOZE)) return;
+          var home = document.getElementById('home');
+          if (home && !home.classList.contains('hide')) {
+            clearInterval(t);
+            var m = document.getElementById('tecResendModal');
+            if (m) m.classList.remove('hide');
+          }
+        }, 500);
+      });
     })();
     </script>
 
@@ -2880,7 +3018,7 @@ body.disp-monitor #xmasBadge{display:none!important}
 <button id="waitEnd" class="hide">待ち合わせを終わる</button>
 <div id="condBadge" class="hide" style="position:fixed;left:10px;top:calc(max(10px,env(safe-area-inset-top)) + 44px);z-index:66;pointer-events:none;background:rgba(8,18,32,0.72);border:1px solid rgba(125,211,252,0.35);border-radius:10px;padding:5px 10px;font-size:11.5px;font-weight:700;color:#dbeafe;line-height:1.35;box-shadow:0 3px 10px rgba(0,0,0,0.35);"></div>
 <div id="mascon" class="hide"><div id="mcSpd">0 km/h</div><button id="mcUp">▲ 加速</button><div id="mcVal">B4</div><button id="mcDn">▼ ブレーキ</button><button id="mcN">N</button><button id="mcEB">非常</button></div>
-<button id="btnXSeat" class="hide" style="position:fixed;left:calc(10px + env(safe-area-inset-left,0px));top:calc(58px + env(safe-area-inset-top,0px));z-index:9;background:rgba(29,78,216,0.92);border:1px solid rgba(147,197,253,0.65);color:#fff;border-radius:12px;padding:9px 13px;font-family:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.4);touch-action:manipulation;">🔄 クロスシート</button>
+<button id="btnXSeat" class="hide" style="position:fixed;left:calc(10px + env(safe-area-inset-left,0px));top:calc(max(10px,env(safe-area-inset-top)) + 96px);z-index:9;background:rgba(29,78,216,0.92);border:1px solid rgba(147,197,253,0.65);color:#fff;border-radius:12px;padding:9px 13px;font-family:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.4);touch-action:manipulation;">🔄 クロスシート</button>
 <div id="dev" class="hide"><div id="devFrame"><div id="devBar"><button id="devHome">◯</button><span id="devTitle"></span><button id="devClose">✕</button></div><div id="devScreen"></div></div></div><div id="devFlash" class="hide"></div>
 <div id="crewPanelBackdrop" class="hide"></div>
 <div id="condUI" class="hide">
@@ -3003,7 +3141,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261217v', function() {});
+      loadScript('assets/js/game.js?v=20261217w', function() {});
     });
   });
 })();
