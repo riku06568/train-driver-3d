@@ -7793,11 +7793,12 @@ function goSeat(p){
     const sl=carSlots(a,k),SE=seatsOf(a,k);
     let bi=-1,bd=1e9;sl.seat.forEach((q,i)=>{if(q)return;const d=Math.abs(SE[i].z-p.g.position.z);if(d<bd){bd=d;bi=i;}});
     if(bi<0)return false;
-    const st=SE[bi];sl.seat[bi]=p;p.sit=st;
+    const st=SE[bi];
     const sb=sl.stand.indexOf(p);if(sb>=0)sl.stand.splice(sb,1);
     if(p.strapI!=null&&sl.strap&&sl.strap[p.strapI]===p)sl.strap[p.strapI]=null;p.strapI=null;p.strapYaw=null;
     p.doorReady=false;
-    paxWalk(p,[[p.g.position.x*0.45,p.g.position.z],[st.x*0.5,st.z],[st.x,st.z]]);
+    if(!paxWalk(p,[[p.g.position.x*0.45,p.g.position.z],[st.x*0.5,st.z],[st.x,st.z]]))return false;
+    sl.seat[bi]=p;p.sit=st;
     return true;}
   /* ホーム：いちばん近いベンチに座る */
   const st=p.st>=0?STATIONS[p.st]:null;const b=PAX_BENCH_OF(st,p);
@@ -8534,6 +8535,8 @@ function paxNearAny(){ /* 車内を含めた近くの乗客（会話相手）。
 }
 function openPaxChat(p){
   paxChatInit();if(!p)return;
+  /* 運転台の後ろの客室に描いている人は、車両の中の本人と話す（指示や記憶が本人に残るように） */
+  try{if(p.src&&p.src.used&&p.src.g&&!paxCarOf(p))p=p.src;}catch(e){}
   PAXCHAT.p=p;PAXCHAT.open=true;
   document.getElementById('paxChat').classList.remove('hide');
   document.getElementById('paxChatBtn').classList.add('hide');
@@ -16041,6 +16044,11 @@ function paxCtxOf(p){
 }
 function paxWalk(p,pts){
   const c=paxCtxOf(p);if(!c||!pts||!pts.length)return false;
+  /* 座席・つり革から離れて歩くときは、席の予約とつり革を先に外す（歩いた後に元の席へ座り直さない） */
+  try{if(p.sit&&c.sl&&c.sl.seat){for(let i=0;i<c.sl.seat.length;i++)if(c.sl.seat[i]===p)c.sl.seat[i]=null;}}catch(e){}
+  p.sit=null;
+  try{if(p.strapI!=null&&c.sl&&c.sl.strap&&c.sl.strap[p.strapI]===p)c.sl.strap[p.strapI]=null;}catch(e){}
+  if(p.strapI!=null){p.strapI=null;p.strapYaw=null;}
   pbRemove(p);                                            /* 結合メッシュから出して個別に描く */
   if(p.g&&!p.g.parent)c.car.add(p.g);
   p.path=pts.map(q=>[clamp(q[0],-1.26,1.26),q[1]]);
@@ -16105,10 +16113,10 @@ function paxAutoThink(p){
       }
       if(best&&Math.random()<0.7){
         const st=best[1];
-        sl.seat[best[0]]=p;p.sit=st;
         const si=sl.stand.indexOf(p);if(si>=0)sl.stand.splice(si,1);
         if(p.strapI!=null&&sl.strap&&sl.strap[p.strapI]===p)sl.strap[p.strapI]=null;p.strapI=null;p.strapYaw=null;
         if(paxWalk(p,[[x*0.45,z],[st.x*0.55,st.z],[st.x,st.z]])){
+          sl.seat[best[0]]=p;p.sit=st;
           paxLearnSpot(p,st);p.doorReady=false;
           PAXAUTO.stats.seat++;PAXAUTO.moves++;PAXAUTO.last={t:'seat',x:Math.round(st.x*10)/10,z:Math.round(st.z*10)/10,ts:Date.now()};return true;}
       }
@@ -16122,8 +16130,9 @@ function paxAutoThink(p){
     SP.forEach((sp,j)=>{if(sl.strap[j])return;const d=Math.abs(sp.z-z)*0.8+Math.abs(sp.sg*0.62-x)*0.5;if(d<bd){bd=d;bj=j;}});
     if(bj>=0&&canStrap(p)&&Math.random()<0.55){
       const q=strapPlace(p,SP[bj].sg,SP[bj].z);
-      sl.strap[bj]=p;p.strapI=bj;p.strapYaw=q.yaw;p.tgt={x:q.x,z:q.z};
-      if(paxWalk(p,[[SP[bj].sg*0.4,q.z],[q.x,q.z]])){PAXAUTO.stats.strap++;PAXAUTO.moves++;PAXAUTO.last={t:'strap',z:Math.round(q.z*10)/10,ts:Date.now()};return true;}
+      if(paxWalk(p,[[SP[bj].sg*0.4,q.z],[q.x,q.z]])){
+        sl.strap[bj]=p;p.strapI=bj;p.strapYaw=q.yaw;p.tgt={x:q.x,z:q.z};
+        PAXAUTO.stats.strap++;PAXAUTO.moves++;PAXAUTO.last={t:'strap',z:Math.round(q.z*10)/10,ts:Date.now()};return true;}
     }
   }
   /* 4) ドア付近が混んでいたら車内の奥へ詰める */
@@ -16243,7 +16252,7 @@ const SAL={on:false,pool:[],seat:new Array(SALSEAT.length).fill(null),stand:[],p
 const SALSTRAP=strapSpots(true,false).map(sp=>({sg:sp.sg,z:sp.z+CARHALF}));SAL.strap=new Array(SALSTRAP.length).fill(null);
 function salPerson(body){body=body||pickKind();let p=SAL.pool.find(x=>!x.used&&x.body===body);
   if(!p){const g=makePerson(body==='child'?'child':null);g.traverse(o=>o.layers.set(2));p={g,body,used:false};SAL.pool.push(p);}
-  p.used=true;p.g.visible=true;p.path=null;p.sit=null;p.onDone=null;p.strapI=null;p.strapYaw=null;p.tgt=null;p.standYaw=null;cab.add(p.g);SAL.people.push(p);return p;}
+  p.used=true;p.g.visible=true;p.path=null;p.sit=null;p.onDone=null;p.strapI=null;p.strapYaw=null;p.tgt=null;p.standYaw=null;p.src=null;cab.add(p.g);SAL.people.push(p);return p;}
 function salFree(p){pbRemove(p,false);if(p.strapI!=null&&SAL.strap[p.strapI]===p)SAL.strap[p.strapI]=null;p.strapI=null;p.strapYaw=null;p.used=false;p.g.visible=false;p.path=null;p.onDone=null;if(p.g.parent)p.g.parent.remove(p.g);const i=SAL.people.indexOf(p);if(i>=0)SAL.people.splice(i,1);}
 function syncSalFromCar(){
   if(PAX||!ownTrain||!ownTrain.cars||!ownTrain.cars.length)return;
@@ -16265,6 +16274,7 @@ function syncSalFromCar(){
       personPose(p.g,'sit');
       p.g.position.set(mapX(sp.g.position.x),sp.g.position.y,mapZ(sp.g.position.z));
       p.g.rotation.set(0,mapYRot(sp.g.rotation.y||0),0);
+      p.src=sp;   /* 元の乗客（車両の中の人）。会話・指示はこちらに効かせる */
       if(i<SAL.seat.length)SAL.seat[i]=p;
       bl.push(p);
     }
@@ -16274,6 +16284,7 @@ function syncSalFromCar(){
       if(!sp||!sp.used)continue;
       const p=salPerson(sp.body);
       copyPersonLook(p.g,sp.g);
+      p.src=sp;   /* 元の乗客（車両の中の人） */
       SAL.stand.push(p);
       personPose(p.g,sp.strapI!=null?'strap':'stand');
       const pz=clamp(mapZ(sp.g.position.z),2.6,19.4);
