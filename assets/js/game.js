@@ -19666,7 +19666,8 @@ window.__boot=boot;
     const mWhite=new THREE.MeshPhongMaterial({color:0xf4f7fa,shininess:55,specular:0x9fb0c0,side:DS});
     const mBlue=new THREE.MeshPhongMaterial({color:0x0f9bd7,shininess:45,side:DS});
     const mOrange=new THREE.MeshPhongMaterial({color:0xf47b20,shininess:45,side:DS});
-    const mGlass=new THREE.MeshPhongMaterial({color:0x35485a,shininess:95,transparent:true,opacity:0.55,side:DS});
+    const mGlass=new THREE.MeshPhongMaterial({color:0x3d5566,shininess:95,transparent:true,opacity:0.32,side:DS});
+    const mGlassC=new THREE.MeshPhongMaterial({color:0xbfd8e6,shininess:100,transparent:true,opacity:0.12,side:DS});
     const mSeat=new THREE.MeshLambertMaterial({color:0x1d5f9a});
     const mFloor=new THREE.MeshLambertMaterial({color:0x6d7377,side:DS});
     const mCeil=new THREE.MeshLambertMaterial({color:0xf0f3f5,side:DS});
@@ -19685,8 +19686,8 @@ window.__boot=boot;
       bx(0.12,0.16,BL,mBlue,X,FY+0.02,0);
       bx(0.12,0.07,BL,mOrange,X,FY-0.10,0);
     }
-    bx(BW,0.95,0.1,mWhite,0,FY+0.47,-BL/2);bx(BW,0.28,0.1,mWhite,0,CY-0.12,-BL/2);bx(BW-0.2,1.35,0.06,mGlass,0,FY+1.62,-BL/2);
-    bx(BW,0.95,0.1,mWhite,0,FY+0.47,BL/2);bx(BW,0.28,0.1,mWhite,0,CY-0.12,BL/2);bx(BW-0.2,1.15,0.06,mGlass,0,FY+1.6,BL/2);
+    bx(BW,0.95,0.1,mWhite,0,FY+0.47,-BL/2);bx(BW,0.28,0.1,mWhite,0,CY-0.12,-BL/2);bx(BW-0.2,1.35,0.06,mGlassC,0,FY+1.62,-BL/2);
+    bx(BW,0.95,0.1,mWhite,0,FY+0.47,BL/2);bx(BW,0.28,0.1,mWhite,0,CY-0.12,BL/2);bx(BW-0.2,1.15,0.06,mGlassC,0,FY+1.6,BL/2);
     bx(BW-0.06,0.5,BL-0.1,mWhite,0,0.72,0);
     bx(BW+0.04,0.3,0.2,mDark,0,0.62,-BL/2);bx(BW+0.04,0.3,0.2,mDark,0,0.62,BL/2);
     for(const sx of [-0.8,0.8]){
@@ -19734,12 +19735,13 @@ window.__boot=boot;
     }
     for(const z of [-2.2,0.2,2.4,4.4])for(const sx of [-0.6,0.35]){const p=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,CY-FY,8),mRail);p.position.set(sx,(FY+CY)/2,z);bus.add(p);}
     { /* 運転席・運賃箱・つり革 */
-      const dash=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.5,0.62),new THREE.MeshLambertMaterial({color:0x30353c}));dash.position.set(0.5,FY+0.5,-BL/2+0.62);bus.add(dash);
-      const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.26,0.045,8,20),new THREE.MeshLambertMaterial({color:0x14181d}));
-      wheel.position.set(0.6,FY+0.82,-BL/2+1.02);wheel.rotation.x=-1.3;bus.add(wheel);
+      const dash=new THREE.Mesh(new THREE.BoxGeometry(1.72,0.42,0.6),new THREE.MeshLambertMaterial({color:0x30353c}));dash.position.set(0.5,FY+0.36,-BL/2+0.56);bus.add(dash);
+      const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.21,0.032,8,20),new THREE.MeshLambertMaterial({color:0x14181d}));
+      wheel.position.set(0.6,FY+0.66,-BL/2+0.92);wheel.rotation.x=-1.42;bus.add(wheel);
+      const wcol=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,0.34),new THREE.MeshLambertMaterial({color:0x2a2f36}));wcol.position.set(0.6,FY+0.6,-BL/2+0.78);wcol.rotation.x=-0.5;bus.add(wcol);
       const dseat=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.14,0.52),mSeat);dseat.position.set(0.62,FY+0.46,-1.55);bus.add(dseat);
       const dback=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.72,0.12),mSeat);dback.position.set(0.62,FY+0.86,-1.85);bus.add(dback);
-      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.38,0.2),new THREE.MeshBasicMaterial({color:0x0a2740}));lcd.position.set(0.22,FY+0.79,-BL/2+0.34);lcd.rotation.x=-0.35;bus.add(lcd);
+      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.36,0.18),new THREE.MeshBasicMaterial({color:0x0a2740}));lcd.position.set(0.18,FY+0.62,-BL/2+0.29);lcd.rotation.x=-0.4;bus.add(lcd);
       const fare=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.62,0.36),new THREE.MeshLambertMaterial({color:0x9aa2ab}));fare.position.set(-0.8,FY+0.31,-BL/2+1.4);bus.add(fare);
       for(let z=-3.2;z<=4.6;z+=1.0)for(const sx of [-0.9,0.45]){const s=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.26,0.03),mRail);s.position.set(sx,CY-0.35,z);bus.add(s);}
       /* つり革の輪 */
@@ -19893,7 +19895,7 @@ window.__boot=boot;
         camPos.lerp(want,Math.min(1,dt*3.5));camera.position.copy(camPos);
         camera.lookAt(hp.x,hp.y+2.0,hp.z);
       }else{
-        const local=name==='driver'?new THREE.Vector3(0.62,FY+1.2,-BL/2+2.15)
+        const local=name==='driver'?new THREE.Vector3(0.62,FY+1.3,-BL/2+2.3)
           :name==='passenger'?new THREE.Vector3(-0.62,FY+1.25,0.7)
           :new THREE.Vector3(-0.62,FY+1.25,3.35);
         camera.position.copy(local.applyQuaternion(q).add(hp));
