@@ -6289,6 +6289,7 @@ function updStraps(dt){
         g.mesh.instanceMatrix.needsUpdate=true;
       }
     }
+    updXSeats(dt,cars);
   }
   /* 運転台（1号車の客室）のつり革 */
   if(typeof CABSTRAPS!=='undefined'&&CABSTRAPS.length){
@@ -6298,6 +6299,104 @@ function updStraps(dt){
     }
   }
 }
+/* ===== v20261217o：転換クロスシート（空港支線6両編成の3号車・4号車だけ） =====
+   2+2のクロスシートを進行方向（車両ローカルの -z）へ向けて並べ、停車中に
+   「🔄 座席を転換」で1両ずつ背もたれごと180度ガチャンと反転できる。
+   描画は車両あたり InstancedMesh 2枚（座面・脚／肘掛け）だけで、AI列車が増えても軽い。 */
+var XSEAT_SLOT={},XSEAT_GEO=null,XSEAT_FRAME=null;
+function xSeatCars(){return (typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?[2,3]:[];}
+function isCrossCar(idx,green){return !green&&xSeatCars().indexOf(idx)>=0;}
+function xSeatSlots(front,rear){
+  const key=(+!!front)+''+(+!!rear);
+  if(XSEAT_SLOT[key])return XSEAT_SLOT[key];
+  const [z0,z1]=salZRange(!!front,!!rear),out=[];
+  for(let z=z0+1.15;z<=z1-1.14;z+=0.95){
+    if(Math.abs(z)>7.05)continue;
+    let bad=false;for(const d of DOORZ)if(Math.abs(z-d)<1.42){bad=true;break;}
+    if(bad)continue;
+    for(const x of [-0.96,-0.50,0.50,0.96])out.push({x:x,z:+z.toFixed(2),yaw:Math.PI,h:1.66});
+  }
+  XSEAT_SLOT[key]=out;return out;
+}
+function xSeatGeos(){
+  if(XSEAT_GEO)return;
+  const d=new THREE.Object3D(),list=[],frame=[];
+  const add=(arr,g,x,y,z,rx)=>{d.position.set(x,y,z);d.rotation.set(rx||0,0,0);d.scale.set(1,1,1);d.updateMatrix();arr.push([g,d.matrix.clone()]);};
+  /* 座面・背もたれ・ヘッドレスト（-z＝進行方向を向く） */
+  add(list,boxGeo(0.44,0.11,0.46),0,1.30,0.02);
+  add(list,boxGeo(0.44,0.52,0.10),0,1.62,0.21,-0.12);
+  add(list,boxGeo(0.32,0.14,0.10),0,1.95,0.245,-0.12);
+  /* 脚・肘掛け（濃い色のフレーム） */
+  add(frame,boxGeo(0.09,0.30,0.09),0,1.21,0.02);
+  add(frame,boxGeo(0.05,0.13,0.34),0.225,1.46,0.06);
+  add(frame,boxGeo(0.05,0.13,0.34),-0.225,1.46,0.06);
+  add(frame,boxGeo(0.24,0.04,0.04),0,1.32,0.31);
+  XSEAT_GEO=mergeGeos(list);XSEAT_FRAME=mergeGeos(frame);
+  try{SHARED.add(XSEAT_GEO);SHARED.add(XSEAT_FRAME);}catch(e){}
+}
+var XSEAT_D=new THREE.Object3D();
+function xSeatMatrices(u){
+  const X=u.cross,slots=X.slots,ang=Math.PI*X.state,lift=Math.sin(Math.PI*X.state)*0.055;
+  for(let i=0;i<slots.length;i++){
+    const sl=slots[i];
+    XSEAT_D.position.set(sl.x,lift,sl.z);XSEAT_D.rotation.set(0,ang,0);XSEAT_D.updateMatrix();
+    XSEAT_D.matrix.toArray(X.sm.instanceMatrix.array,i*16);
+    XSEAT_D.matrix.toArray(X.fm.instanceMatrix.array,i*16);
+  }
+  X.sm.instanceMatrix.needsUpdate=true;X.fm.instanceMatrix.needsUpdate=true;
+}
+function buildCrossSeats(car,front,rear,mats){
+  xSeatGeos();
+  const slots=xSeatSlots(front,rear);if(!slots.length)return;
+  const mSeat=(mats&&mats.iseat)||TM.iseat,mFrame=TM.dark||mSeat;
+  const sm=new THREE.InstancedMesh(XSEAT_GEO,mSeat,slots.length),fm=new THREE.InstancedMesh(XSEAT_FRAME,mFrame,slots.length);
+  sm.frustumCulled=false;fm.frustumCulled=false;
+  try{sm.layers.mask=car.layers.mask;fm.layers.mask=car.layers.mask;}catch(e){}
+  car.add(sm);car.add(fm);
+  car.userData.cross={slots,sm,fm,state:0,tgt:0};
+  xSeatMatrices(car.userData);
+}
+/* 反転のアニメーション（乗っている列車・自分の列車の車両だけを動かす） */
+function updXSeats(dt,cars){
+  if(!cars||!(dt>0))return;
+  for(const car of cars){
+    const u=car&&car.userData;if(!u||!u.cross)continue;const X=u.cross;
+    if(X.state===X.tgt)continue;
+    const d=X.tgt>X.state?1:-1;
+    X.state=X.state+d*dt*1.35;
+    if((X.tgt>X.state&&d<0)||(X.tgt<X.state&&d>0)||Math.abs(X.tgt-X.state)<0.03)X.state=X.tgt;
+    xSeatMatrices(u);
+  }
+}
+/* 座っている人がいたら、反転した向きで座り直してもらう */
+function xSeatReseat(a,k){
+  try{
+    if(!a||!a.slots||!a.slots[k])return;
+    const sl=a.slots[k],SE=seatsOf(a,k);
+    for(let i=0;i<SE.length;i++){const p=sl.seat[i];if(p&&p!=='PLAYER'&&p!=='RES'){releaseOne(a,p);sl.seat[i]=null;}}
+    if(sl.stand)for(const p of sl.stand.slice()){if(p&&p!=='PLAYER')releaseOne(a,p);}
+    sl.stand=[];
+    if(a.insideSet)a.insideSet.delete(k);
+  }catch(e){}
+}
+function xSeatTargetTrain(){
+  try{if(typeof PAX!=='undefined'&&PAX&&typeof RIDE!=='undefined'&&RIDE&&RIDE.a&&RIDE.a.tr)return RIDE.a.tr;}catch(e){}
+  try{if(typeof ownTrain!=='undefined'&&ownTrain)return ownTrain;}catch(e){}
+  return null;
+}
+function crossFlip(){
+  const tr=xSeatTargetTrain();
+  if(!tr||!xSeatCars().length){try{toast('転換クロスシートは空港支線の3・4号車だけです','warn');}catch(e){}return false;}
+  let n=0,idx=[],tgt=0;
+  tr.cars.forEach((car,k)=>{const u=car&&car.userData;if(!u||!u.cross)return;u.cross.tgt=u.cross.tgt?0:1;tgt=u.cross.tgt;n++;idx.push(k);});
+  if(!n)return false;
+  try{
+    const a=(typeof PAX!=='undefined'&&PAX&&typeof RIDE!=='undefined'&&RIDE&&RIDE.a)?RIDE.a:null;
+    if(a&&a.insideSet)for(const k of idx)xSeatReseat(a,k);
+  }catch(e){}
+  try{toast(n+'両の転換クロスシートを反転しました（'+(tgt?'後ろ向き':'進行方向')+'）','ok');}catch(e){}
+  return true;
+}
 /* 側面ドア上の電光掲示板（外向きの片面ポリゴン） */
 const SLED_Y=3.26,SLED_W=1.06,SLED_H=0.26;
 const SLED_OFF=new THREE.MeshBasicMaterial({color:0x101113,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -6306,8 +6405,8 @@ function sledGeo(green,old){const k=old?'o':green?'g':'n';if(SLED_GEO[k])return 
   for(const sg of [-1,1])for(const dz of (old?[0]:green?GDOORZ:DOORZ)){dummy.position.set(sg*1.425,SLED_Y,dz);dummy.rotation.set(0,sg*Math.PI/2,0);dummy.scale.set(SLED_W,SLED_H,1);dummy.updateMatrix();list.push([UNIT_PLANE,dummy.matrix.clone()]);}
   return SLED_GEO[k]=mergeGeos(list);}
 const TPL={};
-function carTemplate(front,rear,panto,staticDoors,green,old,flat){
-  const key=''+(+front)+(+rear)+(+panto)+(+staticDoors)+(+!!green)+(+!!old)+(+!!flat);if(TPL[key])return TPL[key];
+function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross){
+  const key=''+(+front)+(+rear)+(+panto)+(+staticDoors)+(+!!green)+(+!!old)+(+!!flat)+(+!!cross);if(TPL[key])return TPL[key];
   const B6=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'); /* v20261216f：空港支線空港支線専用車両の専用ディテール */
   const parts={};const put=(k,g,x,y,z,rx,ry,rz,sx,sy,sz)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx||0,ry||0,rz||0);dummy.scale.set(sx||1,sy||1,sz||1);dummy.updateMatrix();(parts[k]||(parts[k]=[])).push([g,dummy.matrix.clone()]);};
   const box=(k,w,h,d,x,y,z)=>put(k,boxGeo(w,h,d),x,y,z);
@@ -6373,6 +6472,7 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat){
             for(const face of [0,Math.PI])pl(mat,0.62,z===0?0.24:0.32,0,3.15,z+(face?-0.026:0.026),face);
             for(const k of [-1,1])box('grack',0.02,0.09,0.02,k*0.26,3.38,z);}}
         for(const [a,b] of LY.seats){const pz=(a+b)/2,prio=Math.abs(pz)>=PRIO_Z,sk=prio?'pseat':'iseat';
+          if(cross&&!(B6&&Math.abs(pz)>8.0))continue; /* 転換クロスシートの車両はロングシートを置かない（車端の荷物棚は残す） */
           if(B6&&Math.abs(pz)>8.0){ /* v20261216f：専用 車端の大型スーツケース用ラゲッジラック */
             box('grack',0.50,0.05,1.50,sg*1.13,1.44,pz);box('grack',0.50,0.05,1.50,sg*1.13,2.20,pz);
             for(const k2 of [-1,1]){box('grack',0.05,1.02,0.05,sg*1.33,1.72,pz+k2*0.70);box('grack',0.05,1.02,0.05,sg*0.93,1.72,pz+k2*0.70);}
@@ -6576,8 +6676,9 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen){cons
   }
   const grp=new THREE.Group(),cars=[],leds=[];
   const gm={};
-  for(let k=0;k<NC;k++){const gr=GC.indexOf(k)>=0,tpl=carTemplate(k===0,k===NC-1,k%3===1,!withDoors,gr,old,flatGreen&&gr);const g=new THREE.Group();g.rotation.order='YXZ';g.userData.green=gr;g.userData.gflat=!!(flatGreen&&gr);g.userData.cabF=k===0;g.userData.cabR=k===NC-1;
+  for(let k=0;k<NC;k++){const gr=GC.indexOf(k)>=0,cross=isCrossCar(k,gr),tpl=carTemplate(k===0,k===NC-1,k%3===1,!withDoors,gr,old,flatGreen&&gr,cross);const g=new THREE.Group();g.rotation.order='YXZ';g.userData.green=gr;g.userData.gflat=!!(flatGreen&&gr);g.userData.cabF=k===0;g.userData.cabR=k===NC-1;
     const mm=gr?Object.assign({},mats,gm):mats;for(const key in tpl)g.add(new THREE.Mesh(tpl[key],mm[key]||TM[key]));
+    if(cross){try{buildCrossSeats(g,k===0,k===NC-1,mm);}catch(e){console.warn('xseat',e);}}
     if(LINE_ID==='branch6'&&!old){ /* v20261216f：専用 ドアまわりオレンジ／スカイブルーアクセント＋流線形ノーズ */
       for(const sg of [-1,1])for(const dz of DOORZ)for(const k2 of [-1,1]){const e=new THREE.Mesh(boxGeo(0.035,1.87,0.085),mats.liv2);e.position.set(sg*1.412,2.125,dz+k2*0.695);g.add(e);}
       if(k===0||k===NC-1){const dirN=k===0?-1:1;const nm=new THREE.Mesh(airNoseGeo(),mats.body);nm.rotation.y=dirN<0?Math.PI:0;g.add(nm);
@@ -11595,6 +11696,7 @@ function turnaround(){
   G.route=Object.keys(SERVICES).find(id=>SERVICES[id].line===CFG.id&&SERVICES[id].key===nk&&SERVICES[id].kind==='branch')||(nk==='A'?'bu':'bd');
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;drawOwnDest();planFrom(nowMs()+20000);
   if(OWNAI&&OWNAI.insideSet)releaseInterior(OWNAI);ownTrain.cars.reverse();ownTrain.rev=!ownTrain.rev;addLights(ownTrain);relayoutLean(); /* 最後尾だった車両が先頭に */
+  try{let xf=false;if(LINE_ID==='branch6')for(const car of ownTrain.cars){const u=car&&car.userData;if(u&&u.cross&&u.cross.tgt){u.cross.tgt=0;xf=true;}}if(xf)toast('折り返し：転換クロスシートを進行方向へ戻しました','info');}catch(e){}
   if(G.promoLoop)stopPromoLoop(false);G.promoOn=false;clearAutoMelTimers();G.autoMelOn=false;G.autoMelFired=false;G.autoMelBusy=false;
   /* ドアが開いていたら閉めずに維持し、運転士から見た左右(local)だけ新しい向きへ合わせる */
   const lsNew=localSide(st);
@@ -14287,7 +14389,7 @@ const SEATS=mkSeats(false,false),SEATS_F=mkSeats(true,false),SEATS_R=mkSeats(fal
 const standRange=car=>{const u=car.userData;if(u.green)return [-8.6,8.6]; /* グリーン車は standGreen で別扱い */const [z0,z1]=salZRange(!!u.cabF,!!u.cabR);return [Math.max(-8.6,z0+0.45),Math.min(8.6,z1-0.45)];};
 const GSEATS=GSEATS2.map(s2=>({x:s2.x,z:s2.z-0.06,yaw:Math.PI,h:GFLOOR[s2.fl]+0.46,fl:s2.fl}));
 const GSEATS_FLAT=(()=>{const o=[];for(let z=-5.9;z<=5.95;z+=1.05)for(const x of [-1.00,-0.52,0.52,1.00])o.push({x,z:z-0.06,yaw:Math.PI,h:1.16+0.46});return o;})();
-const seatsOf=(a,k)=>{const c=a.tr.cars[k],u=c?c.userData:{};if(u.green)return u.gflat?GSEATS_FLAT:GSEATS;return u.cabF&&u.cabR?SEATS_FR:u.cabF?SEATS_F:u.cabR?SEATS_R:SEATS;};
+const seatsOf=(a,k)=>{const c=a.tr.cars[k],u=c?c.userData:{};if(u.cross&&u.cross.slots)return u.cross.slots;if(u.green)return u.gflat?GSEATS_FLAT:GSEATS;return u.cabF&&u.cabR?SEATS_FR:u.cabF?SEATS_F:u.cabR?SEATS_R:SEATS;};
 const isPop=(a,k)=>!!(a.insideSet&&a.insideSet.has(k));
 function carSlots(a,k){a.slots=a.slots||{};return a.slots[k]||(a.slots[k]={seat:new Array(seatsOf(a,k).length).fill(null),stand:[]});}
 function releaseOne(a,p){pbRemove(p,false);p.used=false;p.g.visible=false;p.path=null;p.onDone=null;if(p.g.parent)p.g.parent.remove(p.g);if(a.inside){const i=a.inside.indexOf(p);if(i>=0)a.inside.splice(i,1);}}
@@ -15208,6 +15310,7 @@ function update(dt,now){
   const btn = document.getElementById('paxAlight');
   if (btn) btn.classList.toggle('hide', !canAlight);
 }
+    {const _xc=document.getElementById('paxCross');if(_xc)_xc.classList.toggle('hide',!(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&RIDE));}
     {const _ps=document.getElementById('paxSemi');if(_ps)_ps.classList.toggle('hide',!semiLineOK());
      const _pd=document.getElementById('paxDoor');if(_pd){const _n=RIDE?semiRideClosed():nearSemiDoor();_pd.classList.toggle('hide',!_n);_pd.textContent=RIDE?'🚪 このドアを開ける':'🚪 ドアを開ける';}
      const _pc=document.getElementById('paxDoorClose');if(_pc)_pc.classList.toggle('hide',!semiRideDoor());}
@@ -15892,6 +15995,9 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('cOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:G.depCheck!==null?G.depCheck:G.nv);openDoor(localSide(st));});on('cClose',()=>closeDoor(G.door.local));
   on('cMelo',()=>promote('st'));on('cPromo',()=>promote(1));on('cSig',()=>giveSignal());on('meloBtn',()=>promote(defaultPromo()));
   on('cSemi',()=>{setCondMenu(false);toggleSemiPanel();});on('leanSemi',()=>toggleSemiPanel());
+  on('cCross',()=>{setCondMenu(false);crossFlip();});
+  _on(document.getElementById('paxCross'),'click',()=>{crossFlip();});
+  {const _xc=document.getElementById('cCross');if(_xc)_xc.classList.toggle('hide',!(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'));}
   on('qSemiBtn',()=>{const q=document.getElementById('qualSheet');if(q)q.classList.add('hide');toggleSemiPanel();});
   updSemiUI();
   if(!semiLineOK()){['cSemi','leanSemi','paxSemi'].forEach(_id=>{const _sb=document.getElementById(_id);if(_sb)_sb.classList.add('hide');});const _qr=document.getElementById('qSemiRow');if(_qr)_qr.style.display='none';}
@@ -18571,6 +18677,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
       {
+        id: 75,
+        date: '2026/12/17',
+        sender: '名無し運転士さん',
+        q: '転換クロスシートを追加してほしいです',
+        a: 'ご意見ありがとうございます！空港支線の6両編成のうち、3号車と4号車を転換クロスシートにしました！\n進行方向を向いた2+2のクロスシートで、車内の「🔄 座席を転換」ボタンを押すと、座席がガチャンと180度反転して向きを変えます（運転台のメニューからも操作できます）。折り返すときは、座席が進行方向へ戻ります。ほかの車両や路線はこれまでどおりのロングシートです。\n空港支線の3号車・4号車に乗って、ぜひ座席を転換してみてください！'
+      },
+      {
+        id: 74,
+        date: '2026/12/17',
+        sender: '名無し運転士さん',
+        q: 'バスを追加してほしいです',
+        a: 'ご意見ありがとうございます！ホーム画面の乗務路線の選択に「🚌 空港連絡バス」を追加しました！\n波止場口駅前 → 湊橋 → 中央埠頭 → 麻見 → 海門 → 見浜空港 の停留所6か所を回る、1路線だけのバスです。運転席に座ってアクセル（▲）とブレーキ（▼）で運転でき、停留所の停止位置（水色のリング）に停めて「🚪 ドア」を押すと、お客さまが乗ってきます。「👁 視点」で運転席・車内・車外を切り替えられます。\n「乗ってみる」を選ぶと、お客さまとして車窓を眺めながら見浜空港まで乗ることもできます。まずは1路線から、ぜひ走ってみてください！'
+      },
+      {
         id: 73,
         date: '2026/12/17',
         sender: 'すじこさん',
@@ -19265,6 +19385,621 @@ setInterval(()=>{try{refreshDailyCond();}catch(e){}},60000);
 document.getElementById('stBack').addEventListener('click',()=>{document.getElementById('stSel').classList.add('hide');document.getElementById('home').classList.remove('hide');showHomeView(currentDutyView);});
 })();
 window.__boot=boot;
+/* ================= v20261217o：空港連絡バス（1路線だけ運転・乗車できるバス路線） =================
+   ホーム画面「バス」から入る専用モード。入り江のまわりをぐるりと回る約4km・停留所6か所の
+   1路線（波止場口駅前 → 湊橋 → 中央埠頭 → 麻見 → 海門 → 見浜空港 → 波止場口駅前）を、
+   運転席から運転する／お客さまとして乗る。アクセル・ブレーキ・ドア開閉・視点切替。
+   電車のワールド（boot）とは別のシーンなので、路線・列車・セーブには一切干渉しない。 */
+(function airportBus(){
+  const STOPS=[
+    {n:'波止場口駅前', e:'Hatobaguchi Sta.', f:0.012},
+    {n:'湊橋',         e:'Minatobashi',     f:0.170},
+    {n:'中央埠頭',     e:'Chuo Wharf',      f:0.330},
+    {n:'麻見',         e:'Asami',           f:0.500},
+    {n:'海門',         e:'Kaimon',          f:0.675},
+    {n:'見浜空港',     e:'Mihama Airport',  f:0.850}
+  ];
+  const ZF='"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif';
+  let B=null;
+
+  function el(tag,style,text){const e=document.createElement(tag);if(style)e.style.cssText=style;if(text!=null)e.textContent=text;return e;}
+  function txtCanvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');draw(x,w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=4;t.needsUpdate=true;return t;}
+
+  function disposeBus(){
+    if(!B)return;const b=B;B=null;
+    try{if(b.abort)b.abort.abort();}catch(e){}
+    try{cancelAnimationFrame(b.raf);}catch(e){}
+    try{b.renderer.dispose();if(b.renderer.forceContextLoss)b.renderer.forceContextLoss();}catch(e){}
+    try{b.canvas&&b.canvas.parentNode&&b.canvas.parentNode.removeChild(b.canvas);}catch(e){}
+    try{b.root&&b.root.remove();}catch(e){}
+    try{if(b.actx&&b.actx.state!=='closed')b.actx.close();}catch(e){}
+    try{window.__BUS_MODE=false;}catch(e){}
+    const home=document.getElementById('home');
+    if(home){
+      home.classList.remove('hide');
+      ['viewMain','viewDutySelect','viewLoop','viewBranch','viewSettings','viewCredits','viewFeedback','viewPrivateFb','viewFaq','viewChangelog','viewNews']
+        .forEach(v=>{const e2=document.getElementById(v);if(e2)e2.classList.toggle('hide',v!=='viewDutySelect');});
+    }
+  }
+  window.__busExit=disposeBus;
+
+  window.startBusMode=function(opt){
+    if(B)return;
+    opt=opt||{};
+    try{if(typeof unlockMedia==='function')unlockMedia(true);}catch(e){}
+    const home=document.getElementById('home');if(home)home.classList.add('hide');
+
+    /* ---------- 路線：入り江をぐるりと回る閉じたループ ---------- */
+    const CP=[[0,-620],[380,-640],[700,-540],[860,-330],[900,-60],[820,230],[620,420],[330,520],[20,500],[-260,380],[-430,160],[-420,-160],[-300,-440]];
+    let curve=new THREE.CatmullRomCurve3(CP.map(p=>new THREE.Vector3(p[0],0,p[1])),true,'catmullrom',0.5);
+    const cen=new THREE.Vector3();CP.forEach(p=>{cen.x+=p[0];cen.z+=p[1];});cen.multiplyScalar(1/CP.length);
+    const leftOf=tg=>new THREE.Vector3(tg.z,0,-tg.x).normalize();
+    /* 進行方向の左側が町（歩道・バス停）、右側が入り江になるよう、必要なら向きを反転する */
+    {
+      const p0=curve.getPointAt(0),tg0=curve.getTangentAt(0),l0=leftOf(tg0);
+      if(l0.x*(cen.x-p0.x)+l0.z*(cen.z-p0.z)>0){
+        curve=new THREE.CatmullRomCurve3(CP.slice().reverse().map(p=>new THREE.Vector3(p[0],0,p[1])),true,'catmullrom',0.5);
+      }
+    }
+    const LEN=curve.getLength();
+    const stopS=STOPS.map(s=>s.f*LEN);
+
+    /* ---------- DOM ---------- */
+    const root=el('div','position:fixed;inset:0;z-index:9000;background:#0a1220;overflow:hidden;font-family:'+ZF+';');
+    const cv=el('canvas','display:block;width:100%;height:100%;');
+    root.appendChild(cv);
+    const hud=el('div','position:absolute;inset:0;pointer-events:none;');
+    root.appendChild(hud);
+    const top=el('div','position:absolute;top:0;left:0;right:0;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 10px;display:flex;align-items:flex-start;gap:10px;background:linear-gradient(180deg,rgba(4,10,20,0.86),rgba(4,10,20,0));color:#eaf3fb;');
+    hud.appendChild(top);
+    const routeBox=el('div','flex:1;min-width:0;');
+    routeBox.innerHTML='<div style="font-size:11px;letter-spacing:.08em;color:#8fd6ff;font-weight:800;">🚌 空港連絡バス<span id="bmMode" style="color:#fbbf24;margin-left:6px;"></span></div>'
+      +'<div id="bmNext" style="font-size:19px;font-weight:800;line-height:1.25;margin-top:2px;">次の停留所：波止場口駅前</div>'
+      +'<div id="bmInfo" style="font-size:12px;color:#c7d7e6;margin-top:2px;">停留所6か所の1路線</div>';
+    top.appendChild(routeBox);
+    const spdBox=el('div','text-align:right;background:rgba(2,8,18,0.6);border:1px solid rgba(125,211,252,0.35);border-radius:12px;padding:6px 10px;min-width:88px;');
+    spdBox.innerHTML='<div id="bmSpd" style="font-size:26px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;">0</div><div style="font-size:10px;color:#9fb6c9;">km/h</div>';
+    top.appendChild(spdBox);
+    const bottom=el('div','position:absolute;left:0;right:0;bottom:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:flex-end;pointer-events:auto;');
+    hud.appendChild(bottom);
+    const mkBtn=(id,label,style)=>{const b=el('button','',label);b.id=id;b.style.cssText='pointer-events:auto;border:none;border-radius:14px;font-family:'+ZF+';font-weight:800;font-size:15px;color:#fff;padding:14px 10px;touch-action:manipulation;user-select:none;'+style;bottom.appendChild(b);return b;};
+    const bAcc=mkBtn('bmAcc','▲ アクセル','background:linear-gradient(180deg,#16a34a,#15803d);flex:1.25;box-shadow:0 6px 16px rgba(22,163,74,0.35);');
+    const bBrk=mkBtn('bmBrk','▼ ブレーキ','background:linear-gradient(180deg,#dc2626,#991b1b);flex:1.25;box-shadow:0 6px 16px rgba(220,38,38,0.35);');
+    const bDoor=mkBtn('bmDoor','🚪 ドア','background:linear-gradient(180deg,#0284c7,#075985);flex:1;');
+    const bView=mkBtn('bmView','👁 視点','background:linear-gradient(180deg,#475569,#334155);flex:.85;');
+    const bBack=mkBtn('bmBack','← もどる','background:rgba(30,41,59,0.92);border:1px solid rgba(148,163,184,0.5);flex:.8;');
+    bottom.style.display='none';
+
+    const help=el('div','position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,92vw);max-height:86vh;overflow:auto;background:rgba(8,16,28,0.95);border:1px solid rgba(125,211,252,0.4);border-radius:18px;padding:20px 18px;color:#e8f2fa;pointer-events:auto;box-shadow:0 20px 50px rgba(0,0,0,0.6);');
+    help.innerHTML='<div style="font-size:12px;letter-spacing:.1em;color:#8fd6ff;font-weight:800;">AIRPORT BUS / 汐見交通バス</div>'
+      +'<h2 style="margin:6px 0 8px;font-size:21px;">🚌 空港連絡バス（1路線）</h2>'
+      +'<p style="margin:0 0 12px;font-size:13.5px;line-height:1.75;color:#c9d9e6;">波止場口駅前から入り江のまわりを回って見浜空港へ。停留所6か所を走る、1路線だけのバスです。<br>アクセル（▲）とブレーキ（▼）で停留所の停止位置にぴたりと停め、🚪でドアを開けてお客さまを乗せてください。視点（👁）で運転席・車内・車外を切り替えられます。</p>'
+      +'<div style="display:flex;gap:8px;">'
+      +'<button id="bmGoDrive" style="flex:1;padding:14px 8px;border:none;border-radius:13px;background:linear-gradient(180deg,#0ea5e9,#0369a1);color:#fff;font-family:'+ZF+';font-weight:800;font-size:15px;cursor:pointer;">運転する</button>'
+      +'<button id="bmGoRide" style="flex:1;padding:14px 8px;border:none;border-radius:13px;background:linear-gradient(180deg,#16a34a,#15803d);color:#fff;font-family:'+ZF+';font-weight:800;font-size:15px;cursor:pointer;">乗ってみる</button>'
+      +'</div>'
+      +'<button id="bmGoBack" style="width:100%;margin-top:8px;padding:11px;border:1px solid rgba(148,163,184,0.45);border-radius:12px;background:rgba(30,41,59,0.9);color:#cbd5e1;font-family:'+ZF+';font-weight:700;font-size:13px;cursor:pointer;">やめる（ホームにもどる）</button>';
+    hud.appendChild(help);
+    document.body.appendChild(root);
+
+    /* ---------- 3Dの世界 ---------- */
+    const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance'});
+    renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));
+    const world=new THREE.Scene();
+    world.background=new THREE.Color(0x9fc6e6);
+    world.fog=new THREE.Fog(0xb8d3e6,650,2500);
+    const camera=new THREE.PerspectiveCamera(62,1,0.2,4200);
+    world.add(new THREE.HemisphereLight(0xffffff,0x6b7a86,0.95));
+    const sun=new THREE.DirectionalLight(0xfff2dd,0.85);sun.position.set(420,700,260);world.add(sun);
+    world.add(new THREE.AmbientLight(0xffffff,0.22));
+
+    const sea=new THREE.Mesh(new THREE.PlaneGeometry(9000,9000),new THREE.MeshLambertMaterial({color:0x2a6088}));
+    sea.rotation.x=-Math.PI/2;sea.position.y=-0.42;world.add(sea);
+
+    const NSEG=Math.max(240,Math.round(LEN/8));
+    const innerPoly=[];
+    for(let i=0;i<NSEG;i++){
+      const t=i/NSEG,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+      innerPoly.push([p.x-l.x*52,p.z-l.z*52]);  /* 入り江（進行方向の右側） */
+    }
+    const landShape=new THREE.Shape();
+    landShape.moveTo(-3400,-3400);landShape.lineTo(3400,-3400);landShape.lineTo(3400,3400);landShape.lineTo(-3400,3400);landShape.closePath();
+    const hole=new THREE.Path();
+    for(let i=0;i<innerPoly.length;i++){const q=innerPoly[i];if(i===0)hole.moveTo(q[0],-q[1]);else hole.lineTo(q[0],-q[1]);}
+    hole.closePath();landShape.holes.push(hole);
+    const landGeo=new THREE.ShapeGeometry(landShape);landGeo.rotateX(-Math.PI/2);
+    world.add(new THREE.Mesh(landGeo,new THREE.MeshLambertMaterial({color:0x8d9884})));
+
+    function ribbon(o0,o1,y,mat,step){
+      const N=Math.max(80,Math.round(LEN/(step||8))),pos=[],idx=[];
+      for(let i=0;i<=N;i++){
+        const t=(i%N)/N,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+        pos.push(p.x+l.x*o0,y,p.z+l.z*o0, p.x+l.x*o1,y,p.z+l.z*o1);
+      }
+      for(let i=0;i<N;i++){const a=i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+      return new THREE.Mesh(g,mat);
+    }
+    const DS=THREE.DoubleSide;
+    const mAsphalt=new THREE.MeshLambertMaterial({color:0x3b3f45,side:DS});
+    const mWalk=new THREE.MeshLambertMaterial({color:0x9d9d95,side:DS});
+    const mLine=new THREE.MeshBasicMaterial({color:0xf0f2f2,side:DS});
+    const mCurb=new THREE.MeshLambertMaterial({color:0xbcbdb5,side:DS});
+    world.add(ribbon(-5.4,5.4,0.06,mAsphalt,7));
+    world.add(ribbon(5.4,8.2,0.24,mWalk,7));
+    world.add(ribbon(-7.0,-5.4,0.24,mWalk,7));
+    world.add(ribbon(5.30,5.56,0.26,mCurb,7));
+    world.add(ribbon(-5.56,-5.30,0.26,mCurb,7));
+    world.add(ribbon(-4.72,-4.56,0.075,mLine,7));
+    world.add(ribbon(4.56,4.72,0.075,mLine,7));
+    { /* センターライン（破線） */
+      const g=new THREE.BoxGeometry(0.16,0.02,4.0),m=new THREE.MeshBasicMaterial({color:0xf0f2f2});
+      const n=Math.floor(LEN/11),inst=new THREE.InstancedMesh(g,m,n),d=new THREE.Object3D();
+      for(let i=0;i<n;i++){const s=i*11,t=(s/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t);
+        d.position.set(p.x,0.075,p.z);d.rotation.set(0,Math.atan2(tg.x,tg.z),0);d.updateMatrix();inst.setMatrixAt(i,d.matrix);}
+      inst.instanceMatrix.needsUpdate=true;world.add(inst);
+    }
+
+    /* 建物・街灯・街路樹 */
+    const facade=txtCanvas(128,128,(x,w,h)=>{x.fillStyle='#d8d9d2';x.fillRect(0,0,w,h);
+      for(let yy=8;yy<h-8;yy+=22)for(let xx=8;xx<w-10;xx+=24){x.fillStyle=(xx+yy)%3?'#4d5b6b':'#7c8b9b';x.fillRect(xx,yy,15,14);}
+      x.fillStyle='rgba(0,0,0,0.12)';x.fillRect(0,h-10,w,10);});
+    {
+      const bmat=new THREE.MeshLambertMaterial({map:facade});
+      const n=170,g=new THREE.BoxGeometry(1,1,1),inst=new THREE.InstancedMesh(g,bmat,n),d=new THREE.Object3D(),col=new THREE.Color();
+      let k=0,sd=12345;const rnd=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff;};
+      for(let i=0;i<n*2&&k<n;i++){
+        const s=rnd()*LEN,t=(s/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+        const off=14+rnd()*58,w=9+rnd()*16,dp=9+rnd()*16,hgt=5+rnd()*24;
+        let nearStop=false;for(const ss of stopS){const dd=Math.abs((((s-ss+LEN*1.5)%LEN)-LEN/2));if(dd<24)nearStop=true;}
+        if(nearStop&&off<28)continue;
+        d.position.set(p.x+l.x*off,hgt/2,p.z+l.z*off);
+        d.rotation.set(0,Math.atan2(tg.x,tg.z)+(rnd()-0.5)*0.22,0);
+        d.scale.set(w,hgt,dp);d.updateMatrix();inst.setMatrixAt(k,d.matrix);
+        col.setHSL(0.07+rnd()*0.06,0.10+rnd()*0.12,0.60+rnd()*0.22);inst.setColorAt(k,col);k++;
+      }
+      inst.count=k;inst.instanceMatrix.needsUpdate=true;if(inst.instanceColor)inst.instanceColor.needsUpdate=true;world.add(inst);
+    }
+    { /* 街灯 */
+      const pole=new THREE.CylinderGeometry(0.09,0.11,7.2,6),mPole=new THREE.MeshLambertMaterial({color:0x6b7480});
+      const lampG=new THREE.BoxGeometry(0.5,0.16,1.1),mLamp=new THREE.MeshBasicMaterial({color:0xfff4cf});
+      const n=Math.floor(LEN/42),ip=new THREE.InstancedMesh(pole,mPole,n),il=new THREE.InstancedMesh(lampG,mLamp,n),d=new THREE.Object3D();
+      for(let i=0;i<n;i++){const s=i*42,t=(s/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);const off=(i%2?6.9:-6.6);
+        d.position.set(p.x+l.x*off,3.6,p.z+l.z*off);d.rotation.set(0,0,0);d.updateMatrix();ip.setMatrixAt(i,d.matrix);
+        d.position.set(p.x+l.x*(off+(i%2?-1.0:1.0)),7.15,p.z+l.z*(off+(i%2?-1.0:1.0)));d.rotation.set(0,Math.atan2(tg.x,tg.z),0);d.updateMatrix();il.setMatrixAt(i,d.matrix);}
+      ip.instanceMatrix.needsUpdate=true;il.instanceMatrix.needsUpdate=true;world.add(ip);world.add(il);
+    }
+    { /* 街路樹（町側） */
+      const trunk=new THREE.CylinderGeometry(0.16,0.2,2.2,6),leaf=new THREE.ConeGeometry(1.7,4.4,7);
+      const mt=new THREE.MeshLambertMaterial({color:0x6b4f33}),ml=new THREE.MeshLambertMaterial({color:0x3f7a44});
+      const n=Math.floor(LEN/34),it=new THREE.InstancedMesh(trunk,mt,n),ilf=new THREE.InstancedMesh(leaf,ml,n),d=new THREE.Object3D();
+      for(let i=0;i<n;i++){const s=(i*34+12)%LEN,t=(s/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);const off=9.8;
+        d.position.set(p.x+l.x*off,1.1,p.z+l.z*off);d.rotation.set(0,0,0);d.updateMatrix();it.setMatrixAt(i,d.matrix);
+        d.position.set(p.x+l.x*off,3.9,p.z+l.z*off);d.updateMatrix();ilf.setMatrixAt(i,d.matrix);}
+      it.instanceMatrix.needsUpdate=true;ilf.instanceMatrix.needsUpdate=true;world.add(it);world.add(ilf);
+    }
+    { /* 入り江の桟橋と船 */
+      const mDock=new THREE.MeshLambertMaterial({color:0x8b8f94}),mBoat=new THREE.MeshLambertMaterial({color:0xeceff2});
+      for(let i=0;i<7;i++){
+        const s=(i/7)*LEN+90,t=(s/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+        const dk=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.35,26),mDock);
+        dk.position.set(p.x-l.x*26,0.1,p.z-l.z*26);dk.rotation.y=Math.atan2(tg.x,tg.z);world.add(dk);
+        const bo=new THREE.Mesh(new THREE.BoxGeometry(3.0,1.1,7.5),mBoat);
+        bo.position.set(p.x-l.x*36,0.32,p.z-l.z*36);bo.rotation.y=Math.atan2(tg.x,tg.z)+0.18;world.add(bo);
+      }
+    }
+
+    /* ---------- バス停（標柱・屋根・ベンチ・時刻表・行先案内） ---------- */
+    const mSteel=new THREE.MeshLambertMaterial({color:0x8f9aa4}),mRoofM=new THREE.MeshLambertMaterial({color:0x1f7a52}),
+      mWood=new THREE.MeshLambertMaterial({color:0x9b6b3f});
+    const stopObjects=[];
+    STOPS.forEach((s,i)=>{
+      const t=(stopS[i]/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+      const g=new THREE.Group();
+      g.position.set(p.x+l.x*7.6,0.24,p.z+l.z*7.6);
+      g.rotation.y=Math.atan2(-l.x,-l.z);
+      const put=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);g.add(m);return m;};
+      put(4.8,0.14,2.5,mRoofM,0,2.62,0);
+      for(const zz of [-1.05,1.05])put(0.12,2.5,0.12,mSteel,-2.1,1.25,zz);
+      put(0.5,0.1,2.2,mWood,-1.9,0.46,0);
+      put(0.1,0.5,2.2,mWood,-2.12,0.72,0);
+      for(const zz of [-0.95,0.95])put(0.28,0.42,0.08,mDark,-1.9,0.22,zz);
+      put(0.09,2.9,0.09,mDark,1.95,1.45,0);
+      const signTex=txtCanvas(256,256,(x,w,h)=>{x.clearRect(0,0,w,h);
+        x.fillStyle='#f7f6f1';x.beginPath();x.arc(w/2,96,88,0,Math.PI*2);x.fill();x.strokeStyle='#12365e';x.lineWidth=10;x.stroke();
+        x.fillStyle='#14935f';x.beginPath();x.arc(w/2,96,70,0,Math.PI*2);x.fill();
+        x.fillStyle='#fff';x.fillRect(w/2-46,70,92,46);
+        x.fillStyle='#14935f';x.fillRect(w/2-38,78,32,22);x.fillRect(w/2+6,78,32,22);
+        x.fillStyle='#12365e';x.beginPath();x.arc(w/2-26,120,9,0,Math.PI*2);x.fill();x.beginPath();x.arc(w/2+26,120,9,0,Math.PI*2);x.fill();
+        x.fillStyle='#12365e';x.fillRect(10,196,w-20,50);
+        x.fillStyle='#fff';x.font='700 26px '+ZF;x.textAlign='center';x.textBaseline='middle';x.fillText(s.n,w/2,221);});
+      const sg=new THREE.Mesh(new THREE.PlaneGeometry(0.95,0.95),new THREE.MeshBasicMaterial({map:signTex,transparent:true,alphaTest:0.3,side:DS}));
+      sg.position.set(1.95,2.25,0.06);g.add(sg);
+      const boardTex=txtCanvas(256,320,(x,w,h)=>{x.fillStyle='#f8f7f2';x.fillRect(0,0,w,h);x.fillStyle='#0f9bd7';x.fillRect(0,0,w,50);
+        x.fillStyle='#fff';x.font='700 21px '+ZF;x.textAlign='center';x.textBaseline='middle';x.fillText(s.n,w/2,25);
+        x.textAlign='left';x.fillStyle='#1b2634';x.font='700 15px '+ZF;x.fillText('空港連絡バス',12,74);
+        x.font='500 13px '+ZF;x.fillStyle='#3b4652';x.fillText('波止場口駅前 → 見浜空港',12,96);
+        x.fillStyle='#c8322b';x.fillText('この先',12,120);
+        for(let k=0;k<7;k++){x.fillStyle='#2b3038';x.fillText(String(6+k)+':',12,144+k*22);x.fillText(String((k*13+5)%60).padStart(2,'0'),48,144+k*22);x.fillText(String((k*7+35)%60).padStart(2,'0'),92,144+k*22);}
+        x.fillStyle='#8a929a';x.font='500 11px sans-serif';x.fillText('汐見交通バス（架空）',12,h-10);});
+      const bd=new THREE.Mesh(new THREE.PlaneGeometry(1.0,1.25),new THREE.MeshBasicMaterial({map:boardTex,side:DS}));
+      bd.position.set(1.6,1.5,0.5);bd.rotation.y=-0.25;g.add(bd);
+      world.add(g);
+      stopObjects.push({g,waiting:[]});
+    });
+    /* 横断歩道 */
+    {
+      const g=new THREE.BoxGeometry(1.9,0.02,0.45),m=new THREE.MeshBasicMaterial({color:0xeef1f1});
+      const n=stopS.length*5,inst=new THREE.InstancedMesh(g,m,n),d=new THREE.Object3D();let k=0;
+      for(const ss of stopS){const t=(ss/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+        for(let j=-2;j<=2;j++){d.position.set(p.x+l.x*(j*0.78)+tg.x*(9),0.08,p.z+l.z*(j*0.78)+tg.z*(9));d.rotation.set(0,Math.atan2(tg.x,tg.z)+Math.PI/2,0);d.updateMatrix();inst.setMatrixAt(k++,d.matrix);}}
+      inst.count=k;inst.instanceMatrix.needsUpdate=true;world.add(inst);
+    }
+
+    /* 駅舎と空港ターミナル */
+    {
+      const t=(stopS[0]/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+      const g=new THREE.Group();g.position.set(p.x+l.x*27,0.2,p.z+l.z*27);g.rotation.y=Math.atan2(-l.x,-l.z);
+      const mWall=new THREE.MeshLambertMaterial({color:0xd7dbd6}),mGl=new THREE.MeshPhongMaterial({color:0x3d5566,shininess:80});
+      const b=new THREE.Mesh(new THREE.BoxGeometry(30,9,14),mWall);b.position.y=4.5;g.add(b);
+      const gl=new THREE.Mesh(new THREE.BoxGeometry(30.4,3.4,0.2),mGl);gl.position.set(0,5.4,7.05);g.add(gl);
+      const roof=new THREE.Mesh(new THREE.BoxGeometry(32,0.5,16),new THREE.MeshLambertMaterial({color:0x5c6672}));roof.position.y=9.3;g.add(roof);
+      const t2=txtCanvas(512,96,(x,w,h)=>{x.fillStyle='#0c1a26';x.fillRect(0,0,w,h);x.fillStyle='#eaf6ff';x.font='800 44px '+ZF;x.textAlign='center';x.textBaseline='middle';x.fillText('波止場口駅  Hatobaguchi',w/2,h/2);});
+      const sg=new THREE.Mesh(new THREE.PlaneGeometry(14,2.6),new THREE.MeshBasicMaterial({map:t2}));sg.position.set(0,7.0,7.2);g.add(sg);
+      world.add(g);
+    }
+    {
+      const t=(stopS[5]/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+      const g=new THREE.Group();g.position.set(p.x+l.x*32,0.2,p.z+l.z*32);g.rotation.y=Math.atan2(-l.x,-l.z);
+      const mWall=new THREE.MeshLambertMaterial({color:0xdfe4e8}),mGl=new THREE.MeshPhongMaterial({color:0x4a6072,shininess:90});
+      const b=new THREE.Mesh(new THREE.BoxGeometry(46,10,18),mWall);b.position.y=5;g.add(b);
+      const gl=new THREE.Mesh(new THREE.BoxGeometry(46.4,4.0,0.2),mGl);gl.position.set(0,6.2,9.05);g.add(gl);
+      const tw=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.9,9,12),new THREE.MeshLambertMaterial({color:0xb9c2ca}));tw.position.set(0,14.5,-4);g.add(tw);
+      const t2=txtCanvas(512,96,(x,w,h)=>{x.fillStyle='#0c1a26';x.fillRect(0,0,w,h);x.fillStyle='#8fd6ff';x.font='800 38px '+ZF;x.textAlign='center';x.textBaseline='middle';x.fillText('見浜空港  Mihama Airport',w/2,h/2);});
+      const sg=new THREE.Mesh(new THREE.PlaneGeometry(18,2.4),new THREE.MeshBasicMaterial({map:t2}));sg.position.set(0,8.4,9.15);g.add(sg);
+      world.add(g);
+    }
+
+    /* ---------- バス（外装＋車内） ---------- */
+    const bus=new THREE.Group();world.add(bus);
+    const mWhite=new THREE.MeshPhongMaterial({color:0xf4f7fa,shininess:55,specular:0x9fb0c0,side:DS});
+    const mBlue=new THREE.MeshPhongMaterial({color:0x0f9bd7,shininess:45,side:DS});
+    const mOrange=new THREE.MeshPhongMaterial({color:0xf47b20,shininess:45,side:DS});
+    const mGlass=new THREE.MeshPhongMaterial({color:0x35485a,shininess:95,transparent:true,opacity:0.55,side:DS});
+    const mSeat=new THREE.MeshLambertMaterial({color:0x1d5f9a});
+    const mFloor=new THREE.MeshLambertMaterial({color:0x6d7377,side:DS});
+    const mCeil=new THREE.MeshLambertMaterial({color:0xf0f3f5,side:DS});
+    const mRail=new THREE.MeshPhongMaterial({color:0xd8dee4,shininess:80});
+    const BW=2.5,BL=11.2,FY=1.02,CY=2.92;
+    const mDark=new THREE.MeshLambertMaterial({color:0x2b3038});
+    const bx=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);bus.add(m);return m;};
+    bx(BW-0.1,0.1,BL-0.2,mFloor,0,FY,0);
+    bx(BW,0.06,BL,mCeil,0,CY,0);
+    bx(BW,0.22,BL,mWhite,0,CY+0.16,0);
+    for(const sg of [-1,1]){
+      const X=sg*(BW/2);
+      bx(0.1,0.95,BL,mWhite,X,FY+0.47,0);
+      bx(0.1,0.22,BL,mWhite,X,CY-0.12,0);
+      bx(0.06,1.35,BL-0.5,mGlass,X,FY+1.62,0);
+      for(let z=-5.0;z<=5.0;z+=1.55)bx(0.09,1.35,0.1,mWhite,X,FY+1.62,z);
+      bx(0.12,0.16,BL,mBlue,X,FY+0.02,0);
+      bx(0.12,0.07,BL,mOrange,X,FY-0.10,0);
+    }
+    bx(BW,0.95,0.1,mWhite,0,FY+0.47,-BL/2);bx(BW,0.28,0.1,mWhite,0,CY-0.12,-BL/2);bx(BW-0.2,1.35,0.06,mGlass,0,FY+1.62,-BL/2);
+    bx(BW,0.95,0.1,mWhite,0,FY+0.47,BL/2);bx(BW,0.28,0.1,mWhite,0,CY-0.12,BL/2);bx(BW-0.2,1.15,0.06,mGlass,0,FY+1.6,BL/2);
+    bx(BW-0.06,0.5,BL-0.1,mWhite,0,0.72,0);
+    bx(BW+0.04,0.3,0.2,mDark,0,0.62,-BL/2);bx(BW+0.04,0.3,0.2,mDark,0,0.62,BL/2);
+    for(const sx of [-0.8,0.8]){
+      const hl=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.22,0.08),new THREE.MeshBasicMaterial({color:0xfff4d8}));hl.position.set(sx,1.0,-BL/2-0.06);bus.add(hl);
+      const tl=new THREE.Mesh(new THREE.BoxGeometry(0.36,0.26,0.08),new THREE.MeshBasicMaterial({color:0xd8261a}));tl.position.set(sx,1.1,BL/2+0.06);bus.add(tl);
+    }
+    const tyre=new THREE.CylinderGeometry(0.52,0.52,0.34,14),rimG=new THREE.CylinderGeometry(0.24,0.24,0.36,10);
+    const mTyre=new THREE.MeshLambertMaterial({color:0x1b1d20}),mRim=new THREE.MeshLambertMaterial({color:0x9aa2aa});
+    const wheels=[];
+    for(const z of [-3.3,1.1,3.4])for(const sx of [-1.18,1.18]){
+      const w=new THREE.Mesh(tyre,mTyre);w.rotation.z=Math.PI/2;w.position.set(sx,0.55,z);bus.add(w);wheels.push(w);
+      const r=new THREE.Mesh(rimG,mRim);r.rotation.z=Math.PI/2;r.position.set(sx*1.02,0.55,z);bus.add(r);
+    }
+    const destTex=txtCanvas(512,128,(x,w,h)=>{x.fillStyle='#0b1526';x.fillRect(0,0,w,h);
+      x.fillStyle='#ffb020';x.font='800 58px '+ZF;x.textAlign='center';x.textBaseline='middle';
+      x.fillText('空港連絡バス',w/2,44);x.fillStyle='#8fd6ff';x.font='700 32px '+ZF;x.fillText('見浜空港 行',w/2,98);});
+    const destMat=new THREE.MeshBasicMaterial({map:destTex});
+    {const d1=new THREE.Mesh(new THREE.PlaneGeometry(1.9,0.46),destMat);d1.position.set(0,CY-0.45,-BL/2-0.07);d1.rotation.y=Math.PI;bus.add(d1);
+     const d2=new THREE.Mesh(new THREE.PlaneGeometry(1.5,0.36),destMat);d2.position.set(-BW/2-0.07,CY-0.5,3.6);d2.rotation.y=-Math.PI/2;bus.add(d2);}
+    const doors=[];
+    function makeDoor(z){
+      const g=new THREE.Group();
+      const glass=new THREE.Mesh(new THREE.BoxGeometry(0.06,1.7,1.0),mGlass);glass.position.y=FY+0.9;g.add(glass);
+      const f1=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.12,1.06),mWhite);f1.position.y=FY+1.78;g.add(f1);
+      const f2=new THREE.Mesh(new THREE.BoxGeometry(0.07,1.9,0.08),mWhite);f2.position.set(0,FY+0.95,-0.52);g.add(f2);
+      const f3=new THREE.Mesh(new THREE.BoxGeometry(0.07,1.9,0.08),mWhite);f3.position.set(0,FY+0.95,0.52);g.add(f3);
+      const lo=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.25,1.04),mBlue);lo.position.y=FY+0.12;g.add(lo);
+      g.position.set(-BW/2-0.02,0,z);bus.add(g);doors.push({g,z,open:0});
+    }
+    makeDoor(-3.5);makeDoor(2.6);
+    const SEATROWS=[];
+    for(let z=-4.6;z<=4.9;z+=1.15){
+      if(Math.abs(z+3.5)<1.05||Math.abs(z-2.6)<1.05)continue;
+      for(const x of [-0.92,-0.28,0.62]){
+        const g=new THREE.Group();g.position.set(x,0,z);
+        const c=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.12,0.5),mSeat);c.position.y=FY+0.44;g.add(c);
+        const b=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.62,0.1),mSeat);b.position.set(0,FY+0.78,-0.22);g.add(b);
+        const p=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.34,0.1),mDark);p.position.set(0,FY+0.2,-0.1);g.add(p);
+        bus.add(g);SEATROWS.push({g,z,x});
+      }
+    }
+    for(const sx of [-1.15,1.15]){
+      const rail=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,BL-1.2,8),mRail);rail.rotation.x=Math.PI/2;rail.position.set(sx,CY-0.28,0);bus.add(rail);
+      for(let z=-4.8;z<=4.8;z+=1.6){const st=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.2,0.05),mRail);st.position.set(sx,CY-0.18,z);bus.add(st);}
+    }
+    for(const z of [-2.2,0.2,2.4,4.4])for(const sx of [-0.6,0.35]){const p=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,CY-FY,8),mRail);p.position.set(sx,(FY+CY)/2,z);bus.add(p);}
+    { /* 運転席・運賃箱・つり革 */
+      const dash=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.52,0.7),new THREE.MeshLambertMaterial({color:0x30353c}));dash.position.set(0.55,FY+0.56,-BL/2+0.78);bus.add(dash);
+      const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.26,0.045,8,20),new THREE.MeshLambertMaterial({color:0x14181d}));
+      wheel.position.set(0.6,FY+0.86,-BL/2+0.94);wheel.rotation.x=-1.25;bus.add(wheel);
+      const dseat=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.14,0.55),mSeat);dseat.position.set(0.6,FY+0.5,-1.15);bus.add(dseat);
+      const dback=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.12),mSeat);dback.position.set(0.6,FY+0.92,-1.45);bus.add(dback);
+      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.4,0.22),new THREE.MeshBasicMaterial({color:0x0a2740}));lcd.position.set(0.25,FY+0.86,-BL/2+0.72);lcd.rotation.x=-0.3;bus.add(lcd);
+      const fare=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.62,0.36),new THREE.MeshLambertMaterial({color:0x9aa2ab}));fare.position.set(-0.8,FY+0.31,-BL/2+1.4);bus.add(fare);
+      for(let z=-3.2;z<=4.6;z+=1.0)for(const sx of [-0.9,0.45]){const s=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.26,0.03),mRail);s.position.set(sx,CY-0.35,z);bus.add(s);}
+      /* つり革の輪 */
+      for(let z=-3.0;z<=4.4;z+=1.0)for(const sx of [-0.9,0.45]){const r=new THREE.Mesh(new THREE.TorusGeometry(0.07,0.015,6,12),mRail);r.position.set(sx,CY-0.5,z);bus.add(r);}
+    }
+
+    /* ---------- 人（停留所で待つ人・車内の人） ---------- */
+    const skin=[0xe8c49a,0xdcae82,0xc99a6d],shirt=[0x2f3b52,0x6b3a3a,0x3f5a45,0xc9c2b0,0x2c5f8a,0x8a3f5f,0xd9702b,0x7a3fa0];
+    function makePerson(){
+      const g=new THREE.Group();
+      const col=shirt[Math.floor(Math.random()*shirt.length)],sk=skin[Math.floor(Math.random()*skin.length)];
+      const body=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.62,0.24),new THREE.MeshLambertMaterial({color:col}));body.position.y=1.16;g.add(body);
+      const legs=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.78,0.22),new THREE.MeshLambertMaterial({color:0x2b2f38}));legs.position.y=0.42;g.add(legs);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.15,10,8),new THREE.MeshLambertMaterial({color:sk}));head.position.y=1.62;g.add(head);
+      return g;
+    }
+    function makeSeated(){
+      const g=new THREE.Group();
+      const col=shirt[Math.floor(Math.random()*shirt.length)],sk=skin[Math.floor(Math.random()*skin.length)];
+      const torso=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.58,0.24),new THREE.MeshLambertMaterial({color:col}));torso.position.set(0,0.78,0.02);g.add(torso);
+      const thigh=new THREE.Mesh(new THREE.BoxGeometry(0.36,0.16,0.42),new THREE.MeshLambertMaterial({color:0x2b2f38}));thigh.position.set(0,0.5,0.16);g.add(thigh);
+      const shin=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.42,0.16),new THREE.MeshLambertMaterial({color:0x2b2f38}));shin.position.set(0,0.24,0.32);g.add(shin);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.14,10,8),new THREE.MeshLambertMaterial({color:sk}));head.position.set(0,1.2,0);g.add(head);
+      return g;
+    }
+    const onboardPax=[];
+    SEATROWS.forEach((s,i)=>{
+      if(i%2)return;
+      const p=makeSeated();p.visible=false;p.position.set(s.x,FY+0.02,s.z+0.02);bus.add(p);onboardPax.push(p);
+    });
+
+    /* ---------- 状態 ---------- */
+    const S={s:stopS[0],v:0,mode:null,view:0,door:0,doorT:0,phase:'run',dwell:0,pax:0,boarded:0,time:0,auto:false,nextMsg:0};
+    const viewOrder=['driver','passenger','outside'];
+    const VIEWNAME={driver:'運転席',passenger:'車内（後ろ）',seated:'座席',front:'前方',outside:'車外'};
+
+    stopObjects.forEach((so)=>{
+      const n=1+Math.floor(Math.random()*3);
+      for(let i=0;i<n;i++){
+        const p=makePerson(),ang=Math.random()*Math.PI*2;
+        p.position.set(so.g.position.x+Math.cos(ang)*1.7,0.24,so.g.position.z+Math.sin(ang)*1.7);
+        p.rotation.y=Math.random()*Math.PI*2;world.add(p);so.waiting.push(p);
+      }
+    });
+
+    /* ---------- 音（すべて合成） ---------- */
+    let actx=null;
+    try{actx=window.__AC||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}
+    const audio={engine:null,gain:null,filter:null};
+    function initAudio(){
+      if(!actx||audio.engine)return;
+      try{
+        const o=actx.createOscillator(),g=actx.createGain(),f=actx.createBiquadFilter();
+        o.type='sawtooth';o.frequency.value=48;g.gain.value=0.0001;f.type='lowpass';f.frequency.value=380;
+        o.connect(f);f.connect(g);g.connect(actx.destination);o.start();
+        audio.engine=o;audio.gain=g;audio.filter=f;
+      }catch(e){}
+    }
+    function chime(){if(!actx)return;const t=actx.currentTime;
+      [[880,0],[660,0.24]].forEach(([fr,dt])=>{try{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=fr;
+        g.gain.setValueAtTime(0.0001,t+dt);g.gain.exponentialRampToValueAtTime(0.12,t+dt+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+dt+0.34);
+        o.connect(g);g.connect(actx.destination);o.start(t+dt);o.stop(t+dt+0.4);}catch(e){}});}
+    function horn(){if(!actx)return;const t=actx.currentTime;
+      [392,494].forEach(fr=>{try{const o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=fr;
+        g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.06,t+0.03);g.gain.exponentialRampToValueAtTime(0.0001,t+0.5);
+        o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+0.55);}catch(e){}});}
+
+    /* ---------- HUD ---------- */
+    const bmNext=root.querySelector('#bmNext'),bmInfo=root.querySelector('#bmInfo'),bmSpd=root.querySelector('#bmSpd'),bmMode=root.querySelector('#bmMode');
+    let msgT=0;
+    function showInfo(t,ms){bmInfo.textContent=t;msgT=(ms||0)/1000;}
+
+    /* 停止位置リング */
+    const markGeo=new THREE.RingGeometry(0.9,1.4,24);
+    STOPS.forEach((s,i)=>{
+      const t=(stopS[i]/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+      const m=new THREE.Mesh(markGeo,new THREE.MeshBasicMaterial({color:0x22d3ee,side:DS,transparent:true,opacity:0.85}));
+      m.rotation.x=-Math.PI/2;m.position.set(p.x+l.x*2.2,0.1,p.z+l.z*2.2);world.add(m);
+    });
+
+    /* ---------- 入力 ---------- */
+    let throttle=false,brake=false;
+    const bAccStyle=bAcc.style.cssText,bBrkStyle=bBrk.style.cssText;
+    const setPress=(b,on,base)=>{b.style.cssText=base+(on?'filter:brightness(1.22);transform:scale(0.97);':'');};
+    const startAcc=()=>{throttle=true;setPress(bAcc,true,bAccStyle);};
+    const endAcc=()=>{throttle=false;bAcc.style.cssText=bAccStyle;};
+    const startBrk=()=>{brake=true;setPress(bBrk,true,bBrkStyle);};
+    const endBrk=()=>{brake=false;bBrk.style.cssText=bBrkStyle;};
+    bAcc.addEventListener('pointerdown',e=>{e.preventDefault();startAcc();});
+    ['pointerup','pointercancel','pointerleave'].forEach(ev=>bAcc.addEventListener(ev,endAcc));
+    bBrk.addEventListener('pointerdown',e=>{e.preventDefault();startBrk();});
+    ['pointerup','pointercancel','pointerleave'].forEach(ev=>bBrk.addEventListener(ev,endBrk));
+    function nearStop(){
+      for(let i=0;i<stopS.length;i++){
+        const d=Math.abs((((S.s-stopS[i]+LEN*1.5)%LEN)-LEN/2));
+        if(d<2.8)return {i,d};
+      }
+      return null;
+    }
+    function nextStopInfo(){
+      let best=null,bd=1e9;
+      for(let i=0;i<stopS.length;i++){
+        const d=((stopS[i]-S.s+LEN)%LEN);
+        if(d>2.5&&d<bd){bd=d;best={i,d};}
+      }
+      return best||{i:0,d:0};
+    }
+    const doDoor=()=>{
+      if(S.mode!=='drive'){showInfo('乗車中はドアの開閉はできません（運転モードで遊べます）',1600);return;}
+      if(S.v>0.3){showInfo('停車してからドアを開けてください',1600);return;}
+      if(S.door>0.02){S.doorT=-1;return;}
+      if(!nearStop()){showInfo('停留所の停止位置（水色のリング）でドアが開きます',1900);return;}
+      S.doorT=1;chime();
+    };
+    bDoor.addEventListener('click',doDoor);
+    const cycleView=()=>{S.view=(S.view+1)%viewOrder.length;showInfo('視点：'+VIEWNAME[viewOrder[S.view]],1200);};
+    bView.addEventListener('click',cycleView);
+    bBack.addEventListener('click',disposeBus);
+    const kb=new AbortController();const sig=kb.signal;
+    window.addEventListener('keydown',e=>{
+      if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
+      if(e.code==='ArrowUp'||e.code==='KeyW')startAcc();
+      else if(e.code==='ArrowDown'||e.code==='KeyS')startBrk();
+      else if(e.code==='KeyC')cycleView();
+      else if(e.code==='Space'){e.preventDefault();doDoor();}
+      else if(e.code==='KeyH')horn();
+      else if(e.code==='Escape')disposeBus();
+    },{signal:sig});
+    window.addEventListener('keyup',e=>{
+      if(e.code==='ArrowUp'||e.code==='KeyW')endAcc();
+      else if(e.code==='ArrowDown'||e.code==='KeyS')endBrk();
+    },{signal:sig});
+    const onResize=()=>{const w=root.clientWidth||window.innerWidth,h=root.clientHeight||window.innerHeight;
+      renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
+    window.addEventListener('resize',onResize,{signal:sig});
+    onResize();
+
+    /* ---------- 走行 ---------- */
+    const clock=new THREE.Clock();
+    function placeBus(){
+      const t=(S.s/LEN)%1,p=curve.getPointAt(t),tg=curve.getTangentAt(t),l=leftOf(tg);
+      bus.position.set(p.x+l.x*2.2,0.02,p.z+l.z*2.2);
+      bus.rotation.y=Math.atan2(tg.x,tg.z)+Math.PI; /* モデルの前は -z */
+    }
+    let camPos=new THREE.Vector3(0,6,18);
+    function updCamera(dt){
+      const name=viewOrder[S.view];
+      const hp=new THREE.Vector3();bus.getWorldPosition(hp);const q=bus.quaternion;
+      if(name==='outside'){
+        const want=new THREE.Vector3(0,5.2,17).applyQuaternion(q).add(hp);
+        camPos.lerp(want,Math.min(1,dt*3.5));camera.position.copy(camPos);
+        camera.lookAt(hp.x,hp.y+2.0,hp.z);
+      }else{
+        const local=name==='driver'?new THREE.Vector3(0.62,FY+1.16,-BL/2+1.5)
+          :name==='passenger'?new THREE.Vector3(-0.62,FY+1.25,0.7)
+          :new THREE.Vector3(-0.62,FY+1.25,3.35);
+        camera.position.copy(local.applyQuaternion(q).add(hp));
+        camera.rotation.set(-0.02,bus.rotation.y,0);
+        camPos.copy(camera.position);
+      }
+    }
+    function update(dt){
+      S.time+=dt;
+      let th=throttle,br=brake;
+      const maxV=11.6; /* 約42km/h */
+      if(S.mode==='ride'){
+        const nx=nextStopInfo();
+        let target=maxV;
+        const brakeDist=(S.v*S.v)/(2*1.05)+16;
+        if(nx.d<brakeDist)target=Math.max(0,(nx.d-5)*0.5);
+        if(S.phase==='dwell')target=0;
+        th=target>S.v+0.05;br=target<S.v-0.05;
+        if(nx.d<1.6&&S.v<0.5){S.s=stopS[nx.i];S.v=0;S.phase='dwell';S.dwell=9;S.doorT=1;chime();
+          const so=stopObjects[nx.i];const got=Math.min(so.waiting.length,1+Math.floor(Math.random()*3));
+          for(let i=0;i<got;i++){const p=so.waiting.pop();if(p)world.remove(p);}S.pax+=got;S.boarded+=got;
+          showInfo(so.g?('「'+STOPS[nx.i].n+'」に到着しました（車内 '+S.pax+'人）'):'',2400);}
+      }
+      if(S.phase==='dwell'){
+        S.dwell-=dt;br=true;th=false;
+        if(S.dwell<=0){S.doorT=-1;}
+      }
+      if(th&&S.v<maxV)S.v=Math.min(maxV,S.v+1.3*dt);
+      if(br&&!(S.phase==='dwell'&&S.dwell>0&&S.v>0.02))S.v=Math.max(0,S.v-(th?1.0:2.3)*dt);
+      if(!th&&!br)S.v=Math.max(0,S.v-0.32*dt);
+      if(S.door>0.03)S.v=0;
+      if(S.v<0.02)S.v=0;
+      S.s=(S.s+S.v*dt)%LEN;
+      /* ドア */
+      if(S.doorT>0){
+        if(S.v<0.05){
+          S.door=Math.min(1,S.door+dt*1.5);
+          if(S.door>=1&&S.phase!=='dwell'){
+            const near=nearStop();
+            if(near&&S.mode==='drive'){
+              S.phase='dwell';S.dwell=9999;
+              const so=stopObjects[near.i];const got=Math.min(so.waiting.length,1+Math.floor(Math.random()*3));
+              for(let i=0;i<got;i++){const p=so.waiting.pop();if(p)world.remove(p);}S.pax+=got;S.boarded+=got;
+              showInfo('お客さまが'+got+'人乗りました（車内 '+S.pax+'人）　ドアを閉めて発車してください',2600);
+            }else{S.doorT=-1;}
+          }
+        }
+      }else if(S.doorT<0){
+        S.door=Math.max(0,S.door-dt*1.6);
+        if(S.door<=0){S.doorT=0;if(S.phase==='dwell'){S.phase='run';S.dwell=0;showInfo('戸閉めました。発車してください',1600);}}
+      }
+      /* 表示 */
+      const nx=nextStopInfo();
+      bmNext.textContent='次の停留所：'+STOPS[nx.i].n+'（'+Math.max(0,Math.round(nx.d))+'m）';
+      bmSpd.textContent=String(Math.round(S.v*3.6));
+      if(msgT>0){msgT-=dt;if(msgT<=0)bmInfo.textContent='車内 '+S.pax+'人　乗車 '+S.boarded+'人';}
+      else bmInfo.textContent=(S.door>0.05?'🔓 ドアが開いています':(S.v<0.05?'停車中':'走行中'))+'　車内 '+S.pax+'人';
+      if(S.mode==='ride'&&S.phase==='dwell'&&!(S.nextMsg>S.time)){S.nextMsg=S.time+6;}
+      for(const d of doors){d.open+=(S.door-d.open)*Math.min(1,dt*9);d.g.position.z=d.z-d.open*0.95;}
+      for(const w of wheels)w.rotation.x-=S.v*dt/0.52;
+      onboardPax.forEach((p,i)=>{p.visible=i<S.pax;});
+      if(audio.engine){try{
+        audio.engine.frequency.setTargetAtTime(46+Math.min(1,S.v/maxV)*56,actx.currentTime,0.12);
+        audio.gain.gain.setTargetAtTime(0.010+Math.min(1,S.v/maxV)*0.030,actx.currentTime,0.16);
+      }catch(e){}}
+    }
+
+    /* ---------- 開始 ---------- */
+    const bDrive=help.querySelector('#bmGoDrive'),bRide=help.querySelector('#bmGoRide'),bBackH=help.querySelector('#bmGoBack');
+    bBackH.addEventListener('click',disposeBus);
+    function begin(mode){
+      S.mode=mode;S.phase='run';S.v=0;S.pax=0;S.boarded=0;
+      viewOrder.length=0;(mode==='ride'?['seated','front','outside']:['driver','passenger','outside']).forEach(v=>viewOrder.push(v));
+      S.view=0;bmMode.textContent=mode==='ride'?'（乗車中）':'（運転）';
+      help.style.display='none';bottom.style.display='flex';
+      initAudio();
+      if(mode==='ride'){S.pax=1+Math.floor(Math.random()*3);}
+      showInfo(mode==='ride'?'バスが出発します。座席から車窓を楽しんでください':'アクセル（▲）で発進。停留所の水色のリングに停めて🚪でドアを開けます',4600);
+    }
+    bDrive.addEventListener('click',()=>begin('drive'));
+    bRide.addEventListener('click',()=>begin('ride'));
+
+    B={root,canvas:cv,renderer,actx,abort:kb,raf:0,get state(){return S;}};
+    window.__BUS_MODE=true;
+    camera.position.set(0,7,20);
+    placeBus();
+    const loop=()=>{
+      if(!B)return;
+      const dt=Math.min(0.05,clock.getDelta());
+      if(S.mode)update(dt);
+      placeBus();updCamera(dt);
+      renderer.render(world,camera);
+      B.raf=requestAnimationFrame(loop);
+    };
+    loop();
+    window.__BUS_DEBUG={LEN,stopS,get s(){return S.s;},get v(){return S.v;},get pax(){return S.pax;},get mode(){return S.mode;}};
+  };
+})();
+
+/* 空港連絡バス：ホーム画面のカードから入る */
+(function busEntry(){
+  const go=()=>{try{if(typeof window.startBusMode==='function')window.startBusMode();}catch(e){console.error(e);}};
+  const attach=()=>{const b=document.getElementById('btnSelectBus');if(b&&!b.__busWired){b.__busWired=true;b.addEventListener('click',go);}};
+  if(document.readyState!=='loading')attach();else document.addEventListener('DOMContentLoaded',attach);
+})();
+
 (function initHiddenRecorder(){
   try {
     const sp = new URLSearchParams(location.search);

@@ -783,6 +783,13 @@ body.disp-monitor #xmasBadge{display:none!important}
           <div class="meta"><span>7路線</span><span>空港支線は14駅・専用車両に拡大／新規：白樺ローカル線</span><span>白樺ローカル線は乗客モード専用（運転不可）</span></div>
         </button>
 
+        <button id="btnSelectBus" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(15,155,215,0.22), rgba(244,123,32,0.20));border:1px solid #0f9bd7;">
+          <div class="cat-badge" style="background:#0f9bd7;color:#062232;">バス</div>
+          <h3>🚌 空港連絡バス</h3>
+          <p>波止場口駅前から入り江のまわりを回って見浜空港へ。停留所6か所・約4kmの<b>1路線だけ</b>のバスです。アクセルとブレーキで停留所の停止位置に停め、ドアを開けてお客さまを乗せられます。乗客として乗ることもできます。</p>
+          <div class="meta"><span>停留所6か所</span><span>運転・乗車OK</span><span>1路線限定</span></div>
+        </button>
+
         <button id="btnSelectDispatch" class="duty-cat-card hide" style="background:linear-gradient(135deg, rgba(245,158,11,0.18), rgba(180,83,9,0.22));border:1px solid #f59e0b;">
           <div class="cat-badge" style="background:#f59e0b;color:#111827;">指令専用</div>
           <h3>📡 指令業務（総合指令所）</h3>
@@ -2867,7 +2874,7 @@ body.disp-monitor #xmasBadge{display:none!important}
 <div id="stSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="stSelTitle">開始駅</div></div><div class="sub" id="stSelSub">開始する駅を選んでください</div>
   <div class="menu-tut-tip" style="max-width:720px;margin:0 auto 12px;">💡【チュートリアル】他列車から1km以上離れている駅をタップして乗務を開始します！</div>
   <div id="stGrid"></div><button id="stBack" class="backbtn">← 路線選択に戻る</button></div></div>
-<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
+<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxCross" class="hide" style="background:#1d4ed8">🔄 座席を転換</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
 <div id="paxSel" class="hide"><div class="wrap"><div class="brand"><div class="led">駅を移動</div></div><div class="sub">見学する駅を選んでください</div><div id="paxGrid"></div><button id="paxClose" class="backbtn">← もどる</button></div></div>
 <div id="ask" class="hide"><div class="box"><h3 id="askText"></h3><p id="askMsg"></p><div id="askBtns"></div></div></div>
 <button id="waitEnd" class="hide">待ち合わせを終わる</button>
@@ -2886,6 +2893,7 @@ body.disp-monitor #xmasBadge{display:none!important}
     <button id="cStaf" style="background:#b45309;color:#fff">📋 行路表</button>
     <button id="cView" style="background:#475569;color:#fff">👁️ 視点</button>
     <button id="cSemi" style="background:#0f766e;color:#fff">🚪 半自動</button>
+    <button id="cCross" style="background:#1d4ed8;color:#fff">🔄 クロスシート転換</button>
     <button id="cPanelClose">✕ 閉じる</button>
   </div>
   <div class="lt" id="cHint"></div>
@@ -2994,7 +3002,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261217n', function() {});
+      loadScript('assets/js/game.js?v=20261217o', function() {});
     });
   });
 })();
