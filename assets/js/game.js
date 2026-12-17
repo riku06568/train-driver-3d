@@ -19718,8 +19718,8 @@ window.__boot=boot;
     }
     makeDoor(-3.5);makeDoor(2.6);
     const SEATROWS=[];
-    for(let z=-4.6;z<=4.9;z+=1.15){
-      if(Math.abs(z+3.5)<1.05||Math.abs(z-2.6)<1.05)continue;
+    for(let z=-1.85;z<=4.9;z+=1.15){
+      if(Math.abs(z-2.6)<1.05)continue;
       for(const x of [-0.92,-0.28,0.62]){
         const g=new THREE.Group();g.position.set(x,0,z);
         const c=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.12,0.5),mSeat);c.position.y=FY+0.44;g.add(c);
@@ -19734,12 +19734,12 @@ window.__boot=boot;
     }
     for(const z of [-2.2,0.2,2.4,4.4])for(const sx of [-0.6,0.35]){const p=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,CY-FY,8),mRail);p.position.set(sx,(FY+CY)/2,z);bus.add(p);}
     { /* 運転席・運賃箱・つり革 */
-      const dash=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.52,0.7),new THREE.MeshLambertMaterial({color:0x30353c}));dash.position.set(0.55,FY+0.56,-BL/2+0.78);bus.add(dash);
+      const dash=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.5,0.62),new THREE.MeshLambertMaterial({color:0x30353c}));dash.position.set(0.5,FY+0.5,-BL/2+0.62);bus.add(dash);
       const wheel=new THREE.Mesh(new THREE.TorusGeometry(0.26,0.045,8,20),new THREE.MeshLambertMaterial({color:0x14181d}));
-      wheel.position.set(0.6,FY+0.86,-BL/2+0.94);wheel.rotation.x=-1.25;bus.add(wheel);
-      const dseat=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.14,0.55),mSeat);dseat.position.set(0.6,FY+0.5,-1.15);bus.add(dseat);
-      const dback=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.75,0.12),mSeat);dback.position.set(0.6,FY+0.92,-1.45);bus.add(dback);
-      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.4,0.22),new THREE.MeshBasicMaterial({color:0x0a2740}));lcd.position.set(0.25,FY+0.86,-BL/2+0.72);lcd.rotation.x=-0.3;bus.add(lcd);
+      wheel.position.set(0.6,FY+0.82,-BL/2+1.02);wheel.rotation.x=-1.3;bus.add(wheel);
+      const dseat=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.14,0.52),mSeat);dseat.position.set(0.62,FY+0.46,-1.55);bus.add(dseat);
+      const dback=new THREE.Mesh(new THREE.BoxGeometry(0.58,0.72,0.12),mSeat);dback.position.set(0.62,FY+0.86,-1.85);bus.add(dback);
+      const lcd=new THREE.Mesh(new THREE.PlaneGeometry(0.38,0.2),new THREE.MeshBasicMaterial({color:0x0a2740}));lcd.position.set(0.22,FY+0.79,-BL/2+0.34);lcd.rotation.x=-0.35;bus.add(lcd);
       const fare=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.62,0.36),new THREE.MeshLambertMaterial({color:0x9aa2ab}));fare.position.set(-0.8,FY+0.31,-BL/2+1.4);bus.add(fare);
       for(let z=-3.2;z<=4.6;z+=1.0)for(const sx of [-0.9,0.45]){const s=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.26,0.03),mRail);s.position.set(sx,CY-0.35,z);bus.add(s);}
       /* つり革の輪 */
@@ -19893,7 +19893,7 @@ window.__boot=boot;
         camPos.lerp(want,Math.min(1,dt*3.5));camera.position.copy(camPos);
         camera.lookAt(hp.x,hp.y+2.0,hp.z);
       }else{
-        const local=name==='driver'?new THREE.Vector3(0.62,FY+1.16,-BL/2+1.5)
+        const local=name==='driver'?new THREE.Vector3(0.62,FY+1.2,-BL/2+2.15)
           :name==='passenger'?new THREE.Vector3(-0.62,FY+1.25,0.7)
           :new THREE.Vector3(-0.62,FY+1.25,3.35);
         camera.position.copy(local.applyQuaternion(q).add(hp));
