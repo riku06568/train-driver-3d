@@ -15083,10 +15083,10 @@ _on(window,'keydown',e=>{
   }
   switch(e.code){
     case 'KeyH':if(!e.repeat)startHoldHorn('elec');break;case 'KeyG':if(!e.repeat)startHoldHorn('air');break;case 'KeyY':if(!e.repeat)startHoldHorn('both');break;
-    case 'KeyA':doAct('lo');break;case 'KeyZ':if(G.manual)setMNotch(G.mnotch>0?0:G.mnotch-1);else doAct('lc');break;case 'KeyD':doAct('ro');break;case 'KeyC':doAct('rc');break;
+    case 'KeyA':doAct('lo');break;case 'KeyZ':if(G.manual)setMNotch(G.mnotch-1);else doAct('lc');break;case 'KeyD':doAct('ro');break;case 'KeyC':doAct('rc');break;
     case 'KeyB':G.panel='ann';G.zoom='T';G.panelZoomed=true;break;case 'KeyP':G.panel='promo';G.zoom='T';G.panelZoomed=true;break;case 'KeyJ':if(LINE_ID==='branch2'){if(!e.repeat)startHoldHorn('air');}else{musicHorn();G.mhornT=nowMs();}break;case 'KeyK':if(LINE_ID==='branch2'){if(!e.repeat)startHoldHorn('air');}else{musicHorn2();G.mhornT=nowMs();}break;case 'KeyO':doAct('ato');break;case 'KeyU':doAct('auto');break;case 'KeyW':endWaiting();break;
     case 'Digit1':if(G.panel==='ann'||G.panel==='promo'){(G.panel==='ann'?broadcast:promote)(0);G.panel='main';G.zoom=null;break;}zoomTo('L');break;case 'Digit2':if(G.panel==='ann'||G.panel==='promo'){(G.panel==='ann'?broadcast:promote)(1);G.panel='main';G.zoom=null;break;}zoomTo('S');break;case 'Digit3':if(G.panel==='ann'||G.panel==='promo'){(G.panel==='ann'?broadcast:promote)(2);G.panel='main';G.zoom=null;break;}zoomTo('I');break;case 'Digit4':if(G.panel==='ann'||G.panel==='promo'){(G.panel==='ann'?broadcast:promote)(3);G.panel='main';G.zoom=null;break;}zoomTo('M');break;case 'Digit6':zoomTo('T');break;case 'Digit5':zoomTo('R');break;
-    case 'KeyQ':if(G.manual)setMNotch(G.mnotch<0?0:G.mnotch+1);else{G.zoom=null;G.lookY=wrapA(G.lookY+0.15);}break;case 'KeyE':G.zoom=null;G.lookY=wrapA(G.lookY-0.15);break;
+    case 'KeyQ':if(G.manual)setMNotch(G.mnotch+1);else{G.zoom=null;G.lookY=wrapA(G.lookY+0.15);}break;case 'KeyE':G.zoom=null;G.lookY=wrapA(G.lookY-0.15);break;
     case 'KeyV':case 'Digit0':case 'Escape':G.zoom=null;G.lookY=0;G.lookP=0;break;
     default:return;}
   e.preventDefault();});
@@ -15963,8 +15963,9 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
 {const on=(id,f)=>{const e=document.getElementById(id);if(e)_on(e,'click',ev=>{ev.stopPropagation();initAudio();f();});};
   on('leanBackB',()=>leanBack());
   on('paxView',()=>toggle3P());on('liveBtn',()=>toggleLive());
-  on('mcUp',()=>{const inv=(typeof window.__MC_INV==='boolean')?window.__MC_INV:true;if(inv)setMNotch(G.mnotch>0?0:G.mnotch-1);else setMNotch(G.mnotch<0?0:G.mnotch+1);});
-  on('mcDn',()=>{const inv=(typeof window.__MC_INV==='boolean')?window.__MC_INV:true;if(inv)setMNotch(G.mnotch<0?0:G.mnotch+1);else setMNotch(G.mnotch>0?0:G.mnotch-1);});
+  /* v20261217s：ブレーキも力行も「1段階ずつ」戻せるように、押すたびに1ノッチだけ動かす（Nへ一括解除しない） */
+  on('mcUp',()=>{const inv=(typeof window.__MC_INV==='boolean')?window.__MC_INV:true;setMNotch(G.mnotch+(inv?-1:1));});
+  on('mcDn',()=>{const inv=(typeof window.__MC_INV==='boolean')?window.__MC_INV:true;setMNotch(G.mnotch+(inv?1:-1));});
   on('mcN',()=>setMNotch(0));on('mcEB',()=>setMNotch(-8));
   on('paxPhone',()=>openDev('phone'));on('paxTab',()=>openDev('tablet'));on('paxResv',()=>goReserved());
   on('devClose',()=>closeDev());on('devHome',()=>devHome());
