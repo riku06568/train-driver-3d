@@ -17138,15 +17138,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         subjectEl.value = (priorityReply === '希望する' ? '【優先】' : '') +
           '【汐見環状線3D】ご意見箱から新しいメッセージが届きました (' + name + 'さん)';
       }
+      const payload = {
+        name: name, gender: gender, age: age,
+        publish_reply: publishReply, email_reply: mailReply, reply_email: replyEmail,
+        priority_reply: priorityReply, message: message, time: new Date().toISOString(),
+        audio_attached: audioFile ? (audioFile.name + '（' + Math.round(audioFile.size / 1024) + ' KB・メールに添付）') : 'なし',
+        _subject: subjectEl ? subjectEl.value : ''
+      };
       /* 1. MQTTオンラインブローカーへテキストを即時配信（これまでどおり） */
       try {
-        const payload = {
-          name: name, gender: gender, age: age,
-          publish_reply: publishReply, email_reply: mailReply, reply_email: replyEmail,
-          priority_reply: priorityReply, message: message, time: new Date().toISOString(),
-          audio_attached: audioFile ? (audioFile.name + '（' + Math.round(audioFile.size / 1024) + ' KB・メールに添付）') : 'なし',
-          _subject: subjectEl ? subjectEl.value : ''
-        };
         if (typeof ONLINE_CLIENT !== 'undefined' && ONLINE_CLIENT && ONLINE_CLIENT.connected) {
           try { ONLINE_CLIENT.publish('shiomi3d/v1/feedback', JSON.stringify(payload), { qos: 1 }); } catch(e) {}
         }
@@ -17175,6 +17175,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       };
       const frame = document.getElementById('fbFormFrame');
       if (frame) frame.onload = () => finish();
+      /* 音声ファイルがないときは、これまでどおり AJAX(JSON) で送る（テキストのみ・実績のある経路）。
+         送れなかったときだけ、下の通常フォーム送信（multipart）に切り替える。 */
+      if (!audioFile) {
+        try {
+          fetch('https://formsubmit.co/ajax/77c0266b3c001f710fb0460bf4ef7d9e', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(payload),
+            keepalive: true
+          }).then(() => finish()).catch(() => { try { fbForm.submit(); } catch (e) { finish(); } });
+        } catch (e) { finish(); }
+        setTimeout(finish, 9000);
+        return;
+      }
       /* 3. 通常のフォーム送信（ブラウザがファイルを multipart で送る）
          ファイルを選んでいない入力欄は disabled にして送る（空の attachment が付くと受理されないため） */
       const fbFileInputs = fbForm.querySelectorAll('input[type=file]');
