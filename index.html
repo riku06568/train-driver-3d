@@ -2770,6 +2770,8 @@ body.disp-monitor #xmasBadge{display:none!important}
           tries++;
           if (tries > 120) { clearInterval(t); return; }
           if (!matchedName() || ls(KEY_SEEN) || ss(KEY_SNOOZE)) return;
+          var terms = document.getElementById('termsModal');
+          if (terms && !terms.classList.contains('hide')) return;
           var home = document.getElementById('home');
           if (home && !home.classList.contains('hide')) {
             clearInterval(t);
