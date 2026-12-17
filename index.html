@@ -185,7 +185,15 @@ html,body{overscroll-behavior:none}
 .tha0{background:linear-gradient(#ffe3ef,#ffd8b0)}.tha1{background:linear-gradient(#e3f0ff,#3f63b0)}.tha2{background:linear-gradient(#fff3d6,#e08cb0)}.tha3{background:linear-gradient(#1a1d3a,#8fd6ff)}
 .vctl{display:flex;align-items:center;gap:8px;margin:6px 0}.vctl input{flex:1}.vctl button{width:44px;height:36px;border-radius:8px;border:0;background:#2a2d34;color:#fff;cursor:pointer}
 #devFlash{position:fixed;inset:0;background:#fff;z-index:30;pointer-events:none}#devFlash.hide{display:none}
-#mascon{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);z-index:9;display:flex;flex-direction:column;gap:8px;align-items:stretch;width:112px}
+#mascon{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:auto;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:none;z-index:9;display:flex;flex-direction:column;gap:8px;align-items:stretch;width:112px}
+@media (max-height:740px) and (min-height:501px) and (min-width:601px){
+  #mascon{gap:5px;width:104px;bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+  #mascon button{height:44px;font-size:14px}
+  #mascon #mcVal{font-size:26px;padding:2px 0}
+  #mascon #mcSpd{font-size:12px;padding:2px 0}
+  #mascon #mcN{height:34px}
+  #mascon #mcEB{height:38px}
+}
 #mascon.hide{display:none}#mascon button{height:56px;border-radius:12px;border:1px solid var(--edge);background:rgba(12,20,34,.9);color:#fff;font:inherit;font-weight:800;font-size:16px;cursor:pointer}
 #mascon #mcUp{background:#1f6a3e}#mascon #mcDn{background:#7a2420}#mascon #mcEB{background:#c8322b;height:44px}#mascon #mcN{height:40px}
 #mcVal{text-align:center;font-size:34px;font-weight:900;background:rgba(0,0,0,.65);border-radius:10px;padding:4px 0}#mcSpd{text-align:center;font-weight:800;background:rgba(0,0,0,.55);border-radius:8px;padding:4px 0;color:#fff}
@@ -3152,7 +3160,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261218a', function() {});
+      loadScript('assets/js/game.js?v=20261218b', function() {});
     });
   });
 })();
