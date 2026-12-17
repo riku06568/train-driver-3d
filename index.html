@@ -1044,6 +1044,19 @@ body.disp-monitor #xmasBadge{display:none!important}
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.2</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.2 (2026.12.17)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>👆 乗客を直接タップして話しかけられます</strong>：右下の「💬 乗客と話す」ボタンは廃止し、歩いている・車内にいる・座っている乗客をタップすると会話画面が開くようにしました。視点を回すドラッグは会話にならず、小さな画面でも頭の位置で当たるように調整しています。</li>
+            <li><strong>🙋 頼んだ動きが実際にそうなります</strong>：「座って」「立って」「近くに来て」「隣の車両へ」「次の駅で降りて」などを言うと、乗客が席を立つ・実際に歩いて移る・ドアの前まで行って次の駅で降りる、まで動くようになりました（立ってと言われても座ったまま見える・言われても動かない、といった不具合を直しました）。</li>
+            <li><strong>🧠 乗客の記憶が次に会ったときも残ります</strong>：一度話した乗客は、話した回数・親しみ・前に頼まれたこと・よく話す話題を覚えていて、別の日に話しかけても「この前も〜」と触れてきます（同じ見た目・声の乗客を同じ人として覚えます）。</li>
+            <li><strong>🗣 「静かにして」は90秒で解除</strong>：「静かにして」と言われた乗客は、しばらく黙ってからまた話すようになりました（一度言うと二度と話さない状態を修正）。</li>
+            <li><strong>💬 会話の細かな不具合を修正</strong>：乗客同士の会話で他路線の駅名が返ることがある問題、乗客から話しかけてくる頻度が多い問題、通信が混み合っているときに何度も連続でAPIへ問い合わせてしまう問題を直しました。</li>
+          </ul>
+        </div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f59e0b;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.1</span>
             <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.1 (2026.12.16)</h3>
           </div>
@@ -3006,7 +3019,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261217j', function() {});
+      loadScript('assets/js/game.js?v=20261217k', function() {});
     });
   });
 })();
