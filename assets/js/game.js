@@ -15330,6 +15330,8 @@ function update(dt,now){
     if(STAFF&&!RIDE)document.getElementById('paxWhere').innerHTML='<b>'+W.st.name+'　駅員</b>　'+(W.area==='conc'?'コンコース':PX.plats[PX.pi]?PX.plats[PX.pi].label:'')+'　対応 '+staffScore+'件';
     else if(RIDE)document.getElementById('paxWhere').innerHTML='<b>'+svcKindLabel(RIDE.a.key||'A')+(RIDE.a.p?'（'+escapeHtml(RIDE.a.p.name)+'運転士）':'')+'</b> '+(greenCar()?'グリーン車':(RIDE.k+1)+'号車')+(sitting?'　着席中':'')+'　'+(RIDE.a.state==='dwell'&&RIDE.a.stSt?RIDE.a.stSt.name+' 停車中':'走行中');}
   if(!PAX){const bsb=document.getElementById('benchSitBtn');if(bsb){const showB=!!(G.walkOn&&G.walkArea==='plat'&&(W.bench||benchNear()));bsb.classList.toggle('hide',!showB);if(showB)bsb.textContent=W.bench?'🧍 立つ':'💺 座る';}}
+  {const xb=document.getElementById('btnXSeat');if(xb){const showX=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&G.phase==='play');xb.classList.toggle('hide',!showX);if(showX){const tr=(PAX&&RIDE&&RIDE.a)?RIDE.a.tr:ownTrain;let st='';try{const c=tr&&tr.cars&&tr.cars.find?tr.cars.find(cc=>cc&&cc.userData&&cc.userData.cross):null;st=c?(c.userData.cross.tgt?'後ろ向き':'進行方向'):'';}catch(e){}
+    if(xb.textContent!==('🔄 クロスシート'+(st?'（'+st+'）':'')))xb.textContent='🔄 クロスシート'+(st?'（'+st+'）':'');}}}
   bellT+=dt;if(bellT>0.42){bellT=0;const bellS=PAX?(RIDE?RIDE.a.s:W.s):G.s;for(const cr of CROSS)if(cr.act&&Math.abs(sdiff(bellS,cr.s))<500)playAt(offsG(cr.s,0,2),bellSnd);}placeTrain(ownTrain,G.s,s=>ownTrackOff(G.key,s),TK[G.key].y);
   const near=stationNear(G.s),ls=near.s-60;stLights.forEach(l=>l.intensity=near.under?1.5:1.5*(G.stLit||0));stLights[0].position.copy(offs(ls,near.type==='side'?-4.5:offC(ls)/2,4.5));stLights[1].position.copy(offs(ls,near.type==='side'?sepB(ls)+4.5:sepB(ls)/2,4.5));
   const offF=s=>ownTrackOff(G.key,s),rs=CONDV?G.s-G.dir*(carsFor(G.key)*CARL-0.7):G.s,rd=CONDV?-G.dir:G.dir,rp=trackPt(rs,offF),rq=trackPt(rs+rd*2,offF);
@@ -15997,6 +15999,7 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('cMelo',()=>promote('st'));on('cPromo',()=>promote(1));on('cSig',()=>giveSignal());on('meloBtn',()=>promote(defaultPromo()));
   on('cSemi',()=>{setCondMenu(false);toggleSemiPanel();});on('leanSemi',()=>toggleSemiPanel());
   on('cCross',()=>{setCondMenu(false);crossFlip();});
+  on('btnXSeat',()=>{crossFlip();});
   _on(document.getElementById('paxCross'),'click',()=>{crossFlip();});
   {const _xc=document.getElementById('cCross');if(_xc)_xc.classList.toggle('hide',!(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'));}
   on('qSemiBtn',()=>{const q=document.getElementById('qualSheet');if(q)q.classList.add('hide');toggleSemiPanel();});
