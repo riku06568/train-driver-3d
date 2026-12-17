@@ -17175,10 +17175,16 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       };
       const frame = document.getElementById('fbFormFrame');
       if (frame) frame.onload = () => finish();
-      /* 3. 通常のフォーム送信（ブラウザがファイルを multipart で送る） */
+      /* 3. 通常のフォーム送信（ブラウザがファイルを multipart で送る）
+         ファイルを選んでいない入力欄は disabled にして送る（空の attachment が付くと受理されないため） */
+      const fbFileInputs = fbForm.querySelectorAll('input[type=file]');
+      fbFileInputs.forEach((inp) => { if (!(inp.files || []).length) inp.disabled = true; });
+      const fbFileRestore = () => { fbFileInputs.forEach((inp) => { inp.disabled = false; }); };
       try {
         fbForm.submit();
+        setTimeout(fbFileRestore, 3000);
       } catch (err) {
+        fbFileRestore();
         fbDone = true;
         btn.disabled = false;
         btn.textContent = '📨 意見を送信する';
