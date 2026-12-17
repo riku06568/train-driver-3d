@@ -19521,6 +19521,7 @@ window.__boot=boot;
       return new THREE.Mesh(g,mat);
     }
     const DS=THREE.DoubleSide;
+    const mDark=new THREE.MeshLambertMaterial({color:0x2b3038});
     const mAsphalt=new THREE.MeshLambertMaterial({color:0x3b3f45,side:DS});
     const mWalk=new THREE.MeshLambertMaterial({color:0x9d9d95,side:DS});
     const mLine=new THREE.MeshBasicMaterial({color:0xf0f2f2,side:DS});
@@ -19671,7 +19672,6 @@ window.__boot=boot;
     const mCeil=new THREE.MeshLambertMaterial({color:0xf0f3f5,side:DS});
     const mRail=new THREE.MeshPhongMaterial({color:0xd8dee4,shininess:80});
     const BW=2.5,BL=11.2,FY=1.02,CY=2.92;
-    const mDark=new THREE.MeshLambertMaterial({color:0x2b3038});
     const bx=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);bus.add(m);return m;};
     bx(BW-0.1,0.1,BL-0.2,mFloor,0,FY,0);
     bx(BW,0.06,BL,mCeil,0,CY,0);
