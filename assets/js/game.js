@@ -19773,7 +19773,7 @@ window.__boot=boot;
     }
     const onboardPax=[];
     SEATROWS.forEach((s,i)=>{
-      if(i%2)return;
+      if(i<3||i%2)return; /* 最前列（座席視点のすぐ前）には人が座らないようにする */
       const p=makeSeated();p.visible=false;p.position.set(s.x,FY+0.02,s.z+0.02);bus.add(p);onboardPax.push(p);
     });
 
