@@ -1049,6 +1049,15 @@ body.disp-monitor #xmasBadge{display:none!important}
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.5</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.5 (2026.12.18)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🕹️ 運転室内の3Dマスコンが、設定のマスコン操作と連動するようになりました</strong>：「設定・操作」のマスコン操作（↓で力行／↑でブレーキ、↑で力行／↓でブレーキ）を切り替えると、運転席の3Dマスコンもレバーの傾く向きと台座の目盛り（P1〜P5／N／B1〜EB）が自動で切り替わります。運転中に切り替えても、その場ですぐ反映されます。</li>
+          </ul>
+        </div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.4</span>
             <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.4 (2026.12.17)</h3>
           </div>
@@ -3143,7 +3152,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261217y', function() {});
+      loadScript('assets/js/game.js?v=20261218a', function() {});
     });
   });
 })();

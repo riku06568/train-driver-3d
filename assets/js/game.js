@@ -7666,32 +7666,41 @@ cab.add(masconRig);
 cbox(0.20, 0.08, 0.30, CM.desk, 0, 0.04, 0, masconRig);
 cbox(0.19, 0.006, 0.28, CM.metal, 0, 0.082, 0, masconRig);
 // 目盛りガイドプレート（P5〜P1・N・B1〜B8・EB）
-const MC_PLATE_TEX = canvasTex(256, 384, (x, w, h) => {
+// v20261218a：設定のマスコン向き（window.__MC_INV）に合わせ、力行と制動の目盛りの並びを自動で反転する
+const MC_PLATE = mkCanvas(256, 384);
+function mcInvOn() { return (typeof window.__MC_INV === 'boolean') ? window.__MC_INV : true; }
+function drawMCPlate() {
+  const x = MC_PLATE.x, w = MC_PLATE.w, h = MC_PLATE.h, flip = mcInvOn();
+  const Y = v => flip ? (h - v) : v; /* 反転設定のときは奥と手前の目盛りを入れ替える（文字は正立のまま） */
   x.fillStyle = '#1e2229'; x.fillRect(0, 0, w, h);
   x.strokeStyle = '#475569'; x.lineWidth = 4; x.strokeRect(4, 4, w - 8, h - 8);
   x.fillStyle = '#0f172a'; x.fillRect(w/2 - 16, 20, 32, h - 40);
-  x.textAlign = 'right'; x.font = '700 22px ' + FONT;
-  // 奥側：力行（P1〜P5）
+  x.font = '700 22px ' + FONT; x.textBaseline = 'alphabetic';
+  // 力行（P1〜P5）
   const pList = ['P5', 'P4', 'P3', 'P2', 'P1'];
   pList.forEach((p, i) => {
-    const y = 50 + i * 28;
-    x.fillStyle = '#22c55e'; x.fillText(p, w/2 - 24, y);
+    const y = Y(50 + i * 28);
+    x.fillStyle = '#22c55e'; x.textAlign = 'right'; x.fillText(p, w/2 - 24, y);
     x.fillRect(w/2 - 12, y - 4, 24, 6);
   });
-  // 中央：中立（N）
+  // 中立（N）
   x.fillStyle = '#f8fafc'; x.textAlign = 'center';
-  x.fillText('N', w/2 - 30, 200);
-  x.fillStyle = '#e2e8f0'; x.fillRect(w/2 - 16, 196, 32, 8);
-  // 手前側：制動（B1〜B8、EB）
+  x.fillText('N', w/2 - 30, Y(200));
+  x.fillStyle = '#e2e8f0'; x.fillRect(w/2 - 16, Y(200) - 4, 32, 8);
+  // 制動（B1〜B8、EB）
   const bList = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'EB'];
   bList.forEach((b, i) => {
-    const y = 232 + i * 15;
+    const y = Y(232 + i * 15);
     x.fillStyle = (b === 'EB') ? '#ef4444' : '#f97316';
     x.textAlign = 'right'; x.fillText(b, w/2 - 24, y);
     x.fillRect(w/2 - 12, y - 3, 24, 5);
   });
-});
-const mcScalePlane = cplane(0.18, 0.26, basic(MC_PLATE_TEX), 0, 0.086, 0, masconRig);
+  MC_PLATE.tex.needsUpdate = true;
+}
+drawMCPlate();
+/* 設定画面で切り替えたときに、運転中でもすぐ目盛りを描き直す */
+window.__MC_SET_INV = () => { try { drawMCPlate(); } catch (e) {} };
+const mcScalePlane = cplane(0.18, 0.26, basic(MC_PLATE.tex), 0, 0.086, 0, masconRig);
 mcScalePlane.rotation.x = -Math.PI / 2;
 
 // 可動レバー機構（ピボット）
@@ -7735,7 +7744,9 @@ let masconVel = 0;
 function updMascon3D(dt) {
   if (typeof masconPivot === 'undefined' || !masconPivot || typeof G === 'undefined' || !G) return;
   const n = G.manual ? (G.mnotch || 0) : (G.notch || 0);
-  const targetAngle = n > 0 ? (-n / 5 * 0.38) : (-n / 8 * 0.44);
+  const baseAngle = n > 0 ? (-n / 5 * 0.38) : (-n / 8 * 0.44);
+  /* v20261218a：設定のボタン配置（↓で力行／↑で力行）に合わせてレバーの傾く向きを反転する */
+  const targetAngle = mcInvOn() ? -baseAngle : baseAngle;
   
   // 臨界減衰（スプリングダンパー）による滑らかで物理的なマスコン追従
   // 急な切り替わりでもレバーの質量と慣性によって、カクつかず滑らかに追従する
@@ -16937,6 +16948,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const setMcInv = (inv, silent) => {
     mcInvEnabled = inv;
     window.__MC_INV = inv;
+    /* v20261218a：運転中でも3Dマスコンのレバーの向きと台座の目盛りをすぐ切り替える */
+    if (typeof window.__MC_SET_INV === 'function') window.__MC_SET_INV(inv);
     try{localStorage.setItem('td_mc_inv', inv ? '1' : '0');}catch(e){}
     const bOff = document.getElementById('btnMcInvOff'), bOn = document.getElementById('btnMcInvOn');
     if (bOff) bOff.classList.toggle('on', !inv);
@@ -18675,6 +18688,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 77,
+        date: '2026/12/18',
+        sender: '初心者運転士さん',
+        q: '車両内のマスコンの力行とブレーキを設定のボタン配置と対応してほしいです',
+        a: 'ご意見ありがとうございます！設定のマスコン向きに合わせて、運転室内の3Dマスコンレバーの傾く向きと目盛り表示も自動で切り替わるようにしました。'
+      },
       {
         id: 76,
         date: '2026/12/17',
