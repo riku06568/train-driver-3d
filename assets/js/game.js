@@ -499,6 +499,7 @@ function makeDispatchCode(inquiryCode) {
 function normalizeDriverAccount(acc) {
   if (!acc || typeof acc !== 'object') return acc;
   if (!acc.inquiryCode) acc.inquiryCode = makeInquiryCode();
+  if (typeof acc.avatar !== 'string' || !/^data:image\/(jpeg|jpg|png|webp);base64,/.test(acc.avatar) || acc.avatar.length > 40000) acc.avatar = '';
   if (typeof acc.trollCount !== 'number' || !isFinite(acc.trollCount)) acc.trollCount = 0;
   if (typeof acc.dispatchPledge !== 'boolean') acc.dispatchPledge = !!acc.dispatchPledge;
   if (typeof acc.totalDist !== 'number' || !isFinite(acc.totalDist)) acc.totalDist = 0;
@@ -548,6 +549,7 @@ function saveCurrentDriverLocally() {
       runs: CURRENT_DRIVER.runs,
       trollCount: CURRENT_DRIVER.trollCount || 0,
       dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
+      avatar: CURRENT_DRIVER.avatar || '',
       ts: Date.now()
     };
     localStorage.setItem('shiomi_driver_db', JSON.stringify(db));
@@ -650,6 +652,7 @@ function syncDriverToMQTT() {
     dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
     dispatchCode: qualified ? getMyDispatchCode() : '',
     eligible: qualified,
+    avatar: normalizeAvatarField(CURRENT_DRIVER.avatar),
     ts: Date.now()
   };
   try {
@@ -693,6 +696,7 @@ function getDriverBackupString() {
     runs: CURRENT_DRIVER.runs || 0,
     trollCount: CURRENT_DRIVER.trollCount || 0,
     dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
+    avatar: CURRENT_DRIVER.avatar || '',
     savedAt: new Date().toISOString()
   };
   const body = utf8ToB64(JSON.stringify(data));
@@ -715,6 +719,7 @@ function restoreDriverFromBackup(raw) {
   CURRENT_DRIVER.runs = Number(d.runs) || 0;
   CURRENT_DRIVER.trollCount = Number(d.trollCount) || 0;
   CURRENT_DRIVER.dispatchPledge = !!d.dispatchPledge;
+  if (isSafeAvatarDataUrl(d.avatar)) CURRENT_DRIVER.avatar = d.avatar;
   CURRENT_DRIVER.isGuest = !CURRENT_DRIVER.passHash;
   normalizeDriverAccount(CURRENT_DRIVER);
   MY_PLAYER_NAME = CURRENT_DRIVER.name;
@@ -760,6 +765,7 @@ function ingestAccountByCode(acc) {
       if ((acc.runs || 0) > (CURRENT_DRIVER.runs || 0)) CURRENT_DRIVER.runs = acc.runs;
       if ((acc.trollCount || 0) > (CURRENT_DRIVER.trollCount || 0)) CURRENT_DRIVER.trollCount = acc.trollCount;
       if (acc.dispatchPledge) CURRENT_DRIVER.dispatchPledge = true;
+      if (!CURRENT_DRIVER.avatar && isSafeAvatarDataUrl(acc.avatar)) CURRENT_DRIVER.avatar = acc.avatar;
       saveCurrentDriverLocally();
       updateDriverCardUI();
     }
@@ -946,6 +952,7 @@ function updateDriverCardUI() {
   }
   if (typeof updateBranchLockUI === 'function') updateBranchLockUI();
   if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI();
+  if (typeof renderMyAvatarUI === 'function') renderMyAvatarUI();
 }
 
 /* 指令員資格の進捗表示（タイトル→運転士設定の中） */
@@ -17570,6 +17577,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         CURRENT_DRIVER.runs = Math.max(CURRENT_DRIVER.runs || 0, targetAcc.runs || 0);
         CURRENT_DRIVER.trollCount = Math.max(CURRENT_DRIVER.trollCount || 0, targetAcc.trollCount || 0);
         CURRENT_DRIVER.dispatchPledge = !!(CURRENT_DRIVER.dispatchPledge || targetAcc.dispatchPledge);
+        if (isSafeAvatarDataUrl(targetAcc.avatar)) CURRENT_DRIVER.avatar = targetAcc.avatar;
         CURRENT_DRIVER.isGuest = false;
         MY_PLAYER_NAME = name;
         ONLINE_SESSION_TS = Date.now();
@@ -17613,6 +17621,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         CURRENT_DRIVER.trollCount = Math.max(CURRENT_DRIVER.trollCount || 0, codeAcc.trollCount || 0);
         CURRENT_DRIVER.dispatchPledge = !!(CURRENT_DRIVER.dispatchPledge || codeAcc.dispatchPledge);
       }
+      if (codeAcc && isSafeAvatarDataUrl(codeAcc.avatar)) CURRENT_DRIVER.avatar = codeAcc.avatar;
       CURRENT_DRIVER.isGuest = false;
       MY_PLAYER_NAME = name;
       saveCurrentDriverLocally();
