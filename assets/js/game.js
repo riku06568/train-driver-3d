@@ -2553,6 +2553,24 @@ function initSocialUI() {
   if (dmBack) dmBack.addEventListener('click', function () { setChatTab('friends'); });
   const dmForm = $('dmForm'), dmInput = $('dmInput');
   if (dmForm && dmInput) dmForm.addEventListener('submit', function (e) { e.preventDefault(); const v = dmInput.value; dmInput.value = ''; sendDM(v); });
+  /* v20261219e：DMの定型文ボタン（ホーム全画面・運転中の両方で使う） */
+  try {
+    const dmPresetGrid = $('dmPresetGrid');
+    if (dmPresetGrid && !dmPresetGrid.__dmPresetBound) {
+      dmPresetGrid.__dmPresetBound = true;
+      const onPick = function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('.dm-preset-btn') : null;
+        if (!btn) return;
+        ev.preventDefault(); ev.stopPropagation();
+        if (!DM_PEER) { hToast('送る相手（フレンド）を選んでください', 'warn'); return; }
+        sendDM(btn.getAttribute('data-msg') || btn.textContent || '');
+      };
+      dmPresetGrid.addEventListener('click', onPick);
+      dmPresetGrid.addEventListener('pointerup', function (ev) { if (ev.pointerType === 'touch') onPick(ev); });
+      /* 開いた時に送信先がいなければ案内を出す（フレンド一覧へ戻す） */
+      window.__dmPresetReady = true;
+    }
+  } catch (e) {}
   /* v20261218i：DMの写真・ファイル送信ボタン */
   const dmPhotoInput = $('dmPhotoInput'), dmFileInput = $('dmFileInput');
   const dmPhotoBtn = $('dmPhotoBtn'), dmFileBtn = $('dmFileBtn');
