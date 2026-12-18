@@ -537,7 +537,7 @@ function normalizeDriverAccount(acc) {
   if (typeof acc.totalDist !== 'number' || !isFinite(acc.totalDist)) acc.totalDist = 0;
   if (typeof acc.totalTime !== 'number' || !isFinite(acc.totalTime)) acc.totalTime = 0;
   if (typeof acc.runs !== 'number' || !isFinite(acc.runs)) acc.runs = 0;
-  acc.profile = sanitizeProfile(acc.profile); /* v20261219g：任意プロフィール */
+  try { acc.profile = sanitizeProfile(acc.profile); } catch (e) { acc.profile = { sex: '', age: '', area: '', bio: '' }; } /* v20261219g：任意プロフィール（起動時も安全に） */
   return acc;
 }
 function isDispatchQualified(acc) {
@@ -748,7 +748,8 @@ function restoreDriverFromBackup(raw) {
   if (!d || !d.name || !d.inquiryCode) return { ok: false, msg: 'バックアップ文字列を読み取れませんでした。' };
   CURRENT_DRIVER.name = String(d.name).slice(0, 16);
   CURRENT_DRIVER.passHash = d.passHash || '';
-  CURRENT_DRIVER.inquiryCode = String(d.inquiryCode || '').toUpperCase();
+  { const _bkCode = String(d.inquiryCode || '').toUpperCase();
+    CURRENT_DRIVER.inquiryCode = _bkCode || CURRENT_DRIVER.inquiryCode || ''; }
   CURRENT_DRIVER.totalDist = Number(d.totalDist) || 0;
   CURRENT_DRIVER.totalTime = Number(d.totalTime) || 0;
   CURRENT_DRIVER.runs = Number(d.runs) || 0;
@@ -802,7 +803,7 @@ function ingestAccountByCode(acc) {
       if (acc.dispatchPledge) CURRENT_DRIVER.dispatchPledge = true;
       if (!CURRENT_DRIVER.avatar && isSafeAvatarDataUrl(acc.avatar)) CURRENT_DRIVER.avatar = acc.avatar;
       { const _ap = sanitizeProfile(acc.profile), _mp = profileOf(CURRENT_DRIVER), _mg = Object.assign({}, _mp);
-        for (const _k of PROFILE_FIELDS) if (!_mg[_k] && _ap[_k]) _mg[_k] = _ap[_k];
+        for (const _k of ['sex', 'age', 'area', 'bio']) if (!_mg[_k] && _ap[_k]) _mg[_k] = _ap[_k];
         CURRENT_DRIVER.profile = _mg; }
       saveCurrentDriverLocally();
       updateDriverCardUI();
@@ -852,13 +853,18 @@ function avatarHtml(av, name, size, code) {
 const PROFILE_FIELDS = ['sex', 'age', 'area', 'bio'];
 const PROFILE_MAXLEN = { sex: 8, age: 10, area: 24, bio: 60 };
 function sanitizeProfile(p) {
+  /* 注意：この関数は起動直後（PROFILE_FIELDS の宣言より前）に呼ばれるため、外部の const を参照しない
+     （TDZエラー→アカウント読み込み失敗→問い合わせコード再発行＝フレンド消失、を防ぐ） */
+  const FIELDS = ['sex', 'age', 'area', 'bio'];
+  const MAXLEN = { sex: 8, age: 10, area: 24, bio: 60 };
   const out = { sex: '', age: '', area: '', bio: '' };
   if (!p || typeof p !== 'object') return out;
-  for (const k of PROFILE_FIELDS) {
+  for (let i = 0; i < FIELDS.length; i++) {
+    const k = FIELDS[i];
     let v = p[k];
     if (v == null) continue;
     v = String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/[\s\u00a0]+/g, ' ').trim();
-    const mx = PROFILE_MAXLEN[k] || 24;
+    const mx = MAXLEN[k] || 24;
     if (v.length > mx) v = v.slice(0, mx);
     out[k] = v;
   }
@@ -954,12 +960,58 @@ function loadSocialStore() {
   SOCIAL_STORE_MEM = o;
   return o;
 }
-function saveSocialStore() { try { localStorage.setItem('shiomi_social_v1', JSON.stringify(loadSocialStore())); } catch (e) {} }
+function saveSocialStore() {
+  try {
+    const st = loadSocialStore();
+    /* v20261219h：保存のたびに、いまのバケツのフレンドを“消えない控え”へ統合してから書く */
+    try {
+      const key = mySocialCode() || '__guest__';
+      const cur = st.accounts[key];
+      if (cur && cur.friends) socialFriendUnion(st.friendsArchive, cur.friends);
+    } catch (e) {}
+    if (!st.friendsArchive || typeof st.friendsArchive !== 'object') st.friendsArchive = {};
+    localStorage.setItem('shiomi_social_v1', JSON.stringify(st));
+  } catch (e) {}
+}
 function mySocialCode() { return socialCodeNorm(CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode); }
 function canUseSocial() { return !!(CURRENT_DRIVER && CURRENT_DRIVER.passHash && mySocialCode()); }
+/* ===== v20261219h：フレンド消失バグの恒久対策 =====
+   friends は「問い合わせコードごとのバケツ」に保存しているため、コードが変わると
+   別の空のバケツを見てしまい、フレンドが解除されたように見えていた。
+   ここでは“どのコードのバケツにあってもフレンドはフレンド”として、和集合で1か所に集める。
+   （削除は一切しない。名前・since は新しい情報を優先） */
+function socialFriendUnion(target, src) {
+  if (!target || !src || typeof src !== 'object') return 0;
+  let added = 0;
+  for (const k in src) {
+    const f = src[k];
+    if (!f || typeof f !== 'object') continue;
+    const code = socialCodeNorm(f.code || k);
+    if (!code) continue;
+    const name = String(f.name == null ? '' : f.name).slice(0, 16);
+    const since = Number(f.since) || 0;
+    if (!target[code]) {
+      target[code] = { code: code, name: name || '運転士', since: since || Date.now() };
+      added++;
+    } else {
+      const t = target[code];
+      if (name && (!t.name || t.name === '運転士')) t.name = name;
+      if (since && (!Number(t.since) || since < Number(t.since))) t.since = since;
+    }
+  }
+  return added;
+}
+function socialArchiveFriends(s) {
+  try {
+    const st = loadSocialStore();
+    if (!st.friendsArchive || typeof st.friendsArchive !== 'object') st.friendsArchive = {};
+    socialFriendUnion(st.friendsArchive, (s || mySocial()).friends);
+  } catch (e) {}
+}
 function mySocial() {
   const st = loadSocialStore();
   const key = mySocialCode() || '__guest__';
+  if (!st.friendsArchive || typeof st.friendsArchive !== 'object') st.friendsArchive = {};
   if (!st.accounts[key]) st.accounts[key] = {};
   const s = st.accounts[key];
   if (!s.friends) s.friends = {};
@@ -968,7 +1020,47 @@ function mySocial() {
   if (!s.dms) s.dms = {};
   if (!s.read) s.read = {};
   if (!s.dmDirty) s.dmDirty = {};
+  /* まだこのバケツでマージしていなければ、他の全バケツ＋アーカイブから和集合で復元する */
+  if (!s.__friendsMerged) {
+    s.__friendsMerged = 1;
+    let added = 0;
+    try {
+      for (const bk in st.accounts) {
+        if (bk === key) continue;
+        const o = st.accounts[bk];
+        if (o && o.friends) added += socialFriendUnion(s.friends, o.friends);
+      }
+      added += socialFriendUnion(s.friends, st.friendsArchive);
+      if (added > 0) {
+        socialArchiveFriends(s);
+        saveSocialStore();
+        setTimeout(function () { try { if (typeof refreshSocialUI === 'function') refreshSocialUI(); } catch (e) {} try { socialPublishState(); } catch (e) {} }, 400);
+      }
+    } catch (e) {}
+  }
   return s;
+}
+/* ===== MQTT retained にフレンド一覧を保存（別端末・再接続・端末データ消去でも復元） ===== */
+function socialStateTopic(code) {
+  const c = socialCodeNorm(code || mySocialCode());
+  return c ? socialTopic(['social', 'state', encodeURIComponent(c)]) : '';
+}
+function socialPublishState() {
+  try {
+    if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return false;
+    const my = mySocialCode();
+    if (!my) return false;
+    const s = mySocial();
+    const friends = {};
+    for (const c in s.friends) {
+      const f = s.friends[c] || {};
+      friends[c] = { code: c, name: f.name || '', since: Number(f.since) || 0 };
+    }
+    return mqttPublishRetained(socialStateTopic(my), {
+      v: 1, type: 'social_state', code: my, name: CURRENT_DRIVER.name || '運転士',
+      friends: friends, ts: Date.now()
+    }, true);
+  } catch (e) { return false; }
 }
 function accountNameBySocialCode(code) {
   const c = socialCodeNorm(code);
@@ -2001,8 +2093,11 @@ function subscribeSocialTopics() {
     ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
     ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
     ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
+    /* v20261219h：自分宛の retained フレンド一覧（別端末・再接続で復元） */
+    ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', e]), { qos: 0 });
   } catch (err) {}
   publishPendingSocial();
+  try { socialPublishState(); } catch (e) {}
 }
 function publishPendingSocial() {
   if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
@@ -2024,6 +2119,7 @@ function publishPendingSocial() {
     if (ok) delete s.dmDirty[c];
   }
   saveSocialStore();
+  try { socialPublishState(); } catch (e) {}
 }
 function sendFriendRequest(code, name) {
   const c = socialCodeNorm(code);
@@ -2054,7 +2150,9 @@ function acceptFriendRequest(code, name) {
   s.friends[c] = { code: c, name: nm, since: ts };
   delete s.incoming[c];
   delete s.outgoing[c];
+  socialArchiveFriends(s);
   saveSocialStore();
+  try { socialPublishState(); } catch (e) {}
   mqttPublishRetained(socialTopic(['fr', 'res', encodeURIComponent(c), encodeURIComponent(my)]),
     { v: 1, type: 'friend_accept', code: my, name: CURRENT_DRIVER.name || '運転士', status: 'accept', ts: ts }, true);
   mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(my), encodeURIComponent(c)]), '', true);
@@ -2172,6 +2270,23 @@ function handleSocialMessage(topic, raw) {
   const p = topic.split('/');
   const kind = p[2];
   let dir = '', to = '', from = '';
+  /* v20261219h：自分宛の retained フレンド一覧（social/state/<自分>）を和集合で取り込む */
+  if (kind === 'social' && p.length >= 5 && p[3] === 'state') {
+    const my0 = mySocialCode();
+    const owner = socialCodeNorm(decodeURIComponent(p[4] || ''));
+    if (!my0 || owner !== my0) return;
+    const fr = msg.friends && typeof msg.friends === 'object' ? msg.friends : null;
+    if (!fr) return;
+    const s0 = mySocial();
+    const added = socialFriendUnion(s0.friends, fr);
+    if (added > 0) {
+      socialArchiveFriends(s0);
+      saveSocialStore();
+      try { refreshSocialUI(); } catch (e) {}
+      try { hToast('👥 フレンド情報を復元しました（' + added + '名）', 'ok'); } catch (e) {}
+    }
+    return;
+  }
   if (kind === 'fr' && p.length >= 6) { dir = p[3]; to = socialCodeNorm(decodeURIComponent(p[4] || '')); from = socialCodeNorm(decodeURIComponent(p[5] || '')); }
   else if (kind === 'dm' && p.length >= 5) { to = socialCodeNorm(decodeURIComponent(p[3] || '')); from = socialCodeNorm(decodeURIComponent(p[4] || '')); }
   else return;
@@ -2207,7 +2322,9 @@ function handleSocialMessage(topic, raw) {
         s.friends[from] = { code: from, name: nm, since: Number(msg.ts) || Date.now() };
         delete s.incoming[from];
         delete s.outgoing[from];
+        socialArchiveFriends(s);
         saveSocialStore();
+        try { socialPublishState(); } catch (e) {}
         hToast('🤝 ' + nm + ' さんとフレンドになりました！DMを送れます', 'ok');
       }
     } else if (hadOutgoing) {
@@ -2974,6 +3091,7 @@ function initAvatarUI() {
 }
 
 /* 公開（デバッグ・検証用） */
+window.__SOCIAL_DEBUG = { mySocial: mySocial, union: socialFriendUnion, publishState: socialPublishState, archive: socialArchiveFriends, store: loadSocialStore, code: mySocialCode };
 window.__SOCIAL = {
   get store() { return loadSocialStore(); },
   mySocial: mySocial, myCode: mySocialCode,
@@ -18783,7 +18901,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         // ログイン成功！
         CURRENT_DRIVER.name = name;
         CURRENT_DRIVER.passHash = passHash;
-        CURRENT_DRIVER.inquiryCode = targetAcc.inquiryCode || inquiryCode || CURRENT_DRIVER.inquiryCode || makeInquiryCode();
+        /* v20261219h：ログインで問い合わせコードが変わるとフレンドのバケツが変わるため、既存コードを必ず引き継ぐ */
+        CURRENT_DRIVER.inquiryCode = targetAcc.inquiryCode || CURRENT_DRIVER.inquiryCode || inquiryCode || makeInquiryCode();
         CURRENT_DRIVER.totalDist = Math.max(CURRENT_DRIVER.totalDist || 0, targetAcc.totalDist || 0);
         CURRENT_DRIVER.totalTime = Math.max(CURRENT_DRIVER.totalTime || 0, targetAcc.totalTime || 0);
         CURRENT_DRIVER.runs = Math.max(CURRENT_DRIVER.runs || 0, targetAcc.runs || 0);
@@ -18825,7 +18944,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       // 新規登録成功！
       CURRENT_DRIVER.name = name;
       CURRENT_DRIVER.passHash = passHash;
-      CURRENT_DRIVER.inquiryCode = inquiryCode || makeInquiryCode();
+      /* v20261219h：パスワード未設定のゲストに既にコードがある場合は、そのコードを絶対に作り直さない
+         （作り直すと、そのコードで登録したフレンドが別バケツになり“解除された”ように見えていた） */
+      CURRENT_DRIVER.inquiryCode = inquiryCode || CURRENT_DRIVER.inquiryCode || makeInquiryCode();
       if (codeAcc) {
         CURRENT_DRIVER.totalDist = Math.max(CURRENT_DRIVER.totalDist || 0, codeAcc.totalDist || 0);
         CURRENT_DRIVER.totalTime = Math.max(CURRENT_DRIVER.totalTime || 0, codeAcc.totalTime || 0);
