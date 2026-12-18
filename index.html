@@ -659,7 +659,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   </div>
 </div>
 <div id="chatHudBanner" class="hide"><span style="font-size:16px;">💬</span><span id="chatHudText"></span></div>
-<div id="qualSheet" class="hide"><div class="qbox"><div class="qt">画質・設定</div><div class="qbtns"><button data-q="extreme">最軽量</button><button data-q="ultralight">超軽量</button><button data-q="light">軽い</button><button data-q="normal">普通</button><button data-q="heavy">重い</button></div><div class="qd2" id="qualDesc2"></div>
+<div id="qualSheet" class="hide"><div class="qbox"><div class="qt">画質・設定</div><div class="qbtns"><button data-q="loopx">環状線超軽量</button><button data-q="extreme">最軽量</button><button data-q="ultralight">超軽量</button><button data-q="light">軽い</button><button data-q="normal">普通</button><button data-q="heavy">重い</button></div><div class="qd2" id="qualDesc2"></div>
 <div style="margin:10px 0 4px;">
   <button id="btnReloadOtherTrainsSheet" type="button" class="q-reload-btn">🔄 他人が表示されない時にタップ（他列車再読み込み）</button>
 </div>
@@ -1070,6 +1070,7 @@ body.disp-monitor #xmasBadge{display:none!important}
       </div>
       <div id="qualRow">
         <span class="ql">画質・動作</span>
+        <button data-q="loopx">環状線超軽量</button>
         <button data-q="extreme">最軽量</button>
         <button data-q="ultralight">超軽量</button>
         <button data-q="light">軽い</button>
@@ -1221,6 +1222,16 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.14</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.14 (2026.12.19)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>⚡ 画質に「環状線超軽量」モードを追加</strong>：環状線専用の最軽量モードです。「設定・操作」と運転中の「⚙ 画質」→「画質・設定」から選べます。環状線では、沿線の建物・道路・街灯・木・看板・架線・高架橋脚・道路の車などを省略し、描画距離を前後1区画だけに絞って遠景を霧で自然にフェードさせます。駅のホーム・線路・信号・ほかの列車・運転操作・音・放送はそのままです。選ぶとすぐに切り替わり、保存されます。</li>
+            <li><strong>🪶 乗客・電光掲示板・ホームカメラも軽く</strong>：環状線超軽量では乗客の人数と動きの更新、駅の発車案内・改札の電光掲示板・ホームカメラの更新頻度を減らし、描画の解像度も最小限にしています（操作ボタンや文字はそのまま鮮明です）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.13</span>
@@ -3444,7 +3455,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261219a', function() {});
+      loadScript('assets/js/game.js?v=20261219b', function() {});
     });
   });
 })();
