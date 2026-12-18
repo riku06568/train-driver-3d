@@ -540,6 +540,12 @@ body.disp-monitor #xmasBadge{display:none!important}
 .un-name{font-size:13px;font-weight:800;color:#fff;}
 .un-sub{font-size:11px;color:#94a3b8;line-height:1.4;}
 #chatFabBadge{position:static;margin-left:2px;}
+
+#chatTray.home-wide{width:min(420px,94vw);bottom:calc(14px + env(safe-area-inset-bottom,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:55;}
+#chatTray.home-wide #chatLog{max-height:210px;}
+#chatTray.home-wide #dmLog{max-height:230px;}
+#btnHomeChatFab{position:fixed;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:14;padding:10px 16px;border-radius:999px;border:1.5px solid rgba(56,189,248,.6);background:rgba(12,24,44,.95);color:#7dd3fc;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+#btnHomeChatFab:hover{background:rgba(14,116,144,.95);color:#fff;}
 </style>
 </head>
 <body>
@@ -660,6 +666,7 @@ body.disp-monitor #xmasBadge{display:none!important}
 <div id="home">
   <div id="homeBg"></div>
   <div id="homeBgOverlay"></div>
+  <button id="btnHomeChatFab" type="button" title="チャット・フレンド（ホーム画面から開けます）">💬 チャット <span id="homeChatBadge" class="unread-badge hide">0</span></button>
   <div class="wrap">
     <!-- View 1: Main Title Screen -->
     <div id="viewMain" class="home-view">
@@ -734,7 +741,7 @@ body.disp-monitor #xmasBadge{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.7)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.8)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -752,6 +759,14 @@ body.disp-monitor #xmasBadge{display:none!important}
             <span class="m-desc">イベント・最新アップデート・フレンド申請・DMの着信</span>
           </div>
           <span id="newsUnreadBadge" class="unread-badge hide" style="position:absolute;top:8px;right:10px;">0</span>
+        </button>
+        <button id="btnNavChat" class="menu-btn" style="border-color:rgba(56,189,248,0.55);background:linear-gradient(135deg, rgba(14,165,233,0.18), rgba(37,99,235,0.16));">
+          <span class="m-icon">💬</span>
+          <div class="m-info">
+            <span class="m-title">チャット・フレンド</span>
+            <span class="m-desc">ホーム画面から全体チャット・フレンド申請・個別DMを送受信</span>
+          </div>
+          <span id="chatMenuBadge" class="unread-badge hide" style="position:absolute;top:8px;right:10px;">0</span>
         </button>
         <button id="btnNavDuty" class="menu-btn primary-menu-btn" style="background:linear-gradient(135deg, #0284c7, #0369a1);border-color:#38bdf8;">
           <span class="m-icon">🚃</span>
@@ -785,7 +800,7 @@ body.disp-monitor #xmasBadge{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.7 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.8 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1030,7 +1045,7 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.7)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.8)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1134,6 +1149,15 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.8</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.8 (2026.12.18)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>💬 ホーム画面でもチャットを使えるように</strong>：タイトル画面の「チャット・フレンド」ボタン（と左下の💬チャット）から、ゲームを始める前でも全体チャットを開いて送受信できるようになりました。メッセージ履歴・アカウント・アイコン・フレンドはゲーム内チャットと共有しています。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.7</span>
@@ -3258,7 +3282,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261218d', function() {});
+      loadScript('assets/js/game.js?v=20261218e', function() {});
     });
   });
 })();
