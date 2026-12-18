@@ -487,12 +487,65 @@ body.disp-monitor #xmasBadge{display:none!important}
   #mascon #mcN{height:30px;font-size:11.5px}
   #mascon #mcEB{height:36px;font-size:11.5px}
 }
+
+/* ===== v20261218d：チャットタブ・フレンド・DM・お知らせ・アイコン表示 ===== */
+.av-circle{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff;font-weight:800;flex:0 0 auto;border:2px solid rgba(56,189,248,.55);box-sizing:border-box;line-height:1;}
+.av-circle img{width:100%;height:100%;object-fit:cover;display:block;}
+.unread-badge{display:inline-block;background:#ef4444;color:#fff;font-size:10px;font-weight:800;min-width:17px;height:17px;line-height:17px;text-align:center;border-radius:999px;padding:0 5px;box-shadow:0 0 0 2px rgba(15,23,42,.6);}
+.unread-badge.hide{display:none!important;}
+#chatTray{max-height:86vh;}
+#chatTabs.chat-tabs{display:flex;gap:5px;}
+.chat-tab{flex:1;background:rgba(30,41,59,.85);border:1px solid rgba(148,163,184,.3);border-radius:8px;color:#cbd5e1;font:inherit;font-size:11.5px;font-weight:800;padding:6px 4px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;}
+.chat-tab.on{background:rgba(2,132,199,.55);border-color:#38bdf8;color:#fff;}
+.chat-log-item{display:flex;gap:6px;align-items:flex-start;}
+.cli-av{flex:0 0 auto;padding-top:1px;}
+.cli-body{flex:1;min-width:0;}
+.cli-head{display:flex;align-items:center;gap:3px;flex-wrap:wrap;}
+.cli-text{word-break:break-word;}
+.dev-tag{background:#d97706;color:#fff;font-size:9px;font-weight:800;padding:0 4px;border-radius:4px;margin-right:3px;}
+.fr-tag{font-size:9.5px;color:#94a3b8;border:1px solid rgba(148,163,184,.3);border-radius:5px;padding:0 4px;}
+.fr-tag.ok{color:#4ade80;border-color:rgba(74,222,128,.45);}
+.friend-req-btn{background:rgba(14,165,233,.2);border:1px solid rgba(56,189,248,.55);color:#7dd3fc;font:inherit;font-size:9.5px;font-weight:800;border-radius:5px;padding:1px 5px;cursor:pointer;white-space:nowrap;}
+.friend-req-btn:hover{background:rgba(14,165,233,.45);color:#fff;}
+.friend-req-btn.ok{background:rgba(22,163,74,.25);border-color:rgba(74,222,128,.55);color:#86efac;}
+#friendPanel{display:flex;flex-direction:column;gap:7px;max-height:52vh;overflow-y:auto;padding-right:2px;}
+.fp-sec{background:rgba(2,6,23,.45);border:1px solid rgba(148,163,184,.18);border-radius:10px;padding:7px;display:flex;flex-direction:column;gap:5px;}
+.fp-sec-title{font-size:11px;font-weight:800;color:#7dd3fc;}
+.fp-item{display:flex;align-items:center;gap:7px;background:rgba(30,41,59,.72);border:1px solid rgba(148,163,184,.18);border-radius:9px;padding:6px 7px;flex-wrap:wrap;}
+.fp-info{flex:1;min-width:90px;}
+.fp-name{font-size:12px;font-weight:800;color:#fff;word-break:break-word;}
+.fp-sub{font-size:10px;color:#94a3b8;line-height:1.4;word-break:break-word;}
+.fp-btn{background:#1e293b;border:1px solid rgba(148,163,184,.4);color:#e2e8f0;font:inherit;font-size:10.5px;font-weight:800;border-radius:7px;padding:5px 8px;cursor:pointer;white-space:nowrap;}
+.fp-btn.ok{background:rgba(22,101,52,.6);border-color:#22c55e;color:#dcfce7;}
+.fp-btn.no{background:rgba(127,29,29,.55);border-color:#ef4444;color:#fecaca;}
+.fp-btn:hover{filter:brightness(1.15);}
+.fp-note{font-size:11px;color:#cbd5e1;line-height:1.55;background:rgba(14,165,233,.12);border:1px solid rgba(56,189,248,.35);border-radius:9px;padding:7px 9px;}
+.fp-empty{font-size:11px;color:#94a3b8;line-height:1.5;padding:4px 2px;}
+.fp-add-row{display:flex;gap:5px;}
+.fp-add-row input{flex:1;min-width:0;background:#0c1424;border:1px solid #38bdf8;border-radius:7px;color:#fbbf24;font-family:'DotGothic16',monospace;font-size:12px;padding:6px 8px;outline:none;}
+.fp-add-row button{background:rgba(2,132,199,.65);border:1px solid #38bdf8;border-radius:7px;color:#fff;font:inherit;font-size:11px;font-weight:800;padding:6px 9px;cursor:pointer;white-space:nowrap;}
+#dmView{display:flex;flex-direction:column;gap:7px;}
+#dmLog{max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:7px;background:rgba(2,6,23,.6);border:1px solid rgba(148,163,184,.2);border-radius:10px;font-size:12px;}
+.dm-msg{display:flex;gap:6px;align-items:flex-end;}
+.dm-msg.me{flex-direction:row-reverse;}
+.dm-bubble{max-width:76%;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.25);border-radius:10px;padding:5px 8px;}
+.dm-msg.me .dm-bubble{background:rgba(2,132,199,.45);border-color:rgba(56,189,248,.5);}
+.dm-text{word-break:break-word;color:#f1f5f9;line-height:1.45;white-space:pre-wrap;}
+.dm-time{font-size:9px;color:#94a3b8;text-align:right;margin-top:1px;}
+#dmForm{display:flex;gap:5px;}
+#dmInput{flex:1;min-width:0;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#fff;font-size:12.5px;padding:7px 9px;outline:none;font-family:inherit;}
+#dmSendBtn{background:#0284c7;border:none;border-radius:8px;color:#fff;font:inherit;font-size:12px;font-weight:800;padding:7px 11px;cursor:pointer;white-space:nowrap;}
+.un-item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(2,6,23,.45);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:8px 9px;margin-bottom:6px;}
+.un-info{flex:1;min-width:110px;}
+.un-name{font-size:13px;font-weight:800;color:#fff;}
+.un-sub{font-size:11px;color:#94a3b8;line-height:1.4;}
+#chatFabBadge{position:static;margin-left:2px;}
 </style>
 </head>
 <body>
 <button id="qualFab" title="画質・動作">⚙ 画質</button>
 <button id="btnTitleReturn" class="hide" title="タイトル画面に戻る">🏠 タイトルに戻る</button>
-<button id="btnChatFab" class="hide" title="オンラインチャット">💬 チャット</button>
+<button id="btnChatFab" class="hide" title="オンラインチャット">💬 チャット <span id="chatFabBadge" class="unread-badge hide">0</span></button>
 <button id="btnDriverTablet" class="hide" title="運転士用タブレット（指令連絡・異常時対応）">📲 運転士タブレット <span id="dtUnreadBadge" class="hide" style="background:#ef4444;color:#fff;font-size:11px;font-weight:800;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;padding:0 5px;">1</span></button>
 <button id="btnCrewMicFab" class="hide" title="乗務員マイク放送（車内・車外）">🎤 マイク</button>
 <button id="btnTransfer" class="hide" title="タイトルに戻らず、オンラインのまま別の列車・路線に乗り換え／方向幕・ダイヤの設定">🚉 乗り換え・方向幕</button>
@@ -513,22 +566,43 @@ body.disp-monitor #xmasBadge{display:none!important}
 </div>
 <div id="onlinePanel" class="hide"><div class="op-box"><div class="op-header"><span>🌐 オンライン乗務員一覧</span><button id="opClose">✕</button></div><div id="opList" class="op-list"></div></div></div>
 <div id="chatTray" class="hide">
-  <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:6px;margin-bottom:2px;">
-    <span style="font-size:12.5px;font-weight:800;color:#38bdf8;">💬 オンラインチャット</span>
+  <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:6px;margin-bottom:2px;gap:6px;">
+    <span id="chatTitle" style="font-size:12.5px;font-weight:800;color:#38bdf8;white-space:nowrap;">💬 チャット・フレンド</span>
+    <span id="chatConnStatus" style="font-size:9.5px;color:#94a3b8;flex:1;text-align:center;">接続中…</span>
     <button id="btnChatClose" style="background:none;border:none;color:#94a3b8;font-size:16px;cursor:pointer;padding:0 4px;">✕</button>
   </div>
-  <div id="chatLog"><div class="chat-log-empty">まだメッセージはありません</div></div>
-  <form id="chatForm">
-    <input id="chatInput" type="text" maxlength="60" placeholder="自由にメッセージを入力..." autocomplete="off">
-    <button id="btnChatSend" type="submit">送信</button>
-  </form>
-  <div class="chat-preset-grid">
-    <button type="button" class="chat-preset-btn" data-msg="こんにちは">💬 こんにちは</button>
-    <button type="button" class="chat-preset-btn" data-msg="よろしくお願いします">🤝 よろしく</button>
-    <button type="button" class="chat-preset-btn" data-msg="並走しましょう">🚆 並走しよう</button>
-    <button type="button" class="chat-preset-btn" data-msg="発車します">🟢 発車します</button>
-    <button type="button" class="chat-preset-btn" data-msg="ありがとうございます！">✨ ありがとう</button>
-    <button type="button" class="chat-preset-btn" data-msg="そろそろ抜けます">👋 抜けます</button>
+  <div id="chatTabs" class="chat-tabs">
+    <button type="button" class="chat-tab on" data-tab="all" id="tabChatAll">🌐 全体チャット</button>
+    <button type="button" class="chat-tab" data-tab="friends" id="tabChatFriends">👥 フレンド <span id="friendTabBadge" class="unread-badge hide">0</span></button>
+  </div>
+  <div id="chatAllView" style="display:flex;flex-direction:column;gap:8px;">
+    <div id="chatLog"><div class="chat-log-empty">まだメッセージはありません</div></div>
+    <form id="chatForm">
+      <input id="chatInput" type="text" maxlength="60" placeholder="自由にメッセージを入力..." autocomplete="off">
+      <button id="btnChatSend" type="submit">送信</button>
+    </form>
+    <div class="chat-preset-grid">
+      <button type="button" class="chat-preset-btn" data-msg="こんにちは">💬 こんにちは</button>
+      <button type="button" class="chat-preset-btn" data-msg="よろしくお願いします">🤝 よろしく</button>
+      <button type="button" class="chat-preset-btn" data-msg="並走しましょう">🚆 並走しよう</button>
+      <button type="button" class="chat-preset-btn" data-msg="発車します">🟢 発車します</button>
+      <button type="button" class="chat-preset-btn" data-msg="ありがとうございます！">✨ ありがとう</button>
+      <button type="button" class="chat-preset-btn" data-msg="そろそろ抜けます">👋 抜けます</button>
+    </div>
+  </div>
+  <div id="friendPanel" class="hide"></div>
+  <div id="dmView" class="hide">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" id="dmBack" class="chat-tab" style="flex:0 0 auto;padding:5px 8px;">← フレンド</button>
+      <span id="dmPeerAvatar" class="av-circle" style="width:26px;height:26px;font-size:12px;">👤</span>
+      <span id="dmPeerName" style="font-size:12.5px;font-weight:800;color:#fff;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">DM</span>
+      <span id="dmPeerStatus" style="font-size:9.5px;color:#94a3b8;"></span>
+    </div>
+    <div id="dmLog"><div class="chat-log-empty">まだDMはありません</div></div>
+    <form id="dmForm">
+      <input id="dmInput" type="text" maxlength="120" placeholder="メッセージを入力..." autocomplete="off">
+      <button id="dmSendBtn" type="submit">送信</button>
+    </form>
   </div>
 </div>
 <div id="chatHudBanner" class="hide"><span style="font-size:16px;">💬</span><span id="chatHudText"></span></div>
@@ -660,7 +734,7 @@ body.disp-monitor #xmasBadge{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.6)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.7)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -675,8 +749,9 @@ body.disp-monitor #xmasBadge{display:none!important}
           <span class="m-icon">📢</span>
           <div class="m-info">
             <span class="m-title">お知らせ</span>
-            <span class="m-desc">開催中のイベント・最新アップデート・開発者からのお知らせ</span>
+            <span class="m-desc">イベント・最新アップデート・フレンド申請・DMの着信</span>
           </div>
+          <span id="newsUnreadBadge" class="unread-badge hide" style="position:absolute;top:8px;right:10px;">0</span>
         </button>
         <button id="btnNavDuty" class="menu-btn primary-menu-btn" style="background:linear-gradient(135deg, #0284c7, #0369a1);border-color:#38bdf8;">
           <span class="m-icon">🚃</span>
@@ -710,7 +785,7 @@ body.disp-monitor #xmasBadge{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.6 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.7 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -955,7 +1030,7 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.6)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.7)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -996,8 +1071,12 @@ body.disp-monitor #xmasBadge{display:none!important}
         <button id="btnBackFromNews" class="backbtn">← タイトルに戻る</button>
         <h2>📢 お知らせ</h2>
       </div>
-      <div class="sub">開催中のイベント・最新アップデート・開発者からのお知らせをまとめて確認できます</div>
+      <div class="sub">開催中のイベント・最新アップデート・開発者からのお知らせに加えて、フレンド申請・DMの着信もここで確認できます</div>
       <div style="max-width:640px;margin:12px auto 30px;text-align:left;display:flex;flex-direction:column;gap:12px;">
+        <div id="userNoticeBox" style="background:rgba(14,165,233,0.12);border:1px solid rgba(56,189,248,0.55);border-radius:14px;padding:14px 16px;">
+          <div style="font-size:15px;font-weight:800;color:#38bdf8;margin-bottom:8px;display:flex;align-items:center;gap:8px;">🔔 フレンド申請・DMのお知らせ <span id="newsNoticeCount" class="unread-badge hide">0</span></div>
+          <div id="userNoticeList" style="font-size:13px;color:#e2e8f0;">読み込み中…</div>
+        </div>
         <div style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.55);border-radius:14px;padding:14px 16px;">
           <div style="font-size:15px;font-weight:800;color:#fbbf24;margin-bottom:6px;">📮 肉っちさんへ：発車メロディー再送のお願い</div>
           <div style="font-size:13.5px;line-height:1.8;color:#e2e8f0;">
@@ -1055,6 +1134,16 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.7</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.7 (2026.12.18)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🤝 フレンド機能と個別DMを追加</strong>：全体チャットやオンライン乗務員一覧の「🤝 フレンド申請」から申請でき、相手が承認するとフレンドになって1対1の個別DMを送れます。チャット画面の「👥 フレンド」タブに届いた申請・申請中・フレンド一覧と問い合わせコードでの追加があります。</li>
+            <li><strong>🔔 お知らせでフレンド申請・DMを確認</strong>：ホーム画面の「📢 お知らせ」の上に、届いたフレンド申請と未読DMが表示され（未読バッジ付き）、その場で承認／拒否したりDMを開いたりできます。相手がオフラインの間に送った申請やDMも、後から接続したときのお知らせ・DMに届きます。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.6</span>
@@ -3169,7 +3258,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261218c', function() {});
+      loadScript('assets/js/game.js?v=20261218d', function() {});
     });
   });
 })();

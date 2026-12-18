@@ -724,6 +724,7 @@ function restoreDriverFromBackup(raw) {
   syncDriverToMQTT();
   if (ONLINE_CLIENT && ONLINE_CLIENT.connected) publishPresence(true);
   updateDriverCardUI();
+  if (typeof onAccountChanged === 'function') onAccountChanged();
   return { ok: true, msg: 'バックアップから運転士「' + CURRENT_DRIVER.name + '」を復元しました（累計乗車時間 ' + formatDriverTime(CURRENT_DRIVER.totalTime) + '）。' };
 }
 window.restoreDriverFromBackup = restoreDriverFromBackup;
@@ -766,6 +767,87 @@ function ingestAccountByCode(acc) {
   if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI();
 }
 window.__ingestAccountByCode = ingestAccountByCode;
+/* =====================================================================
+   v20261218d：ソーシャル（フレンド／DM）・プロフィールアイコン基盤
+   ===================================================================== */
+function isSafeAvatarDataUrl(s) {
+  return typeof s === 'string' && s.length > 0 && s.length < 40000 && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s);
+}
+function normalizeAvatarField(av) { return isSafeAvatarDataUrl(av) ? av : ''; }
+function socialCodeNorm(c) { return String(c == null ? '' : c).trim().toUpperCase(); }
+function resolveAvatar(code, name) {
+  try {
+    const c = socialCodeNorm(code);
+    if (c && CURRENT_DRIVER && socialCodeNorm(CURRENT_DRIVER.inquiryCode) === c && CURRENT_DRIVER.avatar) return CURRENT_DRIVER.avatar;
+    if (c && ACCOUNTS_BY_CODE[c] && isSafeAvatarDataUrl(ACCOUNTS_BY_CODE[c].avatar)) return ACCOUNTS_BY_CODE[c].avatar;
+    if (c) {
+      for (const k in GLOBAL_ACCOUNTS) { const a = GLOBAL_ACCOUNTS[k]; if (a && socialCodeNorm(a.inquiryCode) === c && isSafeAvatarDataUrl(a.avatar)) return a.avatar; }
+    }
+    if (name) {
+      if (CURRENT_DRIVER && CURRENT_DRIVER.name === name && CURRENT_DRIVER.avatar) return CURRENT_DRIVER.avatar;
+      if (GLOBAL_ACCOUNTS[name] && isSafeAvatarDataUrl(GLOBAL_ACCOUNTS[name].avatar)) return GLOBAL_ACCOUNTS[name].avatar;
+      for (const k in ACCOUNTS_BY_CODE) { const a = ACCOUNTS_BY_CODE[k]; if (a && a.name === name && isSafeAvatarDataUrl(a.avatar)) return a.avatar; }
+    }
+  } catch (e) {}
+  return '';
+}
+function avatarHtml(av, name, size) {
+  const sz = size || 28;
+  const useAv = isSafeAvatarDataUrl(av) ? av : '';
+  const ch = (String(name == null ? '' : name).trim().charAt(0) || '🚋');
+  const st = 'width:' + sz + 'px;height:' + sz + 'px;font-size:' + Math.max(10, Math.round(sz * 0.44)) + 'px;';
+  if (useAv) return '<span class="av-circle" style="' + st + '"><img src="' + escapeHtml(useAv) + '" alt=""></span>';
+  return '<span class="av-circle" style="' + st + '">' + escapeHtml(ch) + '</span>';
+}
+function renderMyAvatarUI() {
+  try {
+    const av = normalizeAvatarField(CURRENT_DRIVER && CURRENT_DRIVER.avatar);
+    const ch = (String((CURRENT_DRIVER && CURRENT_DRIVER.name) || '運転士').trim().charAt(0) || '🚋');
+    document.querySelectorAll('.my-avatar-slot').forEach(el => {
+      el.innerHTML = av ? '<img src="' + escapeHtml(av) + '" alt="アイコン">' : escapeHtml(ch);
+    });
+  } catch (e) {}
+}
+let SOCIAL_STORE_MEM = null;
+const SOCIAL_MAX_DM_TEXT = 120;
+const SOCIAL_DM_BATCH = 12;
+function loadSocialStore() {
+  if (SOCIAL_STORE_MEM) return SOCIAL_STORE_MEM;
+  let o = null;
+  try { const raw = localStorage.getItem('shiomi_social_v1'); o = raw ? JSON.parse(raw) : null; } catch (e) {}
+  if (!o || typeof o !== 'object') o = {};
+  if (!o.accounts || typeof o.accounts !== 'object') o.accounts = {};
+  SOCIAL_STORE_MEM = o;
+  return o;
+}
+function saveSocialStore() { try { localStorage.setItem('shiomi_social_v1', JSON.stringify(loadSocialStore())); } catch (e) {} }
+function mySocialCode() { return socialCodeNorm(CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode); }
+function canUseSocial() { return !!(CURRENT_DRIVER && CURRENT_DRIVER.passHash && mySocialCode()); }
+function mySocial() {
+  const st = loadSocialStore();
+  const key = mySocialCode() || '__guest__';
+  if (!st.accounts[key]) st.accounts[key] = {};
+  const s = st.accounts[key];
+  if (!s.friends) s.friends = {};
+  if (!s.incoming) s.incoming = {};
+  if (!s.outgoing) s.outgoing = {};
+  if (!s.dms) s.dms = {};
+  if (!s.read) s.read = {};
+  if (!s.dmDirty) s.dmDirty = {};
+  return s;
+}
+function accountNameBySocialCode(code) {
+  const c = socialCodeNorm(code);
+  if (!c) return '';
+  try {
+    if (ACCOUNTS_BY_CODE[c] && ACCOUNTS_BY_CODE[c].name) return ACCOUNTS_BY_CODE[c].name;
+    for (const k in GLOBAL_ACCOUNTS) { const a = GLOBAL_ACCOUNTS[k]; if (a && socialCodeNorm(a.inquiryCode) === c && a.name) return a.name; }
+    if (typeof ONLINE_PLAYERS !== 'undefined') { for (const pid in ONLINE_PLAYERS) { const p = ONLINE_PLAYERS[pid]; if (p && socialCodeNorm(p.code) === c && p.name) return p.name; } }
+    const db = JSON.parse(localStorage.getItem('shiomi_driver_db') || '{}');
+    for (const k in db) { if (db[k] && socialCodeNorm(db[k].inquiryCode) === c && db[k].name) return db[k].name; }
+  } catch (e) {}
+  return '';
+}
 
 async function findDispatchAccountByPassword(code) {
   const key = String(code || '').trim().toUpperCase();
@@ -1139,6 +1221,8 @@ function initOnlineClient() {
       kickOlderSameAccountSessions();
       publishPresence(true);
       syncDriverToMQTT();
+      if (typeof subscribeSocialTopics === 'function') subscribeSocialTopics();
+      if (typeof refreshSocialUI === 'function') refreshSocialUI();
       updateOnlineHud();
       updateDriverCardUI();
       if (typeof drawHomeMap === 'function') drawHomeMap();
@@ -1151,6 +1235,7 @@ function initOnlineClient() {
 
     ONLINE_CLIENT.on('close', () => {
       isConnectingOnline = false;
+      if (typeof refreshChatConnUI === 'function') refreshChatConnUI();
     });
     
     ONLINE_CLIENT.on('message', (topic, message) => {
@@ -1214,6 +1299,10 @@ function initOnlineClient() {
           }
           return;
         }
+        if (topic.startsWith('shiomi3d/v1/fr/') || topic.startsWith('shiomi3d/v1/dm/')) {
+          try { handleSocialMessage(topic, message.toString()); } catch (e) {}
+          return;
+        }
         const data = JSON.parse(message.toString());
         if (!data || data.id === ONLINE_CLIENT_ID) return;
         if (data.offline) {
@@ -1247,6 +1336,7 @@ function handleRemotePlayerUpdate(data) {
     p = {
       id: data.id,
       name: data.name || 'ゲスト運転士',
+      code: data.code || '',
       accSig: data.accSig || '',
       sessionTs: data.sessionTs || 0,
       line: data.line || 'loop',
@@ -1614,37 +1704,7 @@ function makeSpeechBubbleSprite(text) {
 }
 
 let _lastChatAt = 0;
-function appendChatLog(name, text, isMe, isDev) {
-  const log = document.getElementById('chatLog');
-  if (!log) return;
-  const empty = log.querySelector('.chat-log-empty');
-  if (empty) empty.remove();
-  const item = document.createElement('div');
-  item.className = 'chat-log-item' + (isMe ? ' me' : '');
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const tSpan = document.createElement('span');
-  tSpan.className = 'ct';
-  tSpan.textContent = hh + ':' + mm;
-  const nSpan = document.createElement('span');
-  nSpan.className = 'cn';
-  if (isDev) {
-    const devBadge = document.createElement('span');
-    devBadge.textContent = '🛠️開発者';
-    devBadge.style.cssText = 'background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;';
-    nSpan.appendChild(devBadge);
-  }
-  nSpan.appendChild(document.createTextNode((isMe ? 'あなた' : name) + ':'));
-  const mSpan = document.createElement('span');
-  mSpan.textContent = text;
-  item.appendChild(tSpan);
-  item.appendChild(nSpan);
-  item.appendChild(mSpan);
-  log.appendChild(item);
-  while (log.children.length > 30) log.removeChild(log.firstChild);
-  log.scrollTop = log.scrollHeight;
-}
+/* v20261218d: appendChatLog は下のチャット履歴・ソーシャルブロックで定義（履歴保存・アイコン・フレンド申請ボタン対応） */
 function sendQuickChat(text) {
   const clean = String(text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 60);
   if (!clean) return;
@@ -1658,6 +1718,7 @@ function sendQuickChat(text) {
   const payload = {
     id: ONLINE_CLIENT_ID,
     name: MY_PLAYER_NAME,
+    code: (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode) || '',
     isDev: isDev,
     text: clean,
     s: curG ? curG.s : null,
@@ -1669,10 +1730,10 @@ function sendQuickChat(text) {
       ONLINE_CLIENT.publish('shiomi3d/v1/chat', JSON.stringify(payload), { qos: 0 });
     } catch(e) {}
   }
-  appendChatLog(MY_PLAYER_NAME, clean, true, isDev);
+  appendChatLog(MY_PLAYER_NAME, clean, true, isDev, CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode);
   displayChatBubble(ONLINE_CLIENT_ID, MY_PLAYER_NAME, clean, true);
   showChatHudMsg(MY_PLAYER_NAME, clean, true, isDev);
-  toast('💬 ' + clean, 'info');
+  try { if (typeof hToast === 'function' && document.getElementById('home') && !document.getElementById('home').classList.contains('hide')) hToast('💬 ' + clean, 'info'); else toast('💬 ' + clean, 'info'); } catch (e) {}
 }
 
 function handleIncomingChat(chat) {
@@ -1681,10 +1742,756 @@ function handleIncomingChat(chat) {
   const text = String(chat.text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 60);
   if (!text) return;
   chatChime();
-  appendChatLog(name, text, false, isDev);
+  appendChatLog(name, text, false, isDev, chat.code || '');
   showChatHudMsg(name, text, false, isDev);
   displayChatBubble(chat.id, name, text, false);
 }
+
+/* =====================================================================
+   v20261218d：チャット履歴・ホーム画面チャット・フレンド・DM・お知らせ
+   ===================================================================== */
+let CHAT_HISTORY_MEM = [];
+let CHAT_HISTORY_READY = false;
+const CHAT_HISTORY_MAX = 60;
+function loadChatHistory() {
+  if (CHAT_HISTORY_READY) return CHAT_HISTORY_MEM;
+  CHAT_HISTORY_READY = true;
+  try {
+    const raw = localStorage.getItem('shiomi_chat_history_v1');
+    const arr = raw ? JSON.parse(raw) : [];
+    CHAT_HISTORY_MEM = Array.isArray(arr) ? arr.slice(-CHAT_HISTORY_MAX) : [];
+  } catch (e) { CHAT_HISTORY_MEM = []; }
+  return CHAT_HISTORY_MEM;
+}
+function saveChatHistory() { try { localStorage.setItem('shiomi_chat_history_v1', JSON.stringify(loadChatHistory().slice(-CHAT_HISTORY_MAX))); } catch (e) {} }
+function fmtChatTime(ts) {
+  const d = new Date(ts || Date.now());
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function friendActionButton(code, name) {
+  const c = socialCodeNorm(code);
+  if (!c || c === mySocialCode()) return '';
+  const s = mySocial();
+  const nm = String(name || accountNameBySocialCode(c) || '運転士').slice(0, 16);
+  if (s.friends[c]) return '<span class="fr-tag ok">✅ フレンド</span>';
+  if (s.incoming[c]) return '<button type="button" class="friend-req-btn ok" data-act="accept" data-code="' + escapeHtml(c) + '" data-name="' + escapeHtml(nm) + '">✅ 承認する</button>';
+  if (s.outgoing[c]) return '<span class="fr-tag">⏳ 申請中</span>';
+  return '<button type="button" class="friend-req-btn" data-act="request" data-code="' + escapeHtml(c) + '" data-name="' + escapeHtml(nm) + '">🤝 フレンド申請</button>';
+}
+function renderChatHistory() {
+  const log = document.getElementById('chatLog');
+  if (!log) return;
+  const hist = loadChatHistory();
+  if (!hist.length) { log.innerHTML = '<div class="chat-log-empty">まだメッセージはありません</div>'; return; }
+  let html = '';
+  for (let i = 0; i < hist.length; i++) {
+    const m = hist[i];
+    const isMe = !!m.isMe;
+    const av = isMe ? (CURRENT_DRIVER.avatar || '') : resolveAvatar(m.code, m.name);
+    const devBadge = m.isDev ? '<span class="dev-tag">🛠️開発者</span>' : '';
+    let frBtn = '';
+    if (!isMe && m.code && socialCodeNorm(m.code) !== mySocialCode() && m.code !== 'local') {
+      frBtn = friendActionButton(m.code, m.name);
+    }
+    html += '<div class="chat-log-item' + (isMe ? ' me' : '') + '">'
+      + '<div class="cli-av">' + avatarHtml(av, m.name, 22) + '</div>'
+      + '<div class="cli-body">'
+      + '<div class="cli-head"><span class="ct">' + fmtChatTime(m.ts) + '</span><span class="cn">' + devBadge + escapeHtml(isMe ? 'あなた' : m.name) + ':</span>' + frBtn + '</div>'
+      + '<div class="cli-text">' + escapeHtml(m.text) + '</div>'
+      + '</div></div>';
+  }
+  log.innerHTML = html;
+  log.scrollTop = log.scrollHeight;
+}
+function appendChatLog(name, text, isMe, isDev, code) {
+  const hist = loadChatHistory();
+  hist.push({
+    name: String(name || '運転士').slice(0, 24),
+    text: String(text || '').slice(0, 200),
+    isMe: !!isMe,
+    isDev: !!isDev,
+    code: code ? socialCodeNorm(code) : '',
+    ts: Date.now()
+  });
+  while (hist.length > CHAT_HISTORY_MAX) hist.shift();
+  saveChatHistory();
+  renderChatHistory();
+}
+/* ---- MQTT ソーシャル通信（フレンド申請・承認・DM。受信箱は retained でオフライン後も届く） ---- */
+let SOCIAL_SUB_CODE = '';
+let DM_PEER = '';
+let CHAT_ACTIVE_TAB = 'all';
+function mqttPublishRetained(topic, payload, retain) {
+  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return false;
+  try {
+    ONLINE_CLIENT.publish(topic, typeof payload === 'string' ? payload : JSON.stringify(payload), { qos: 0, retain: !!retain });
+    return true;
+  } catch (e) { return false; }
+}
+function socialTopic(parts) { return 'shiomi3d/v1/' + parts.join('/'); }
+function subscribeSocialTopics() {
+  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
+  const c = mySocialCode();
+  if (!c) return;
+  const e = encodeURIComponent(c);
+  if (SOCIAL_SUB_CODE && SOCIAL_SUB_CODE !== c) {
+    const old = encodeURIComponent(SOCIAL_SUB_CODE);
+    try {
+      ONLINE_CLIENT.unsubscribe(socialTopic(['fr', 'req', old, '#']));
+      ONLINE_CLIENT.unsubscribe(socialTopic(['fr', 'res', old, '#']));
+      ONLINE_CLIENT.unsubscribe(socialTopic(['dm', old, '#']));
+    } catch (err) {}
+  }
+  SOCIAL_SUB_CODE = c;
+  try {
+    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
+    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
+    ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
+  } catch (err) {}
+  publishPendingSocial();
+}
+function publishPendingSocial() {
+  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
+  if (!canUseSocial()) return;
+  const my = mySocialCode(); if (!my) return;
+  const s = mySocial();
+  for (const c in s.outgoing) {
+    const o = s.outgoing[c]; if (!o) continue;
+    mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(c), encodeURIComponent(my)]),
+      { v: 1, type: 'friend_request', code: my, name: CURRENT_DRIVER.name || '運転士', ts: o.ts || Date.now() }, true);
+  }
+  for (const c in s.dmDirty) {
+    if (!s.dmDirty[c]) continue;
+    const thr = s.dms[c] || [];
+    const mine = thr.filter(function (m) { return m.f === 'me'; }).slice(-SOCIAL_DM_BATCH).map(function (m) { return { t: m.t, ts: m.ts }; });
+    if (!mine.length) { delete s.dmDirty[c]; continue; }
+    const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
+      { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: mine[mine.length - 1].ts }, true);
+    if (ok) delete s.dmDirty[c];
+  }
+  saveSocialStore();
+}
+function sendFriendRequest(code, name) {
+  const c = socialCodeNorm(code);
+  const my = mySocialCode();
+  if (!c || !my || c === my) return;
+  if (!canUseSocial()) { hToast('フレンドを使うには「👤 運転士設定」で名前とパスワードを登録してください', 'warn'); return; }
+  const s = mySocial();
+  if (s.friends[c]) { hToast('すでにフレンドです', 'info'); return; }
+  if (s.outgoing[c]) { hToast('すでに申請中です（相手の承認待ち）', 'info'); return; }
+  if (s.incoming[c]) { hToast('相手から申請が届いています。「👥 フレンド」タブから承認できます', 'info'); return; }
+  const nm = String(accountNameBySocialCode(c) || name || '運転士').slice(0, 16);
+  const ts = Date.now();
+  s.outgoing[c] = { code: c, name: nm, ts: ts };
+  saveSocialStore();
+  const ok = mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(c), encodeURIComponent(my)]),
+    { v: 1, type: 'friend_request', code: my, name: CURRENT_DRIVER.name || '運転士', ts: ts }, true);
+  hToast((ok ? '🤝 ' : '📝 接続時に送信します：') + nm + ' さんにフレンド申請を送りました', 'ok');
+  refreshSocialUI();
+}
+function acceptFriendRequest(code, name) {
+  const c = socialCodeNorm(code);
+  const my = mySocialCode();
+  if (!c || !my) return;
+  const s = mySocial();
+  const req = s.incoming[c] || {};
+  const nm = String(req.name || name || accountNameBySocialCode(c) || '運転士').slice(0, 16);
+  const ts = Date.now();
+  s.friends[c] = { code: c, name: nm, since: ts };
+  delete s.incoming[c];
+  delete s.outgoing[c];
+  saveSocialStore();
+  mqttPublishRetained(socialTopic(['fr', 'res', encodeURIComponent(c), encodeURIComponent(my)]),
+    { v: 1, type: 'friend_accept', code: my, name: CURRENT_DRIVER.name || '運転士', status: 'accept', ts: ts }, true);
+  mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(my), encodeURIComponent(c)]), '', true);
+  hToast('🤝 ' + nm + ' さんとフレンドになりました！DMを送れます', 'ok');
+  refreshSocialUI();
+}
+function rejectFriendRequest(code, name) {
+  const c = socialCodeNorm(code);
+  const my = mySocialCode();
+  if (!c || !my) return;
+  const s = mySocial();
+  const req = s.incoming[c] || {};
+  const nm = String(req.name || name || accountNameBySocialCode(c) || '運転士').slice(0, 16);
+  const ts = Date.now();
+  delete s.incoming[c];
+  saveSocialStore();
+  mqttPublishRetained(socialTopic(['fr', 'res', encodeURIComponent(c), encodeURIComponent(my)]),
+    { v: 1, type: 'friend_accept', code: my, name: CURRENT_DRIVER.name || '運転士', status: 'reject', ts: ts }, true);
+  mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(my), encodeURIComponent(c)]), '', true);
+  hToast(nm + ' さんからのフレンド申請を拒否しました', 'info');
+  refreshSocialUI();
+}
+function cancelFriendRequest(code) {
+  const c = socialCodeNorm(code);
+  const my = mySocialCode();
+  const s = mySocial();
+  if (!s.outgoing[c]) return;
+  delete s.outgoing[c];
+  saveSocialStore();
+  mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(c), encodeURIComponent(my)]), '', true);
+  hToast('フレンド申請を取り消しました', 'info');
+  refreshSocialUI();
+}
+function isFriendOnline(code, name) {
+  const c = socialCodeNorm(code);
+  const now = Date.now();
+  for (const pid in ONLINE_PLAYERS) {
+    const p = ONLINE_PLAYERS[pid];
+    if (!p) continue;
+    if (p.lastSeen && (now - p.lastSeen > 30000)) continue;
+    if ((c && socialCodeNorm(p.code) === c) || (name && p.name === name)) return true;
+  }
+  return false;
+}
+function openDMThread(code) {
+  const c = socialCodeNorm(code);
+  if (!c) return;
+  const s = mySocial();
+  if (!s.friends[c]) { hToast('DMはフレンド同士で送れます', 'warn'); return; }
+  DM_PEER = c;
+  openChatPanel({ tab: 'dm', peer: c });
+  refreshSocialUI();
+}
+function sendDM(text) {
+  const c = DM_PEER;
+  const my = mySocialCode();
+  if (!c || !my) return;
+  const clean = String(text == null ? '' : text).replace(/[\r\n]+/g, ' ').trim().slice(0, SOCIAL_MAX_DM_TEXT);
+  if (!clean) return;
+  const s = mySocial();
+  if (!s.friends[c]) { hToast('DMはフレンド同士で送れます', 'warn'); return; }
+  if (!canUseSocial()) { hToast('DMを使うには「👤 運転士設定」で名前とパスワードを登録してください', 'warn'); return; }
+  const ts = Date.now();
+  if (!s.dms[c]) s.dms[c] = [];
+  const thr = s.dms[c];
+  thr.push({ f: 'me', t: clean, ts: ts });
+  while (thr.length > 80) thr.shift();
+  s.read[c] = Math.max(s.read[c] || 0, ts);
+  saveSocialStore();
+  const mine = thr.filter(function (m) { return m.f === 'me'; }).slice(-SOCIAL_DM_BATCH).map(function (m) { return { t: m.t, ts: m.ts }; });
+  const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
+    { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: ts }, true);
+  if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
+  renderDMView();
+  refreshSocialUI();
+}
+function handleSocialMessage(topic, raw) {
+  const txt = String(raw == null ? '' : raw);
+  if (!txt) return;
+  let msg = null;
+  try { msg = JSON.parse(txt); } catch (e) { return; }
+  if (!msg || typeof msg !== 'object') return;
+  const p = topic.split('/');
+  const kind = p[2];
+  let dir = '', to = '', from = '';
+  if (kind === 'fr' && p.length >= 6) { dir = p[3]; to = socialCodeNorm(decodeURIComponent(p[4] || '')); from = socialCodeNorm(decodeURIComponent(p[5] || '')); }
+  else if (kind === 'dm' && p.length >= 5) { to = socialCodeNorm(decodeURIComponent(p[3] || '')); from = socialCodeNorm(decodeURIComponent(p[4] || '')); }
+  else return;
+  const my = mySocialCode();
+  if (!my || to !== my || !from || from === my) return;
+  const s = mySocial();
+  if (kind === 'fr' && dir === 'req') {
+    if (msg.code && socialCodeNorm(msg.code) !== from) return;
+    const nm = String(msg.name || accountNameBySocialCode(from) || '運転士').slice(0, 16);
+    const ts = Number(msg.ts) || Date.now();
+    if (s.friends[from]) {
+      mqttPublishRetained(socialTopic(['fr', 'res', encodeURIComponent(from), encodeURIComponent(my)]),
+        { v: 1, type: 'friend_accept', code: my, name: CURRENT_DRIVER.name || '運転士', status: 'accept', ts: Date.now() }, true);
+      mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(my), encodeURIComponent(from)]), '', true);
+      return;
+    }
+    const prev = s.incoming[from];
+    if (prev && prev.ts === ts) return;
+    s.incoming[from] = { code: from, name: nm, ts: ts };
+    saveSocialStore();
+    hToast('🤝 ' + nm + ' さんからフレンド申請が届きました（📢 お知らせで確認）', 'info');
+    refreshSocialUI();
+    return;
+  }
+  if (kind === 'fr' && dir === 'res') {
+    if (msg.code && socialCodeNorm(msg.code) !== from) return;
+    const nm = String(msg.name || accountNameBySocialCode(from) || '運転士').slice(0, 16);
+    const status = msg.status === 'accept' ? 'accept' : 'reject';
+    const hadOutgoing = !!s.outgoing[from];
+    mqttPublishRetained(topic, '', true);
+    if (status === 'accept') {
+      if (!s.friends[from]) {
+        s.friends[from] = { code: from, name: nm, since: Number(msg.ts) || Date.now() };
+        delete s.incoming[from];
+        delete s.outgoing[from];
+        saveSocialStore();
+        hToast('🤝 ' + nm + ' さんとフレンドになりました！DMを送れます', 'ok');
+      }
+    } else if (hadOutgoing) {
+      delete s.outgoing[from];
+      saveSocialStore();
+      hToast(nm + ' さんへのフレンド申請は承認されませんでした', 'warn');
+    }
+    refreshSocialUI();
+    return;
+  }
+  if (kind === 'dm') {
+    if (msg.code && socialCodeNorm(msg.code) !== from) return;
+    if (!s.friends[from]) return;
+    let nm = String(msg.name || '').slice(0, 16);
+    if (!nm) nm = (s.friends[from] && s.friends[from].name) || accountNameBySocialCode(from) || '運転士';
+    if (s.friends[from] && nm) s.friends[from].name = nm;
+    const list = Array.isArray(msg.msgs) ? msg.msgs.slice(-SOCIAL_DM_BATCH * 2) : [];
+    if (!s.dms[from]) s.dms[from] = [];
+    const thr = s.dms[from];
+    let added = 0, lastText = '';
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i]; if (!it || typeof it.t !== 'string') continue;
+      const t = it.t.replace(/[\r\n]+/g, ' ').trim().slice(0, SOCIAL_MAX_DM_TEXT);
+      if (!t) continue;
+      const ts = Number(it.ts) || 0;
+      let dup = false;
+      for (let j = thr.length - 1; j >= 0; j--) { if (thr[j].f === 'them' && thr[j].ts === ts && thr[j].t === t) { dup = true; break; } }
+      if (dup) continue;
+      thr.push({ f: 'them', t: t, ts: ts });
+      added++; lastText = t;
+    }
+    if (added > 0) {
+      while (thr.length > 80) thr.shift();
+      if (CHAT_ACTIVE_TAB === 'dm' && DM_PEER === from) {
+        let lastTs = 0; for (let i = 0; i < thr.length; i++) if ((thr[i].ts || 0) > lastTs) lastTs = thr[i].ts;
+        s.read[from] = Math.max(s.read[from] || 0, lastTs + 1);
+      }
+      saveSocialStore();
+      hToast('✉️ ' + nm + ' さんからDMが届きました：' + lastText.slice(0, 24) + (lastText.length > 24 ? '…' : ''), 'info');
+      refreshSocialUI();
+    }
+    return;
+  }
+}
+/* ---- UI：未読バッジ・フレンドタブ・DM・お知らせ ---- */
+function socialUnreadCounts() {
+  const s = mySocial();
+  const reqs = Object.keys(s.incoming).length;
+  let dmUnread = 0; const per = {};
+  for (const c in s.dms) {
+    const thr = s.dms[c] || [];
+    const lr = s.read[c] || 0;
+    let n = 0;
+    for (let i = 0; i < thr.length; i++) if (thr[i].f === 'them' && (thr[i].ts || 0) > lr) n++;
+    if (n > 0) { dmUnread += n; per[c] = n; }
+  }
+  return { reqs: reqs, dmUnread: dmUnread, per: per, total: reqs + dmUnread };
+}
+function setBadgeEl(id, n) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (n > 0) { el.textContent = n > 99 ? '99+' : String(n); el.classList.remove('hide'); }
+  else { el.classList.add('hide'); el.textContent = ''; }
+}
+function updateUnreadBadges() {
+  try {
+    const u = socialUnreadCounts();
+    ['newsUnreadBadge', 'chatMenuBadge', 'homeChatBadge', 'chatFabBadge', 'newsNoticeCount', 'friendTabBadge'].forEach(function (id) { setBadgeEl(id, u.total); });
+  } catch (e) {}
+}
+function refreshChatConnUI() {
+  const el = document.getElementById('chatConnStatus');
+  if (!el) return;
+  const on = !!(ONLINE_CLIENT && ONLINE_CLIENT.connected);
+  el.textContent = on ? '🟢 オンライン' : '⚪ オフライン（接続時に届きます）';
+  el.style.color = on ? '#4ade80' : '#94a3b8';
+}
+function friendRowOutgoing(o) {
+  return '<div class="fp-item">' + avatarHtml(resolveAvatar(o.code, o.name), o.name, 34)
+    + '<div class="fp-info"><div class="fp-name">' + escapeHtml(o.name) + '</div><div class="fp-sub">⏳ 申請中（相手の承認待ち）</div></div>'
+    + '<button type="button" class="fp-btn" data-act="cancel" data-code="' + escapeHtml(o.code) + '">取り消す</button></div>';
+}
+function friendRowIncoming(o) {
+  return '<div class="fp-item">' + avatarHtml(resolveAvatar(o.code, o.name), o.name, 34)
+    + '<div class="fp-info"><div class="fp-name">' + escapeHtml(o.name) + '</div><div class="fp-sub">🤝 フレンド申請が届いています</div></div>'
+    + '<button type="button" class="fp-btn ok" data-act="accept" data-code="' + escapeHtml(o.code) + '" data-name="' + escapeHtml(o.name) + '">✅ 承認</button>'
+    + '<button type="button" class="fp-btn no" data-act="reject" data-code="' + escapeHtml(o.code) + '" data-name="' + escapeHtml(o.name) + '">❌ 拒否</button></div>';
+}
+function friendRowFriend(f, unread) {
+  const on = isFriendOnline(f.code, f.name);
+  const badge = unread > 0 ? ' <span class="unread-badge" style="position:static;">' + unread + '</span>' : '';
+  let last = '';
+  const thr = mySocial().dms[f.code] || [];
+  if (thr.length) last = thr[thr.length - 1].t;
+  return '<div class="fp-item">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36)
+    + '<div class="fp-info"><div class="fp-name">' + escapeHtml(f.name) + ' <span style="font-size:10px;color:' + (on ? '#4ade80' : '#64748b') + ';">● ' + (on ? 'オンライン' : 'オフライン') + '</span>' + badge + '</div>'
+    + '<div class="fp-sub">' + escapeHtml(last ? ('最新DM: ' + last.slice(0, 26) + (last.length > 26 ? '…' : '')) : 'DMを送れます') + '</div></div>'
+    + '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(f.code) + '">✉️ DM</button></div>';
+}
+function renderFriendPanel() {
+  const fp = document.getElementById('friendPanel');
+  if (!fp) return;
+  const s = mySocial();
+  const u = socialUnreadCounts();
+  let html = '';
+  if (!canUseSocial()) {
+    html += '<div class="fp-note">🔒 フレンド・DMを使うには、タイトル画面の「👤 運転士設定」で名前とパスワードを登録してください。登録すると、あなた専用の問い合わせコードでフレンド申請を送れます。</div>';
+  }
+  const inc = Object.keys(s.incoming).map(function (k) { return s.incoming[k]; });
+  const out = Object.keys(s.outgoing).map(function (k) { return s.outgoing[k]; });
+  const frs = Object.keys(s.friends).map(function (k) { return s.friends[k]; });
+  if (inc.length) html += '<div class="fp-sec"><div class="fp-sec-title">📥 届いたフレンド申請（' + inc.length + '）</div>' + inc.map(friendRowIncoming).join('') + '</div>';
+  if (out.length) html += '<div class="fp-sec"><div class="fp-sec-title">📤 申請中（' + out.length + '）</div>' + out.map(friendRowOutgoing).join('') + '</div>';
+  html += '<div class="fp-sec"><div class="fp-sec-title">👥 フレンド（' + frs.length + '）</div>';
+  if (frs.length) html += frs.map(function (f) { return friendRowFriend(f, u.per[f.code] || 0); }).join('');
+  else html += '<div class="fp-empty">まだフレンドはいません。全体チャットの「🤝 フレンド申請」ボタンか、下の問い合わせコードで申請できます。</div>';
+  html += '</div>';
+  if (canUseSocial()) {
+    html += '<div class="fp-sec"><div class="fp-sec-title">➕ 問い合わせコードでフレンド追加</div>'
+      + '<div class="fp-add-row"><input id="friendCodeInput" type="text" maxlength="12" placeholder="SH-AB12-CD34" autocomplete="off" style="text-transform:uppercase;">'
+      + '<button type="button" id="btnFriendAddByCode" data-act="addbycode">🤝 申請する</button></div>'
+      + '<div class="fp-sub" style="margin-top:4px;">相手の「問い合わせコード」を入力してフレンド申請できます（要・相手の承認）</div></div>';
+  }
+  html += '<div class="fp-note" style="font-size:10.5px;">あなたの問い合わせコード：<b style="color:#fbbf24;font-family:\'DotGothic16\',monospace;">' + escapeHtml(mySocialCode() || '----') + '</b></div>';
+  fp.innerHTML = html;
+}
+function renderDMView() {
+  const log = document.getElementById('dmLog');
+  if (!log) return;
+  const s = mySocial();
+  const c = DM_PEER;
+  const f = c ? (s.friends[c] || { code: c, name: accountNameBySocialCode(c) || '運転士' }) : null;
+  const avEl = document.getElementById('dmPeerAvatar');
+  const nmEl = document.getElementById('dmPeerName');
+  const stEl = document.getElementById('dmPeerStatus');
+  if (avEl) {
+    const av = f ? resolveAvatar(c, f.name) : '';
+    avEl.innerHTML = av ? '<img src="' + escapeHtml(av) + '" alt="">' : escapeHtml(f ? String(f.name || '👤').charAt(0) : '👤');
+  }
+  if (nmEl) nmEl.textContent = f ? f.name : 'DM';
+  if (stEl) stEl.textContent = f ? (isFriendOnline(c, f.name) ? '🟢 オンライン' : '⚪ オフライン') : '';
+  if (!f) { log.innerHTML = '<div class="chat-log-empty">フレンドを選択してください</div>'; return; }
+  const thr = (c && s.dms[c]) ? s.dms[c] : [];
+  if (!thr.length) { log.innerHTML = '<div class="chat-log-empty">' + escapeHtml(f.name) + ' さんとのDMはまだありません</div>'; return; }
+  let html = '';
+  for (let i = Math.max(0, thr.length - 60); i < thr.length; i++) {
+    const m = thr[i];
+    const me = m.f === 'me';
+    const av = me ? (CURRENT_DRIVER.avatar || '') : resolveAvatar(c, f.name);
+    html += '<div class="dm-msg ' + (me ? 'me' : 'them') + '">' + avatarHtml(av, me ? (CURRENT_DRIVER.name || 'あなた') : f.name, 22)
+      + '<div class="dm-bubble"><div class="dm-text">' + escapeHtml(m.t) + '</div><div class="dm-time">' + fmtChatTime(m.ts) + '</div></div></div>';
+  }
+  log.innerHTML = html;
+  log.scrollTop = log.scrollHeight;
+}
+function renderNotices() {
+  const box = document.getElementById('userNoticeList');
+  if (!box) return;
+  const s = mySocial();
+  const u = socialUnreadCounts();
+  let html = '';
+  if (!canUseSocial()) {
+    html += '<div style="color:#94a3b8;line-height:1.6;">フレンド申請やDMを受け取るには、「👤 運転士設定」で名前とパスワードを登録してください。登録すると、ここにフレンド申請・DMのお知らせが表示されます。</div>';
+  } else {
+    const inc = Object.keys(s.incoming).map(function (k) { return s.incoming[k]; });
+    const out = Object.keys(s.outgoing).map(function (k) { return s.outgoing[k]; });
+    if (inc.length) {
+      html += '<div style="font-weight:800;color:#fbbf24;margin:2px 0 6px;">📥 届いたフレンド申請</div>';
+      html += inc.map(function (o) {
+        return '<div class="un-item">' + avatarHtml(resolveAvatar(o.code, o.name), o.name, 34)
+          + '<div class="un-info"><div class="un-name">' + escapeHtml(o.name) + ' さん</div><div class="un-sub">🤝 フレンド申請が届いています</div></div>'
+          + '<button type="button" class="fp-btn ok" data-act="accept" data-code="' + escapeHtml(o.code) + '" data-name="' + escapeHtml(o.name) + '">✅ 承認</button>'
+          + '<button type="button" class="fp-btn no" data-act="reject" data-code="' + escapeHtml(o.code) + '" data-name="' + escapeHtml(o.name) + '">❌ 拒否</button></div>';
+      }).join('');
+    }
+    const dmCodes = Object.keys(u.per);
+    if (dmCodes.length) {
+      html += '<div style="font-weight:800;color:#38bdf8;margin:' + (inc.length ? '10px' : '2px') + ' 0 6px;">✉️ 未読のDM</div>';
+      html += dmCodes.map(function (c) {
+        const f = s.friends[c] || { code: c, name: accountNameBySocialCode(c) || '運転士' };
+        const thr = s.dms[c] || [];
+        let last = '';
+        for (let i = thr.length - 1; i >= 0; i--) { if (thr[i].f === 'them') { last = thr[i].t; break; } }
+        return '<div class="un-item">' + avatarHtml(resolveAvatar(c, f.name), f.name, 34)
+          + '<div class="un-info"><div class="un-name">' + escapeHtml(f.name) + ' さん <span class="unread-badge" style="position:static;">' + u.per[c] + '</span></div><div class="un-sub">「' + escapeHtml(last.slice(0, 40)) + (last.length > 40 ? '…' : '') + '」</div></div>'
+          + '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(c) + '">✉️ DMを開く</button></div>';
+      }).join('');
+    }
+    if (out.length) {
+      html += '<div style="font-weight:700;color:#94a3b8;margin:' + ((inc.length || dmCodes.length) ? '10px' : '2px') + ' 0 4px;font-size:12px;">📤 承認待ちのフレンド申請</div>';
+      html += out.map(function (o) { return '<div class="un-item" style="padding:6px 8px;">' + avatarHtml(resolveAvatar(o.code, o.name), o.name, 24) + '<div class="un-info"><div class="un-sub">⏳ ' + escapeHtml(o.name) + ' さん（承認待ち）</div></div></div>'; }).join('');
+    }
+    if (!html) html = '<div style="color:#94a3b8;line-height:1.6;">まだ新しいフレンド申請やDMはありません。チャットやフレンドタブから申請すると、相手の承認後にここへ届きます。</div>';
+  }
+  box.innerHTML = html;
+}
+function refreshSocialUI() {
+  try {
+    renderChatHistory();
+    renderFriendPanel();
+    renderNotices();
+    updateUnreadBadges();
+    if (CHAT_ACTIVE_TAB === 'dm') renderDMView();
+    refreshChatConnUI();
+  } catch (e) {}
+}
+function setChatTab(tab, peer) {
+  CHAT_ACTIVE_TAB = tab || 'all';
+  if (peer) DM_PEER = socialCodeNorm(peer);
+  const allV = document.getElementById('chatAllView');
+  const fp = document.getElementById('friendPanel');
+  const dmv = document.getElementById('dmView');
+  const tabs = document.getElementById('chatTabs');
+  const title = document.getElementById('chatTitle');
+  const showAll = CHAT_ACTIVE_TAB === 'all';
+  const showFriends = CHAT_ACTIVE_TAB === 'friends';
+  const showDM = CHAT_ACTIVE_TAB === 'dm';
+  if (allV) allV.classList.toggle('hide', !showAll);
+  if (fp) fp.classList.toggle('hide', !showFriends);
+  if (dmv) dmv.classList.toggle('hide', !showDM);
+  if (tabs) tabs.classList.toggle('hide', showDM);
+  const tAll = document.getElementById('tabChatAll');
+  const tFr = document.getElementById('tabChatFriends');
+  if (tAll) tAll.classList.toggle('on', showAll);
+  if (tFr) tFr.classList.toggle('on', showFriends);
+  if (title) title.textContent = showDM ? '✉️ 個別DM' : '💬 チャット・フレンド';
+  if (showAll) renderChatHistory();
+  if (showFriends) renderFriendPanel();
+  if (showDM) renderDMView();
+  refreshChatConnUI();
+  updateUnreadBadges();
+}
+function openChatPanel(opts) {
+  opts = opts || {};
+  const tray = document.getElementById('chatTray');
+  if (!tray) return;
+  const homeEl = document.getElementById('home');
+  const isHome = !!(homeEl && !homeEl.classList.contains('hide'));
+  tray.classList.toggle('home-wide', isHome);
+  tray.classList.remove('hide');
+  if (opts.peer) {
+    DM_PEER = socialCodeNorm(opts.peer);
+    if (opts.tab === 'dm') {
+      const s = mySocial(); const thr = s.dms[DM_PEER] || [];
+      let lastTs = 0; for (let i = 0; i < thr.length; i++) if ((thr[i].ts || 0) > lastTs) lastTs = thr[i].ts;
+      s.read[DM_PEER] = Math.max(s.read[DM_PEER] || 0, lastTs + 1); saveSocialStore();
+    }
+  }
+  setChatTab(opts.tab || 'all', opts.peer || '');
+  if (opts.focusInput) {
+    setTimeout(function () { const el = document.getElementById(opts.tab === 'friends' ? 'friendCodeInput' : 'chatInput'); if (el) el.focus(); }, 40);
+  }
+}
+function closeChatPanel() {
+  const tray = document.getElementById('chatTray'); if (tray) tray.classList.add('hide');
+}
+function toggleChatPanel(tab) {
+  const tray = document.getElementById('chatTray');
+  if (!tray) return;
+  if (tray.classList.contains('hide')) openChatPanel({ tab: tab || 'all' });
+  else closeChatPanel();
+}
+function onAccountChanged() {
+  try {
+    renderMyAvatarUI();
+    SOCIAL_SUB_CODE = '';
+    subscribeSocialTopics();
+    refreshSocialUI();
+  } catch (e) {}
+}
+function initSocialUI() {
+  loadSocialStore(); loadChatHistory();
+  const $ = function (id) { return document.getElementById(id); };
+  const homeFab = $('btnHomeChatFab');
+  if (homeFab) homeFab.addEventListener('click', function (e) { e.stopPropagation(); toggleChatPanel('all'); });
+  const navChat = $('btnNavChat');
+  if (navChat) navChat.addEventListener('click', function () { openChatPanel({ tab: 'all' }); });
+  const tAll = $('tabChatAll'), tFr = $('tabChatFriends'), dmBack = $('dmBack');
+  if (tAll) tAll.addEventListener('click', function () { setChatTab('all'); });
+  if (tFr) tFr.addEventListener('click', function () { setChatTab('friends'); });
+  if (dmBack) dmBack.addEventListener('click', function () { setChatTab('friends'); });
+  const dmForm = $('dmForm'), dmInput = $('dmInput');
+  if (dmForm && dmInput) dmForm.addEventListener('submit', function (e) { e.preventDefault(); const v = dmInput.value; dmInput.value = ''; sendDM(v); });
+  const bindFriendActs = function (root) {
+    if (!root) return;
+    root.addEventListener('click', function (e) {
+      const btn = e.target && e.target.closest ? e.target.closest('.friend-req-btn,.fp-btn') : null;
+      if (!btn) return;
+      const act = btn.getAttribute('data-act');
+      const code = btn.getAttribute('data-code') || '';
+      const name = btn.getAttribute('data-name') || '';
+      if (act === 'request') { sendFriendRequest(code, name); }
+      else if (act === 'accept') { acceptFriendRequest(code, name); }
+      else if (act === 'reject') { rejectFriendRequest(code, name); }
+      else if (act === 'cancel') { cancelFriendRequest(code); }
+      else if (act === 'dm') { openDMThread(code); }
+      else if (act === 'addbycode') {
+        const inp = document.getElementById('friendCodeInput');
+        const c = socialCodeNorm(inp ? inp.value : '');
+        if (!/^SH-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)) { hToast('問い合わせコードの形式が正しくありません（例：SH-AB12-CD34）', 'warn'); return; }
+        if (c === mySocialCode()) { hToast('自分自身には申請できません', 'warn'); return; }
+        const acc = (typeof findAccountByInquiryCode === 'function' ? findAccountByInquiryCode(c) : null) || ACCOUNTS_BY_CODE[c] || null;
+        if (!acc) { hToast('その問い合わせコードのアカウントが見つかりません（相手にも登録・接続してもらってください）', 'warn'); return; }
+        sendFriendRequest(c, acc.name || '運転士');
+        if (inp) inp.value = '';
+      }
+    });
+  };
+  bindFriendActs($('chatLog'));
+  bindFriendActs($('friendPanel'));
+  bindFriendActs($('userNoticeList'));
+  bindFriendActs($('opList'));
+  const btnChatClose = $('btnChatClose');
+  if (btnChatClose) btnChatClose.addEventListener('click', function () { closeChatPanel(); });
+  const btnNavNews = $('btnNavNews');
+  if (btnNavNews) btnNavNews.addEventListener('click', function () { setTimeout(function () { renderNotices(); updateUnreadBadges(); }, 30); });
+  setInterval(function () { refreshChatConnUI(); updateUnreadBadges(); }, 2500);
+  refreshSocialUI();
+  renderMyAvatarUI();
+  setChatTab('all');
+}
+
+/* ---- プロフィールアイコン（写真選択・カメラ・トリミング・圧縮） ---- */
+let AVATAR_STREAM = null;
+function stopAvatarCamera() {
+  try { if (AVATAR_STREAM) { AVATAR_STREAM.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } } catch (e) {}
+  AVATAR_STREAM = null;
+  const v = document.getElementById('avatarVideo');
+  try { if (v) v.srcObject = null; } catch (e) {}
+  const box = document.getElementById('avatarCamBox'); if (box) box.classList.add('hide');
+}
+function setAvatarStatus(msg, ok) {
+  const el = document.getElementById('avatarStatus'); if (!el) return;
+  el.textContent = msg || ''; el.style.color = ok === false ? '#fca5a5' : (ok ? '#86efac' : '#94a3b8');
+}
+function applyMyAvatar(dataUrl, msg) {
+  CURRENT_DRIVER.avatar = normalizeAvatarField(dataUrl);
+  saveCurrentDriverLocally(); syncDriverToMQTT(); renderMyAvatarUI();
+  if (typeof updateDriverCardUI === 'function') updateDriverCardUI();
+  refreshSocialUI();
+  if (typeof hToast === 'function') hToast(msg || (CURRENT_DRIVER.avatar ? '🖼 プロフィールアイコンを設定しました' : 'プロフィールアイコンを削除しました'), 'ok');
+}
+function openAvatarModal() {
+  const m = document.getElementById('avatarModal'); if (!m) return;
+  renderMyAvatarUI(); setAvatarStatus('', null);
+  m.classList.remove('hide');
+}
+function closeAvatarModal() {
+  stopAvatarCamera();
+  const m = document.getElementById('avatarModal'); if (m) m.classList.add('hide');
+}
+function canvasToAvatarDataUrl(srcCanvas) {
+  const sw = srcCanvas.width, sh = srcCanvas.height;
+  if (!sw || !sh) return null;
+  const side = Math.min(sw, sh);
+  const sx = (sw - side) / 2, sy = (sh - side) / 2;
+  let size = 128;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    const x = c.getContext('2d');
+    x.fillStyle = '#0f172a'; x.fillRect(0, 0, size, size);
+    x.drawImage(srcCanvas, sx, sy, side, side, 0, 0, size, size);
+    const qs = [0.85, 0.75, 0.65, 0.55];
+    for (let i = 0; i < qs.length; i++) {
+      const url = c.toDataURL('image/jpeg', qs[i]);
+      if (url.length <= 14000) return url;
+    }
+    size = Math.round(size * 0.8);
+  }
+  return null;
+}
+function loadImageFromFile(file) {
+  return new Promise(function (resolve, reject) {
+    if (!file || !/^image\//.test(file.type || '')) { reject(new Error('画像ファイルをえらんでください')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const maxSide = 1024;
+        let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        const sc = Math.min(1, maxSide / Math.max(w, h));
+        w = Math.max(1, Math.round(w * sc)); h = Math.max(1, Math.round(h * sc));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(c);
+      } catch (e) { URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('画像を読み込めませんでした')); };
+    img.src = url;
+  });
+}
+function processAvatarFile(file) {
+  setAvatarStatus('画像を処理中…', null);
+  loadImageFromFile(file).then(function (canvas) {
+    const url = canvasToAvatarDataUrl(canvas);
+    if (!url) { setAvatarStatus('画像を小さくできませんでした。別の写真でお試しください。', false); return; }
+    applyMyAvatar(url);
+    setAvatarStatus('設定しました（JPEG ' + Math.round(url.length / 1024) + 'KB）', true);
+    closeAvatarModal();
+  }).catch(function (e) { setAvatarStatus(e && e.message ? e.message : '画像を読み込めませんでした', false); });
+}
+function startAvatarCamera() {
+  const box = document.getElementById('avatarCamBox'), v = document.getElementById('avatarVideo');
+  const fallbackInput = document.getElementById('avatarCaptureInput');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (fallbackInput) fallbackInput.click();
+    return;
+  }
+  setAvatarStatus('カメラを起動しています…', null);
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false }).then(function (stream) {
+    AVATAR_STREAM = stream;
+    if (v) { v.srcObject = stream; const p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    if (box) box.classList.remove('hide');
+    setAvatarStatus('撮影ボタンを押してください', null);
+  }).catch(function (err) {
+    setAvatarStatus('カメラを使えませんでした。端末のファイル選択で撮影できます。', false);
+    if (fallbackInput) { try { fallbackInput.click(); } catch (e) {} }
+  });
+}
+function captureAvatarFromVideo() {
+  const v = document.getElementById('avatarVideo');
+  if (!v || !v.videoWidth) { setAvatarStatus('カメラの映像がまだ準備できていません', false); return; }
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  const url = canvasToAvatarDataUrl(c);
+  if (!url) { setAvatarStatus('撮影した写真を処理できませんでした', false); return; }
+  applyMyAvatar(url);
+  setAvatarStatus('撮影した写真を設定しました', true);
+  closeAvatarModal();
+}
+function initAvatarUI() {
+  const $ = function (id) { return document.getElementById(id); };
+  ['btnCardAvatar', 'btnAvatarFromModal'].forEach(function (id) {
+    const el = $(id); if (el) el.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openAvatarModal(); });
+  });
+  const closer = $('closeAvatarModal'); if (closer) closer.addEventListener('click', closeAvatarModal);
+  const resetModalBtn = $('btnAvatarResetFromModal'); if (resetModalBtn) resetModalBtn.addEventListener('click', function () { applyMyAvatar('', 'プロフィールアイコンを削除しました'); });
+  const resetBtn = $('btnAvatarReset'); if (resetBtn) resetBtn.addEventListener('click', function () { applyMyAvatar('', 'プロフィールアイコンを削除しました'); closeAvatarModal(); });
+  const pickBtn = $('btnAvatarPickFile'); const fileInp = $('avatarFileInput');
+  if (pickBtn && fileInp) pickBtn.addEventListener('click', function () { fileInp.value = ''; fileInp.click(); });
+  if (fileInp) fileInp.addEventListener('change', function () { const f = fileInp.files && fileInp.files[0]; if (f) processAvatarFile(f); });
+  const camBtn = $('btnAvatarOpenCamera'); if (camBtn) camBtn.addEventListener('click', startAvatarCamera);
+  const capBtn = $('btnAvatarCapture'); if (capBtn) capBtn.addEventListener('click', captureAvatarFromVideo);
+  const cancelBtn = $('btnAvatarCamCancel'); if (cancelBtn) cancelBtn.addEventListener('click', function () { stopAvatarCamera(); setAvatarStatus('', null); });
+  const capInp = $('avatarCaptureInput');
+  if (capInp) capInp.addEventListener('change', function () { const f = capInp.files && capInp.files[0]; if (f) processAvatarFile(f); });
+  const modal = $('avatarModal');
+  if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) closeAvatarModal(); });
+}
+
+/* 公開（デバッグ・検証用） */
+window.__SOCIAL = {
+  get store() { return loadSocialStore(); },
+  mySocial: mySocial, myCode: mySocialCode,
+  sendFriendRequest: sendFriendRequest, acceptFriendRequest: acceptFriendRequest, rejectFriendRequest: rejectFriendRequest,
+  sendDM: sendDM, openDMThread: openDMThread, openChatPanel: openChatPanel, closeChatPanel: closeChatPanel,
+  setChatTab: setChatTab, refreshSocialUI: refreshSocialUI, updateUnreadBadges: updateUnreadBadges,
+  renderNotices: renderNotices, unread: socialUnreadCounts, handleSocialMessage: handleSocialMessage
+};
+window.__openChatPanel = openChatPanel;
+window.__sendQuickChat = sendQuickChat;
+window.__toggleChatPanel = toggleChatPanel;
+window.__openDMThread = openDMThread;
+window.__sendFriendRequest = sendFriendRequest;
+window.__sendDM = sendDM;
+window.__AVATAR = { open: openAvatarModal, close: closeAvatarModal, apply: applyMyAvatar, processFile: processAvatarFile };
+
+initAvatarUI();
+initSocialUI();
 
 /* ===== 車掌モード：リアルタイムマイク放送（車内／車外） ===== */
 const _MU_DEC = new Float32Array(256);
@@ -2138,7 +2945,7 @@ function updateOnlineHud(force) {
         html += `
           <div class="op-item is-me">
             <div class="op-item-top">
-              <span class="op-item-name">👤 ${MY_PLAYER_NAME} <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>${window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span>
+              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;">${avatarHtml(CURRENT_DRIVER.avatar, MY_PLAYER_NAME, 32)}<span>${escapeHtml(MY_PLAYER_NAME)} <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>${window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span></span>
               <span class="op-item-svc" style="color:#38bdf8;">${svcName}</span>
             </div>
             <div class="op-item-info">
@@ -2168,7 +2975,7 @@ function updateOnlineHud(force) {
         html += `
           <div class="op-item">
             <div class="op-item-top">
-              <span class="op-item-name">👤 ${p.name}${p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span>
+              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">${avatarHtml(resolveAvatar(p.code, p.name), p.name, 32)}<span>${escapeHtml(p.name)}${p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span> ${friendActionButton(p.code, p.name)}</span>
               <span class="op-item-svc">${svcLook}</span>
             </div>
             <div class="op-item-info">
@@ -2379,6 +3186,7 @@ function publishPresence(force) {
   const payload = {
     id: ONLINE_CLIENT_ID,
     name: MY_PLAYER_NAME,
+    code: (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode) || '',
     accSig: getDriverSessionSig(),
     sessionTs: ONLINE_SESSION_TS,
     isDev: !!window.IS_DEV,
@@ -2583,6 +3391,7 @@ window.__WORLD_BUILT=true; window.__DISP_MONITOR=false;
 try{refreshDailyCond();const cb=document.getElementById('condBadge');if(cb)cb.classList.remove('hide');}catch(e){}
 /* v1.9.7：支線の解放条件（累計100km）を撤廃。誰でも最初から全路線を選べる */
 IS_ONLINE = (LINE_ID !== 'branch4' && LINE_ID !== 'branch7'); // 港見支線・白樺ローカル線（乗客専用）以外は全種別・全駅必ずオンライン！
+  try { const _ct = document.getElementById('chatTray'); if (_ct) _ct.classList.add('hide'); } catch (e) {}
 window.IS_ONLINE = IS_ONLINE;
 setTimeout(() => initOnlineClient(), 300);
 const CFG=lineConfig(LINE_ID);
@@ -16774,6 +17583,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           initOnlineClient();
         }
         updateDriverCardUI();
+        if (typeof onAccountChanged === 'function') onAccountChanged();
         showOk('✨ ログインしました！累計走行距離: ' + formatDriverDist(CURRENT_DRIVER.totalDist) + '、累計乗務時間: ' + formatDriverTime(CURRENT_DRIVER.totalTime) + '（問い合わせコード: ' + CURRENT_DRIVER.inquiryCode + '）');
         setTimeout(() => {
           hideOnlineModal();
@@ -16808,6 +17618,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       saveCurrentDriverLocally();
       syncDriverToMQTT();
       updateDriverCardUI();
+      if (typeof onAccountChanged === 'function') onAccountChanged();
       showOk('🎉 運転士「' + name + '」を登録しました！問い合わせコードは「' + CURRENT_DRIVER.inquiryCode + '」です。名前・パスワード・このコードの3つで、別の端末からも復元できます。');
       setTimeout(() => {
         hideOnlineModal();
@@ -17648,7 +18459,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (btnChatFab && chatTray) {
       btnChatFab.addEventListener('click', (e) => {
         e.stopPropagation();
-        chatTray.classList.toggle('hide');
+        if (typeof window.__toggleChatPanel === 'function') window.__toggleChatPanel('all');
+        else chatTray.classList.toggle('hide');
       });
     }
     // 運転士用タブレット＆総合指令所（パスワード 291129）
