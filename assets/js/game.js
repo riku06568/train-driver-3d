@@ -12289,6 +12289,10 @@ function b6CouplingTick(dt){
   if(!B6Q||PAX||G.phase!=='play'||!G.list)return;
   if(G.route==='b6rd'&&!G.b6coupled){
     const st=STATIONS[8],i=G.list.indexOf(8);
+    if(i>=0&&G.nv===i&&G.atStation!==null&&stOf(G.atStation)===st&&!G.b6aiN){ /* 青葉新都から運転を始めた場合も、臨海支線の4両を連結待ちにする */
+      const a=b6SpawnHalf('N',st,st.s-8*CARL,45,new Set([16,15,14]));
+      if(a){a.state='dwell';a.v=0;a.t=45;a.dwellTot=45;a.doors=false;a.flowed=true;a.sndF={};a.last=8;G.b6aiN=a;}
+    }
     if(i>=0&&G.nv===i&&G.atStation===null){
       const stop8=st.s-4*CARL,dist=G.dir*sdiff(G.s,stop8);
       if(!G.b6aiN&&dist>0&&dist<1100&&G.v<28){
