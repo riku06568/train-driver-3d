@@ -9982,6 +9982,33 @@ function airHiss(vol,dur){if(!AC)return;try{const src=AC.createBufferSource();if
 function tone(freq,start,dur,type,vol,dest){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.value=freq;
   const t=AC.currentTime+start;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((vol||0.15)*7.5,t+0.02);g.gain.linearRampToValueAtTime(0,t+dur);
   o.connect(g);g.connect(dest||master);o.start(t);o.stop(t+dur+0.05);}
+/* v20261218c：発車時の「ガチャッ」という起動音（断流器・主幹制御器の投入音）
+   停止中に力行（P1以上）を入れて動き出す瞬間に1回だけ鳴らす。
+   接点が入る「カチッ」→本体が入る「ガチャッ」の2段＋金属の余韻＋低いドン。 */
+function departGachaSnd(){
+  if(!AC||(typeof G!=='undefined'&&G&&G.sound===false))return;try{
+    window.__GACHA_COUNT=(window.__GACHA_COUNT||0)+1;window.__GACHA_LAST=Date.now();
+    const t0=AC.currentTime+0.01;
+    const bus=AC.createGain();bus.gain.value=1;bus.connect(master);
+    const hit=(t,vol,freq,q,dur)=>{
+      const src=AC.createBufferSource();if(rumbleBuf)src.buffer=rumbleBuf;else return;
+      const bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=freq;bp.Q.value=q;
+      const g=AC.createGain();
+      g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+0.004);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      src.connect(bp);bp.connect(g);g.connect(bus);src.start(t,Math.random()*0.4,dur+0.03);
+    };
+    hit(t0,1.5,2500,1.1,0.045);          /* カチッ（小さな接点音） */
+    hit(t0+0.038,2.5,820,0.85,0.12);     /* ガチャッ（主接点が入る音） */
+    hit(t0+0.075,1.1,1700,1.6,0.07);     /* 金属の小さな反響 */
+    for(const v of [[540,0.55,0.15],[1450,0.35,0.11],[2900,0.18,0.08]]){
+      const o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(v[0],t0+0.038);
+      g.gain.setValueAtTime(0.0001,t0+0.038);g.gain.linearRampToValueAtTime(v[1],t0+0.046);g.gain.exponentialRampToValueAtTime(0.0001,t0+0.038+v[2]);
+      o.connect(g);g.connect(bus);o.start(t0+0.038);o.stop(t0+0.038+v[2]+0.03);
+    }
+    thump(0.032,0.16,140);
+    setTimeout(()=>{try{bus.disconnect();}catch(e){}},700);
+  }catch(e){}
+}
 let _activeHorn=null;
 function startHoldHorn(kind){
   initAudio();
@@ -13007,6 +13034,15 @@ function physics(dt){
   const v=G.v,closed=G.door.state==='closed';let a=0;
   const holdDep=(G.twoMan&&!G.condOK&&v<1&&(G.atStation!==null||G.depCheck!==null))||(v<1&&miniHold()); /* ツーマン：合図が出るまで力行しない */
   if(holdDep&&G.notch>0&&!G.holdToast){G.holdToast=1;toast('車掌からの合図がありません','warn');}if(!holdDep)G.holdToast=0;
+  /* v20261218c：停止（0.5km/h未満）からの力行で「ガチャッ」という起動音を1回だけ鳴らす */
+  try{
+    if(typeof G!=='undefined'&&G&&!PAX){
+      const atRest=v<0.14, powered=(G.notch>0)&&closed&&!holdDep;
+      if(powered&&atRest){if(!G._gachaDone&&nowMs()-(G._gachaT||0)>900){G._gachaDone=true;G._gachaT=nowMs();if(typeof departGachaSnd==='function')departGachaSnd();}}
+      else if(!powered&&atRest){G._gachaDone=false;}
+      else if(v>0.6){G._gachaDone=false;}
+    }
+  }catch(e){}
   if(G.notch>0&&closed&&!holdDep)a+=(G.notch/5)*1.0*Math.min(1,11/Math.max(v,0.1));
   if(v>0)a-=0.03+0.00006*v*v;
   const bcT=G.notch<0?-G.notch/8*400:0;
@@ -18688,6 +18724,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 79,
+        date: '2026/12/18',
+        sender: '明るい運転士さん',
+        q: '発車した時のガチャっという音をつけてほしい（説明わかりにくくて住みません）',
+        a: '発車時の『ガチャッ』という起動音を追加しました！ぜひ運転してみてください。'
+      },
+      {
+        id: 78,
+        date: '2026/12/18',
+        sender: '名無し運転士さん',
+        q: '質問です。なぜ客の会話をなくしたのですか？',
+        a: '不具合が出ていたため、いったん安定していた元の仕様に戻して調整中です。準備ができ次第またお届けする予定です。'
+      },
       {
         id: 77,
         date: '2026/12/18',
