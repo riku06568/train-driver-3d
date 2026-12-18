@@ -5857,9 +5857,9 @@ function buildStation(st,c){
   for(const ex of st.extra){const mid=islandPlat(c,s0,s1,ex.lo,ex.hi,true);
     boards(c,st,s0+5,s1,mid(-0.06),-1,'','',ex.line[0]);boards(c,st,s0+5,s1,mid(0.06),1,'','',ex.line[0]);inst(c,'stair',sb,mid(0),PH+3.15,2.6,6.3,9);}
   /* v1.9.8：全ホームに乗車位置案内（号車・グリーン車）を設置 */
-  for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){boardingMarks(c,st,k,false);if(!BRANCH&&i===0)boardingMarks(c,st,k,true);}
-  if(HOMEDOOR.has(i))for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){buildHomeDoors(c,st,k,false);if(!BRANCH&&i===0)buildHomeDoors(c,st,k,true);}
-  if(!BRANCH&&i===0)for(const k of ['I','J']){boardingMarks(c,st,k,false);if(HOMEDOOR.has(i))buildHomeDoors(c,st,k,false);}
+  if(!isQLU())for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){boardingMarks(c,st,k,false);if(!BRANCH&&i===0)boardingMarks(c,st,k,true);} /* v20261219b：環状線超軽量は乗車位置マークを省略 */
+  if(HOMEDOOR.has(i)&&!isQLU())for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){buildHomeDoors(c,st,k,false);if(!BRANCH&&i===0)buildHomeDoors(c,st,k,true);} /* v20261219b：環状線超軽量は駅ホームドアを省略（駅の描画負荷を大きく削減） */
+  if(!BRANCH&&i===0)for(const k of ['I','J'])if(!isQLU()){boardingMarks(c,st,k,false);if(HOMEDOOR.has(i))buildHomeDoors(c,st,k,false);}
   for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){const F=edgeFence(st,k,false);for(const [za,zb] of F.zones)fenceRun(c,za,zb,F.line);if(!BRANCH&&i===0){const Fs=edgeFence(st,k,true);for(const [za,zb] of Fs.zones)fenceRun(c,za,zb,Fs.line);}} /* ドアの来ない線路側 */
   if(B6Q&&(i===0||i===13||i===16)){
     if(i===16){const sb2=TRK1-3;for(const o of [b6Moff(sb2),b6Noff(sb2)]){inst(c,'bumper',sb2,o,0.75,2.4,0.9,0.7);inst(c,'bumper',sb2+0.6,o,0.45,2.6,0.25,0.5);}}
