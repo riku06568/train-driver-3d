@@ -541,9 +541,13 @@ body.disp-monitor #xmasBadge{display:none!important}
 .un-sub{font-size:11px;color:#94a3b8;line-height:1.4;}
 #chatFabBadge{position:static;margin-left:2px;}
 
-#chatTray.home-wide{width:min(420px,94vw);bottom:calc(14px + env(safe-area-inset-bottom,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:55;}
-#chatTray.home-wide #chatLog{max-height:210px;}
-#chatTray.home-wide #dmLog{max-height:230px;}
+#chatTray.home-wide{inset:0;top:0;left:0;right:0;bottom:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0;border:none;padding:calc(12px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px));z-index:90;box-sizing:border-box;}
+#chatTray.home-wide #btnChatClose{font-size:20px;padding:4px 8px;}
+#chatTray.home-wide #chatAllView,
+#chatTray.home-wide #dmView{flex:1;min-height:0;}
+#chatTray.home-wide #friendPanel{flex:1;min-height:0;max-height:none;}
+#chatTray.home-wide #chatLog,
+#chatTray.home-wide #dmLog{flex:1;min-height:0;max-height:none;}
 #btnHomeChatFab{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:14;padding:10px 16px;border-radius:999px;border:1.5px solid rgba(56,189,248,.6);background:rgba(12,24,44,.95);color:#7dd3fc;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
 #btnHomeChatFab:hover{background:rgba(14,116,144,.95);color:#fff;}
 
@@ -3355,7 +3359,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261218g', function() {});
+      loadScript('assets/js/game.js?v=20261218h', function() {});
     });
   });
 })();
