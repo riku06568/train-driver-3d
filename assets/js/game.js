@@ -139,13 +139,25 @@ const WX_ICON={clear:'☀️',cloudy:'☁️',rain:'🌧️',snow:'❄️',fog:'
 function dailyCondition(){const now=new Date();const wid=weatherForDate(now),dia=diaForDate(now);
   return {wid,dia,date:now,wxName:(WX_NAME[wid]||'晴れ'),season:SEASON_KANJI[seasonOfDate(now)],diaName:DIA_NAME[dia]};}
 /* タイトル・運転条件モーダル・HUDの「今日の天気／ダイヤ」表示を更新する */
+/* v20261219d：言語切替に対応した日付・天気表示 */
+function __i18nLang(){try{return (window.__I18N&&window.__I18N.lang)?window.__I18N.lang():'ja';}catch(e){return 'ja';}}
+function __i18nT(s){try{return (window.__I18N&&window.__I18N.t)?window.__I18N.t(s):s;}catch(e){return s;}}
+const __MON={'en':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+  'ko':['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'],
+  'zh':['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'],
+  'pau':['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']};
+const __WEN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function dailyCondText(){
   const c=(window.__DAILY_COND&&window.__DAILY_COND.wid)?window.__DAILY_COND:dailyCondition();
-  const wk=['日','月','火','水','木','金','土'][c.date.getDay()];
+  const L=__i18nLang();
+  const wkj=['日','月','火','水','木','金','土'][c.date.getDay()];
+  const dateStr=(L==='ja')?((c.date.getMonth()+1)+'月'+c.date.getDate()+'日 '+wkj):((( __MON[L]||__MON.en)[c.date.getMonth()])+' '+c.date.getDate()+', '+__WEN[c.date.getDay()]);
   const man=(()=>{try{return localStorage.getItem('td_dia')||'auto';}catch(e){return 'auto';}})();
   const dispDia=(man==='normal'||man==='extra'||man==='change')?man:c.dia;
-  return {short:WX_ICON[c.wid]+' '+c.wxName+'　'+DIA_NAME[dispDia]+(man!=='auto'?'（手動）':''),
-    long:WX_ICON[c.wid]+' 今日の天気：'+c.wxName+'（'+c.season+'・'+ (c.date.getMonth()+1)+'月'+c.date.getDate()+'日 '+wk+'）\n🚄 今日のダイヤ：'+DIA_NAME[dispDia]+(man!=='auto'?'（手動で選択中）':'（毎月自動で変わります）')};
+  const sep=(L==='ja')?'　':' ';
+  const OP=(L==='ja')?'（':'(', CL=(L==='ja')?'）':')', MID=(L==='ja')?'・':' · ';
+  return {short:WX_ICON[c.wid]+' '+__i18nT(c.wxName)+sep+__i18nT(DIA_NAME[dispDia])+(man!=='auto'?__i18nT('（手動）'):''),
+    long:WX_ICON[c.wid]+' '+__i18nT('今日の天気：')+__i18nT(c.wxName)+OP+__i18nT(c.season)+MID+dateStr+CL+'\n🚄 '+__i18nT('今日のダイヤ：')+__i18nT(DIA_NAME[dispDia])+(man!=='auto'?__i18nT('（手動で選択中）'):((L==='ja')?__i18nT('（毎月自動で変わります）'):' '+__i18nT('（毎月自動で変わります）').toString().replace(/^（|）$/g,'')))};
 }
 function refreshDailyCond(){
   let t=null;try{t=dailyCondText();}catch(e){return;}
@@ -155,9 +167,19 @@ function refreshDailyCond(){
   const man=(()=>{try{return localStorage.getItem('td_dia')||'auto';}catch(e){return 'auto';}})();
   const dc=window.__DAILY_COND||{};
   const dispDia=(man==='normal'||man==='extra'||man==='change')?man:(dc.dia||'normal');
-  if(b){b.innerHTML=WX_ICON[dc.wid||'clear']+' '+(dc.wxName||'')+'<br>🚄 '+(DIA_NAME[dispDia]||dc.diaName||'')+'<span style="opacity:.65">（'+(dc.season||'')+'）</span>';}
+  if(b){b.innerHTML=WX_ICON[dc.wid||'clear']+' '+__i18nT(dc.wxName||'')+'<br>🚄 '+__i18nT(DIA_NAME[dispDia]||dc.diaName||'')+(dc.season?'<span style="opacity:.65">（'+__i18nT(dc.season)+'）</span>':'');}
 }
 window.__refreshDailyCond=refreshDailyCond;
+  /* v20261219d：5言語切替時に動的な表示（今日の運転条件・運転士証・オンライン一覧）を更新 */
+  try {
+    window.addEventListener('i18n:change', function(){
+      try { if (typeof refreshDailyCond === 'function') refreshDailyCond(); } catch(e){}
+      try { if (typeof updateDriverCardUI === 'function') updateDriverCardUI(); } catch(e){}
+      try { if (typeof updateOnlineHud === 'function') updateOnlineHud(true); } catch(e){}
+      try { if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI(); } catch(e){}
+    });
+  } catch(e){}
+
 /* 画質・動作の設定：loopx=環状線超軽量 extreme=最軽量 ultralight=超軽量（低スペック向け） light=軽い normal=普通 heavy=重い（最高画質） */
 const AV_DEF={female:false,height:170,skin:0,hair:0,hairLong:false,tails:false,topStyle:'shirt',top:0x2f3b52,sleeve:'long',bottom:'long',bottomC:0x2b2d33,skirtType:1,skirtLen:0.36,sock:0,sockC:0xf4f2ec,shoeC:0x2a2a2a,bag:0,glasses:false,hat:0};
 let AVATAR=(()=>{try{return Object.assign({},AV_DEF,JSON.parse(localStorage.getItem('td_avatar')||'{}'));}catch(e){return Object.assign({},AV_DEF);}})(); /* 乗客モードの自分の見た目 */
@@ -18048,6 +18070,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const modal = document.getElementById('cabRouteMapModal');
     if (!modal || modal.__rmBound) return;
     modal.__rmBound = true;
+    /* v20261219d：言語切替時に開いている路線図を描き直す */
+    window.addEventListener('i18n:change', function(){ try { if (modal && !modal.classList.contains('hide')) rmRender(); } catch(e){} });
     modal.addEventListener('click', function(e){
       const t = e.target;
       if (t === modal){ modal.classList.add('hide'); return; }
