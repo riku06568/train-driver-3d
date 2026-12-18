@@ -817,6 +817,72 @@ function renderMyAvatarUI() {
 let SOCIAL_STORE_MEM = null;
 const SOCIAL_MAX_DM_TEXT = 120;
 const SOCIAL_DM_BATCH = 12;
+/* v20261218i：DMの写真・ファイル送信（MQTTブローカーの1メッセージ上限に収まるよう安全に間引く） */
+const DM_PHOTO_MAX_CHARS = 35 * 1024;        /* 写真DataURLの上限（35KB） */
+const DM_FILE_MAX_BYTES = 40 * 1024;         /* ファイル元サイズの上限（40KB → Base64 DataURLで約55KB） */
+const DM_FILE_DATA_MAX_CHARS = 58 * 1024;    /* ファイルDataURLの上限 */
+const DM_BATCH_MAX_BYTES = 60000;            /* 1回にpublishするdm retainedバッチの最大バイト数（shiftrの64KB上限の手前） */
+const DM_THREAD_STORE_MAX_CHARS = 300000;    /* ローカル保存の1スレッドあたり上限 */
+function dmUtf8Bytes(s) {
+  try { if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(String(s)).length; } catch (e) {}
+  return String(s || '').length * 3;
+}
+function dmKindOf(m) { return (m && (m.kind === 'photo' || m.kind === 'file')) ? m.kind : 'text'; }
+function isSafeDMPhotoDataUrl(s) {
+  return typeof s === 'string' && s.length > 30 && s.length <= DM_PHOTO_MAX_CHARS && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s);
+}
+function isSafeDMFileDataUrl(s) {
+  return typeof s === 'string' && s.length > 20 && s.length <= DM_FILE_DATA_MAX_CHARS && /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+\/=]+$/i.test(s);
+}
+function isSafeDMDataUrl(kind, s) { return kind === 'photo' ? isSafeDMPhotoDataUrl(s) : kind === 'file' ? isSafeDMFileDataUrl(s) : false; }
+function dmSafeFileName(name) {
+  return String(name == null ? '' : name).replace(/[\r\n\t]/g, ' ').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 60) || 'file';
+}
+function dmFmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+function dmMsgSummary(m) {
+  if (!m) return '';
+  const k = dmKindOf(m);
+  if (k === 'photo') return '📷 写真が届きました';
+  if (k === 'file') return '📎 ファイルが届きました（' + (m.name || 'file') + '）';
+  return String(m.t || '');
+}
+function dmMsgToWire(m) {
+  const k = dmKindOf(m);
+  const w = { t: k === 'text' ? String(m.t || '') : '', ts: Number(m.ts) || Date.now(), kind: k };
+  if (k === 'photo') { w.data = m.data; w.w = m.w || 0; w.h = m.h || 0; }
+  else if (k === 'file') { w.data = m.data; w.name = m.name || 'file'; w.mime = m.mime || ''; w.size = Number(m.size) || 0; }
+  return w;
+}
+function dmThreadStoreChars(thr) {
+  let n = 0;
+  for (let i = 0; i < thr.length; i++) { const m = thr[i]; n += (m.t ? String(m.t).length : 0) + (m.data ? String(m.data).length : 0) + 60; }
+  return n;
+}
+function trimDMThread(thr) {
+  while (thr.length > 80) thr.shift();
+  while (thr.length > 1 && dmThreadStoreChars(thr) > DM_THREAD_STORE_MAX_CHARS) thr.shift();
+}
+/* 新しいメッセージから順に積み、MQTTの1メッセージ上限（DM_BATCH_MAX_BYTES）に収まる分だけ残す（古いものから間引く） */
+function buildDMWireBatch(thr, myCode, myName, ts) {
+  const mine = thr.filter(function (m) { return m.f === 'me'; }).slice(-SOCIAL_DM_BATCH);
+  const picked = [];
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const w = dmMsgToWire(mine[i]);
+    const cand = [w].concat(picked);
+    const trial = { v: 1, type: 'dm', code: myCode, name: myName, msgs: cand, ts: ts };
+    if (dmUtf8Bytes(JSON.stringify(trial)) > DM_BATCH_MAX_BYTES) {
+      if (!picked.length) continue; /* 単体で上限を超える壊れた要素は送らない */
+      break;
+    }
+    picked.unshift(w);
+  }
+  return picked;
+}
 function loadSocialStore() {
   if (SOCIAL_STORE_MEM) return SOCIAL_STORE_MEM;
   let o = null;
@@ -1424,6 +1490,8 @@ function handleRemotePlayerUpdate(data) {
 
     p.name = data.name || p.name;
     p.isDev = !!data.isDev;
+    if (data.code !== undefined) p.code = data.code || '';
+    if (data.avatar !== undefined) p.avatar = data.avatar || p.avatar || null;
     p.line = data.line || p.line || 'loop';
     p.service = data.service || p.service;
     p.key = data.key || p.key;
@@ -1870,7 +1938,7 @@ function publishPendingSocial() {
   for (const c in s.dmDirty) {
     if (!s.dmDirty[c]) continue;
     const thr = s.dms[c] || [];
-    const mine = thr.filter(function (m) { return m.f === 'me'; }).slice(-SOCIAL_DM_BATCH).map(function (m) { return { t: m.t, ts: m.ts }; });
+    const mine = buildDMWireBatch(thr, my, CURRENT_DRIVER.name || '運転士', Date.now());
     if (!mine.length) { delete s.dmDirty[c]; continue; }
     const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
       { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: mine[mine.length - 1].ts }, true);
@@ -1973,17 +2041,49 @@ function sendDM(text) {
   const ts = Date.now();
   if (!s.dms[c]) s.dms[c] = [];
   const thr = s.dms[c];
-  thr.push({ f: 'me', t: clean, ts: ts });
-  while (thr.length > 80) thr.shift();
+  thr.push({ f: 'me', kind: 'text', t: clean, ts: ts });
+  trimDMThread(thr);
   s.read[c] = Math.max(s.read[c] || 0, ts);
   saveSocialStore();
-  const mine = thr.filter(function (m) { return m.f === 'me'; }).slice(-SOCIAL_DM_BATCH).map(function (m) { return { t: m.t, ts: m.ts }; });
+  const mine = buildDMWireBatch(thr, my, CURRENT_DRIVER.name || '運転士', ts);
   const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
     { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: ts }, true);
   if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
   renderDMView();
   refreshSocialUI();
 }
+function sendDMMedia(kind, payload) {
+  const c = DM_PEER;
+  const my = mySocialCode();
+  if (!c || !my) return false;
+  if (!s_isFriend(c)) { hToast('DMはフレンド同士で送れます', 'warn'); return false; }
+  if (!canUseSocial()) { hToast('DMを使うには「👤 運転士設定」で名前とパスワードを登録してください', 'warn'); return false; }
+  const s = mySocial();
+  const ts = Date.now();
+  const msg = { f: 'me', kind: kind, t: '', ts: ts };
+  if (kind === 'photo') {
+    if (!payload || !isSafeDMPhotoDataUrl(payload.data)) { hToast('📷 写真を送信できませんでした（サイズが大きすぎます）', 'warn'); return false; }
+    msg.data = payload.data; msg.w = Number(payload.w) || 0; msg.h = Number(payload.h) || 0;
+  } else if (kind === 'file') {
+    if (!payload || !isSafeDMFileDataUrl(payload.data)) { hToast('📎 ファイルを送信できませんでした（大きすぎます）', 'warn'); return false; }
+    msg.data = payload.data; msg.name = dmSafeFileName(payload.name); msg.mime = String(payload.mime || '').slice(0, 80); msg.size = Number(payload.size) || 0;
+  } else return false;
+  if (!s.dms[c]) s.dms[c] = [];
+  const thr = s.dms[c];
+  thr.push(msg);
+  trimDMThread(thr);
+  s.read[c] = Math.max(s.read[c] || 0, ts);
+  saveSocialStore();
+  const mine = buildDMWireBatch(thr, my, CURRENT_DRIVER.name || '運転士', ts);
+  const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
+    { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: ts }, true);
+  if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
+  renderDMView();
+  refreshSocialUI();
+  hToast(kind === 'photo' ? '📷 写真を送信しました' : ('📎 ファイル「' + msg.name + '」を送信しました'), 'ok');
+  return true;
+}
+function s_isFriend(c) { const s = mySocial(); return !!(c && s.friends[c]); }
 function handleSocialMessage(topic, raw) {
   const txt = String(raw == null ? '' : raw);
   if (!txt) return;
@@ -2048,26 +2148,40 @@ function handleSocialMessage(topic, raw) {
     const list = Array.isArray(msg.msgs) ? msg.msgs.slice(-SOCIAL_DM_BATCH * 2) : [];
     if (!s.dms[from]) s.dms[from] = [];
     const thr = s.dms[from];
-    let added = 0, lastText = '';
+    let added = 0, lastSummary = '';
     for (let i = 0; i < list.length; i++) {
-      const it = list[i]; if (!it || typeof it.t !== 'string') continue;
-      const t = it.t.replace(/[\r\n]+/g, ' ').trim().slice(0, SOCIAL_MAX_DM_TEXT);
-      if (!t) continue;
+      const it = list[i]; if (!it || typeof it !== 'object') continue;
+      const k = dmKindOf(it);
+      const t = typeof it.t === 'string' ? it.t.replace(/[\r\n]+/g, ' ').trim().slice(0, SOCIAL_MAX_DM_TEXT) : '';
+      let data = '', name = '', mime = '', size = 0, w = 0, h = 0;
+      if (k === 'photo') {
+        if (!isSafeDMPhotoDataUrl(it.data)) continue;
+        data = it.data; w = Math.max(0, Math.min(20000, Number(it.w) || 0)); h = Math.max(0, Math.min(20000, Number(it.h) || 0));
+      } else if (k === 'file') {
+        if (!isSafeDMFileDataUrl(it.data)) continue;
+        data = it.data; name = dmSafeFileName(it.name); mime = String(it.mime || '').slice(0, 80); size = Math.max(0, Number(it.size) || 0);
+      } else if (!t) continue;
       const ts = Number(it.ts) || 0;
       let dup = false;
-      for (let j = thr.length - 1; j >= 0; j--) { if (thr[j].f === 'them' && thr[j].ts === ts && thr[j].t === t) { dup = true; break; } }
+      for (let j = thr.length - 1; j >= 0; j--) {
+        const o = thr[j];
+        if (o.f === 'them' && o.ts === ts && dmKindOf(o) === k && (o.t || '') === t && (o.data || '') === data && (o.name || '') === name) { dup = true; break; }
+      }
       if (dup) continue;
-      thr.push({ f: 'them', t: t, ts: ts });
-      added++; lastText = t;
+      const storeMsg = { f: 'them', kind: k, t: t, ts: ts };
+      if (k === 'photo') { storeMsg.data = data; storeMsg.w = w; storeMsg.h = h; }
+      else if (k === 'file') { storeMsg.data = data; storeMsg.name = name; storeMsg.mime = mime; storeMsg.size = size; }
+      thr.push(storeMsg);
+      added++; lastSummary = dmMsgSummary(storeMsg);
     }
     if (added > 0) {
-      while (thr.length > 80) thr.shift();
+      trimDMThread(thr);
       if (CHAT_ACTIVE_TAB === 'dm' && DM_PEER === from) {
         let lastTs = 0; for (let i = 0; i < thr.length; i++) if ((thr[i].ts || 0) > lastTs) lastTs = thr[i].ts;
         s.read[from] = Math.max(s.read[from] || 0, lastTs + 1);
       }
       saveSocialStore();
-      hToast('✉️ ' + nm + ' さんからDMが届きました：' + lastText.slice(0, 24) + (lastText.length > 24 ? '…' : ''), 'info');
+      hToast('✉️ ' + nm + ' さんからDMが届きました：' + lastSummary.slice(0, 30) + (lastSummary.length > 30 ? '…' : ''), 'info');
       refreshSocialUI();
     }
     return;
@@ -2122,7 +2236,7 @@ function friendRowFriend(f, unread) {
   const badge = unread > 0 ? ' <span class="unread-badge" style="position:static;">' + unread + '</span>' : '';
   let last = '';
   const thr = mySocial().dms[f.code] || [];
-  if (thr.length) last = thr[thr.length - 1].t;
+  if (thr.length) last = dmMsgSummary(thr[thr.length - 1]);
   return '<div class="fp-item">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36)
     + '<div class="fp-info"><div class="fp-name">' + escapeHtml(f.name) + ' <span style="font-size:10px;color:' + (on ? '#4ade80' : '#64748b') + ';">● ' + (on ? 'オンライン' : 'オフライン') + '</span>' + badge + '</div>'
     + '<div class="fp-sub">' + escapeHtml(last ? ('最新DM: ' + last.slice(0, 26) + (last.length > 26 ? '…' : '')) : 'DMを送れます') + '</div></div>'
@@ -2149,7 +2263,7 @@ function renderFriendPanel() {
   if (canUseSocial()) {
     html += '<div class="fp-sec"><div class="fp-sec-title">➕ 問い合わせコードでフレンド追加</div>'
       + '<div class="fp-add-row"><input id="friendCodeInput" type="text" maxlength="12" placeholder="SH-AB12-CD34" autocomplete="off" style="text-transform:uppercase;">'
-      + '<button type="button" id="btnFriendAddByCode" data-act="addbycode">🤝 申請する</button></div>'
+      + '<button type="button" id="btnFriendAddByCode" class="fp-btn" data-act="addbycode">🤝 申請する</button></div>'
       + '<div class="fp-sub" style="margin-top:4px;">相手の「問い合わせコード」を入力してフレンド申請できます（要・相手の承認）</div></div>';
   }
   html += '<div class="fp-note" style="font-size:10.5px;">あなたの問い合わせコード：<b style="color:#fbbf24;font-family:\'DotGothic16\',monospace;">' + escapeHtml(mySocialCode() || '----') + '</b></div>';
@@ -2178,11 +2292,105 @@ function renderDMView() {
     const m = thr[i];
     const me = m.f === 'me';
     const av = me ? (CURRENT_DRIVER.avatar || '') : resolveAvatar(c, f.name);
+    const k = dmKindOf(m);
+    let body = '';
+    if (k === 'photo' && isSafeDMPhotoDataUrl(m.data)) {
+      body = '<img class="dm-thumb" src="' + escapeHtml(m.data) + '" alt="写真" title="タップで拡大" loading="lazy">';
+    } else if (k === 'file' && isSafeDMFileDataUrl(m.data)) {
+      const fn = dmSafeFileName(m.name);
+      body = '<div class="dm-file"><span class="dm-file-ico">📎</span><div class="dm-file-info"><div class="dm-file-name">' + escapeHtml(fn) + '</div><div class="dm-file-size">' + escapeHtml(dmFmtBytes(m.size)) + '</div></div><a class="dm-dl" href="' + escapeHtml(m.data) + '" download="' + escapeHtml(fn) + '">⬇ 保存</a></div>';
+    } else {
+      body = '<div class="dm-text">' + escapeHtml(m.t || '') + '</div>';
+    }
     html += '<div class="dm-msg ' + (me ? 'me' : 'them') + '">' + avatarHtml(av, me ? (CURRENT_DRIVER.name || 'あなた') : f.name, 22)
-      + '<div class="dm-bubble"><div class="dm-text">' + escapeHtml(m.t) + '</div><div class="dm-time">' + fmtChatTime(m.ts) + '</div></div></div>';
+      + '<div class="dm-bubble">' + body + '<div class="dm-time">' + fmtChatTime(m.ts) + '</div></div></div>';
   }
   log.innerHTML = html;
   log.scrollTop = log.scrollHeight;
+}
+/* ---- v20261218i：DMの写真・ファイル送信 ---- */
+function openDMMediaModal(src, name) {
+  if (!isSafeDMPhotoDataUrl(src)) return;
+  const modal = document.getElementById('dmMediaModal');
+  const img = document.getElementById('dmMediaImg');
+  const dl = document.getElementById('dmMediaDl');
+  if (!modal || !img) return;
+  img.src = src;
+  if (dl) { dl.href = src; dl.setAttribute('download', name || ('shiomi_photo_' + Date.now() + '.jpg')); }
+  modal.classList.remove('hide');
+}
+function closeDMMediaModal() {
+  const m = document.getElementById('dmMediaModal');
+  if (m) m.classList.add('hide');
+}
+function compressDMImageFile(file, cb) {
+  let url = '';
+  try { url = URL.createObjectURL(file); } catch (e) { cb(new Error('画像を読み込めませんでした')); return; }
+  const img = new Image();
+  img.onload = function () {
+    try {
+      const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+      if (!nw || !nh) { try { URL.revokeObjectURL(url); } catch (e) {} cb(new Error('画像を読み込めませんでした')); return; }
+      let scale = Math.min(1, 640 / Math.max(nw, nh));
+      let w = Math.max(1, Math.round(nw * scale)), h = Math.max(1, Math.round(nh * scale));
+      let q = 0.82, dataUrl = '';
+      const cv = document.createElement('canvas');
+      const ctx = cv.getContext('2d');
+      for (let attempt = 0; attempt < 32; attempt++) {
+        cv.width = w; cv.height = h;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        dataUrl = cv.toDataURL('image/jpeg', q);
+        if (dataUrl.length <= DM_PHOTO_MAX_CHARS) break;
+        if (q > 0.40) { q = Math.max(0.38, q - 0.1); continue; } /* まず長辺640pxのまま画質を下げる */
+        if (Math.max(w, h) < 240) { dataUrl = ''; break; }
+        w = Math.max(1, Math.round(w * 0.85)); h = Math.max(1, Math.round(h * 0.85)); q = 0.55;
+      }
+      try { URL.revokeObjectURL(url); } catch (e) {}
+      if (!isSafeDMPhotoDataUrl(dataUrl)) { cb(new Error('写真を軽くできませんでした')); return; }
+      cb(null, { data: dataUrl, w: w, h: h });
+    } catch (e) { try { URL.revokeObjectURL(url); } catch (_) {} cb(e); }
+  };
+  img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} cb(new Error('画像を読み込めませんでした')); };
+  img.src = url;
+}
+function onDMPhotoPicked(e) {
+  const inp = e && e.target;
+  const f = inp && inp.files && inp.files[0];
+  if (inp) inp.value = '';
+  if (!f) return;
+  if (!/^image\//.test(f.type || '')) { hToast('📷 画像ファイルを選んでください', 'warn'); return; }
+  hToast('📷 写真を軽くしています…', 'info');
+  compressDMImageFile(f, function (err, out) {
+    if (err || !out) { hToast('📷 写真を圧縮できませんでした。別の写真で試してください', 'warn'); return; }
+    sendDMMedia('photo', out);
+  });
+}
+function onDMFilePicked(e) {
+  const inp = e && e.target;
+  const f = inp && inp.files && inp.files[0];
+  if (inp) inp.value = '';
+  if (!f) return;
+  if (/^image\//.test(f.type || '')) {
+    hToast('📷 画像は写真として軽くして送ります…', 'info');
+    compressDMImageFile(f, function (err, out) {
+      if (err || !out) { hToast('📷 写真を圧縮できませんでした。別のファイルで試してください', 'warn'); return; }
+      sendDMMedia('photo', out);
+    });
+    return;
+  }
+  if (f.size > DM_FILE_MAX_BYTES) {
+    hToast('📎 ファイルは' + Math.round(DM_FILE_MAX_BYTES / 1024) + 'KBまで送れます（選択したファイル: ' + dmFmtBytes(f.size) + '）。画像は📷から写真として送れます', 'warn');
+    return;
+  }
+  const rd = new FileReader();
+  rd.onload = function () {
+    const data = String(rd.result || '');
+    if (!isSafeDMFileDataUrl(data)) { hToast('📎 このファイルは送信できません（対応していない形式か、大きすぎます）', 'warn'); return; }
+    sendDMMedia('file', { data: data, name: f.name || 'file', mime: f.type || 'application/octet-stream', size: f.size });
+  };
+  rd.onerror = function () { hToast('📎 ファイルを読み込めませんでした', 'warn'); };
+  rd.readAsDataURL(f);
 }
 function renderNotices() {
   const box = document.getElementById('userNoticeList');
@@ -2211,7 +2419,7 @@ function renderNotices() {
         const f = s.friends[c] || { code: c, name: accountNameBySocialCode(c) || '運転士' };
         const thr = s.dms[c] || [];
         let last = '';
-        for (let i = thr.length - 1; i >= 0; i--) { if (thr[i].f === 'them') { last = thr[i].t; break; } }
+        for (let i = thr.length - 1; i >= 0; i--) { if (thr[i].f === 'them') { last = dmMsgSummary(thr[i]); break; } }
         return '<div class="un-item">' + avatarHtml(resolveAvatar(c, f.name), f.name, 34)
           + '<div class="un-info"><div class="un-name">' + escapeHtml(f.name) + ' さん <span class="unread-badge" style="position:static;">' + u.per[c] + '</span></div><div class="un-sub">「' + escapeHtml(last.slice(0, 40)) + (last.length > 40 ? '…' : '') + '」</div></div>'
           + '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(c) + '">✉️ DMを開く</button></div>';
@@ -2233,6 +2441,7 @@ function refreshSocialUI() {
     updateUnreadBadges();
     if (CHAT_ACTIVE_TAB === 'dm') renderDMView();
     refreshChatConnUI();
+    if (typeof renderHomeOnlineList === 'function') renderHomeOnlineList(Date.now());
   } catch (e) {}
 }
 function setChatTab(tab, peer) {
@@ -2312,6 +2521,28 @@ function initSocialUI() {
   if (dmBack) dmBack.addEventListener('click', function () { setChatTab('friends'); });
   const dmForm = $('dmForm'), dmInput = $('dmInput');
   if (dmForm && dmInput) dmForm.addEventListener('submit', function (e) { e.preventDefault(); const v = dmInput.value; dmInput.value = ''; sendDM(v); });
+  /* v20261218i：DMの写真・ファイル送信ボタン */
+  const dmPhotoInput = $('dmPhotoInput'), dmFileInput = $('dmFileInput');
+  const dmPhotoBtn = $('dmPhotoBtn'), dmFileBtn = $('dmFileBtn');
+  if (dmPhotoBtn && dmPhotoInput) dmPhotoBtn.addEventListener('click', function () { dmPhotoInput.value = ''; dmPhotoInput.click(); });
+  if (dmFileBtn && dmFileInput) dmFileBtn.addEventListener('click', function () { dmFileInput.value = ''; dmFileInput.click(); });
+  if (dmPhotoInput) dmPhotoInput.addEventListener('change', onDMPhotoPicked);
+  if (dmFileInput) dmFileInput.addEventListener('change', onDMFilePicked);
+  const dmLogEl = $('dmLog');
+  if (dmLogEl) dmLogEl.addEventListener('click', function (e) {
+    const img = e.target && e.target.closest ? e.target.closest('img.dm-thumb') : null;
+    if (img) { openDMMediaModal(img.getAttribute('src'), img.getAttribute('data-dm-name') || ''); }
+  });
+  const dmMediaClose = $('dmMediaClose');
+  if (dmMediaClose) dmMediaClose.addEventListener('click', closeDMMediaModal);
+  const dmMediaModal = $('dmMediaModal');
+  if (dmMediaModal) dmMediaModal.addEventListener('click', function (e) { if (e.target === dmMediaModal) closeDMMediaModal(); });
+  const homeOnlineAllBtn = $('btnHomeOnlineAll');
+  if (homeOnlineAllBtn) homeOnlineAllBtn.addEventListener('click', function () {
+    const op = document.getElementById('onlinePanel');
+    if (op) op.classList.remove('hide');
+    try { updateOnlineHud(true); } catch (e) {}
+  });
   const bindFriendActs = function (root) {
     if (!root) return;
     root.addEventListener('click', function (e) {
@@ -2341,6 +2572,7 @@ function initSocialUI() {
   bindFriendActs($('friendPanel'));
   bindFriendActs($('userNoticeList'));
   bindFriendActs($('opList'));
+  bindFriendActs($('homeOnlineList'));
   const btnChatClose = $('btnChatClose');
   if (btnChatClose) btnChatClose.addEventListener('click', function () { closeChatPanel(); });
   const btnNavNews = $('btnNavNews');
@@ -2487,7 +2719,8 @@ window.__SOCIAL = {
   sendFriendRequest: sendFriendRequest, acceptFriendRequest: acceptFriendRequest, rejectFriendRequest: rejectFriendRequest,
   sendDM: sendDM, openDMThread: openDMThread, openChatPanel: openChatPanel, closeChatPanel: closeChatPanel,
   setChatTab: setChatTab, refreshSocialUI: refreshSocialUI, updateUnreadBadges: updateUnreadBadges,
-  renderNotices: renderNotices, unread: socialUnreadCounts, handleSocialMessage: handleSocialMessage
+  renderNotices: renderNotices, unread: socialUnreadCounts, handleSocialMessage: handleSocialMessage,
+  sendDMMedia: sendDMMedia, compressDMImageFile: compressDMImageFile
 };
 window.__openChatPanel = openChatPanel;
 window.__sendQuickChat = sendQuickChat;
@@ -2915,6 +3148,61 @@ function chatChime() {
 }
 
 let lastHudUpdateTime = 0;
+function lineDisplayName(lineId) {
+  return lineId === 'branch' ? '白峰支線' : lineId === 'branch2' ? '紫雲地下線' : lineId === 'branch3' ? '天宮高架線' : lineId === 'branch4' ? '港見支線' : lineId === 'branch5' ? '四嶺連絡高速線' : lineId === 'branch6' ? '空港支線' : lineId === 'branch7' ? '白樺ローカル線' : '汐見環状線';
+}
+function onlineSvcShort(p) {
+  if (p && p.service && typeof SERVICES !== 'undefined' && SERVICES[p.service]) return SERVICES[p.service].short;
+  return lineDisplayName((p && p.line) || 'loop');
+}
+/* v20261218i：ホーム画面のオンラインカードに乗務中の乗務員を直接表示（1.2秒ごとに更新） */
+function renderHomeOnlineList(now) {
+  const box = document.getElementById('homeOnlineList');
+  if (!box) return;
+  const homeEl = document.getElementById('home');
+  if (!homeEl || homeEl.classList.contains('hide')) return;
+  now = now || Date.now();
+  const myName = MY_PLAYER_NAME || (CURRENT_DRIVER && CURRENT_DRIVER.name) || '運転士';
+  let mySub = '🏠 ホーム画面（乗務準備中）', mySvc = '待機中';
+  if (IS_ONLINE && typeof G !== 'undefined' && G && G.phase === 'play') {
+    const stObj = G.atStation !== null ? stOf(G.atStation) : (G.nv != null ? stOf(G.nv) : null);
+    const myLoc = G.atStation !== null ? (stObj ? stObj.name + ' 停車中' : '停車中') : (stObj ? stObj.name + 'へ走行中' : '走行中');
+    const mySpd = Math.round(G.v * 3.6);
+    const myLine = (typeof CFG !== 'undefined' && CFG) ? CFG.id : 'loop';
+    mySvc = (typeof SERVICES !== 'undefined' && SERVICES[G.route]) ? SERVICES[G.route].short : lineDisplayName(myLine);
+    mySub = '📍 ' + myLoc + ' ・ ⚡ ' + mySpd + ' km/h';
+  }
+  let html = '<div class="hoc-item is-me">'
+    + avatarHtml(CURRENT_DRIVER.avatar, myName, 30)
+    + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(myName) + ' <span style="font-size:10px;color:#38bdf8;font-weight:700;">(あなた)</span>'
+    + (window.IS_DEV ? ' <span class="dev-tag">🛠️開発者</span>' : '')
+    + ' <span class="hoc-svc">' + escapeHtml(mySvc) + '</span></div>'
+    + '<div class="hoc-sub">' + escapeHtml(mySub) + '</div></div></div>';
+  let others = 0;
+  for (const pid in ONLINE_PLAYERS) {
+    const p = ONLINE_PLAYERS[pid];
+    if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
+    const spd = Math.round((p.v || 0) * 3.6);
+    const pax = !!(p.isPax || p.state === 'passenger');
+    const idle = !pax && (p.state === 'title' || (p.state !== 'driving' && !p.service));
+    let loc;
+    if (idle) loc = '🏠 ホーム画面（待機中）';
+    else if (pax) loc = '🚶 見学中' + (p.stName ? '（' + p.stName + '付近）' : '');
+    else loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
+    const frBtn = friendActionButton(p.code, p.name);
+    html += '<div class="hoc-item">'
+      + avatarHtml(resolveAvatar(p.code, p.name), p.name, 30)
+      + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(p.name)
+      + (p.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '')
+      + ' <span class="hoc-svc">' + escapeHtml(idle ? '待機中' : onlineSvcShort(p)) + '</span>'
+      + (frBtn ? ' ' + frBtn : '')
+      + '</div><div class="hoc-sub">📍 ' + escapeHtml(loc) + ((pax || idle) ? '' : ' ・ ⚡ ' + spd + ' km/h') + '</div></div></div>';
+    others++;
+  }
+  box.innerHTML = html;
+  const allBtn = document.getElementById('btnHomeOnlineAll');
+  if (allBtn) allBtn.textContent = others > 0 ? ('一覧を見る（' + (others + 1) + '名）›') : '一覧を見る ›';
+}
 function updateOnlineHud(force) {
   const now = Date.now();
   if (!force && now - lastHudUpdateTime < 1200) return;
@@ -2931,6 +3219,7 @@ function updateOnlineHud(force) {
   if (badge && badge.textContent !== String(count)) badge.textContent = count;
   if (titleCount && titleCount.textContent !== String(count)) titleCount.textContent = count;
   if (hudBtn) hudBtn.classList.toggle('hide', !IS_ONLINE);
+  renderHomeOnlineList(now);
 
   const vl = document.getElementById('viewLoop');
   if (vl && !vl.classList.contains('hide') && typeof drawHomeMap === 'function') {
@@ -3001,6 +3290,8 @@ function updateOnlineHud(force) {
 
   if (typeof updateStationSelectButtons === 'function') updateStationSelectButtons();
 }
+/* v20261218i：ホーム画面表示中も1.2秒ごとにオンライン人数・乗務中一覧を更新 */
+setInterval(function () { try { updateOnlineHud(true); } catch (e) {} }, 1200);
 
 function branchAiSeeds(lineId,sts,trk0,trk1){
   /* 支線のAI列車の初期位置（起動時も駅選択時も同じ計算を使う） */

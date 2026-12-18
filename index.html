@@ -269,7 +269,7 @@ body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut{display:none!important}
 
 .online-hud-btn{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid #38bdf8;background:rgba(12,24,44,0.92);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#38bdf8;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);transition:background 0.15s,transform 0.15s}
 .online-hud-btn:hover{background:rgba(14,116,144,0.95);color:#fff;transform:scale(1.02)}
-#onlinePanel{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#onlinePanel{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 #onlinePanel.hide{display:none!important}
 .op-box{width:min(480px,94vw);max-height:85vh;display:flex;flex-direction:column;background:#0f172a;border:1px solid #38bdf8;border-radius:16px;padding:18px;color:#e2e8f0;box-shadow:0 16px 48px rgba(0,0,0,0.7)}
 .op-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #334155;font-weight:800;font-size:17px;color:#fff}
@@ -532,8 +532,35 @@ body.disp-monitor #xmasBadge{display:none!important}
 .dm-msg.me .dm-bubble{background:rgba(2,132,199,.45);border-color:rgba(56,189,248,.5);}
 .dm-text{word-break:break-word;color:#f1f5f9;line-height:1.45;white-space:pre-wrap;}
 .dm-time{font-size:9px;color:#94a3b8;text-align:right;margin-top:1px;}
-#dmForm{display:flex;gap:5px;}
+#dmForm{display:flex;gap:5px;align-items:center;}
 #dmInput{flex:1;min-width:0;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#fff;font-size:12.5px;padding:7px 9px;outline:none;font-family:inherit;}
+.dm-media-btn{flex:0 0 auto;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.4);border-radius:8px;color:#e2e8f0;font-size:16px;line-height:1;padding:6px 7px;cursor:pointer;}
+.dm-media-btn:hover{background:rgba(2,132,199,.5);border-color:#38bdf8;}
+.dm-thumb{display:block;max-width:190px;max-height:220px;width:auto;height:auto;border-radius:8px;border:1px solid rgba(148,163,184,.45);cursor:zoom-in;background:#000;}
+.dm-file{display:flex;align-items:center;gap:6px;}
+.dm-file-ico{font-size:18px;flex:0 0 auto;}
+.dm-file-info{min-width:0;flex:1;}
+.dm-file-name{font-size:11.5px;font-weight:800;color:#f1f5f9;word-break:break-all;line-height:1.35;}
+.dm-file-size{font-size:9.5px;color:#94a3b8;}
+.dm-dl{flex:0 0 auto;background:rgba(2,132,199,.55);border:1px solid rgba(56,189,248,.6);border-radius:7px;color:#fff;font-size:11px;font-weight:800;padding:5px 8px;text-decoration:none;white-space:nowrap;}
+.dm-dl:hover{background:rgba(2,132,199,.85);}
+#dmMediaModal{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;background:rgba(2,6,16,.9);padding:16px;box-sizing:border-box;}
+#dmMediaModal .dmm-box{max-width:96vw;max-height:92vh;display:flex;flex-direction:column;align-items:center;gap:10px;}
+#dmMediaImg{max-width:94vw;max-height:78vh;border-radius:12px;border:1px solid rgba(56,189,248,.5);background:#000;display:block;}
+/* v20261218i：ホーム画面の乗務中一覧カード */
+.home-online-card{background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:10px 12px;margin:0 0 10px;box-shadow:0 4px 16px rgba(0,0,0,0.3);}
+.hoc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;}
+.hoc-title{font-size:12.5px;font-weight:800;color:#7dd3fc;}
+.hoc-all-btn{background:rgba(2,132,199,.35);border:1px solid rgba(56,189,248,.55);color:#e0f2fe;font:inherit;font-size:11px;font-weight:800;border-radius:7px;padding:4px 9px;cursor:pointer;white-space:nowrap;}
+.hoc-all-btn:hover{background:rgba(2,132,199,.6);}
+.hoc-list{display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto;padding-right:2px;-webkit-overflow-scrolling:touch;}
+.hoc-item{display:flex;align-items:center;gap:8px;background:rgba(30,41,59,.72);border:1px solid rgba(148,163,184,.2);border-radius:9px;padding:6px 8px;}
+.hoc-item.is-me{border-color:rgba(56,189,248,.6);background:rgba(14,116,144,.22);}
+.hoc-info{flex:1;min-width:0;}
+.hoc-name{font-size:12px;font-weight:800;color:#fff;display:flex;align-items:center;gap:4px;flex-wrap:wrap;word-break:break-word;line-height:1.4;}
+.hoc-sub{font-size:10.5px;color:#94a3b8;line-height:1.4;word-break:break-word;}
+.hoc-svc{font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;background:#1e293b;color:#cbd5e1;white-space:nowrap;}
+.hoc-empty{font-size:11.5px;color:#64748b;padding:4px 2px;}
 #dmSendBtn{background:#0284c7;border:none;border-radius:8px;color:#fff;font:inherit;font-size:12px;font-weight:800;padding:7px 11px;cursor:pointer;white-space:nowrap;}
 .un-item{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(2,6,23,.45);border:1px solid rgba(148,163,184,.2);border-radius:10px;padding:8px 9px;margin-bottom:6px;}
 .un-info{flex:1;min-width:110px;}
@@ -613,9 +640,22 @@ body.disp-monitor #xmasBadge{display:none!important}
     </div>
     <div id="dmLog"><div class="chat-log-empty">まだDMはありません</div></div>
     <form id="dmForm">
+      <input id="dmPhotoInput" type="file" accept="image/*" style="display:none;">
+      <input id="dmFileInput" type="file" style="display:none;">
+      <button type="button" id="dmPhotoBtn" class="dm-media-btn" title="写真を送る（自動で軽くします）">📷</button>
+      <button type="button" id="dmFileBtn" class="dm-media-btn" title="ファイルを送る（40KBまで）">📎</button>
       <input id="dmInput" type="text" maxlength="120" placeholder="メッセージを入力..." autocomplete="off">
       <button id="dmSendBtn" type="submit">送信</button>
     </form>
+  </div>
+</div>
+<div id="dmMediaModal" class="hide">
+  <div class="dmm-box">
+    <img id="dmMediaImg" alt="写真">
+    <div style="display:flex;gap:8px;">
+      <a id="dmMediaDl" class="dm-dl" download="shiomi_photo.jpg" style="padding:8px 14px;font-size:12.5px;">⬇ 保存</a>
+      <button type="button" id="dmMediaClose" class="fp-btn" style="padding:8px 14px;">✕ 閉じる</button>
+    </div>
   </div>
 </div>
 <div id="chatHudBanner" class="hide"><span style="font-size:16px;">💬</span><span id="chatHudText"></span></div>
@@ -689,6 +729,15 @@ body.disp-monitor #xmasBadge{display:none!important}
             <span>オンライン接続中：<strong id="titleOnlineCount" style="color:#38bdf8;font-size:16px;">1</strong> 名乗務中</span>
           </div>
           <button id="btnChangeName" style="background:#1e293b;border:1px solid #38bdf8;color:#38bdf8;padding:4px 12px;border-radius:8px;font-size:13px;cursor:pointer;font-weight:700;">👤 運転士設定</button>
+        </div>
+
+        <!-- v20261218i：乗務中の乗務員一覧（ホーム画面に直接表示） -->
+        <div id="homeOnlineCard" class="home-online-card">
+          <div class="hoc-head">
+            <span class="hoc-title">👥 いま乗務中の乗務員</span>
+            <button type="button" id="btnHomeOnlineAll" class="hoc-all-btn">一覧を見る ›</button>
+          </div>
+          <div id="homeOnlineList" class="hoc-list"><div class="hoc-empty">オンラインの乗務員を確認しています…</div></div>
         </div>
 
         <!-- 運転士証（累計走行距離・乗務時間カード） -->
@@ -1162,6 +1211,17 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.11</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.11 (2026.12.18)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>👥 ホーム画面に乗務中の乗務員を表示</strong>：タイトル画面のオンラインカードに、いま乗務中の乗務員（アイコン・名前・路線／種別・現在位置・速度・フレンド申請ボタン）を見やすく表示するようにしました。1.2秒ごとに自動で更新され、「一覧を見る」から詳しい乗務員一覧も開けます。</li>
+            <li><strong>📷 DMで写真とファイルを送れるように</strong>：フレンドとのDM画面に📷（写真）と📎（ファイル）ボタンを追加しました。写真は自動で軽量JPEGに圧縮して送信し、DM上でタップすると拡大表示・保存ができます。ファイルは名前・サイズ・「⬇ 保存」ボタン付きで届き、受信側がダウンロードできます（ファイルは40KBまで、画像ファイルを選んだ場合は写真として自動圧縮）。</li>
+            <li><strong>🔔 お知らせ・未読表示も写真／ファイルに対応</strong>：「📷 写真が届きました」「📎 ファイルが届きました（ファイル名）」のように表示されます。オフライン中に届いた写真・ファイルも、再接続すると受け取れます。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.10</span>
@@ -3359,7 +3419,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261218h', function() {});
+      loadScript('assets/js/game.js?v=20261218i', function() {});
     });
   });
 })();
