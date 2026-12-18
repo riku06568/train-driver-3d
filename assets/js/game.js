@@ -10480,6 +10480,7 @@ const GUIDE_URI = {
   tab_wait: "assets/audio/ann/guide_tab_wait.mp3",
   tab_depart: "assets/audio/ann/guide_tab_depart.mp3",
   tab_doors: "assets/audio/ann/guide_tab_doors.mp3",
+  tab_doors_male: "assets/audio/ann/guide_tab_doors_male.mp3?v=20261218g",
   tab_manners: "assets/audio/ann/guide_tab_manners.mp3?v=20261209b",
   /* v2.9.1：車掌の車外放送（ホーム向け） */
   out_arrive: "assets/audio/ann/out_arrive.mp3",
@@ -10487,6 +10488,7 @@ const GUIDE_URI = {
   out_kakekomi: "assets/audio/ann/out_kakekomi.mp3",
   out_depart: "assets/audio/ann/out_depart.mp3"
 };
+window.__GUIDE_URI = GUIDE_URI;
 let guideAudio=null,guideTimer=0;
 /* v1.9.8：戸締め放送（「ドアが閉まります」）の再生終了時刻。放送が終わったらすぐ戸閉する／液晶を赤点滅させるのに使う */
 let doorAnnUntil=0,doorWarnT=0,lastTabDoorsAt=-1e9;
@@ -10504,9 +10506,10 @@ function preloadGuides(){if(guideReady)return;guideReady=true;
   for(const k of Object.keys(GUIDE_URI)){try{const a=new Audio();a.preload='auto';a.src=GUIDE_URI[k];a.volume=1;a.load();guideEls[k]=a;}catch(e){}}}
 const guideBufCache={};
 function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
-  if(kind==='tab_doors'&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&typeof b6PlayDoorClose==='function'){b6PlayDoorClose();return;} /* v20261216e：空港支線の戸閉放送はハングル語＋英語 */
+  const isDoorAnn=(kind==='tab_doors'||kind==='tab_doors_male'); /* v20261218g：メロディ後の戸締め放送は従来の音声、乗降促進は男声 */
+  if(isDoorAnn&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&typeof b6PlayDoorClose==='function'){b6PlayDoorClose();return;} /* v20261216e：空港支線の戸閉放送はハングル語＋英語 */
   /* v1.9.8：戸締め放送は「呼んだ時点」で終了予定時刻を確保する（音声の読み込みに時間がかかっても、その間に戸閉してしまわない） */
-  if(kind==='tab_doors'){lastTabDoorsAt=nowMs();doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
+  if(isDoorAnn){lastTabDoorsAt=nowMs();doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
   try{initAudio();
     if(AC){
       if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
@@ -10516,14 +10519,14 @@ function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
         s.buffer=buf;s.connect(g);
         if(dest){g.connect(dest);}else{g.connect(AC.destination);}
         s.start(0);
-        if(kind==='tab_doors'){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+(buf.duration||3)*1000+220);doorWarnT=nowMs();}
+        if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+(buf.duration||3)*1000+220);doorWarnT=nowMs();}
       };
       if(guideBufCache[kind]){playBuf(guideBufCache[kind]);return;}
       fetch(src).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(buf=>{
         guideBufCache[kind]=buf;playBuf(buf);
       }).catch(()=>{
         try{const a=new Audio(src);a.volume=1;a.play().catch(()=>{});
-          if(kind==='tab_doors'){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration))?a.duration*1000:3200)+220);doorWarnT=nowMs();}
+          if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration))?a.duration*1000:3200)+220);doorWarnT=nowMs();}
         }catch(e2){}
       });
       return;
@@ -10532,7 +10535,7 @@ function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
     let a=guideEls[kind];if(!a){a=new Audio(src);a.volume=1;guideEls[kind]=a;}
     a.volume=1;a.muted=false;try{a.currentTime=0;}catch(e){}
     a.play().catch(()=>{});
-    if(kind==='tab_doors'){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration)&&a.duration>0)?a.duration*1000:3200)+220);doorWarnT=nowMs();}
+    if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration)&&a.duration>0)?a.duration*1000:3200)+220);doorWarnT=nowMs();}
   }catch(e){console.warn(e);}}
 function scheduleGuide(kind,delayMs){if(!kind)return;preloadGuides();clearTimeout(guideTimer);
   guideTimer=setTimeout(function(){playGuide(kind);},Math.max(300,delayMs|0));}
@@ -12075,7 +12078,11 @@ function promote(n,sys){ // n: 0 classic melody+voice, 1 voice only, 2/3 new mel
     if(p.kind==='board'||p.kind==='alight'||p.kind==='runner'){p.speed*=1.5;p.delay*=0.5;}
     if(p.kind==='jam')pushInJam(p);}
   if(G.runnerPlanned&&!G.runnerSpawned)G.runnerT=Math.min(G.runnerT,1.2);
-  const voice=()=>{G.promoOn=false;doorWarnT=nowMs();playGuide('tab_doors');if(typeof broadcastEvent==='function')broadcastEvent('promoVoice',{file:'assets/audio/ann/guide_tab_doors.mp3'});if(LIVE&&liveAvail())liveSay('ドアが閉まります。ご注意ください。');};
+  /* v20261218g：乗降促進（音声のみ・オリジナルチャイム）の戸締め放送は男声、発車メロディのあとの戸締め放送は従来の音声 */
+  const promoOnly=(n===1||n===4);
+  const vKind=promoOnly?'tab_doors_male':'tab_doors';
+  const vFile=GUIDE_URI[vKind];
+  const voice=()=>{G.promoOn=false;doorWarnT=nowMs();playGuide(vKind);if(typeof broadcastEvent==='function')broadcastEvent('promoVoice',{file:vFile});if(LIVE&&liveAvail())liveSay('ドアが閉まります。ご注意ください。');};
   const bSt=BRANCH&&G.atStation!==null?stOf(G.atStation):null;
   const isLtdTrain=!BRANCH&&(G.key==='E'||G.key==='F'||G.key==='G'||G.key==='H');
   const cSt=n==='st'&&isLtdTrain&&G.atStation!==null?stOf(G.atStation):null;
@@ -12124,6 +12131,7 @@ function startAutoDepartMelody(st){
       if(G.phase!=='play'||PAX)return;
       if(!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')||G.atStation===null)return;
       playGuide('tab_doors');
+      if(typeof broadcastEvent==='function')broadcastEvent('promoVoice',{file:GUIDE_URI.tab_doors});
       const tm2=setTimeout(()=>{
         if(G.phase!=='play'||PAX)return;
         if(G.auto&&(G.door.state==='open'||G.door.state==='semi')&&G.atStation!==null&&!(OWNOLD&&!G.lean))closeDoor(G.door.local,true);
