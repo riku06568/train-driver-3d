@@ -537,6 +537,7 @@ function normalizeDriverAccount(acc) {
   if (typeof acc.totalDist !== 'number' || !isFinite(acc.totalDist)) acc.totalDist = 0;
   if (typeof acc.totalTime !== 'number' || !isFinite(acc.totalTime)) acc.totalTime = 0;
   if (typeof acc.runs !== 'number' || !isFinite(acc.runs)) acc.runs = 0;
+  acc.profile = sanitizeProfile(acc.profile); /* v20261219g：任意プロフィール */
   return acc;
 }
 function isDispatchQualified(acc) {
@@ -582,6 +583,7 @@ function saveCurrentDriverLocally() {
       trollCount: CURRENT_DRIVER.trollCount || 0,
       dispatchPledge: !!CURRENT_DRIVER.dispatchPledge,
       avatar: CURRENT_DRIVER.avatar || '',
+      profile: profileOf(CURRENT_DRIVER),
       ts: Date.now()
     };
     localStorage.setItem('shiomi_driver_db', JSON.stringify(db));
@@ -685,6 +687,7 @@ function syncDriverToMQTT() {
     dispatchCode: qualified ? getMyDispatchCode() : '',
     eligible: qualified,
     avatar: normalizeAvatarField(CURRENT_DRIVER.avatar),
+    profile: profileOf(CURRENT_DRIVER),
     ts: Date.now()
   };
   try {
@@ -798,6 +801,9 @@ function ingestAccountByCode(acc) {
       if ((acc.trollCount || 0) > (CURRENT_DRIVER.trollCount || 0)) CURRENT_DRIVER.trollCount = acc.trollCount;
       if (acc.dispatchPledge) CURRENT_DRIVER.dispatchPledge = true;
       if (!CURRENT_DRIVER.avatar && isSafeAvatarDataUrl(acc.avatar)) CURRENT_DRIVER.avatar = acc.avatar;
+      { const _ap = sanitizeProfile(acc.profile), _mp = profileOf(CURRENT_DRIVER), _mg = Object.assign({}, _mp);
+        for (const _k of PROFILE_FIELDS) if (!_mg[_k] && _ap[_k]) _mg[_k] = _ap[_k];
+        CURRENT_DRIVER.profile = _mg; }
       saveCurrentDriverLocally();
       updateDriverCardUI();
     }
@@ -829,14 +835,38 @@ function resolveAvatar(code, name) {
   } catch (e) {}
   return '';
 }
-function avatarHtml(av, name, size) {
+function avatarHtml(av, name, size, code) {
   const sz = size || 28;
   const useAv = isSafeAvatarDataUrl(av) ? av : '';
   const ch = (String(name == null ? '' : name).trim().charAt(0) || '🚋');
   const st = 'width:' + sz + 'px;height:' + sz + 'px;font-size:' + Math.max(10, Math.round(sz * 0.44)) + 'px;';
-  if (useAv) return '<span class="av-circle" style="' + st + '"><img src="' + escapeHtml(useAv) + '" alt=""></span>';
-  return '<span class="av-circle" style="' + st + '">' + escapeHtml(ch) + '</span>';
+  /* v20261219g：アイコンをタップするとプロフィールカードを開けるよう、名前（と分かれば問い合わせコード）を持たせる */
+  const dn = ' data-name="' + escapeHtml(String(name == null ? '' : name)) + '"';
+  const dc = code ? ' data-code="' + escapeHtml(String(code)) + '"' : '';
+  if (useAv) return '<span class="av-circle"' + dn + dc + ' style="' + st + '"><img src="' + escapeHtml(useAv) + '" alt=""></span>';
+  return '<span class="av-circle"' + dn + dc + ' style="' + st + '">' + escapeHtml(ch) + '</span>';
 }
+/* ===== v20261219g：プロフィール（任意入力：性別・年齢・住んでる地域・一言） =====
+   ・自分のプロフィールは端末に保存し、オンラインの乗務員情報（MQTT）にも載せる
+   ・アイコン（写真でも頭文字でも）をタップすると、拡大アイコン＋名前・ランク・入力済みの項目だけをカード表示する */
+const PROFILE_FIELDS = ['sex', 'age', 'area', 'bio'];
+const PROFILE_MAXLEN = { sex: 8, age: 10, area: 24, bio: 60 };
+function sanitizeProfile(p) {
+  const out = { sex: '', age: '', area: '', bio: '' };
+  if (!p || typeof p !== 'object') return out;
+  for (const k of PROFILE_FIELDS) {
+    let v = p[k];
+    if (v == null) continue;
+    v = String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/[\s\u00a0]+/g, ' ').trim();
+    const mx = PROFILE_MAXLEN[k] || 24;
+    if (v.length > mx) v = v.slice(0, mx);
+    out[k] = v;
+  }
+  return out;
+}
+function profileOf(acc) { return sanitizeProfile(acc && acc.profile); }
+window.__sanitizeProfile = sanitizeProfile;
+window.__profileOf = profileOf;
 function renderMyAvatarUI() {
   try {
     const av = normalizeAvatarField(CURRENT_DRIVER && CURRENT_DRIVER.avatar);
@@ -1041,6 +1071,19 @@ function updateDriverCardUI() {
     }
   }
 
+  { /* v20261219g：運転士証に自分のプロフィールの要約（入力済みの項目だけ） */
+    const pEl = document.getElementById('cardDriverProfile');
+    if (pEl) {
+      const p = profileOf(CURRENT_DRIVER);
+      const bits = [];
+      if (p.sex) bits.push(p.sex);
+      if (p.age) bits.push(p.age);
+      if (p.area) bits.push('📍 ' + p.area);
+      if (p.bio) bits.push('💬 ' + p.bio);
+      pEl.textContent = bits.length ? bits.join(' ・ ') : 'プロフィール未設定（任意で入力できます）';
+      pEl.style.color = bits.length ? '#cbd5e1' : '#64748b';
+    }
+  }
   if (mName) mName.textContent = CURRENT_DRIVER.name || '運転士';
   if (mDist) mDist.textContent = formatDriverDist(CURRENT_DRIVER.totalDist);
   if (mTime) mTime.textContent = formatDriverTime(CURRENT_DRIVER.totalTime);
@@ -1472,6 +1515,8 @@ function handleRemotePlayerUpdate(data) {
       snd: null,
       tr: null,
       avatar: data.avatar || null,
+      prof: sanitizeProfile(data.prof || {}),
+      rank: data.rank || '',
       paxS: data.paxS != null ? data.paxS : null,
       paxO: data.paxO != null ? data.paxO : 0,
       paxYaw: data.paxYaw != null ? data.paxYaw : 0,
@@ -1524,6 +1569,8 @@ function handleRemotePlayerUpdate(data) {
     p.isDev = !!data.isDev;
     if (data.code !== undefined) p.code = data.code || '';
     if (data.avatar !== undefined) p.avatar = data.avatar || p.avatar || null;
+    if (data.prof !== undefined) p.prof = sanitizeProfile(data.prof || {});
+    if (data.rank !== undefined) p.rank = data.rank || '';
     p.line = data.line || p.line || 'loop';
     p.service = data.service || p.service;
     p.key = data.key || p.key;
@@ -2269,7 +2316,7 @@ function friendRowFriend(f, unread) {
   let last = '';
   const thr = mySocial().dms[f.code] || [];
   if (thr.length) last = dmMsgSummary(thr[thr.length - 1]);
-  return '<div class="fp-item">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36)
+  return '<div class="fp-item">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36, f.code)
     + '<div class="fp-info"><div class="fp-name">' + escapeHtml(f.name) + ' <span style="font-size:10px;color:' + (on ? '#4ade80' : '#64748b') + ';">● ' + (on ? 'オンライン' : 'オフライン') + '</span>' + badge + '</div>'
     + '<div class="fp-sub">' + escapeHtml(last ? ('最新DM: ' + last.slice(0, 26) + (last.length > 26 ? '…' : '')) : 'DMを送れます') + '</div></div>'
     + '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(f.code) + '">✉️ DM</button></div>';
@@ -2313,6 +2360,9 @@ function renderDMView() {
   if (avEl) {
     const av = f ? resolveAvatar(c, f.name) : '';
     avEl.innerHTML = av ? '<img src="' + escapeHtml(av) + '" alt="">' : escapeHtml(f ? String(f.name || '👤').charAt(0) : '👤');
+    /* v20261219g：DMヘッダのアイコンをタップするとプロフィールカード */
+    if (f) { avEl.setAttribute('data-name', String(f.name || '')); avEl.setAttribute('data-code', String(c || '')); }
+    else { avEl.removeAttribute('data-name'); avEl.removeAttribute('data-code'); }
   }
   if (nmEl) nmEl.textContent = f ? f.name : 'DM';
   if (stEl) stEl.textContent = f ? (isFriendOnline(c, f.name) ? '🟢 オンライン' : '⚪ オフライン') : '';
@@ -2391,6 +2441,104 @@ function isAvatarZoomExcluded(el) {
             el.closest('#btnAvatarOpenCamera') || el.closest('#btnAvatarCapture') || el.closest('#btnAvatarReset') ||
             el.closest('a[download]') || el.closest('#dmMediaModal'));
 }
+/* ===== v20261219g：問い合わせコード／名前からプロフィールを探す ===== */
+function findProfileSource(code, name){
+  const c = socialCodeNorm(code), nm = String(name == null ? '' : name).trim();
+  const hit = function(acc, isMe){
+    if (!acc) return null;
+    return { profile: sanitizeProfile(acc.profile || acc.prof || {}), rank: getDriverRank(acc.totalDist || 0), totalDist: acc.totalDist || 0,
+             avatar: normalizeAvatarField(acc.avatar), isMe: !!isMe };
+  };
+  try {
+    if (c && CURRENT_DRIVER && socialCodeNorm(CURRENT_DRIVER.inquiryCode) === c) return hit(CURRENT_DRIVER, true);
+    if (!c && nm && CURRENT_DRIVER && CURRENT_DRIVER.name === nm) return hit(CURRENT_DRIVER, true);
+  } catch (e) {}
+  try {
+    for (const pid in ONLINE_PLAYERS) {
+      const p = ONLINE_PLAYERS[pid];
+      if (!p) continue;
+      if ((c && socialCodeNorm(p.code) === c) || (!c && nm && p.name === nm)) {
+        return { profile: sanitizeProfile(p.prof || {}), rank: p.rank || '', totalDist: 0,
+                 avatar: normalizeAvatarField(p.avatar), isMe: false };
+      }
+    }
+  } catch (e) {}
+  try {
+    if (c && ACCOUNTS_BY_CODE[c]) return hit(ACCOUNTS_BY_CODE[c], false);
+    if (c) for (const k in ACCOUNTS_BY_CODE) { const a = ACCOUNTS_BY_CODE[k]; if (a && a.name === nm) return hit(a, false); }
+    if (nm && GLOBAL_ACCOUNTS[nm]) return hit(GLOBAL_ACCOUNTS[nm], false);
+  } catch (e) {}
+  return null;
+}
+window.__findProfileSource = findProfileSource;
+const PROFILE_SEX_LABEL = { '男性': '男性', '女性': '女性', 'その他': 'その他', '回答しない': '回答しない' };
+function profileCardHtml(code, name){
+  const info = findProfileSource(code, name) || { profile: {sex:'',age:'',area:'',bio:''}, rank: '', avatar: '', isMe: false };
+  const prof = info.profile || {sex:'',age:'',area:'',bio:''};
+  const av = normalizeAvatarField(info.avatar) || resolveAvatar(code, name);
+  const ch = (String(name == null ? '' : name).trim().charAt(0) || '🚋');
+  const bigAv = av
+    ? '<img src="' + escapeHtml(av) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;">'
+    : '<span style="font-size:46px;font-weight:900;color:#e2e8f0;line-height:1;">' + escapeHtml(ch) + '</span>';
+  const rows = [];
+  const row = (icon, label, val) => {
+    if (!val) return '';
+    return '<div style="display:flex;gap:10px;align-items:flex-start;text-align:left;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:8px 11px;">'
+      + '<span style="font-size:14px;line-height:1.3;">' + icon + '</span>'
+      + '<div style="min-width:0;"><div style="font-size:10.5px;color:#94a3b8;font-weight:700;">' + label + '</div>'
+      + '<div style="font-size:13.5px;color:#f1f5f9;font-weight:700;line-height:1.45;word-break:break-word;">' + escapeHtml(val) + '</div></div></div>';
+  };
+  rows.push(row('🚻', '性別', prof.sex));
+  rows.push(row('🎂', '年齢', prof.age));
+  rows.push(row('📍', '住んでる地域', prof.area));
+  rows.push(row('💬', '一言', prof.bio));
+  const body = rows.filter(Boolean).join('');
+  const rank = info.rank ? '<div style="margin-top:4px;font-size:11.5px;font-weight:800;color:#fbbf24;">' + escapeHtml(info.rank) + '</div>' : '';
+  const empty = body ? '' : '<div style="font-size:12px;color:#94a3b8;background:rgba(15,23,42,0.6);border:1px dashed rgba(148,163,184,0.3);border-radius:10px;padding:12px;line-height:1.5;">プロフィールはまだ設定されていません</div>';
+  const photoBtn = av ? '<button type="button" id="profCardZoom" style="flex:1;background:#0f172a;border:1px solid #38bdf8;color:#7dd3fc;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">🔍 写真を拡大</button>' : '';
+  const editBtn = info.isMe ? '<button type="button" id="profCardEdit" style="flex:1;background:rgba(2,132,199,0.25);border:1px solid #38bdf8;color:#bae6fd;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">✏️ プロフィール編集</button>' : '';
+  return '<div class="prof-card" style="width:min(360px,92vw);max-height:88vh;overflow:auto;background:linear-gradient(160deg,rgba(15,23,42,0.98),rgba(30,41,59,0.98));border:1px solid rgba(56,189,248,0.5);border-radius:18px;padding:18px;text-align:center;box-shadow:0 18px 48px rgba(0,0,0,0.6);color:#e2e8f0;">'
+    + '<div style="display:flex;justify-content:flex-end;"><button type="button" id="profCardClose" style="background:none;border:none;color:#94a3b8;font-size:22px;line-height:1;cursor:pointer;padding:0 2px;">✕</button></div>'
+    + '<div style="width:112px;height:112px;border-radius:50%;margin:2px auto 10px;background:linear-gradient(135deg,#1d4ed8,#0e7490);border:2px solid rgba(56,189,248,0.6);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 6px 20px rgba(2,132,199,0.4);">' + bigAv + '</div>'
+    + '<div style="font-size:19px;font-weight:900;letter-spacing:0.02em;word-break:break-word;">' + escapeHtml(name || '運転士') + (info.isMe ? ' <span style="font-size:10px;color:#38bdf8;font-weight:800;">(あなた)</span>' : '') + '</div>'
+    + rank
+    + '<div style="display:flex;flex-direction:column;gap:7px;margin-top:12px;">' + body + '</div>'
+    + empty
+    + '<div style="display:flex;gap:8px;margin-top:14px;">' + photoBtn + editBtn
+    + '<button type="button" id="profCardClose2" style="flex:1;background:#1e293b;border:1px solid #475569;color:#cbd5e1;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">閉じる</button></div>'
+    + '</div>';
+}
+function openProfileCard(code, name){
+  let modal = document.getElementById('profileCardModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'profileCardModal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:125;display:flex;align-items:center;justify-content:center;background:rgba(2,6,16,0.9);padding:16px;box-sizing:border-box;';
+    modal.addEventListener('click', function (e) { if (e.target === modal) closeProfileCard(); });
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = profileCardHtml(code, name);
+  modal.classList.remove('hide');
+  const close = function () { closeProfileCard(); };
+  const b1 = document.getElementById('profCardClose'), b2 = document.getElementById('profCardClose2');
+  if (b1) b1.onclick = close; if (b2) b2.onclick = close;
+  const z = document.getElementById('profCardZoom');
+  if (z) z.onclick = function () {
+    const i = findProfileSource(code, name);
+    const src = normalizeAvatarField(i && i.avatar) || resolveAvatar(code, name);
+    if (src) openAvatarZoom(src, (name || 'avatar') + '.jpg');
+  };
+  const ed = document.getElementById('profCardEdit');
+  if (ed) ed.onclick = function () { closeProfileCard(); if (typeof window.__openProfileEditor === 'function') window.__openProfileEditor(); };
+  try { window.__PROFILE_CARD_OPEN = { code: code || '', name: name || '' }; } catch (e) {}
+}
+function closeProfileCard(){
+  const m = document.getElementById('profileCardModal');
+  if (m) { m.classList.add('hide'); m.innerHTML = ''; }
+  try { window.__PROFILE_CARD_OPEN = null; } catch (e) {}
+}
+window.__openProfileCard = openProfileCard;
+window.__closeProfileCard = closeProfileCard;
 (function bindAvatarZoom(){
   if (window.__AVATAR_ZOOM_BOUND) return;
   window.__AVATAR_ZOOM_BOUND = true;
@@ -2398,20 +2546,23 @@ function isAvatarZoomExcluded(el) {
     try {
       const t = ev.target;
       if (!t || !t.closest) return;
-      const img = t.closest('.av-circle img');
-      if (!img) return;
-      if (isAvatarZoomExcluded(img)) return;
-      if (!isZoomableImage(img.getAttribute('src'))) return;
+      const circle = t.closest('.av-circle');
+      if (!circle) return;
+      if (isAvatarZoomExcluded(circle)) return;
+      if (circle.closest('#dmMediaModal') || circle.closest('#profileCardModal')) return;
+      const nm = circle.getAttribute('data-name') || '';
+      const cd = circle.getAttribute('data-code') || '';
+      if (!nm && !cd) return;
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-      const name = (img.getAttribute('data-name') || (img.closest('.av-circle') && img.closest('.av-circle').getAttribute('data-name')) || 'avatar') + '.jpg';
-      openAvatarZoom(img.getAttribute('src'), name);
+      openProfileCard(cd, nm);
     } catch (e) {}
   };
   /* キャプチャ段階で拾い、親カードやDMを開くクリックが同時に走らないようにする */
   document.addEventListener('click', handler, true);
   document.addEventListener('pointerup', function (ev) { if (ev.pointerType === 'touch') handler(ev); }, true);
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeProfileCard(); });
 })();
 function compressDMImageFile(file, cb) {
   let url = '';
@@ -3281,7 +3432,7 @@ function renderHomeOnlineList(now) {
     mySub = '📍 ' + myLoc + ' ・ ⚡ ' + mySpd + ' km/h';
   }
   let html = '<div class="hoc-item is-me">'
-    + avatarHtml(CURRENT_DRIVER.avatar, myName, 30)
+    + avatarHtml(CURRENT_DRIVER.avatar, myName, 30, CURRENT_DRIVER.inquiryCode)
     + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(myName) + ' <span style="font-size:10px;color:#38bdf8;font-weight:700;">(あなた)</span>'
     + (window.IS_DEV ? ' <span class="dev-tag">🛠️開発者</span>' : '')
     + ' <span class="hoc-svc">' + escapeHtml(mySvc) + '</span></div>'
@@ -3299,7 +3450,7 @@ function renderHomeOnlineList(now) {
     else loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
     const frBtn = friendActionButton(p.code, p.name);
     html += '<div class="hoc-item">'
-      + avatarHtml(resolveAvatar(p.code, p.name), p.name, 30)
+      + avatarHtml(resolveAvatar(p.code, p.name), p.name, 30, p.code)
       + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(p.name)
       + (p.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '')
       + ' <span class="hoc-svc">' + escapeHtml(idle ? '待機中' : onlineSvcShort(p)) + '</span>'
@@ -3349,7 +3500,7 @@ function updateOnlineHud(force) {
         html += `
           <div class="op-item is-me">
             <div class="op-item-top">
-              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;">${avatarHtml(CURRENT_DRIVER.avatar, MY_PLAYER_NAME, 32)}<span>${escapeHtml(MY_PLAYER_NAME)} <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>${window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span></span>
+              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;">${avatarHtml(CURRENT_DRIVER.avatar, MY_PLAYER_NAME, 32, CURRENT_DRIVER.inquiryCode)}<span>${escapeHtml(MY_PLAYER_NAME)} <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>${window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span></span>
               <span class="op-item-svc" style="color:#38bdf8;">${svcName}</span>
             </div>
             <div class="op-item-info">
@@ -3379,7 +3530,7 @@ function updateOnlineHud(force) {
         html += `
           <div class="op-item">
             <div class="op-item-top">
-              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">${avatarHtml(resolveAvatar(p.code, p.name), p.name, 32)}<span>${escapeHtml(p.name)}${p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span> ${friendActionButton(p.code, p.name)}</span>
+              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">${avatarHtml(resolveAvatar(p.code, p.name), p.name, 32, p.code)}<span>${escapeHtml(p.name)}${p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span> ${friendActionButton(p.code, p.name)}</span>
               <span class="op-item-svc">${svcLook}</span>
             </div>
             <div class="op-item-info">
@@ -3593,6 +3744,8 @@ function publishPresence(force) {
     id: ONLINE_CLIENT_ID,
     name: MY_PLAYER_NAME,
     code: (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode) || '',
+    prof: profileOf(CURRENT_DRIVER),
+    rank: getDriverRank(CURRENT_DRIVER.totalDist),
     accSig: getDriverSessionSig(),
     sessionTs: ONLINE_SESSION_TS,
     isDev: !!window.IS_DEV,
@@ -18392,8 +18545,71 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     renderDispatchQualUI();
     if (onlineModal) onlineModal.classList.remove('hide');
   };
-  if (btnChangeName) btnChangeName.onclick = showOnlineModal;
-  if (btnCardLogin) btnCardLogin.onclick = showOnlineModal;
+  /* v20261219g：プロフィール（任意入力）の読み込み・保存 */
+  const profSex = document.getElementById('profSex');
+  const profAge = document.getElementById('profAge');
+  const profArea = document.getElementById('profArea');
+  const profBio = document.getElementById('profBio');
+  const profSave = document.getElementById('btnSaveProfile');
+  const profStatus = document.getElementById('profSaveStatus');
+  const fillProfileForm = () => {
+    const p = profileOf(CURRENT_DRIVER);
+    if (profSex && profSex.tagName === 'SELECT') {
+      const ok = Array.prototype.some.call(profSex.options, function (o) { return o.value === p.sex; });
+      profSex.value = ok ? p.sex : '';
+    } else if (profSex) profSex.value = p.sex;
+    if (profAge) profAge.value = p.age;
+    if (profArea) profArea.value = p.area;
+    if (profBio) profBio.value = p.bio;
+    if (profStatus) { profStatus.textContent = ''; profStatus.style.display = 'none'; }
+  };
+  window.__fillProfileForm = fillProfileForm;
+  window.__openProfileEditor = () => {
+    showOnlineModal();
+    setTimeout(function () {
+      const card = document.getElementById('profEditCard');
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (profSex && profSex.focus) { try { profSex.focus(); } catch (e) {} }
+    }, 80);
+  };
+  const doSaveProfile = () => {
+    const next = sanitizeProfile({
+      sex: profSex ? profSex.value : '',
+      age: profAge ? profAge.value : '',
+      area: profArea ? profArea.value : '',
+      bio: profBio ? profBio.value : ''
+    });
+    if (isSexualOrNSFW([next.sex, next.age, next.area, next.bio].join(' '))) {
+      if (profStatus) {
+        profStatus.style.display = 'block';
+        profStatus.style.background = 'rgba(239,68,68,0.16)';
+        profStatus.style.border = '1px solid #ef4444';
+        profStatus.style.color = '#fecaca';
+        profStatus.textContent = '入力できない言葉が含まれています。別の表現にしてください。';
+      }
+      return;
+    }
+    CURRENT_DRIVER.profile = next;
+    saveCurrentDriverLocally();
+    try { syncDriverToMQTT(); } catch (e) {}
+    try { if (typeof publishPresence === 'function') publishPresence(true); } catch (e) {}
+    if (typeof updateDriverCardUI === 'function') updateDriverCardUI();
+    if (profStatus) {
+      profStatus.style.display = 'block';
+      profStatus.style.background = 'rgba(34,197,94,0.14)';
+      profStatus.style.border = '1px solid #22c55e';
+      profStatus.style.color = '#bbf7d0';
+      profStatus.textContent = '✨ プロフィールを保存しました。アイコンをタップすると表示されます。';
+    }
+    try { if (typeof toast === 'function') toast('🧑 プロフィールを保存しました', 'ok'); else if (typeof hToast === 'function') hToast('🧑 プロフィールを保存しました', 'ok'); } catch (e) {}
+  };
+  if (profSave) profSave.onclick = doSaveProfile;
+  const btnEditProfile = document.getElementById('btnEditProfile');
+  if (btnEditProfile) btnEditProfile.onclick = () => window.__openProfileEditor();
+  const origShowOnlineModal = showOnlineModal;
+  window.__showOnlineModalWithProfile = function () { origShowOnlineModal(); fillProfileForm(); };
+  if (btnChangeName) btnChangeName.onclick = function () { origShowOnlineModal(); fillProfileForm(); };
+  if (btnCardLogin) btnCardLogin.onclick = function () { origShowOnlineModal(); fillProfileForm(); };
   if (btnOnlineCancel) btnOnlineCancel.onclick = hideOnlineModal;
   if (closeOnlineModal) closeOnlineModal.onclick = hideOnlineModal;
 
