@@ -688,6 +688,15 @@ body.disp-monitor #xmasBadge{display:none!important}
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">↑↓キーと画面右のマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🎛️ マスコンの大きさ（右側のブレーキ・加速・速度表示）</div>
+  <div style="display:flex;gap:8px;">
+    <button id="qMcSizeSmall" class="q-tut-btn">小</button>
+    <button id="qMcSizeStd" class="q-tut-btn on">標準</button>
+    <button id="qMcSizeLarge" class="q-tut-btn">大</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">右側のマスコン（ブレーキ・加速・速度表示）の大きさを選べます。押すとすぐ反映され、保存されます</div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
   <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🛑 オーバーラン防止（駅接近の自動ブレーキ）</div>
   <div style="display:flex;gap:8px;">
     <button id="qTascOn" class="q-tut-btn on">あり</button>
@@ -1074,6 +1083,7 @@ body.disp-monitor #xmasBadge{display:none!important}
       <div id="tutRow"><span class="ql">チュートリアル表示</span><button id="btnTutOff">OFF</button><button id="btnTutOn" class="on">ON</button><div class="qd" id="tutDesc">ONにすると、ゲーム中やメニュー画面に運転手順や操作説明が分かりやすく表示されます。</div></div>
       <div id="autoAnnRow" style="margin-top:12px;"><span class="ql">自動次駅放送</span><button id="btnAutoAnnOff">OFF</button><button id="btnAutoAnnOn" class="on">ON</button><div class="qd" id="autoAnnDesc">ONまたは完全オート時、発車後と駅手前600mで自動的に車内アナウンス（次は〜 / まもなく〜）を流します。</div></div>
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
+      <div id="mcSizeRow" style="margin-top:12px;"><span class="ql">🎛️ マスコンの大きさ</span><button id="btnMcSizeSmall">小</button><button id="btnMcSizeStd" class="on">標準</button><button id="btnMcSizeLarge">大</button><div class="qd" id="mcSizeDesc">右側のブレーキ・加速・速度表示（マスコン）の大きさを選べます。選ぶとすぐに画面に反映され、保存されます。</div></div>
       <div id="tascRow" style="margin-top:12px;"><span class="ql">🛑 オーバーラン防止（駅接近の自動ブレーキ）</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけ、停止位置にぴったり停めます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
       <div id="driveModeRow" style="margin-top:12px;"><span class="ql">自動運転モード</span><button id="btnDriveManual" class="on">手動</button><button id="btnDriveArrive">到着時だけ自動</button><button id="btnDriveAuto">完全オート</button><div class="qd" id="driveModeDesc"><b>到着時だけ自動</b>：発車から駅間は手動のまま、次の駅まで<b>200m</b>を切ったところから停車するまでだけ自動運転（ATO）になります。停車すると自動で解除され、ドア操作・次の発車はまた手動です。<br>設定は次の乗務から反映されます（運転中に切り替えたときも、その場で反映されます）。</div></div>
       <div id="eventRow" style="margin-top:12px;"><span class="ql">期間限定イベント</span><div class="qd" id="eventDesc">現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。</div></div>
@@ -1211,6 +1221,19 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.12</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.12 (2026.12.18)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚈 天宮高架線を全区間・線路別複々線に</strong>：天宮〜峰月の全40駅を島式ホーム2面4線にし、全区間を緩行線（各駅停車用）と急行線（快速・特急用）の4線にしました。各駅停車は緩行線、快速と特急は急行線を走り、途中の駅は通過します。各駅の同じ島式ホームで各停⇔快速・特急の対面乗り換えができます。</li>
+            <li><strong>🚄 天宮高架線に「快速」と「特急（全車指定席）」を追加</strong>：快速は15駅停車、特急（全車指定席）は天宮・天宮中央・雲雀ヶ原・蒼穹・峰月の5駅に停車します。運転士・車掌・乗客モードで選べ、AI列車も快速と特急を交互に運転します。専用の方向幕・車内放送・発車案内表示・駅の案内板にも対応しています。</li>
+            <li><strong>🎛️ 右側のマスコンの大きさを設定できるように</strong>：「設定・操作」と運転中の「⚙ 画質」→「画質・設定」に「マスコンの大きさ（小・標準・大）」を追加しました。押すとすぐに画面のマスコン（ブレーキ・加速・速度表示）に反映され、保存されます。</li>
+            <li><strong>🚉 改札口に電光掲示板（発車案内）を追加</strong>：各駅の改札の手前・天井に、乗車できる列車の発車時刻・種別・行先・のりばを表示する電光掲示板を設置しました。駅のホームの発車案内と同じく、AI列車・ほかのプレイヤーの列車・自分の列車をリアルタイムで表示します。</li>
+            <li><strong>🔊 駅名の読み誤りを修正</strong>：環状線「瑠璃坂」の駅名音声が正しく読まれていない場合がある不具合を修正し、読み仮名どおりに録り直しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.11</span>
@@ -3419,7 +3442,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261218i', function() {});
+      loadScript('assets/js/game.js?v=20261218j', function() {});
     });
   });
 })();
