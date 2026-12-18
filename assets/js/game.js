@@ -167,7 +167,7 @@ function refreshDailyCond(){
   const man=(()=>{try{return localStorage.getItem('td_dia')||'auto';}catch(e){return 'auto';}})();
   const dc=window.__DAILY_COND||{};
   const dispDia=(man==='normal'||man==='extra'||man==='change')?man:(dc.dia||'normal');
-  if(b){b.innerHTML=WX_ICON[dc.wid||'clear']+' '+__i18nT(dc.wxName||'')+'<br>🚄 '+__i18nT(DIA_NAME[dispDia]||dc.diaName||'')+(dc.season?'<span style="opacity:.65">（'+__i18nT(dc.season)+'）</span>':'');}
+  if(b){b.innerHTML=WX_ICON[dc.wid||'clear']+' '+__i18nT(dc.wxName||'')+'<br>🚄 '+__i18nT(DIA_NAME[dispDia]||dc.diaName||'')+(dc.season?'<span style="opacity:.65">'+(__i18nLang()==='ja'?'（':'(')+__i18nT(dc.season)+(__i18nLang()==='ja'?'）':')')+'</span>':'');}
 }
 window.__refreshDailyCond=refreshDailyCond;
   /* v20261219d：5言語切替時に動的な表示（今日の運転条件・運転士証・オンライン一覧）を更新 */
