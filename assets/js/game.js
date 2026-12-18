@@ -2348,13 +2348,71 @@ function openDMMediaModal(src, name) {
   const dl = document.getElementById('dmMediaDl');
   if (!modal || !img) return;
   img.src = src;
+  img.style.width = ''; img.style.height = ''; /* DMの写真は従来どおり（原寸に合わせて表示） */
   if (dl) { dl.href = src; dl.setAttribute('download', name || ('shiomi_photo_' + Date.now() + '.jpg')); }
   modal.classList.remove('hide');
 }
 function closeDMMediaModal() {
   const m = document.getElementById('dmMediaModal');
   if (m) m.classList.add('hide');
+  const i = document.getElementById('dmMediaImg');
+  if (i) { i.style.width = ''; i.style.height = ''; i.style.maxWidth = ''; i.style.maxHeight = ''; i.style.objectFit = ''; }
 }
+/* v20261219f：丸いアイコン（.av-circle の img）をタップすると写真を大きく表示する */
+function isZoomableImage(src) {
+  const s = String(src || '');
+  return /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(s) || /^https?:\/\//i.test(s);
+}
+function openAvatarZoom(src, name) {
+  if (!isZoomableImage(src)) return false;
+  const modal = document.getElementById('dmMediaModal');
+  const img = document.getElementById('dmMediaImg');
+  const dl = document.getElementById('dmMediaDl');
+  if (!modal || !img) return false;
+  img.src = src;
+  /* アイコンは128px程度と小さいので、画面いっぱいに近い大きさまで拡大して見せる */
+  img.style.width = 'min(72vw, 560px)';
+  img.style.height = 'auto';
+  img.style.maxWidth = 'none';
+  img.style.maxHeight = '76vh';
+  img.style.objectFit = 'contain';
+  img.style.imageRendering = 'auto';
+  if (dl) { dl.href = src; dl.setAttribute('download', name || ('avatar_' + Date.now() + '.jpg')); }
+  modal.classList.remove('hide');
+  try { window.__AVATAR_ZOOM_OPEN = true; } catch (e) {}
+  return true;
+}
+window.__openAvatarZoom = openAvatarZoom;
+/* 自分の運転士証アイコン（アイコン変更を開く）と、変更モーダル内のボタンは対象外 */
+function isAvatarZoomExcluded(el) {
+  if (!el || !el.closest) return false;
+  return !!(el.closest('#btnCardAvatar') || el.closest('#cardAvatar') || el.closest('#btnAvatarFromModal') ||
+            el.closest('#btnAvatarResetFromModal') || el.closest('#avatarModal') || el.closest('#btnAvatarPickFile') ||
+            el.closest('#btnAvatarOpenCamera') || el.closest('#btnAvatarCapture') || el.closest('#btnAvatarReset') ||
+            el.closest('a[download]') || el.closest('#dmMediaModal'));
+}
+(function bindAvatarZoom(){
+  if (window.__AVATAR_ZOOM_BOUND) return;
+  window.__AVATAR_ZOOM_BOUND = true;
+  const handler = function (ev) {
+    try {
+      const t = ev.target;
+      if (!t || !t.closest) return;
+      const img = t.closest('.av-circle img');
+      if (!img) return;
+      if (isAvatarZoomExcluded(img)) return;
+      if (!isZoomableImage(img.getAttribute('src'))) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      const name = (img.getAttribute('data-name') || (img.closest('.av-circle') && img.closest('.av-circle').getAttribute('data-name')) || 'avatar') + '.jpg';
+      openAvatarZoom(img.getAttribute('src'), name);
+    } catch (e) {}
+  };
+  /* キャプチャ段階で拾い、親カードやDMを開くクリックが同時に走らないようにする */
+  document.addEventListener('click', handler, true);
+  document.addEventListener('pointerup', function (ev) { if (ev.pointerType === 'touch') handler(ev); }, true);
+})();
 function compressDMImageFile(file, cb) {
   let url = '';
   try { url = URL.createObjectURL(file); } catch (e) { cb(new Error('画像を読み込めませんでした')); return; }

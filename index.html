@@ -1325,6 +1325,7 @@ body.disp-monitor #xmasBadge{display:none!important}
             <li><strong>🌐 ホーム画面に5言語切替ボタンを追加</strong>：タイトル画面のタイトルのすぐ下に「🇯🇵 日本語／🇺🇸 English／🇰🇷 한국어／🇨🇳 中文／🇵🇼 Belau」のボタンを並べました。押すとホーム画面・設定・路線図・運転開始画面・運転中のボタンなどがすぐにその言語へ切り替わります。</li>
             <li><strong>💾 選んだ言語を保存</strong>：最後に選んだ言語は端末に保存され、次に開いたときも同じ言語で表示されます（標準は日本語）。駅名・路線名・種別も選んだ言語で表示されます。</li>
             <li><strong>💬 個別DMに定型文ボタンを追加</strong>：フレンドとのDM画面に「💬 こんにちは／🤝 よろしく／🚆 並走しよう／👍 了解！／✨ ありがとう／👋 またね」の定型文ボタンを並べました。タップするだけでそのまま送信できます（ホーム画面の全画面チャットでも運転中のチャットでも使えます）。</li>
+            <li><strong>🖼 アイコンをタップして写真を大きく表示</strong>：乗務中一覧・オンライン一覧・チャット・フレンド・DMなどに出る丸いアイコンをタップすると、その写真を大きく拡大して見られます（「⬇ 保存」「✕ 閉じる」つき）。自分の運転士証アイコンはこれまでどおりタップでアイコン変更です。</li>
           </ul>
         </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
@@ -3838,7 +3839,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261219e', function() {});
+      loadScript('assets/js/game.js?v=20261219f', function() {});
     });
   });
 })();
