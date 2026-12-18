@@ -17489,65 +17489,12 @@ if (IS_ONLINE) {
     crmFab.classList.remove('hide');
     crmFab.onclick = function(){
       try {
-        const modal = document.getElementById('cabRouteMapModal');
-        const body = document.getElementById('crmBody');
-        const tabs = document.getElementById('crmTabs');
-        const sub = document.getElementById('crmSub');
-        if (!modal || !body) return;
-        const lineName = (typeof CFG !== 'undefined' && CFG && CFG.name) ? CFG.name : '汐見環状線';
-        if (sub) sub.textContent = lineName + '（全' + STATIONS.length + '駅）';
-        if (tabs) {
-          tabs.innerHTML = '';
-          const b = document.createElement('button');
-          b.className = 'crm-tab on';
-          b.textContent = lineName + '（全' + STATIONS.length + '駅）';
-          tabs.appendChild(b);
-        }
-        const curIdx = G.atStation !== null ? stOf(G.atStation).i : -1;
-        const nxtIdx = G.nv != null ? stOf(G.nv).i : -1;
-        const isRapid6 = BRANCH && typeof LINE_ID !== 'undefined' && LINE_ID === 'branch6' && KIND[G.key] === 'rapid';
-        const list = G.list ? (isRapid6 ? STATIONS.map(s => s.i) : G.list) : STATIONS.map(s => s.i);
-        const dirOrder = (G.dir < 0 && (!G.list || isRapid6)) ? list.slice().reverse() : list;
-        let html = '';
-        dirOrder.forEach((si, idx) => {
-          const st = STATIONS[si];
-          if (!st) return;
-          const isCur = st.i === curIdx;
-          const isNxt = !isCur && st.i === nxtIdx;
-          const cls = isCur ? 'crm-st cur' : (isNxt ? 'crm-st next' : 'crm-st');
-          const tag = isCur ? '<span class="crm-badge" style="background:#0284c7;color:#fff;">▶ 停車中</span>' : (isNxt ? '<span class="crm-badge" style="background:#d97706;color:#fff;">次駅</span>' : '');
-          const kinds = [];
-          if (!BRANCH) {
-            if (serves(st, 'A') || serves(st, 'B')) kinds.push('<span class="crm-badge" style="background:#14935f;color:#fff;">普通</span>');
-            if (serves(st, 'C') || serves(st, 'D')) kinds.push('<span class="crm-badge" style="background:#e8731e;color:#fff;">快速</span>');
-            if (serves(st, 'E') || serves(st, 'F')) kinds.push('<span class="crm-badge" style="background:#c8322b;color:#fff;">快特</span>');
-            if (serves(st, 'G') || serves(st, 'H')) kinds.push('<span class="crm-badge" style="background:#1f5fbf;color:#fff;">特急</span>');
-          } else if (isRapid6) {
-            kinds.push((serves(st, 'C') || serves(st, 'D')) ? '<span class="crm-badge" style="background:#f47b20;color:#fff;">空港快速 停車</span>' : '<span class="crm-badge" style="background:#475569;color:#e2e8f0;">通過</span>');
-          } else {
-            kinds.push('<span class="crm-badge" style="background:#14935f;color:#fff;">停車</span>');
-          }
-          const trs = (typeof transferLines === 'function') ? transferLines(st).map(l => l[0]).join('・') : '';
-          html += '<div class="' + cls + '" data-st-i="' + st.i + '">'
-            + '<span style="color:#64748b;font-weight:700;min-width:26px;">' + (idx + 1) + '</span>'
-            + '<div style="flex:1;min-width:0;"><div style="font-weight:800;color:' + (st.big ? '#ffd23f' : '#f1f5f9') + ';">' + st.name + ' ' + tag + '</div>'
-            + (trs ? '<div style="font-size:11px;color:#7dd3fc;margin-top:2px;">乗換：' + trs + '</div>' : '')
-            + '</div>'
-            + '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + kinds.join('') + '</div>'
-            + '</div>';
-        });
-        body.innerHTML = html;
-        modal.classList.remove('hide');
-        setTimeout(() => {
-          const target = body.querySelector('.crm-st.cur') || body.querySelector('.crm-st.next');
-          if (target) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }, 40);
+        const lineId = (typeof LINE_ID !== 'undefined' && LINE_ID) ? LINE_ID : 'loop';
+        const curIdx = (G && G.atStation !== null && G.atStation !== undefined) ? stOf(G.atStation).i : -1;
+        const nxtIdx = (G && G.nv != null) ? stOf(G.nv).i : -1;
+        window.openRouteMapModal(lineId, { lineId: lineId, curIdx: curIdx, nextIdx: nxtIdx });
       } catch(e) { console.warn(e); }
     };
-    const btnCloseCrm = document.getElementById('btnCabRouteMapClose');
-    if (btnCloseCrm) btnCloseCrm.onclick = () => document.getElementById('cabRouteMapModal').classList.add('hide');
-    const btnRz = document.getElementById('btnResetZoomInMap');
-    if (btnRz) btnRz.onclick = () => { if (typeof window.resetZoomScale === 'function') window.resetZoomScale(); toast('画面倍率をリセットしました', 'ok'); };
   }
   const tfFab = document.getElementById('btnTransfer');
   if (tfFab) {
@@ -17716,6 +17663,411 @@ function hToast(msg,cls){
 // audio must be started inside the user's tap (iOS / Chrome autoplay rules)
 function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext||window.webkitAudioContext)();window.__AC=A;}if(window.__AC.state==='suspended')window.__AC.resume();try{preloadGuides();}catch(e){}
     const o=window.__AC.createOscillator(),g=window.__AC.createGain();g.gain.value=0.0001;o.connect(g);g.connect(window.__AC.destination);o.start();o.stop(window.__AC.currentTime+0.05);}catch(e){}}
+/* ================= v20261219c：全路線図（ホーム画面・運転中で共通） =================
+   これまでの運転中の路線図（現在乗務中の路線だけの一覧）を、
+   全8路線（汐見環状線＋7支線。空港支線・臨海支線を含む）を確認できる「全路線図」に拡張した。
+   ホーム画面の「🗺️ 路線図」ボタンと、運転中の「🗺️ 路線図」ボタンの両方から同じ画面を開く。 */
+(function(){
+  const RM_LINES = [
+    { id:'loop',    name:'汐見環状線',         short:'環状線',   color:'#2ec27e',
+      route:'汐見（環状）', services:'各駅停車・快速・快速特急・特急', note:'三複線・全85駅' },
+    { id:'branch',  name:'白峰支線',           short:'白峰',     color:'#7bc043',
+      route:'白峰 → 奥峰', services:'各駅停車', note:'全6駅・環状線 白峰駅から分岐' },
+    { id:'branch2', name:'紫雲地下線',         short:'紫雲地下', color:'#b06cf2',
+      route:'紫雲新都 → 深雪', services:'各駅停車', note:'全15駅・環状線 紫雲新都駅から分岐' },
+    { id:'branch3', name:'天宮高架線',         short:'天宮高架', color:'#38bdf8',
+      route:'天宮 → 峰月', services:'各駅停車', note:'全40駅・環状線 天宮駅から分岐' },
+    { id:'branch4', name:'港見支線',           short:'港見',     color:'#5b8def',
+      route:'港見 → 奥港', services:'各駅停車', note:'全4駅・環状線 港見駅から分岐' },
+    { id:'branch5', name:'四嶺連絡高速線',     short:'四嶺連絡', color:'#a3b84f',
+      route:'奥峰 → 奥港', services:'各駅停車（最高200km/h）', note:'全7駅・4支線の終点を連絡' },
+    { id:'branch6', name:'空港支線・臨海支線', short:'空港',     color:'#22b8e6',
+      route:'波止場口 → 汐見空港第2ターミナル／青葉新都 → 汐見マリーナ', services:'各駅停車・空港快速', note:'全17駅（空港支線14駅＋臨海支線3駅）' },
+    { id:'branch7', name:'白樺ローカル線',     short:'白樺',     color:'#d9823b',
+      route:'遠峰 → 最北', services:'乗客モード専用（運転不可）', note:'全8駅・1両ディーゼルカー' }
+  ];
+  const RM_BY_ID = {};
+  RM_LINES.forEach(l => { RM_BY_ID[l.id] = l; });
+
+  const RM_CONN = {
+    loop: '接続：港見→港見支線／白峰→白峰支線／波止場口→空港支線／紫雲新都→紫雲地下線／天宮→天宮高架線',
+    branch: '接続：汐見環状線 白峰駅（起点）／終点 奥峰で四嶺連絡高速線に接続',
+    branch2: '接続：汐見環状線 紫雲新都駅（起点）／終点 深雪で四嶺連絡高速線に接続',
+    branch3: '接続：汐見環状線 天宮駅（起点）／遠峰で白樺ローカル線に接続／峰月で四嶺連絡高速線に接続',
+    branch4: '接続：汐見環状線 港見駅（起点）／終点 奥港で四嶺連絡高速線に接続',
+    branch5: '接続：白峰支線 奥峰／紫雲地下線 深雪／天宮高架線 峰月／港見支線 奥港 を連絡',
+    branch6: '接続：汐見環状線 波止場口駅（起点）／青葉新都で臨海支線（汐見臨海公園・潮風橋・汐見マリーナ）が分岐',
+    branch7: '接続：天宮高架線 遠峰駅から分岐（乗客モード専用・運転不可）'
+  };
+  const RM_ST_CONN = {
+    loop:    { 17:'港見支線', 38:'白峰支線', 41:'空港支線', 64:'紫雲地下線', 81:'天宮高架線' },
+    branch:  { 0:'汐見環状線 白峰駅', 5:'四嶺連絡高速線（奥峰）' },
+    branch2: { 0:'汐見環状線 紫雲新都駅', 14:'四嶺連絡高速線（深雪）' },
+    branch3: { 0:'汐見環状線 天宮駅', 38:'白樺ローカル線（遠峰）', 39:'四嶺連絡高速線（峰月）' },
+    branch4: { 0:'汐見環状線 港見駅', 3:'四嶺連絡高速線（奥港）' },
+    branch5: { 0:'白峰支線 奥峰', 2:'紫雲地下線 深雪', 4:'天宮高架線 峰月', 6:'港見支線 奥港' },
+    branch6: { 0:'汐見環状線 波止場口駅', 8:'臨海支線（汐見臨海公園・潮風橋・汐見マリーナ）' },
+    branch7: { 0:'天宮高架線 遠峰駅' }
+  };
+
+  let RM_CACHE = null;
+  let rmZoom = 1;
+  let rmCurTab = 'all';
+  let rmCtx = null;
+
+  function rmData(){
+    if (RM_CACHE) return RM_CACHE;
+    const d = {};
+    for (const l of RM_LINES){
+      const cfg = lineConfig(l.id);
+      const sts = layoutStations(cfg);
+      d[l.id] = { cfg, sts };
+    }
+    RM_CACHE = d;
+    return d;
+  }
+
+  function rmBadgesFor(id, st){
+    const D = rmData(); const cfg = D[id].cfg;
+    const out = [];
+    const B = (txt, bg, fg) => '<span class="crm-badge" style="background:' + bg + ';color:' + (fg || '#fff') + ';">' + txt + '</span>';
+    if (id === 'loop'){
+      out.push(B('普通', '#14935f'));
+      if (st.cls !== 'L') out.push(B('快速', '#e8731e'));
+      if (st.cls === 'M' || st.cls === 'X') out.push(B('快速特急', '#c8322b'));
+      if (st.i === 0 || st.cls === 'M') out.push(B('特急', '#1f5fbf'));
+    } else if (id === 'branch6'){
+      const rs = cfg.rapidStops || [];
+      if (st.i <= 13) out.push(B('各駅停車', '#14935f'));
+      if (st.i <= 13 && rs.indexOf(st.i) >= 0) out.push(B('空港快速', '#f47b20'));
+      if (st.i >= 14) out.push(B('空港快速（臨海支線）', '#f47b20'));
+    } else if (id === 'branch7'){
+      out.push(B('乗客モード専用', '#7c3aed'));
+    } else {
+      out.push(B('各駅停車', '#14935f'));
+    }
+    return out.join('');
+  }
+
+  function rmPt(p){ return p[0].toFixed(1) + ',' + p[1].toFixed(1); }
+  function rmLerp(a, b, n){
+    const out = [];
+    for (let i = 0; i < n; i++){
+      const t = n === 1 ? 0 : i / (n - 1);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+    return out;
+  }
+  function rmResample(corners, n){
+    const seg = []; let total = 0;
+    for (let i = 1; i < corners.length; i++){
+      const dd = Math.hypot(corners[i][0] - corners[i - 1][0], corners[i][1] - corners[i - 1][1]);
+      seg.push(dd); total += dd;
+    }
+    const out = []; let si = 0, acc = 0;
+    for (let k = 0; k < n; k++){
+      const target = total * k / (n - 1);
+      while (si < seg.length - 1 && target > acc + seg[si]){ acc += seg[si]; si++; }
+      const t = (target - acc) / (seg[si] || 1);
+      out.push([corners[si][0] + (corners[si + 1][0] - corners[si][0]) * t,
+                corners[si][1] + (corners[si + 1][1] - corners[si][1]) * t]);
+    }
+    return out;
+  }
+  function rmPoly(arr){ return arr.map(rmPt).join(' '); }
+
+  function rmBuildSvg(){
+    const D = rmData();
+    const loopSts = D.loop.sts, nLoop = loopSts.length;
+    const CX = 640, CY = 560, RX = 300, RY = 230;
+    const loopPts = loopSts.map((st, i) => {
+      const a = (-90 + i * 360 / nLoop) * Math.PI / 180;
+      return [CX + RX * Math.cos(a), CY + RY * Math.sin(a)];
+    });
+    const P = {};
+    P.branch  = rmLerp(loopPts[38], [1000, 1080], D.branch.sts.length);    // 白峰 → 奥峰
+    P.branch2 = rmLerp(loopPts[64], [85, 646], D.branch2.sts.length);       // 紫雲新都 → 深雪
+    P.branch4 = rmLerp(loopPts[17], [1250, 500], D.branch4.sts.length);     // 港見 → 奥港
+    P.branch3 = rmResample([loopPts[81], [loopPts[81][0], 255], [loopPts[81][0] - 22, 168], [loopPts[81][0] - 78, 112], [170, 110]], D.branch3.sts.length); // 天宮 → 峰月
+    P.branch5 = [[1000, 1080], [520, 1190], [85, 646], [80, 380], [170, 110], [1150, 240], [1250, 500]]; // 奥峰,白嶺,深雪,紫嶺,峰月,天嶺,奥港
+    const b6main = rmLerp(loopPts[41], [690, 1091], 14);                    // 波止場口 → 汐見空港第2ターミナル
+    const b6m = rmLerp(b6main[8], [940, 1060], 4);                          // 青葉新都 → 汐見臨海公園 → 潮風橋 → 汐見マリーナ
+    P.branch6 = b6main.concat(b6m.slice(1));
+    const b7s = P.branch3[38];                                              // 遠峰
+    P.branch7 = rmResample([b7s, [200, 170], [225, 260], [235, 340], [228, 420], [205, 500]], 8); // 遠峰 → 最北
+
+    const col = id => RM_BY_ID[id].color;
+    const STROKE = ' paint-order="stroke" stroke="#081120" stroke-width="4" stroke-linejoin="round"';
+    let g = '';
+
+    /* --- 路線の縁取りと色線 --- */
+    g += '<ellipse cx="640" cy="560" rx="300" ry="230" fill="none" stroke="#081120" stroke-width="13"/>';
+    g += '<ellipse cx="640" cy="560" rx="300" ry="230" data-rm-tab="loop" fill="none" stroke="' + col('loop') + '" stroke-width="7" style="cursor:pointer"/>';
+    const polyLine = (arr, id, w) => {
+      const d = rmPoly(arr);
+      return '<polyline points="' + d + '" fill="none" stroke="#081120" stroke-width="' + (w + 5) + '" stroke-linecap="round" stroke-linejoin="round"/>'
+           + '<polyline points="' + d + '" data-rm-tab="' + id + '" fill="none" stroke="' + col(id) + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer"/>';
+    };
+    g += polyLine(P.branch, 'branch', 4.5);
+    g += polyLine(P.branch2, 'branch2', 4.5);
+    g += polyLine(P.branch3, 'branch3', 4);
+    g += polyLine(P.branch4, 'branch4', 5);
+    g += polyLine(P.branch6.slice(0, 14), 'branch6', 4.5);
+    g += polyLine([P.branch6[8], P.branch6[14], P.branch6[15], P.branch6[16]], 'branch6', 4.5);
+    g += polyLine(P.branch7, 'branch7', 4.5);
+    const b5d = 'M 1000,1080 C 975,1185 870,1215 700,1212 C 630,1210 560,1205 520,1190 C 380,1165 160,980 85,646 C 52,520 50,460 80,380 C 55,280 80,180 170,110 C 260,20 520,15 720,22 C 980,30 1130,90 1150,240 L 1250,500';
+    g += '<path d="' + b5d + '" fill="none" stroke="#081120" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>';
+    g += '<path d="' + b5d + '" data-rm-tab="branch5" fill="none" stroke="' + col('branch5') + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer"/>';
+
+    /* --- 駅の点 --- */
+    const dot = (x, y, r, fill, stroke, sw, tab) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r + '" fill="' + fill + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + (sw || 1.5) + '"' : '') + ' data-rm-tab="' + tab + '" style="cursor:pointer"/>';
+    const xdot = (x, y, tab) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="6.5" fill="#081120" stroke="#ffd23f" stroke-width="2.4" data-rm-tab="' + tab + '" style="cursor:pointer"/>' + dot(x, y, 3, '#ffffff', '', 0, tab);
+    const loopConnTab = { 17:'branch4', 38:'branch', 41:'branch6', 64:'branch2', 81:'branch3' };
+    // 環状線の駅（接続駅以外）
+    for (let i = 0; i < nLoop; i++){
+      const st = loopSts[i], p = loopPts[i];
+      if (loopConnTab[i]) continue;
+      if (i === 0) dot(p[0], p[1], 6, '#ffd23f', '#081120', 1.8, 'loop');
+      else if (st.cls === 'M') dot(p[0], p[1], 4.6, '#ffd23f', '#081120', 1.4, 'loop');
+      else if (st.cls === 'X') dot(p[0], p[1], 3.1, '#ff8a80', '', 0, 'loop');
+      else if (st.cls === 'R') dot(p[0], p[1], 2.7, '#ffc27a', '', 0, 'loop');
+      else dot(p[0], p[1], 2.2, '#e2e8f0', '', 0, 'loop');
+    }
+    // 接続駅（環状線側）
+    Object.keys(loopConnTab).forEach(k => { const i = +k; g += xdot(loopPts[i][0], loopPts[i][1], loopConnTab[i]); });
+    // 支線の駅（重複する接続駅は除く）
+    const skipBranchStation = { 'branch:0':1, 'branch:5':1, 'branch2:0':1, 'branch2:14':1, 'branch3:0':1, 'branch3:39':1, 'branch4:0':1, 'branch4:3':1, 'branch6:0':1, 'branch7:0':1, 'branch5:0':1, 'branch5:2':1, 'branch5:4':1, 'branch5:6':1 };
+    const brRadius = { branch:3.4, branch2:2.4, branch3:1.7, branch4:4.2, branch5:4.0, branch6:2.8, branch7:3.6 };
+    for (const id of ['branch','branch2','branch3','branch4','branch5','branch6','branch7']){
+      const sts = D[id].sts, pts = P[id];
+      for (let i = 0; i < sts.length; i++){
+        if (skipBranchStation[id + ':' + i]) continue;
+        g += dot(pts[i][0], pts[i][1], brRadius[id], '#f8fafc', '#081120', 1.0, id);
+      }
+    }
+    // 接続駅（支線側・1回だけ描く）
+    g += xdot(P.branch3[38][0], P.branch3[38][1], 'branch7');          // 遠峰
+    g += xdot(P.branch6[8][0], P.branch6[8][1], 'branch6');           // 青葉新都
+    g += xdot(P.branch5[0][0], P.branch5[0][1], 'branch');            // 奥峰
+    g += xdot(P.branch5[2][0], P.branch5[2][1], 'branch2');           // 深雪
+    g += xdot(P.branch5[4][0], P.branch5[4][1], 'branch3');           // 峰月
+    g += xdot(P.branch5[6][0], P.branch5[6][1], 'branch4');           // 奥港
+
+    /* --- 文字ラベル --- */
+    const labels = [];
+    const addL = (x, y, txt, o) => { labels.push(Object.assign({ x, y, txt, anchor:'start', size:12.5, fill:'#f1f5f9', weight:700, rotate:null, tab:null }, o || {})); };
+    // 環状線の主要駅・接続駅
+    [0, 4, 13, 17, 21, 30, 38, 41, 47, 55, 64, 72, 81].forEach(i => {
+      const st = loopSts[i], p = loopPts[i], ang = (-90 + i * 360 / nLoop) * Math.PI / 180;
+      let ox = Math.cos(ang) * 17, oy = Math.sin(ang) * 17;
+      if (i === 0){ ox = 0; oy = -20; }
+      else if (i === 17){ ox = 0; oy = -16; }
+      else if (i === 38){ ox = -15; oy = 0; }
+      else if (i === 41){ ox = -15; oy = 9; }
+      else if (i === 64){ ox = 0; oy = -18; }
+      else if (i === 81){ ox = 16; oy = 4; }
+      const anchor = ox > 3 ? 'start' : (ox < -3 ? 'end' : 'middle');
+      addL(p[0] + ox, p[1] + oy, st.name + (i === 55 ? '（新幹線）' : ''), { anchor, size: i === 0 ? 15 : 12.5, fill: st.cls === 'M' ? '#ffe08a' : '#f1f5f9', weight: 800, tab: 'loop' });
+    });
+    // 白峰支線
+    ['山吹','渓谷口','滝見','杜の里'].forEach((n, k) => { const p = P.branch[k + 1]; addL(p[0] + 11, p[1] + 4, n, { tab:'branch' }); });
+    addL(P.branch[5][0] + 12, P.branch[5][1] + 4, '奥峰', { weight:800, tab:'branch' });
+    addL(590, 858, '白峰支線（6駅）', { anchor:'end', fill:col('branch'), weight:800, tab:'branch' });
+    // 紫雲地下線
+    addL(P.branch2[14][0] - 12, P.branch2[14][1] + 5, '深雪', { anchor:'end', weight:800, tab:'branch2' });
+    addL(278, 622, '紫雲地下線（15駅）', { anchor:'end', fill:col('branch2'), weight:800, tab:'branch2' });
+    // 天宮高架線
+    addL(164, 98, '峰月', { anchor:'end', weight:800, tab:'branch3' });
+    addL(P.branch3[38][0] + 10, P.branch3[38][1] + 19, '遠峰', { weight:800, tab:'branch3' });
+    addL(335, 96, '天宮高架線（40駅）', { anchor:'middle', fill:col('branch3'), weight:800, tab:'branch3' });
+    // 港見支線
+    addL(P.branch4[1][0], P.branch4[1][1] - 11, '軍港', { anchor:'middle', tab:'branch4' });
+    addL(P.branch4[2][0], P.branch4[2][1] - 11, '港前', { anchor:'middle', tab:'branch4' });
+    addL(P.branch4[3][0] + 11, P.branch4[3][1] + 5, '奥港', { tab:'branch4' });
+    addL(1085, 466, '港見支線', { anchor:'middle', fill:col('branch4'), weight:800, tab:'branch4' });
+    // 四嶺連絡高速線
+    addL(P.branch5[1][0] - 12, P.branch5[1][1] + 20, '白嶺', { anchor:'end', tab:'branch5' });
+    addL(P.branch5[3][0] + 12, P.branch5[3][1] + 5, '紫嶺', { tab:'branch5' });
+    addL(P.branch5[5][0] - 12, P.branch5[5][1] + 5, '天嶺', { anchor:'end', tab:'branch5' });
+    addL(700, 54, '四嶺連絡高速線（7駅）', { anchor:'middle', fill:col('branch5'), weight:800, tab:'branch5' });
+    // 空港支線
+    const b6names = D.branch6.sts.map(s => s.name);
+    [1,2,3,4,5,6,7].forEach(i => { addL(P.branch6[i][0] - 10, P.branch6[i][1] + 4, b6names[i], { anchor:'end', size:11.5, tab:'branch6' }); });
+    addL(P.branch6[8][0] - 10, P.branch6[8][1] + 4, b6names[8], { anchor:'end', size:12, weight:800, tab:'branch6' });
+    [9,10,11,12,13].forEach(i => { addL(P.branch6[i][0] - 10, P.branch6[i][1] + 4, b6names[i], { anchor:'end', size:11.5, tab:'branch6' }); });
+    addL(P.branch6[14][0] + 10, P.branch6[14][1] - 9, b6names[14], { size:11.5, tab:'branch6' });
+    addL(P.branch6[15][0] + 8, P.branch6[15][1] - 11, b6names[15], { size:11.5, tab:'branch6' });
+    addL(P.branch6[16][0] - 14, P.branch6[16][1] + 22, b6names[16], { anchor:'end', size:11.5, weight:800, tab:'branch6' });
+    addL(690, 1130, '空港支線（14駅）', { anchor:'middle', fill:col('branch6'), weight:800, tab:'branch6' });
+    addL(838, 1108, '臨海支線（3駅）', { anchor:'middle', fill:col('branch6'), weight:800, tab:'branch6' });
+    // 白樺ローカル線
+    ['白樺台','雪野','牧場前','霧氷','流氷浜','星霜','最北'].forEach((n, k) => {
+      const p = P.branch7[k + 1];
+      addL(p[0] - 10, p[1] + 4, n, { anchor:'end', tab:'branch7', weight: k === 6 ? 800 : 700 });
+    });
+    addL(258, 236, '白樺ローカル線（8駅・乗客専用）', { fill:col('branch7'), weight:800, rotate: 90, tab:'branch7' });
+
+    labels.forEach(L => {
+      g += '<text x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" text-anchor="' + L.anchor + '" font-size="' + L.size + '" font-weight="' + L.weight + '" fill="' + L.fill + '"' + STROKE + (L.tab ? ' data-rm-tab="' + L.tab + '" style="cursor:pointer"' : '') + (L.rotate ? ' transform="rotate(' + L.rotate + ' ' + L.x.toFixed(1) + ' ' + L.y.toFixed(1) + ')"' : '') + '>' + escapeHtml(L.txt) + '</text>';
+    });
+
+    /* --- 環状線の中央タイトル --- */
+    g += '<text x="640" y="548" text-anchor="middle" font-size="28" font-weight="800" fill="#dcfce7">汐見環状線</text>';
+    g += '<text x="640" y="576" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・方向別三複線</text>';
+    g += '<text x="640" y="600" text-anchor="middle" font-size="12.5" fill="#8aa0b8">各駅停車／快速／快速特急／特急</text>';
+
+    /* --- 凡例 --- */
+    g += '<rect x="1032" y="730" width="252" height="182" rx="12" fill="rgba(8,17,32,0.88)" stroke="#1e293b"/>';
+    g += '<text x="1048" y="756" font-size="13.5" font-weight="800" fill="#e2e8f0">凡例</text>';
+    g += '<circle cx="1058" cy="780" r="4.5" fill="#f8fafc"/><text x="1074" y="785" font-size="12" fill="#cbd5e1">駅（全駅）</text>';
+    g += '<circle cx="1058" cy="804" r="5.5" fill="#081120" stroke="#ffd23f" stroke-width="2.2"/><circle cx="1058" cy="804" r="2.5" fill="#fff"/><text x="1074" y="809" font-size="12" fill="#cbd5e1">接続駅・乗換駅</text>';
+    g += '<circle cx="1058" cy="828" r="4.5" fill="#ffd23f"/><text x="1074" y="833" font-size="12" fill="#cbd5e1">主要駅（環状線）</text>';
+    g += '<line x1="1048" y1="850" x2="1068" y2="850" stroke="' + col('loop') + '" stroke-width="4" stroke-linecap="round"/><text x="1074" y="854" font-size="12" fill="#cbd5e1">路線の色は下の路線一覧</text>';
+    g += '<text x="1048" y="884" font-size="11.5" fill="#7dd3fc">👆 路線や駅をタップすると駅一覧へ</text>';
+    g += '<text x="1048" y="902" font-size="11.5" fill="#94a3b8">🔍 「＋」「−」で拡大・縮小できます</text>';
+
+    return '<svg id="rmSvg" viewBox="0 0 1320 1240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="汐見環状線 全8路線 路線図" font-family=\'' + FONT + '\'>' + g + '</svg>';
+  }
+
+  function rmAllHtml(){
+    const D = rmData();
+    const svg = rmBuildSvg();
+    const z = Math.round(rmZoom * 100);
+    let h = '';
+    h += '<div class="rm-topbar"><div class="rm-map-hint">🗺️ 全8路線の路線図です。スクロールで全体を見られます／路線や駅をタップすると駅一覧に切り替わります</div>'
+       + '<div class="rm-zoomctl"><button type="button" id="rmZoomOut" title="縮小">−</button><span id="rmZoomVal">' + z + '%</span><button type="button" id="rmZoomIn" title="拡大">＋</button><button type="button" id="rmZoomReset">全体</button></div></div>';
+    h += '<div class="rm-scroll" id="rmScroll"><div class="rm-svgwrap" id="rmSvgWrap" style="width:' + z + '%">' + svg + '</div></div>';
+    h += '<div class="rm-legend-row">' + RM_LINES.map(l => '<button type="button" class="rm-chip" data-rm-tab="' + l.id + '"><i style="background:' + l.color + '"></i>' + l.name + '（' + D[l.id].sts.length + '）</button>').join('') + '</div>';
+    h += '<div class="rm-cards">';
+    RM_LINES.forEach(l => {
+      const sts = D[l.id].sts;
+      h += '<div class="rm-card" style="border-left-color:' + l.color + '">'
+        + '<div class="rm-card-head"><span class="rm-dot" style="background:' + l.color + '"></span><b>' + l.name + '</b><span class="rm-count">全' + sts.length + '駅</span></div>'
+        + '<div class="rm-card-route">' + l.route + '</div>'
+        + '<div class="rm-card-svc">' + l.services + ' ／ ' + l.note + '</div>'
+        + '<div class="rm-card-conn">' + RM_CONN[l.id] + '</div>'
+        + '<button type="button" class="rm-card-btn" data-rm-tab="' + l.id + '">駅一覧を見る ›</button>'
+        + '</div>';
+    });
+    h += '</div>';
+    return h;
+  }
+
+  function rmLineHtml(id, ctx){
+    const D = rmData(), L = RM_BY_ID[id], sts = D[id].sts, cfg = D[id].cfg;
+    const curIdx = (ctx && ctx.lineId === id) ? ctx.curIdx : -1;
+    const nxtIdx = (ctx && ctx.lineId === id) ? ctx.nextIdx : -1;
+    let h = '';
+    h += '<div class="rm-linehead" style="border-left-color:' + L.color + '">'
+      + '<div class="rm-lh-top"><span class="rm-dot" style="background:' + L.color + '"></span><b style="font-size:16px;">' + L.name + '</b><span class="rm-count">全' + sts.length + '駅</span></div>'
+      + '<div class="rm-lh-route">' + L.route + '</div>'
+      + '<div class="rm-lh-svc">' + L.services + ' ／ ' + L.note + '</div>'
+      + '<div class="rm-lh-conn">' + RM_CONN[id] + '</div>'
+      + (id === 'branch6' ? '<div class="rm-lh-note">※空港快速（8両）は青葉新都で増解結します（前4両＝汐見空港第2ターミナル行き／後ろ4両＝汐見マリーナ行き）。臨海支線は4両で運転します。</div>' : '')
+      + (id === 'branch7' ? '<div class="rm-lh-note">※白樺ローカル線は乗客モード専用です（運転はできません）。</div>' : '')
+      + '</div>';
+    const connMap = RM_ST_CONN[id] || {};
+    h += '<div class="rm-stlist">';
+    sts.forEach((st, idx) => {
+      if (id === 'branch6' && idx === 14) h += '<div class="rm-subhead">🚢 臨海支線（青葉新都から分岐・4両の空港快速）</div>';
+      const isCur = st.i === curIdx, isNxt = !isCur && st.i === nxtIdx;
+      const cls = 'crm-st' + (isCur ? ' cur' : '') + (isNxt ? ' next' : '');
+      let tag = '';
+      if (isCur) tag = '<span class="crm-badge" style="background:#0284c7;color:#fff;">▶ 停車中</span>';
+      else if (isNxt) tag = '<span class="crm-badge" style="background:#d97706;color:#fff;">次駅</span>';
+      const major = (id === 'loop' && st.cls === 'M');
+      const conn = connMap[st.i];
+      h += '<div class="' + cls + '" data-rm-st="' + st.i + '"' + (major ? ' style="border-left-color:#fbbf24;"' : '') + '>'
+        + '<span class="rm-num">' + (idx + 1) + '</span>'
+        + '<div class="rm-st-main"><div class="rm-st-name' + (major ? ' major' : '') + '">' + escapeHtml(st.name) + (id === 'loop' && st.i === cfg.shin ? ' <span class="rm-shin">新幹線乗換</span>' : '') + ' ' + tag + '</div>'
+        + '<div class="rm-st-yomi">' + escapeHtml(st.yomi || '') + '</div>'
+        + (conn ? '<div class="rm-st-conn">接続：' + escapeHtml(conn) + '</div>' : '')
+        + '</div>'
+        + '<div class="rm-badges">' + rmBadgesFor(id, st) + '</div>'
+        + '</div>';
+    });
+    h += '</div>';
+    return h;
+  }
+
+  function rmRender(){
+    const modal = document.getElementById('cabRouteMapModal');
+    const body = document.getElementById('crmBody');
+    const tabs = document.getElementById('crmTabs');
+    const sub = document.getElementById('crmSub');
+    const box = modal && modal.querySelector('.crm-box');
+    if (!modal || !body || !tabs) return;
+    const D = rmData();
+    if (!RM_BY_ID[rmCurTab]) rmCurTab = 'all';
+    if (box) box.classList.toggle('rm-wide', rmCurTab === 'all');
+    let th = '<button type="button" class="crm-tab' + (rmCurTab === 'all' ? ' on' : '') + '" data-rm-tab="all">🗺️ 全体路線図</button>';
+    RM_LINES.forEach(l => {
+      th += '<button type="button" class="crm-tab' + (rmCurTab === l.id ? ' on' : '') + '" data-rm-tab="' + l.id + '"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + l.color + ';margin-right:4px;vertical-align:middle;"></i>' + l.name + '（' + D[l.id].sts.length + '）</button>';
+    });
+    tabs.innerHTML = th;
+    if (sub) sub.textContent = rmCurTab === 'all' ? '全8路線・全駅' : (RM_BY_ID[rmCurTab].name + '（全' + D[rmCurTab].sts.length + '駅）');
+    body.innerHTML = rmCurTab === 'all' ? rmAllHtml() : rmLineHtml(rmCurTab, rmCtx);
+    body.scrollTop = 0;
+    try {
+      const at = tabs.querySelector('.crm-tab.on');
+      if (at){
+        if (at.offsetLeft < tabs.scrollLeft) tabs.scrollLeft = Math.max(0, at.offsetLeft - 8);
+        else if (at.offsetLeft + at.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = at.offsetLeft + at.offsetWidth - tabs.clientWidth + 8;
+      }
+    } catch(e){}
+    if (rmCurTab === 'all'){
+      const wrap = document.getElementById('rmSvgWrap');
+      const zv = document.getElementById('rmZoomVal');
+      const apply = () => { if (wrap) wrap.style.width = Math.round(rmZoom * 100) + '%'; if (zv) zv.textContent = Math.round(rmZoom * 100) + '%'; };
+      const zi = document.getElementById('rmZoomIn'), zo = document.getElementById('rmZoomOut'), zr = document.getElementById('rmZoomReset');
+      if (zi) zi.onclick = () => { rmZoom = Math.min(3.5, Math.round((rmZoom + 0.35) * 100) / 100); apply(); };
+      if (zo) zo.onclick = () => { rmZoom = Math.max(1, Math.round((rmZoom - 0.35) * 100) / 100); apply(); };
+      if (zr) zr.onclick = () => { rmZoom = 1; apply(); };
+    }
+    if (rmCurTab !== 'all' && rmCtx && rmCtx.lineId === rmCurTab && (rmCtx.curIdx >= 0 || rmCtx.nextIdx >= 0)){
+      setTimeout(() => { try { const target = body.querySelector('.crm-st.cur') || body.querySelector('.crm-st.next'); if (target) target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(e){} }, 60);
+    }
+  }
+
+  function rmNormalizeTab(tab, ctx){
+    if (tab === 'line') tab = (ctx && ctx.lineId && RM_BY_ID[ctx.lineId]) ? ctx.lineId : 'all';
+    if (tab && RM_BY_ID[tab]) return tab;
+    return 'all';
+  }
+
+  function openRouteMapModal(tab, ctx){
+    const modal = document.getElementById('cabRouteMapModal');
+    if (!modal) return;
+    rmCurTab = rmNormalizeTab(tab, ctx);
+    rmCtx = ctx || null;
+    rmRender();
+    modal.classList.remove('hide');
+  }
+
+  function rmBindOnce(){
+    const modal = document.getElementById('cabRouteMapModal');
+    if (!modal || modal.__rmBound) return;
+    modal.__rmBound = true;
+    modal.addEventListener('click', function(e){
+      const t = e.target;
+      if (t === modal){ modal.classList.add('hide'); return; }
+      if (t && t.closest && t.closest('#btnCabRouteMapClose')){ modal.classList.add('hide'); return; }
+      const tabEl = t && t.closest ? t.closest('[data-rm-tab]') : null;
+      if (tabEl){
+        const nt = tabEl.getAttribute('data-rm-tab');
+        if (nt && (nt === 'all' || RM_BY_ID[nt])){ rmCurTab = nt; rmCtx = null; rmRender(); }
+      }
+    });
+    const rz = document.getElementById('btnResetZoomInMap');
+    if (rz) rz.onclick = function(){ try { if (typeof window.resetZoomScale === 'function') window.resetZoomScale(); if (typeof hToast === 'function') hToast('画面倍率をリセットしました', 'ok'); } catch(e){} };
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && modal && !modal.classList.contains('hide')) modal.classList.add('hide'); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rmBindOnce); else rmBindOnce();
+  window.openRouteMapModal = openRouteMapModal;
+  window.__routeMapState = function(){ const m = document.getElementById('cabRouteMapModal'); return { open: !!m && !m.classList.contains('hide'), tab: rmCurTab, zoom: rmZoom }; };
+  window.__RM = { lines: RM_LINES.map(l => ({ id:l.id, name:l.name })) };
+})();
+
 (function home(){
   setTimeout(() => initOnlineClient(), 200);
   const cfg=lineConfig('loop'),sts=layoutStations(cfg);const LN={};for(const id of ['branch','branch2','branch3','branch4','branch5','branch6','branch7']){const c=lineConfig(id);LN[id]={cfg:c,sts:layoutStations(c)};}const bcfg=LN.branch.cfg,bsts=LN.branch.sts;
@@ -17904,6 +18256,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const btnNavDuty = document.getElementById('btnNavDuty');
   if (btnNavDuty) btnNavDuty.onclick = () => {
     showHomeView('viewDutySelect');
+  };
+  const btnNavRouteMap = document.getElementById('btnNavRouteMap');
+  if (btnNavRouteMap) btnNavRouteMap.onclick = () => {
+    try { if (typeof window.openRouteMapModal === 'function') window.openRouteMapModal('all'); } catch(e) { console.warn(e); }
   };
   const btnChangeName = document.getElementById('btnChangeName');
   const btnCardLogin = document.getElementById('btnCardLogin');

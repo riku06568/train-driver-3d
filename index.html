@@ -337,6 +337,62 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 .crm-st.cur{background:rgba(37,99,235,0.28);border-left-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,0.45)}
 .crm-st.next{background:rgba(245,158,11,0.16);border-left-color:#fbbf24}
 .crm-badge{font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;white-space:nowrap}
+/* v20261219c：全路線図（ホーム画面・運転中共通） */
+#cabRouteMapModal .crm-box.rm-wide{width:min(1080px,96vw)}
+.rm-topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.rm-map-hint{font-size:12px;color:#94a3b8;line-height:1.5}
+.rm-zoomctl{display:flex;align-items:center;gap:6px;margin-left:auto}
+.rm-zoomctl button{min-width:34px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+.rm-zoomctl button:hover{background:#334155;border-color:#60a5fa}
+#rmZoomVal{min-width:46px;text-align:center;font-size:12px;font-weight:700;color:#93c5fd}
+.rm-scroll{width:100%;max-height:66vh;overflow:auto;border:1px solid #1e293b;border-radius:12px;background:#081120;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+@media (max-width:600px){.rm-scroll{max-height:56vh}}
+.rm-svgwrap{margin:0 auto;min-width:100%}
+#rmSvg{display:block;width:100%;height:auto}
+.rm-legend-row{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.rm-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid #334155;background:#111d33;color:#dbe7f5;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.rm-chip i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.rm-chip:hover{border-color:#60a5fa;background:#1b2c4a}
+.rm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:10px}
+.rm-card{border:1px solid #22314b;border-left:5px solid #38bdf8;border-radius:12px;background:rgba(15,23,42,0.78);padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+.rm-card-head{display:flex;align-items:center;gap:7px;font-size:14.5px;color:#fff}
+.rm-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+.rm-count{margin-left:auto;font-size:11px;font-weight:700;color:#93c5fd;border:1px solid rgba(56,189,248,0.3);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.rm-card-route{font-size:12.5px;font-weight:800;color:#e2e8f0}
+.rm-card-svc{font-size:11.5px;color:#a8b8cc;line-height:1.5}
+.rm-card-conn{font-size:11px;color:#7dd3fc;line-height:1.5}
+.rm-card-btn{align-self:flex-start;margin-top:2px;padding:5px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(37,99,235,0.25);color:#bfdbfe;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
+.rm-card-btn:hover{background:#2563eb;color:#fff}
+.rm-linehead{border:1px solid #22314b;border-left:5px solid #38bdf8;border-radius:12px;background:rgba(15,23,42,0.78);padding:10px 14px;margin-bottom:10px;display:flex;flex-direction:column;gap:4px}
+.rm-lh-top{display:flex;align-items:center;gap:7px;color:#fff}
+.rm-lh-route{font-size:13px;font-weight:800;color:#e2e8f0}
+.rm-lh-svc{font-size:12px;color:#a8b8cc}
+.rm-lh-conn{font-size:11.5px;color:#7dd3fc;line-height:1.55}
+.rm-lh-note{font-size:11px;color:#fbbf24;line-height:1.5}
+.rm-subhead{margin:10px 0 6px;padding:6px 10px;border-radius:8px;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.35);color:#bae6fd;font-size:12px;font-weight:800}
+.rm-num{color:#64748b;font-weight:700;min-width:26px}
+.rm-st-main{flex:1;min-width:0}
+.rm-st-name{font-weight:800;color:#f1f5f9}
+.rm-st-name.major{color:#ffd23f}
+.rm-st-yomi{font-size:10.5px;color:#7f93aa;margin-top:1px}
+.rm-st-conn{font-size:11px;color:#7dd3fc;margin-top:2px}
+.rm-shin{display:inline-block;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;background:#1d4ed8;color:#fff;vertical-align:middle}
+.rm-badges{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:48%}
+@media (max-width:520px){.rm-badges{max-width:45%}.crm-st{font-size:12.5px}}
+.crm-head,.crm-tabs{flex:0 0 auto}
+.crm-body{min-height:0}
+.crm-head{gap:8px}
+.crm-head>div:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#btnResetZoomInMap{white-space:nowrap;flex:0 0 auto}
+@media (max-width:560px){
+  #cabRouteMapModal{padding:8px}
+  .crm-head{padding:10px 12px}
+  .crm-head>div:first-child{font-size:13px!important}
+  #crmSub{display:none}
+  #btnResetZoomInMap{font-size:10.5px;padding:4px 8px;border-radius:7px}
+  .crm-tabs{padding:8px 10px}
+  .crm-tab{font-size:11.5px;padding:5px 10px}
+}
 .dt-modal{position:fixed;inset:0;z-index:95;background:rgba(4,9,18,0.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:12px}
 .dt-modal.hide{display:none!important}
 .dt-card{width:min(460px,96vw);max-height:90vh;overflow-y:auto;background:#0b1322;border:1px solid rgba(56,189,248,0.35);border-radius:18px;padding:16px;color:#e6eef8;box-shadow:0 20px 50px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:12px}
@@ -812,7 +868,7 @@ body.disp-monitor #xmasBadge{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.10)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.15)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -846,6 +902,13 @@ body.disp-monitor #xmasBadge{display:none!important}
             <span class="m-desc">全85駅・他プレイヤーとリアルタイムで常時同時走行</span>
           </div>
         </button>
+        <button id="btnNavRouteMap" class="menu-btn" style="border-color:rgba(45,212,191,0.55);background:linear-gradient(135deg, rgba(20,184,166,0.16), rgba(56,189,248,0.14));">
+          <span class="m-icon">🗺️</span>
+          <div class="m-info">
+            <span class="m-title">路線図（全8路線）</span>
+            <span class="m-desc">汐見環状線・全支線・空港支線＆臨海支線の接続関係と全駅</span>
+          </div>
+        </button>
         <button id="btnNavSettings" class="menu-btn">
           <span class="m-icon">⚙️</span>
           <div class="m-info">
@@ -871,7 +934,7 @@ body.disp-monitor #xmasBadge{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.10 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.15 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1118,7 +1181,7 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.10)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.15)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1222,6 +1285,16 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.15</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.15 (2026.12.19)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🗺️ ホーム画面に「路線図」を追加</strong>：タイトル画面のメニューに「🗺️ 路線図（全8路線）」ボタンを追加しました。タップすると全体路線図が開き、汐見環状線と全7支線（白峰・紫雲地下・天宮高架・港見・四嶺連絡高速・空港支線＆臨海支線・白樺ローカル線）の接続関係・駅・主な種別をまとめて確認できます。</li>
+            <li><strong>🔍 拡大・全体表示と路線ごとの駅一覧</strong>：全体路線図は「＋／−／全体」ボタンで拡大・縮小でき、路線や駅をタップするとその路線の全駅一覧（各駅の停車種別・接続路線つき）に切り替わります。運転中の「🗺️ 路線図」からも同じ全体路線図を開けます（乗務中の路線は停車中・次駅の表示つき）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.14</span>
@@ -3455,7 +3528,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261219b', function() {});
+      loadScript('assets/js/game.js?v=20261219c', function() {});
     });
   });
 })();
