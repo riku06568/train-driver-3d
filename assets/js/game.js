@@ -2398,13 +2398,14 @@ function openDMMediaModal(src, name) {
   const dl = document.getElementById('dmMediaDl');
   if (!modal || !img) return;
   img.src = src;
+  modal.style.zIndex = '130';
   img.style.width = ''; img.style.height = ''; /* DMの写真は従来どおり（原寸に合わせて表示） */
   if (dl) { dl.href = src; dl.setAttribute('download', name || ('shiomi_photo_' + Date.now() + '.jpg')); }
   modal.classList.remove('hide');
 }
 function closeDMMediaModal() {
   const m = document.getElementById('dmMediaModal');
-  if (m) m.classList.add('hide');
+  if (m) { m.classList.add('hide'); m.style.zIndex = ''; }
   const i = document.getElementById('dmMediaImg');
   if (i) { i.style.width = ''; i.style.height = ''; i.style.maxWidth = ''; i.style.maxHeight = ''; i.style.objectFit = ''; }
 }
@@ -2420,6 +2421,7 @@ function openAvatarZoom(src, name) {
   const dl = document.getElementById('dmMediaDl');
   if (!modal || !img) return false;
   img.src = src;
+  modal.style.zIndex = '130'; /* v20261219g：プロフィールカード（125）より手前に出す */
   /* アイコンは128px程度と小さいので、画面いっぱいに近い大きさまで拡大して見せる */
   img.style.width = 'min(72vw, 560px)';
   img.style.height = 'auto';
