@@ -323,7 +323,11 @@ function subwayAlignEnds(cfg){
   try{
     const sts=layoutStations(cfg),s0=sts[0].s,sN=sts[sts.length-1].s;
     const y0=loopStationY(cfg.ja).y;
-    cfg.yAnchors=[[Math.max(200,s0-600),y0],[s0+240,y0],[s0+1700,-16],[sN-1700,-16],[sN+400,-16]];
+    /* v20261219m：これまでは起点駅の先1700mへ一直線に潜る坂が1駅目のホーム（紫雲台・天宮西）に重なり、
+       ホームが2.6%の勾配の途中にあって停止位置で止まりにくかった。1駅目を平らなホームにし、
+       その手前と先で段階的に地下16mまで下げる（どの駅のホームも水平）。 */
+    const s1=sts[1].s,s2=sts[2].s,yMid=-8;
+    cfg.yAnchors=[[Math.max(200,s0-600),y0],[s0+60,y0],[s1-220,yMid],[s1+90,yMid],[Math.max(s1+300,s2-220),-16],[sN+400,-16]];
     cfg.sections=[];
   }catch(e){}
   return cfg;}
@@ -13824,8 +13828,10 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
     if(d>-2&&d<450){
       const reqD=(v*v)/(2*0.65);
       if((d<=reqD+3.0||(d<=0.5&&v>0.1))&&!(G.mnotch>0&&d<0)){
-        if(d<=0.25&&v<0.35&&G.mnotch<=0){G.v=0;G.mnotch=-4;G.notch=-4;if(LINE_ID==='branch6')G.s=stopS(G.nv);updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車）','ok');}return;}
-        const areq=v*v/(2*Math.max(d-0.05,0.05))+9.8*trkSlope()*G.dir;
+        if(d<=0.35&&v<0.45&&G.mnotch<=0){if(Math.abs(d)<=1.6)G.s=stopS(G.nv);G.v=0;G.mnotch=-4;G.notch=-4;updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車）','ok');}return;}
+        /* v20261219m：勾配の補正とブレーキの立ち上がり分を見込む（下り勾配でも停止位置で止まる） */
+        const lagD2=Math.max(d-v*0.35,0.4);
+        const areq=v*v/(2*lagD2)-9.8*trkSlope()*G.dir;
         const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
         if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._tascToast){G._tascToast=true;toast('🛑 オーバーラン防止ブレーキ作動中（停止位置で自動停車）','warn');}}
       }else{G._tascToast=false;}
@@ -14294,14 +14300,14 @@ function b6PlayDoorClose(){
 function stPartJa(st){
   if(!st)return '';
   if(!BRANCH)return 'assets/audio/ann/parts/st_ja_'+st.i+'.mp3?v=20261219a';
-  const p=LINE_ID==='branch2'?'b2':LINE_ID==='branch3'?'b3':LINE_ID==='branch4'?'b4':LINE_ID==='branch5'?'b5':LINE_ID==='branch6'?'b6':LINE_ID==='branch7'?'b7':'b1';
-  return 'assets/audio/ann/parts/st_'+p+'_ja_'+st.i+'.mp3?v=20261219a';
+  const p=LINE_ID==='branch2'?'b2':LINE_ID==='branch3'?'b3':LINE_ID==='branch4'?'b4':LINE_ID==='branch5'?'b5':LINE_ID==='branch6'?'b6':LINE_ID==='branch7'?'b7':LINE_ID==='branch8'?'b8':LINE_ID==='branch9'?'b9':'b1';
+  return 'assets/audio/ann/parts/st_'+p+'_ja_'+st.i+'.mp3?v=20261219m';
 }
 function stPartEn(st){
   if(!st)return '';
   if(!BRANCH)return 'assets/audio/ann/parts/st_en_'+st.i+'.mp3?v=20261219j';
-  const p=LINE_ID==='branch2'?'b2':LINE_ID==='branch3'?'b3':LINE_ID==='branch4'?'b4':LINE_ID==='branch5'?'b5':LINE_ID==='branch6'?'b6':LINE_ID==='branch7'?'b7':'b1';
-  return 'assets/audio/ann/parts/st_'+p+'_en_'+st.i+'.mp3?v=20261219j';
+  const p=LINE_ID==='branch2'?'b2':LINE_ID==='branch3'?'b3':LINE_ID==='branch4'?'b4':LINE_ID==='branch5'?'b5':LINE_ID==='branch6'?'b6':LINE_ID==='branch7'?'b7':LINE_ID==='branch8'?'b8':LINE_ID==='branch9'?'b9':'b1';
+  return 'assets/audio/ann/parts/st_'+p+'_en_'+st.i+'.mp3?v=20261219m';
 }
 function getAheadMajorStations(curIdx, dir, kind, count){
   const res=[];
@@ -14544,6 +14550,40 @@ function buildAnnouncementData(st, mode){
     }
     const parts=[CH_SHORT,K('next_pre'),sko,K('desu'),E('next_pre'),sen,Z('next_pre'),szh,J('next_pre'),sja,J('desu')];
     return finish(parts,'次は、'+nm+'です。（ハングル語・英語・中国語・日本語）',{isLtd:false,chimeType:'branch2pt'});
+  }
+
+  if(BRANCH && (LINE_ID==='branch8'||LINE_ID==='branch9')){
+    /* v20261219m：翠雲線・天峰線の車内放送。以前は下の「支線共通」の処理に落ちて、白峰支線（奥峰行き）の
+       録音が鳴り、路線名も行先も違う案内になっていた。新地下鉄は専用の録音（駅名 st_b8_/st_b9_・
+       始発案内 sub_b8_/sub_b9_）で組み立てる。 */
+    const sp=(LINE_ID==='branch8')?'b8':'b9';
+    const dch=dir>0?'u':'d';
+    const termIdx2=dir>0?NST-1:0;
+    const termSt2=STATIONS[termIdx2];
+    const atTerm=!!(st&&st.i===termIdx2);
+    const sideJa=sideIsLeft?'左':'右';
+    const nm=st?st.name:'';
+    const S=n=>'assets/audio/ann/parts/'+n;
+    const exJa=S(sideIsLeft?'ja_deguchi_l.mp3':'ja_deguchi_r.mp3');
+    const exEn=S(sideIsLeft?'en_exit_l.mp3':'en_exit_r.mp3');
+    if(mode==='firstStop'){
+      return finish([S('sub_'+sp+'_'+dch+'_p1_ja.mp3'),S('sub_'+sp+'_'+dch+'_p1_en.mp3')],
+        '本日も'+LINENAME+'をご利用いただきありがとうございます。この電車は各駅停車、'+termSt2.name+'行きです。終点まで各駅に止まります。お待たせ致しました。まもなく発車します。（英語放送）',
+        {isLtd:false,chimeType:'branch2pt'});
+    }
+    if(isSoon&&atTerm){
+      return finish([S('sub_'+sp+'_'+dch+'_p5_ja.mp3'),exJa,S('brs_nearest_ja.mp3'),
+                     S('sub_'+sp+'_'+dch+'_p5_en.mp3'),exEn,S('brs_nearest_en.mp3')],
+        '本日も'+LINENAME+'をご利用ありがとうございました。まもなく、'+nm+'、終点です。お出口は'+sideJa+'側です。お近くのドアよりお降りください。（英語放送）',
+        {isLtd:false,chimeType:'branch2pt'});
+    }
+    if(isSoon){
+      return finish([S('ja_mamonaku.mp3'),stPartJa(st),S('ja_desu.mp3'),exJa,
+                     S('en_arr.mp3'),stPartEn(st),exEn],
+        'まもなく、'+nm+'です。お出口は'+sideJa+'側です。（英語放送）',{isLtd:false,chimeType:'branch2pt'});
+    }
+    return finish([S('ja_tsugiwa.mp3'),stPartJa(st),S('ja_desu.mp3'),S('en_next.mp3'),stPartEn(st)],
+      '次は、'+nm+'です。（英語放送）',{isLtd:false,chimeType:'branch2pt'});
   }
 
   if(BRANCH && LINE_ID==='branch7'){
@@ -14943,8 +14983,21 @@ function atoControl(){
     }
   }
   const tgt=Math.min(d,sd);const vs=Math.sqrt(2*0.7*Math.max(tgt-0.1,0));let n;
-  if(tgt<0.25&&v<0.35){n=-8;if(v===0&&d<0.3){if(LINE_ID==='branch6')G.s=stopS(G.nv);G.ato=false;const e=stopDist(G.nv);toast(stOf(G.nv).name+' 停止位置'+(BRANCH&&Math.abs(e)>0.2?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）':''),'ok');}}
-  else if(vs<v+0.8&&tgt<Math.max(500,v*v/1.2+120)&&tgt>-20){const areq=v*v/(2*Math.max(tgt-0.05,0.05))+9.8*trkSlope()*G.dir;n=-clamp(Math.round(areq/(1.15/8)+0.3),1,8);}
+  /* v20261219m：勾配の補正（下り勾配は強く・上り勾配は弱く）とブレーキの立ち上がり（約0.35秒）を見込んで、
+     傾斜のある駅でも停止位置で止まるようにした。停止位置の±1.6m以内なら停止位置に合わせて停める。 */
+  const grd=9.8*trkSlope()*G.dir;
+  if(tgt<0.9&&v<0.7){
+    n=-8;
+    if(G.atoCreep&&v<0.45)n=3;                    /* 手前で止まったときの微速じり寄せ */
+    if(v<0.06){
+      const e=stopDist(G.nv);
+      if(Math.abs(e)<=1.6){G.s=stopS(G.nv);G.v=0;G.ato=false;G.atoCreep=false;
+        toast(stOf(G.nv).name+' 停止位置'+(BRANCH&&Math.abs(e)>0.2?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m 調整）':''),'ok');}
+      else if(e>1.6&&e<30){G.atoCreep=true;n=3;}
+      else{G.ato=false;G.atoCreep=false;toast(stOf(G.nv).name+' 停止位置（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）','warn');}
+    }
+  }
+  else if(vs<v+0.8&&tgt<Math.max(500,v*v/1.2+120)&&tgt>-20){const lagD=Math.max(tgt-v*0.35,0.4);const areq=v*v/(2*lagD)-grd;n=-clamp(Math.round(areq/(1.15/8)+0.3),1,8);}
   else if(v>vt+0.8)n=-2;
   else if(v>vt+0.2 && G.notch<0)n=G.notch;
   else if(v<Math.min(vt,vs)-1.5)n=Math.min(vt,vs)-v>4?5:3;
@@ -14967,7 +15020,7 @@ function updArrivalAuto(){
   if(G.arrAutoFor===G.nv)return;                       /* 同じ駅では一度だけ（停車後に再起動しない） */
   G.arrAutoFor=G.nv;
   G.manualOverride=false;
-  G.atoErr=BRANCH?(Math.random()<0.5?-1:1)*rand(0.3,1.3):0; /* 支線のATOは少しだけ精度が悪い */
+  G.atoErr=BRANCH?(Math.random()<0.5?-1:1)*rand(0.15,0.6):0; /* 支線のATOは少しだけ精度が悪い（v20261219m：停止位置の調整幅内に） */
   G.ato=true;
   if(d<=200)toast('駅200m手前：到着自動運転 ON → '+stOf(G.nv).name,'ok','駅200メートル手前。到着自動運転、開始します。');
   else toast('速度が高いため早めに：到着自動運転 ON → '+stOf(G.nv).name,'ok','速度が高いため、止まれる位置から到着自動運転を開始します。');
@@ -15165,7 +15218,8 @@ function depotSafety(){
   if(d>-2&&d<600&&v>1.0){
     const reqD=(v*v)/(2*0.55)+6;
     if(d<reqD){
-      const areq=v*v/(2*Math.max(d-0.4,0.4))+9.8*trkSlope()*G.dir;
+      const lagD3=Math.max(d-0.4-v*0.35,0.4);
+      const areq=v*v/(2*lagD3)-9.8*trkSlope()*G.dir;
       const bn=-clamp(Math.round(areq/(1.15/8)+0.4),2,8);
       if(G.mnotch>bn){G.mnotch=bn;G.notch=bn;if(!G._depBrakeWarn){G._depBrakeWarn=true;toast('停止位置：自動ブレーキ作動中','warn');}}
     }else G._depBrakeWarn=false;
@@ -15416,7 +15470,7 @@ function drawMap(){ /* 停車駅一覧（路線図なし） */
     x.fillStyle=st.big?'#ffd23f':'#fff';fitText(x,st.name,22,y,196,22,'700');
     const tl=transferLines(st).map(l=>l[0]);if(tl.length){x.fillStyle='#8fd6ff';fitText(x,tl.join('・'),228,y,152,15,'500');}
     x.fillStyle='#fff';x.font='500 20px '+FONT;x.textAlign='left';const pl=G.plan[v];x.fillText(k===0&&G.atStation!==null?'停車中':pl?hms(pl.arr):'—',392,y);}
-  x.font='500 14px '+FONT;x.fillStyle='#e8731e';x.textAlign='left';x.fillText(BRANCH?(LINE_ID==='branch6'?(KIND[G.key]==='rapid'?'空港快速（波止場口・見浜空港・青葉新都・汐見空港第1・第2ターミナル停車）':'空港支線（各駅停車）'):'白峰支線（各駅停車）'):ROUTES[G.route].short+'　黄色＝主要駅',16,376);
+  x.font='500 14px '+FONT;x.fillStyle='#e8731e';x.textAlign='left';x.fillText(BRANCH?(LINE_ID==='branch6'?(KIND[G.key]==='rapid'?'空港快速（波止場口・見浜空港・青葉新都・汐見空港第1・第2ターミナル停車）':'空港支線（各駅停車）'):LINENAME+'（各駅停車）'):ROUTES[G.route].short+'　黄色＝主要駅',16,376);
   CANV.M.tex.needsUpdate=true;
 }
 const MONBTN={x:256,y:684,w:512,h:84}; // 1024×768 のオーバーレイ上。以前（512×384で幅いっぱい）と同じ実寸
@@ -18539,6 +18593,9 @@ window.__T={
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;
+/* v20261219m：検証用：フレームと同じ順で物理・自動運転を早送りする（挙動は変えない） */
+window.__T.simStep=(n,dt)=>{n=n|0;dt=dt||0.02;for(let i=0;i<n;i++){try{updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAuto(dt);updAtoStaff(dt);}catch(e){window.__SHIOMI_ERRORS.push('simStep: '+((e&&e.message)||e));break;}}return {s:+G.s.toFixed(2),v:+G.v.toFixed(3),at:G.atStation,nv:G.nv,d:+stopDist(G.nv).toFixed(2),ato:!!G.ato,door:G.door.state,bc:Math.round(G.bc)};};
+window.__T.slopeInfo=()=>({slopeAt:(s0)=>(Yat(s0+2)-Yat(s0-2))/4,stopS:(i)=>stopS(i)});
 /* v20261219b：画質モードの状態と描画負荷（検証用・読み取りのみ） */
 window.__T.quality=()=>({mode:QMODE,loopUltra:isQLU(),pixelRatio:renderer.getPixelRatio(),qualPr:QUAL.pr,fogFar:scene.fog.far,fogNear:scene.fog.near,builtChunks:CHUNKS.filter(c=>c.built).length,visibleChunks:CHUNKS.filter(c=>c.built&&c.g&&c.g.visible).length,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:(()=>{let n=0;for(const c of CHUNKS){if(!c.built||!c.g)continue;c.g.traverse(o=>{if(o.isInstancedMesh)n+=o.count;});}return n;})(),trafficCars:(TRAF.ready?TRAF.cars.length:0),people:(typeof active!=='undefined'?active.length:0),frameN});
 window.__T.__b6={split:b6SplitAtAoba,couple:b6CoupleAtAoba,spawnHalf:b6SpawnHalf,rebuild:b6RebuildOwn,tick:b6CouplingTick,ownCars:b6OwnCars,ownSo:b6OwnSo,ot:()=>ownTrain,onClosed:onClosed};
@@ -21455,6 +21512,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 86,
+        date: '2026/12/19',
+        sender: 'さかさん',
+        q: '個人情報を言いたくない人なんですが、やっぱ情報入力しないといけないですかね？',
+        a: 'ご意見ありがとうございます！個人情報の入力は一切不要（すべて完全任意）です！ホーム画面のプロフィール設定のご案内も「あとで」でそのまま閉じられますし、性別・年齢・住んでる地域・一言や、ご意見箱のペンネーム等もすべて空欄のまま問題なく遊べます。入力したくない項目は何も書かなくて大丈夫ですので、安心してお楽しみください！'
+      },
       {
         id: 85,
         date: '2026/12/19',
