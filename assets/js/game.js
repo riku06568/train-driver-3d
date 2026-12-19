@@ -1003,6 +1003,7 @@ function saveSocialStore() {
       if (cur && cur.friends) socialFriendUnion(st.friendsArchive, cur.friends);
     } catch (e) {}
     if (!st.friendsArchive || typeof st.friendsArchive !== 'object') st.friendsArchive = {};
+    try { socialDedupeArchive(st); } catch (e) {} /* v20261219l：同名の古いコードが控えに増えないように */
     localStorage.setItem('shiomi_social_v1', JSON.stringify(st));
   } catch (e) {}
 }
@@ -1041,6 +1042,145 @@ function socialArchiveFriends(s) {
     socialFriendUnion(st.friendsArchive, (s || mySocial()).friends);
   } catch (e) {}
 }
+/* ===== v20261219l：同名・別コードの重複フレンドを1人に統合 =====
+   v20261218i 以降の和集合復元で、過去に問い合わせコードが変わった同じ相手が
+   「同じ名前・別コード」で複数並ぶことがあった。表示・保存の前に代表コードへまとめる。
+   代表＝①オンライン ②最新のDM ③sinceが新しい、の順。古いコードのDMは代表のスレッドへ引き継ぐ。 */
+function socialNameKey(n) {
+  let x = String(n == null ? '' : n);
+  try { if (x.normalize) x = x.normalize('NFKC'); } catch (e) {}
+  return x.replace(/[\s\u3000]+/g, ' ').trim().toLowerCase();
+}
+function socialIsCodeOnline(code) {
+  const c = socialCodeNorm(code);
+  if (!c) return false;
+  const now = Date.now();
+  try {
+    const OP = (typeof window !== 'undefined' && window.ONLINE_PLAYERS) ? window.ONLINE_PLAYERS : null;
+    if (!OP) return false;
+    for (const pid in OP) {
+      const p = OP[pid];
+      if (!p) continue;
+      if (p.lastSeen && (now - p.lastSeen > 30000)) continue;
+      if (socialCodeNorm(p.code) === c) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function socialDmLastTs(s, code) {
+  const thr = (s && s.dms && s.dms[code]) || [];
+  let t = 0;
+  for (let i = 0; i < thr.length; i++) { const x = Number(thr[i] && thr[i].ts) || 0; if (x > t) t = x; }
+  return t;
+}
+function socialDmMsgSig(m) {
+  return String((m && m.f) || '') + '|' + dmKindOf(m) + '|' + (Number(m && m.ts) || 0) + '|' + String((m && m.t) || '') + '|' + String((m && m.data) || '').length + '|' + String((m && m.name) || '');
+}
+function socialDedupeFriends(s) {
+  if (!s || !s.friends || typeof s.friends !== 'object') return 0;
+  const groups = {};
+  for (const k in s.friends) {
+    const f = s.friends[k]; if (!f || typeof f !== 'object') continue;
+    const nk = socialNameKey(f.name || '');
+    if (!nk) continue;
+    const code = socialCodeNorm(f.code || k) || k;
+    (groups[nk] = groups[nk] || []).push({ key: k, code: code, name: String(f.name || ''), since: Number(f.since) || 0 });
+  }
+  let changed = 0;
+  for (const nk in groups) {
+    const g = groups[nk]; if (g.length < 2) continue;
+    g.sort(function (a, b) {
+      const oa = socialIsCodeOnline(a.code) ? 1 : 0, ob = socialIsCodeOnline(b.code) ? 1 : 0;
+      if (oa !== ob) return ob - oa;
+      const da = socialDmLastTs(s, a.key), db = socialDmLastTs(s, b.key);
+      if (da !== db) return db - da;
+      if (a.since !== b.since) return b.since - a.since;
+      return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+    });
+    const rep = g[0];
+    if (!s.dms) s.dms = {};
+    const all = []; let minSince = 0, maxRead = 0, maxReadBy = 0, maxReadSent = 0, maxReadDirty = 0, dirty = false;
+    for (const e of g) {
+      const thr = s.dms[e.key];
+      if (Array.isArray(thr)) for (let i = 0; i < thr.length; i++) all.push(thr[i]);
+      if (e.since && (!minSince || e.since < minSince)) minSince = e.since;
+      maxRead = Math.max(maxRead, Number(s.read && s.read[e.key]) || 0);
+      maxReadBy = Math.max(maxReadBy, Number(s.dmReadBy && s.dmReadBy[e.key]) || 0);
+      maxReadSent = Math.max(maxReadSent, Number(s.dmReadSent && s.dmReadSent[e.key]) || 0);
+      maxReadDirty = Math.max(maxReadDirty, Number(s.dmReadDirty && s.dmReadDirty[e.key]) || 0);
+      if (s.dmDirty && s.dmDirty[e.key]) dirty = true;
+    }
+    if (all.length) {
+      const seen = {}; const merged = [];
+      for (let i = 0; i < all.length; i++) {
+        const m = all[i]; if (!m || typeof m !== 'object') continue;
+        const sig = socialDmMsgSig(m);
+        if (seen[sig]) continue;
+        seen[sig] = 1; merged.push(m);
+      }
+      merged.sort(function (a, b) { return (Number(a.ts) || 0) - (Number(b.ts) || 0); });
+      trimDMThread(merged);
+      s.dms[rep.key] = merged;
+    }
+    s.friends[rep.key] = { code: rep.key, name: rep.name, since: minSince || rep.since || Date.now() };
+    if (maxRead) s.read[rep.key] = Math.max(Number(s.read[rep.key]) || 0, maxRead);
+    if (maxReadBy) { if (!s.dmReadBy) s.dmReadBy = {}; s.dmReadBy[rep.key] = Math.max(Number(s.dmReadBy[rep.key]) || 0, maxReadBy); }
+    if (maxReadSent) { if (!s.dmReadSent) s.dmReadSent = {}; s.dmReadSent[rep.key] = Math.max(Number(s.dmReadSent[rep.key]) || 0, maxReadSent); }
+    if (maxReadDirty) { if (!s.dmReadDirty) s.dmReadDirty = {}; s.dmReadDirty[rep.key] = Math.max(Number(s.dmReadDirty[rep.key]) || 0, maxReadDirty); }
+    if (dirty) { if (!s.dmDirty) s.dmDirty = {}; s.dmDirty[rep.key] = true; }
+    for (const e of g) {
+      if (e.key === rep.key) continue;
+      delete s.friends[e.key];
+      if (s.dms) delete s.dms[e.key];
+      if (s.read) delete s.read[e.key];
+      if (s.dmReadBy) delete s.dmReadBy[e.key];
+      if (s.dmReadSent) delete s.dmReadSent[e.key];
+      if (s.dmReadDirty) delete s.dmReadDirty[e.key];
+      if (s.dmDirty) delete s.dmDirty[e.key];
+      changed++;
+    }
+  }
+  /* 同じ名前の相手はすでにフレンドなので、そのコード宛ての申請（incoming/outgoing）は残さない */
+  try {
+    const nameOfFriend = {};
+    for (const k in s.friends) { const nk = socialNameKey(s.friends[k] && s.friends[k].name); if (nk) nameOfFriend[nk] = k; }
+    for (const sec of ['incoming', 'outgoing']) {
+      const o = s[sec]; if (!o || typeof o !== 'object') continue;
+      for (const c in o) {
+        if (s.friends[c]) { delete o[c]; changed++; continue; }
+        const it = o[c] || {}; const nk = socialNameKey(it.name || '');
+        if (nk && nameOfFriend[nk] && nameOfFriend[nk] !== c) { delete o[c]; changed++; }
+      }
+    }
+  } catch (e) {}
+  return changed;
+}
+/* friendsArchive（消えない控え）側も、同名の古いコードを整理して1件に保つ */
+function socialDedupeArchive(st) {
+  try {
+    const ar = st && st.friendsArchive; if (!ar || typeof ar !== 'object') return 0;
+    const curKey = mySocialCode() || '__guest__';
+    const cur = (st.accounts && st.accounts[curKey] && st.accounts[curKey].friends) || {};
+    const groups = {};
+    for (const k in ar) {
+      const f = ar[k] || {}; const nk = socialNameKey(f.name || ''); if (!nk) continue;
+      const code = socialCodeNorm(f.code || k) || k;
+      (groups[nk] = groups[nk] || []).push({ key: k, code: code, name: String(f.name || ''), since: Number(f.since) || 0 });
+    }
+    let removed = 0;
+    for (const nk in groups) {
+      const g = groups[nk]; if (g.length < 2) continue;
+      g.sort(function (a, b) {
+        const ca = cur[a.key] ? 1 : 0, cb = cur[b.key] ? 1 : 0; if (ca !== cb) return cb - ca;
+        const oa = socialIsCodeOnline(a.code) ? 1 : 0, ob = socialIsCodeOnline(b.code) ? 1 : 0; if (oa !== ob) return ob - oa;
+        if (a.since !== b.since) return b.since - a.since;
+        return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+      });
+      for (let i = 1; i < g.length; i++) { delete ar[g[i].key]; removed++; }
+    }
+    return removed;
+  } catch (e) { return 0; }
+}
 function mySocial() {
   const st = loadSocialStore();
   const key = mySocialCode() || '__guest__';
@@ -1075,6 +1215,14 @@ function mySocial() {
       }
     } catch (e) {}
   }
+  /* v20261219l：同名・別コードの重複フレンドを代表コードへ統合（DMスレッドも引き継ぐ） */
+  try {
+    if (socialDedupeFriends(s) > 0) {
+      socialArchiveFriends(s);
+      saveSocialStore();
+      setTimeout(function () { try { if (typeof refreshSocialUI === 'function') refreshSocialUI(); } catch (e) {} try { socialPublishState(); } catch (e) {} }, 400);
+    }
+  } catch (e) {}
   return s;
 }
 /* ===== MQTT retained にフレンド一覧を保存（別端末・再接続・端末データ消去でも復元） ===== */
@@ -2240,6 +2388,7 @@ function acceptFriendRequest(code, name) {
   s.friends[c] = { code: c, name: nm, since: ts };
   delete s.incoming[c];
   delete s.outgoing[c];
+  socialDedupeFriends(s);
   socialArchiveFriends(s);
   saveSocialStore();
   try { socialPublishState(); } catch (e) {}
@@ -2447,7 +2596,8 @@ function handleSocialMessage(topic, raw) {
     if (!fr) return;
     const s0 = mySocial();
     const added = socialFriendUnion(s0.friends, fr);
-    if (added > 0) {
+    const ded = socialDedupeFriends(s0);
+    if (added > 0 || ded > 0) {
       socialArchiveFriends(s0);
       saveSocialStore();
       try { refreshSocialUI(); } catch (e) {}
@@ -2460,9 +2610,19 @@ function handleSocialMessage(topic, raw) {
   else return;
   const my = mySocialCode();
   if (!my || to !== my || !from || from === my) return;
+  const fromRaw = from; /* v20261219l：統合前の送信元コード（msg.code の照合に使う） */
   const s = mySocial();
+  /* v20261219l：同じ名前のフレンドが別コード（代表）に統合済みなら、古いコードからのDM・申請も代表へ寄せる */
+  if ((kind === 'dm' || kind === 'fr') && !s.friends[from]) {
+    const nk0 = socialNameKey(msg.name || '');
+    if (nk0 && nk0 !== socialNameKey('運転士')) {
+      for (const fc in s.friends) {
+        if (socialNameKey((s.friends[fc] && s.friends[fc].name) || '') === nk0) { from = fc; break; }
+      }
+    }
+  }
   if (kind === 'fr' && dir === 'req') {
-    if (msg.code && socialCodeNorm(msg.code) !== from) return;
+    if (msg.code && socialCodeNorm(msg.code) !== fromRaw) return;
     const nm = String(msg.name || accountNameBySocialCode(from) || '運転士').slice(0, 16);
     const ts = Number(msg.ts) || Date.now();
     if (s.friends[from]) {
@@ -2480,7 +2640,7 @@ function handleSocialMessage(topic, raw) {
     return;
   }
   if (kind === 'fr' && dir === 'res') {
-    if (msg.code && socialCodeNorm(msg.code) !== from) return;
+    if (msg.code && socialCodeNorm(msg.code) !== fromRaw) return;
     const nm = String(msg.name || accountNameBySocialCode(from) || '運転士').slice(0, 16);
     const status = msg.status === 'accept' ? 'accept' : 'reject';
     const hadOutgoing = !!s.outgoing[from];
@@ -2490,6 +2650,7 @@ function handleSocialMessage(topic, raw) {
         s.friends[from] = { code: from, name: nm, since: Number(msg.ts) || Date.now() };
         delete s.incoming[from];
         delete s.outgoing[from];
+        socialDedupeFriends(s);
         socialArchiveFriends(s);
         saveSocialStore();
         try { socialPublishState(); } catch (e) {}
@@ -2504,7 +2665,7 @@ function handleSocialMessage(topic, raw) {
     return;
   }
   if (kind === 'dm') {
-    if (msg.code && socialCodeNorm(msg.code) !== from) return;
+    if (msg.code && socialCodeNorm(msg.code) !== fromRaw) return;
     if (!s.friends[from]) return;
     /* v20261219k：相手がDMを開いた（既読）通知 */
     if (dmSub === 'read') {
@@ -4377,7 +4538,7 @@ const shiomiBump=s=>BRANCH?0:bumpWide(STATIONS[0],s);
 /* v20261219a：空港支線 方向別複々線の駅ホーム分の広がり。B6W=空港線の各駅、B6MW=臨海支線の各駅 */
 const B6W=(()=>{const a=new Float32Array(L+1);if(!B6Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.i>=B6M0)continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
 const B6MW=(()=>{const a=new Float32Array(L+1);if(!B6Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.i<B6M0)continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
-const B6XJ0=()=>STATIONS[8].s+PF+40,B6XJ1=()=>B6XJ0()+700,B6MO_=46; /* 青葉新都の先で立体交差に分岐：臨海支線のオフセット */
+const B6XJ0=()=>STATIONS[8].s+PF+150,B6XJ1=()=>B6XJ0()+590,B6MO_=46; /* v20261219l：青葉新都の先で立体交差に分岐（駅の分岐部が通常の線間隔に戻るs=11560から。臨海支線のオフセット） */
 /* 汐見駅7面14線：13・14番線（臨時・特急・出庫用の島式ホーム）を外側に増設。線路は汐見駅の前後で本線へ合流する */
 const SH7=STATIONS[0].s-62;
 const p7=s=>BRANCH?0:1-smooth(430,780,Math.abs(sdiff(SH7,s)));
@@ -4390,8 +4551,8 @@ const b6MGapOf=s=>4.2+6.8*look(B6MW,s);
 const b6Moff=s=>{const s2=mod(s,L),t=smooth(B6XJ0(),B6XJ1(),s2);return (1-t)*b6AC(s2)+t*B6MO_;};
 const b6Noff=s=>{const s2=mod(s,L),t=smooth(B6XJ0(),B6XJ1(),s2);return (1-t)*b6DO(s2)+t*(B6MO_+b6MGapOf(s2));};
 /* 青葉新都の立体交差：下り臨海線Mは上り線の上をオーバークロス(+7.5m)、上り臨海線Nは上り線の下をアンダークロス(-7.5m) */
-const b6Mh=s=>{if(!B6Q)return 0;const s2=mod(s,L),a=B6XJ0();if(s2<a-60||s2>B6XJ1()+60)return 0;return 7.5*smooth(a+40,a+190,s2)*(1-smooth(a+430,a+640,s2));};
-const b6Nh=s=>{if(!B6Q)return 0;const s2=mod(s,L),a=B6XJ0();if(s2<a-60||s2>B6XJ1()+60)return 0;return -7.5*smooth(a+40,a+190,s2)*(1-smooth(a+330,a+560,s2));};
+const b6Mh=s=>{if(!B6Q)return 0;const s2=mod(s,L),a=B6XJ0();if(s2<a-60||s2>B6XJ1()+60)return 0;return 7.8*smooth(a+15,a+195,s2)*(1-smooth(a+380,a+590,s2));};
+const b6Nh=s=>{if(!B6Q)return 0;const s2=mod(s,L),a=B6XJ0();if(s2<a-60||s2>B6XJ1()+60)return 0;return -7.8*smooth(a+15,a+185,s2)*(1-smooth(a+280,a+590,s2));};
 /* 天宮支線：2面4線(Q)・通過線(T)の駅では各駅停車が外側の副本線に入る（本線から離れる量） */
 const B3=!!CFG.b3,SIDEV=new Float32Array(L+1);
 if(B3)for(let i=0;i<=L;i++){let d=0;for(const st of STATIONS){if(st.cls!=='Q'&&st.cls!=='T')continue;const w=bump(st,i);if(w>0)d=Math.max(d,(st.cls==='Q'?9.44:4.0)*w);}SIDEV[i]=d;}
@@ -4439,7 +4600,7 @@ const ALLK=(B6Q?['A','B','C','D','M','N']:(B3?['A','B']:KEYS)); /* v20261219a：
 const TRACKS=[];
 if(B6Q){const MS=STATIONS[8].s-PBof(STATIONS[8])-4;
   for(const k of ['A','B','C','D'])TRACKS.push({k,off:s=>TK[k].off(s),a:TRK0,b:B6APEND});
-  for(const k of ['M','N'])TRACKS.push({k,off:s=>TK[k].off(s),a:B6XJ1()-20,b:TRK1});
+  for(const k of ['M','N'])TRACKS.push({k,off:s=>TK[k].off(s),a:B6XJ1(),b:TRK1}); /* v20261219l：高架ランプ（b6Ramp）と重複しないよう分岐終端から */
 }else for(const k of (MINI?['A']:BRANCH?['A','B']:KEYS))TRACKS.push({k,off:{A:()=>0,B:sepB,C:offC,D:offD,E:offE,F:offF}[k],a:BRANCH?TRK0:null,b:TRK1});
 if(!BRANCH){const s0=STATIONS[0],sa=s0.s-PBof(s0)-460,sb=s0.s+PF+460;for(const k of KEYS)TRACKS.push({k:'S'+k,off:s=>TK[k].off(s)-TK[k].dir*8.6*shiomiBump(s),a:sa,b:sb});} /* 汐見駅：各線路にプレイヤー退避線（左側）を追加し12線化 */
 if(!BRANCH)for(const k of ['I','J'])TRACKS.push({k,off:s2=>TK[k].off(s2),a:STATIONS[0].s-PBof(STATIONS[0])-430,b:STATIONS[0].s+PF+430}); /* 汐見駅 13・14番線 */
@@ -5310,7 +5471,7 @@ function juncSpanLo(s){let v=0;for(const w of JUNC_WIDEN){if(w.lo==null)continue
 function juncSpanHi(s){let v=0;for(const w of JUNC_WIDEN){if(w.hi==null)continue;const d=Math.abs(sdiff(w.s,s));if(d>w.half+70)continue;const k=1-smooth(w.half,w.half+70,d);if(k>0)v=Math.max(v,w.hi*k);}return v;}
 function ourSpan0(s){   /* 相手路線を入れる前の、この路線だけの幅（駅舎・ホーム屋根はこちらの幅で作る） */
   if(!hasTrack(s))return [-3,3];
-  if(B6Q){const ms=stationNear(s);if(ms&&ms.i>=B6M0&&Math.abs(sdiff(ms.s,s))<420)return [43.5,46+4.2+6.8*look(B6MW,s)+4.2];}
+  /* v20261219l：臨海支線（海上高架）の幅で本線の橋桁・トラス・斜張橋が上書きされていたため、ここでは本線の幅だけを返す（臨海支線の桁はbuildChunkで別に描画） */
   const st=stationNear(s),u=Math.abs(sdiff(st.s-62,s)),sb=sepB(s),lpK=u<130?(1-smooth(85,130,u)):0;
   const lp=(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2*lpK:0;
   const dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;
@@ -6476,7 +6637,7 @@ function buildStation(st,c){
   if(!BRANCH&&i===0){if(!rpKeys.includes('I'))rpKeys.push('I');if(!rpKeys.includes('J'))rpKeys.push('J');}
   for(const k of rpKeys){const T=TK[k],sd=T.side(st),sm=st.s+T.so-T.dir*Math.max(8,carsFor(k)*CARL-10),om=T.off(st.s)+sd*(1.72+1.15);
     buildRepeater(c,st,k,sm,om,under,MINI&&st.cls==='L');}
-  const [lo,hi]=ourSpan0(sb);
+  const [lo,hi]=(B6Q&&i>=B6M0)?[43.5,46+4.2+6.8*look(B6MW,sb)+4.2]:ourSpan0(sb);
   if(elev){stationBuilding(c,sb,lo+1,hi-1,0,Math.max(4,ys-1.6),false,true);addRoofBox(st.roofs,sb-8,sb+8,lo+1,hi-1,0,Math.max(4,ys-1.6)+0.3);}
   else if(under){ /* 地下駅：ホームの柱・天井照明・壁面の駅名サイン（トンネルの中の駅） */
     const cols=[];for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const r=platRange(st,k),c0=(r[0]+r[1])/2;if(!cols.some(v=>Math.abs(v-c0)<0.5))cols.push(c0);} /* 島式はA/Bで同じ中央なので柱を二重に作らない */
@@ -6634,10 +6795,13 @@ function buildLtdStation(st,c){
 }
 /* ================= build one chunk ================= */
 /* v20261219a：空港支線 立体交差の高架ランプ（allAbsで高さを直接指定） */
-function b6Ramp(c,a,b,offF,yF){
-  strip(c,a,b,4,[[s2=>offF(s2)-2.5,s2=>yF(s2)+0.02],[s2=>offF(s2)+2.5,s2=>yF(s2)+0.02]],'conc',true);
-  strip(c,a,b,4,[[s2=>offF(s2)-2.5,s2=>yF(s2)-0.9],[s2=>offF(s2)-2.5,s2=>yF(s2)+0.9]],'conc',true);
-  strip(c,a,b,4,[[s2=>offF(s2)+2.5,s2=>yF(s2)+0.9],[s2=>offF(s2)+2.5,s2=>yF(s2)-0.9]],'conc',true);
+function b6Ramp(c,a,b,offF,yF,x0){
+  /* v20261219l：分岐点では細い桁から始めて本線の線路を覆わないようにし、高架（桁下0.9m）だけにする。x0＝分岐開始s */
+  const xs=(x0==null?a:x0), hw=s2=>0.25+2.25*smooth(xs+15,xs+130,s2);
+  strip(c,a,b,4,[[s2=>offF(s2)-hw(s2),s2=>yF(s2)+0.02],[s2=>offF(s2)+hw(s2),s2=>yF(s2)+0.02]],'conc',true);
+  strip(c,a,b,4,[[s2=>offF(s2)-hw(s2),s2=>yF(s2)-0.88],[s2=>offF(s2)+hw(s2),s2=>yF(s2)-0.88]],'concD',true);
+  strip(c,a,b,4,[[s2=>offF(s2)-hw(s2),s2=>yF(s2)-0.88],[s2=>offF(s2)-hw(s2),s2=>yF(s2)+0.02]],'conc',true);
+  strip(c,a,b,4,[[s2=>offF(s2)+hw(s2),s2=>yF(s2)-0.88],[s2=>offF(s2)+hw(s2),s2=>yF(s2)+0.02]],'conc',true);
   for(const r of [-0.533,0.533])strip(c,a,b,4,[[s2=>offF(s2)+r-0.04,s2=>yF(s2)+0.16],[s2=>offF(s2)+r-0.04,s2=>yF(s2)+0.30],[s2=>offF(s2)+r+0.04,s2=>yF(s2)+0.30],[s2=>offF(s2)+r+0.04,s2=>yF(s2)+0.16]],'rail',true);
 }
 function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Group();scene.add(ch.g);ch.b={};ch.inst={};ch.mats=[];ch.built=true;
@@ -6657,9 +6821,10 @@ function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Grou
     if(QL||T.yard||T.cross)continue;const pts=[]; /* v20261219b：環状線超軽量は架線を省略 */for(let s2=a;s2<=b;s2+=10)pts.push(offs(s2,T.off(s2),6.3));
     if(pts.length>1)addTo(c,new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),WIREMAT));}
   /* 特急（G/H）は廃止したため地下トンネル・地下駅は生成しない */
-  if(!QL)for(let s2=c0+20;s2<c1;s2+=50){if(Yat(s2)<-6||!hasTrack(s2))continue;let [lo,hi]=ourSpan(s2); /* v20261219b：環状線超軽量は架線柱・梁を省略 */
+  if(!QL)for(let s2=c0+20;s2<c1;s2+=50){if(Yat(s2)<-6||!hasTrack(s2))continue;if(B6Q&&s2>=B6XJ0()-20&&s2<=B6XJ1())continue; /* v20261219l：立体交差（青葉新都の分岐）の上を架線柱の梁が横切らないようにする */let [lo,hi]=ourSpan(s2); /* v20261219b：環状線超軽量は架線柱・梁を省略 */
     if(s2>DEPOT.a-20&&s2<DEPOT.b+180&&!shiomiBump(s2)){lo=-3.2;}
     inst(c,'post',s2,lo-0.6,3.6);inst(c,'post',s2,hi+0.6,3.6);inst(c,'beam',s2,(lo+hi)/2,7.0,hi-lo+1.5,1,1);}
+  if(B6Q&&!QL)for(let s2=Math.ceil((Math.max(c0,B6XJ1())-20)/50)*50+20;s2<c1&&s2<TRK1;s2+=50){if(Yat(s2)<-6)continue;const lo=b6Moff(s2)-0.6,hi=b6Noff(s2)+0.6;inst(c,'post',s2,lo,3.6);inst(c,'post',s2,hi,3.6);inst(c,'beam',s2,(lo+hi)/2,7.0,hi-lo+1.5,1,1);} /* v20261219l：臨海支線の架線柱 */
   // viaduct / bridges
   const ranges=[];{let st=null;for(let s2=c0;s2<=c1;s2+=4){const up=Yat(s2)>0.6;if(up&&st===null)st=s2;if((!up||s2>=c1)&&st!==null){ranges.push([st,Math.min(s2,c1)]);st=null;}}}
   for(const [a,b] of ranges){const lo=s2=>spanLo(s2)-0.3,hi=s2=>spanHi(s2)+0.3;
@@ -6674,10 +6839,10 @@ function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Grou
   if(B6Q){
     const segHas=(a,b)=>c1>a&&c0<b;
     /* 1) 青葉新都の分岐：下り臨海線Mが上り線をオーバークロス、上り臨海線Nがアンダークロス */
-    {const a=Math.max(c0,B6XJ0()-40),b=Math.min(c1,B6XJ1()+50);
-     if(b>a){b6Ramp(c,a,b,b6Moff,s2=>Yat(s2)+b6Mh(s2));b6Ramp(c,a,b,b6Noff,s2=>Yat(s2)+b6Nh(s2));}}
+    {const a=Math.max(c0,B6XJ0()),b=Math.min(c1,B6XJ1());
+     if(b>a){b6Ramp(c,a,b,b6Moff,s2=>Yat(s2)+b6Mh(s2),B6XJ0());b6Ramp(c,a,b,b6Noff,s2=>Yat(s2)+b6Nh(s2),B6XJ0());}}
     /* 2) 臨海支線の海上高架デッキ（青葉新都の先〜汐見マリーナ）と橋脚 */
-    {const a=Math.max(c0,B6XJ1()+20),b=Math.min(c1,TRK1+20);
+    {const a=Math.max(c0,B6XJ1()),b=Math.min(c1,TRK1+20);
      if(b>a){const lo=s2=>43.5,hi=s2=>b6Noff(s2)+2.9;
        strip(c,a,b,4,[[lo,0.02],[hi,0.02]],'conc');strip(c,a,b,4,[[lo,-0.9],[hi,-0.9]],'concD');
        strip(c,a,b,4,[[lo,-0.9],[lo,1.0]],'conc');strip(c,a,b,4,[[hi,1.0],[hi,-0.9]],'conc');
@@ -6686,7 +6851,7 @@ function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Grou
     /* 3) 汐見マリーナの折り返し：ホームの先でM→Nへ高架で渡る（立体交差） */
     {const a=Math.max(c0,13818),b=Math.min(c1,TRK1-8);
      if(b>a){const offF=s2=>{const t=smooth(13818,TRK1-8,s2);return (1-t)*b6Moff(s2)+t*b6Noff(s2);};
-       const yF=s2=>Yat(s2)+7.2*smooth(13830,13970,s2)*(1-smooth(14070,14210,s2));b6Ramp(c,a,b,offF,yF);}}
+       const yF=s2=>Yat(s2)+7.2*smooth(13830,13970,s2)*(1-smooth(14070,14210,s2));b6Ramp(c,a,b,offF,yF,13818);}}
     /* 4) 波止場口の折り返し：ホームの先（s<TRK0側）で上り→下りを高架で渡る（立体交差） */
     {const a=Math.max(c0,TRK0-2),b=Math.min(c1,1000);
      if(b>a){
@@ -6694,7 +6859,7 @@ function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Grou
        const yF1=s2=>Yat(s2)+8.0*smooth(TRK0+20,TRK0+150,s2)*(1-smooth(TRK0+270,TRK0+400,s2));
        const offF2=s2=>{const t=smooth(TRK0,1000,s2);return (1-t)*b6AC(s2)+t*sepB(s2);};
        const yF2=s2=>Yat(s2)+4.2*smooth(TRK0+20,TRK0+150,s2)*(1-smooth(TRK0+270,TRK0+400,s2));
-       b6Ramp(c,a,b,offF1,yF1);b6Ramp(c,a,b,offF2,yF2);}}
+       b6Ramp(c,a,b,offF1,yF1,TRK0-2);b6Ramp(c,a,b,offF2,yF2,TRK0-2);}}
   }
   // open cut & tunnel
   const tr=[];{let st=null;for(let s2=c0;s2<=c1;s2+=4){const dn=Yat(s2)<-0.25;if(dn&&st===null)st=s2;if((!dn||s2>=c1)&&st!==null){tr.push([st,Math.min(s2,c1)]);st=null;}}}
@@ -7415,7 +7580,8 @@ function airportChunk(c,c0,rnd){
     const sa0=Math.max(c0,sSeaA),sb0=Math.min(c1,sSeaB);
     if(sb0-sa0>2){
       /* アプローチ部：トラス橋（主塔まわりは斜張橋） */
-      for(const [sa,sb] of [[sa0,Math.min(sb0,seaMid-300)],[Math.max(sa0,seaMid+300),sb0]]){
+      const tsa1=(B6Q?Math.max(sa0,B6XJ1()+40):sa0); /* v20261219l：青葉新都の立体交差の上にトラス桁がかからないよう分岐の先から */
+      for(const [sa,sb] of [[tsa1,Math.min(sb0,seaMid-300)],[Math.max(sa0,seaMid+300),sb0]]){
         if(sb-sa<=2)continue;trussStrip(c,sa,sb,s2=>spanLo(s2)-0.35,0.25,6.6);trussStrip(c,sa,sb,s2=>spanHi(s2)+0.35,0.25,6.6);
         for(let s2=Math.ceil(sa/12)*12;s2<sb;s2+=12){const lo=spanLo(s2),hi=spanHi(s2);inst(c,'beam',s2,(lo+hi)/2,6.6,hi-lo+0.7,0.55,0.7,steel);}
       }
@@ -21289,6 +21455,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 85,
+        date: '2026/12/19',
+        sender: '肉まんさん',
+        q: '汐見空港方面の青葉新都出たあたりの線路がバグってズレてます。',
+        a: 'ご報告ありがとうございます！空港支線の青葉新都を出たあたり〜汐見空港方面の線路を点検し、臨海支線へ分岐する立体交差の高架が本線の線路や橋の構造物と重なって描かれていた箇所を修正しました。\n本線の4線はそのまままっすぐつながり、臨海支線は本線を越える高さまで上がってから分かれて進むようにしています。あわせて汐見大橋の桁・トラス・斜張橋の位置も正しい位置に直しました。ほかの区間も点検しましたので、また何か気づいたことがあればお知らせください！'
+      },
       {
         id: 84,
         date: '2026/12/19',

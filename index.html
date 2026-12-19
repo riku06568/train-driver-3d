@@ -926,7 +926,7 @@ body.disp-monitor #xmasBadge{display:none!important}
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.21)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.22)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -992,7 +992,7 @@ body.disp-monitor #xmasBadge{display:none!important}
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.21 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.22 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1239,7 +1239,7 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.21)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.22)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1343,6 +1343,16 @@ body.disp-monitor #xmasBadge{display:none!important}
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.22</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.22 (2026.12.19)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🛤️ 空港支線・青葉新都を出たあたりの線路のズレを修正</strong>：青葉新都の先（汐見空港方面）で、臨海支線へ分かれる立体交差の高架が本線の線路にかぶさって見えていた箇所を直しました。本線の4線（各駅停車・空港快速の上下線）はそのまままっすぐつながり、臨海支線の高架は本線の線路を越える高さまで上がってから分かれて進みます。あわせて、汐見大橋（本線の橋）の桁・トラス・斜張橋の主塔・橋脚が正しい位置に描かれるようにし、橋の途中で本線の橋桁が抜けていた箇所も修正しました。</li>
+            <li><strong>👥 フレンドが同じ名前で2人重複して表示される不具合を修正</strong>：問い合わせコードが変わった同じ名前のフレンドが一覧に2行並ぶことがある不具合を直しました。同じ名前のフレンドは1人にまとめ（オンライン→直近のDM→登録が新しい順で代表を選びます）、古い方のDMのやり取りも引き継ぐので消えません。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.21</span>
@@ -3992,7 +4002,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261219k', function() {});
+      loadScript('assets/js/game.js?v=20261219l', function() {});
     });
   });
 })();
