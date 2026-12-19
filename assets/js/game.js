@@ -13963,9 +13963,9 @@ function stPartJa(st){
 }
 function stPartEn(st){
   if(!st)return '';
-  if(!BRANCH)return 'assets/audio/ann/parts/st_en_'+st.i+'.mp3?v=20261219a';
+  if(!BRANCH)return 'assets/audio/ann/parts/st_en_'+st.i+'.mp3?v=20261219j';
   const p=LINE_ID==='branch2'?'b2':LINE_ID==='branch3'?'b3':LINE_ID==='branch4'?'b4':LINE_ID==='branch5'?'b5':LINE_ID==='branch6'?'b6':LINE_ID==='branch7'?'b7':'b1';
-  return 'assets/audio/ann/parts/st_'+p+'_en_'+st.i+'.mp3?v=20261219a';
+  return 'assets/audio/ann/parts/st_'+p+'_en_'+st.i+'.mp3?v=20261219j';
 }
 function getAheadMajorStations(curIdx, dir, kind, count){
   const res=[];
@@ -21119,6 +21119,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 84,
+        date: '2026/12/19',
+        sender: '肉まんさん',
+        q: '早瀬駅の英語放送も読みが変になります',
+        a: 'ご報告ありがとうございます！環状線の「早瀬（Hayase）」駅の英語放送が正しく読まれていない場合があることが分かりましたので、自然な発音に録り直して修正しました。\nほかの駅の英語放送も点検しました。また何か気づいたことがあればお知らせください！'
+      },
       {
         id: 83,
         date: '2026/12/18',
