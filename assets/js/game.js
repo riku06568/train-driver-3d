@@ -14069,9 +14069,17 @@ function loadAnnBuffer(url){
     return Promise.reject(new Error('b6 synth buffer unavailable'));
   }
   if(annLoadPromises.has(url)) return annLoadPromises.get(url);
-  const p=fetch(url).then(r=>{
+  /* v20261219m：学校版p5.jsなど、ファイルがフォルダなしで置かれているホスト向けの読み直し。
+     'assets/audio/ann/parts/xxx.mp3' が無ければ 'xxx.mp3' でも試す（本家では1回目の取得で成功するので影響なし）。 */
+  const fetchAnn=u=>fetch(u).then(r=>{
     if(!r.ok) throw new Error('HTTP '+r.status);
     return r.arrayBuffer();
+  });
+  const p=fetchAnn(url).catch(err=>{
+    const base=String(url).split('?')[0].split('/').pop();
+    const q=String(url).indexOf('?')>=0?String(url).slice(String(url).indexOf('?')):'';
+    if(base&&base!==url&&!/^https?:/i.test(url)) return fetchAnn(base+q);
+    throw err;
   }).then(b=>AC.decodeAudioData(b)).then(buf=>{
     annBufCache.set(url, buf);
     getAnnTrimBounds(url, buf);
