@@ -14130,7 +14130,7 @@ function buildAnnouncementData(st, mode){
       const trNames=(isMajor&&st.lines&&st.lines.length)?('（'+st.lines.map(l=>l[0]).join('・')+'はお乗り換え）'):'';
       text='まもなく、'+st.name+'、'+st.name+'、お出口は'+sideStr+'です。'+trNames+'（英語放送）';
     }
-    return finish([base+'_ja.mp3',base+'_en.mp3'],text,{isLtd:false,chimeType:'local'});
+    return finish([base+'_ja.mp3?v=20261219j',base+'_en.mp3?v=20261219j'],text,{isLtd:false,chimeType:'local'});
   }
 
   if(BRANCH && LINE_ID==='branch2'){
