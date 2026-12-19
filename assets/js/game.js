@@ -14992,25 +14992,28 @@ function atoControl(){
   }
   const tgt=Math.min(d,sd);const vs=Math.sqrt(2*0.7*Math.max(tgt-0.1,0));let n;
   /* v20261219m：勾配の補正（下り勾配は強く・上り勾配は弱く）とブレーキの立ち上がり（約0.35秒）を見込んで、
-     傾斜のある駅でも停止位置で止まるようにした。停止位置の±1.6m以内なら停止位置に合わせて停める。 */
+     傾斜のある駅でも停止位置で止まるようにした。停止位置の±1.6m以内なら停止位置に合わせて停める。
+     停止位置の判定は「駅の停止位置までの距離 d」だけで行う（信号までの距離 sd で判定すると、
+     信号で手前停車したときに微速前進を続けて駅を通過してしまうため）。 */
   const grd=9.8*trkSlope()*G.dir;
-  if(tgt<0.9&&v<0.7){
+  if(d<0.9&&d>-8&&v<0.7){
     n=-8;
-    if(G.atoCreep&&v<0.45)n=3;                    /* 手前で止まったときの微速じり寄せ */
     if(v<0.06){
       const e=stopDist(G.nv);
-      if(Math.abs(e)<=1.6){G.s=stopS(G.nv);G.v=0;G.ato=false;G.atoCreep=false;
+      if(Math.abs(e)<=2.0){G.s=stopS(G.nv);G.v=0;G.ato=false;
         toast(stOf(G.nv).name+' 停止位置'+(BRANCH&&Math.abs(e)>0.2?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m 調整）':''),'ok');}
-      else if(e>1.6&&e<30){G.atoCreep=true;n=3;}
-      else{G.ato=false;G.atoCreep=false;toast(stOf(G.nv).name+' 停止位置（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）','warn');}
+      else if(Math.abs(e)>6){G.ato=false;toast(stOf(G.nv).name+' 停止位置（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）','warn');}
     }
   }
+  else if(v<0.06&&d>=0.9&&d<6&&!sigStopped())n=3;   /* 停止位置の手前で止まった：微速で寄せる */
   else if(vs<v+0.8&&tgt<Math.max(500,v*v/1.2+120)&&tgt>-20){const lagD=Math.max(tgt-v*0.35,0.4);const areq=v*v/(2*lagD)-grd;n=-clamp(Math.round(areq/(1.15/8)+0.3),1,8);}
   else if(v>vt+0.8)n=-2;
   else if(v>vt+0.2 && G.notch<0)n=G.notch;
   else if(v<Math.min(vt,vs)-1.5)n=Math.min(vt,vs)-v>4?5:3;
   else if(v<Math.min(vt,vs)-0.5 && G.notch>0)n=G.notch;
   else n=trkSlope()*G.dir>0.012?2:0;
+  /* 停止位置を超えたのに微速で進み続けない（勾配で止まらず通過するのを防ぐ） */
+  if(d<0&&d>-40&&v<3)n=Math.min(n,-8);
   G.notch=n;
 }
 
