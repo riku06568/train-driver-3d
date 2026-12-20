@@ -81,11 +81,116 @@ function snowEventInfo(nowMs) {
 function snowIsSubwayLine(l) { return l === 'branch2' || l === 'branch8' || l === 'branch9'; }
 function snowGroundLine(l) { return !snowIsSubwayLine(l); } /* 環状線・白峰・天宮・港見・四嶺・空港・白樺・バス＝地上・高架 */
 function snowSubwayTurnIdx(l) { return snowIsSubwayLine(l) ? 1 : -1; } /* 地下鉄線：地上駅は0番、折り返しはその一つ前の1番駅 */
+
+/* ===== v2.9.33：❄️ ラッセル車の除雪と運休解除（路線ごと） =====
+   ・プレイヤーがラッセル車で地上・高架線を走り、駅を通過すると除雪が進む
+   ・目標駅数に達すると、その路線の雪運休を解除（通常車両でも運転再開）
+   ・状態は端末（localStorage）に保存し、MQTT retained（shiomi3d/v1/snow_cleared）でも共有
+   ・大雪イベント終了（翌朝5:00＝phase 0）で全路線リセット＆通常運転 */
+const SNOW_CLEAR_LINES = {
+  loop:    { name: '汐見環状線',     target: 8 },
+  branch:  { name: '白峰支線',       target: 6 },
+  branch3: { name: '天宮高架線',     target: 10 },
+  branch4: { name: '港見支線',       target: 4 },
+  branch5: { name: '四嶺連絡高速線', target: 7 },
+  branch6: { name: '空港支線',       target: 8 }
+};
+const SNOW_CLEAR_KEY = 'td_snow_clear_v1';
+function snowEventKey() {
+  try { var e = snowEventInfo(Date.now()); var d = new Date((e.start || 0) + 9 * 3600 * 1000); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); } catch (e) { return 0; }
+}
+function snowNormLine(l) { l = l || 'loop'; return l === 'branch1' ? 'branch' : l; }
+const SNOW_CLEAR = { ev: 0, cleared: {}, progress: {} };
+function snowClearLoad() {
+  try {
+    var o = JSON.parse(localStorage.getItem(SNOW_CLEAR_KEY) || 'null');
+    var k = snowEventKey();
+    if (o && o.ev === k) {
+      SNOW_CLEAR.ev = k;
+      SNOW_CLEAR.cleared = (o.cleared && typeof o.cleared === 'object') ? o.cleared : {};
+      SNOW_CLEAR.progress = (o.progress && typeof o.progress === 'object') ? o.progress : {};
+    } else { SNOW_CLEAR.ev = k; SNOW_CLEAR.cleared = {}; SNOW_CLEAR.progress = {}; }
+  } catch (e) {}
+  try { window.SNOW_CLEARED_LINES = SNOW_CLEAR.cleared; } catch (e) {}
+}
+snowClearLoad();
+function snowClearSave() { try { SNOW_CLEAR.ev = snowEventKey(); localStorage.setItem(SNOW_CLEAR_KEY, JSON.stringify({ ev: SNOW_CLEAR.ev, cleared: SNOW_CLEAR.cleared, progress: SNOW_CLEAR.progress })); } catch (e) {} }
+function snowClearResetAll(skipSave) { SNOW_CLEAR.ev = snowEventKey(); SNOW_CLEAR.cleared = {}; SNOW_CLEAR.progress = {}; try { window.SNOW_CLEARED_LINES = SNOW_CLEAR.cleared; } catch (e) {} if (!skipSave) snowClearSave(); }
+function snowLineCleared(line) { try { var l = snowNormLine(line); return SNOW_EVT.phase >= 1 && !!SNOW_CLEAR.cleared[l]; } catch (e) { return false; } }
+function snowClearTarget(line) { var c = SNOW_CLEAR_LINES[snowNormLine(line)]; return c ? c.target : 0; }
+function snowClearLineName(line) { var c = SNOW_CLEAR_LINES[snowNormLine(line)]; return c ? c.name : '路線'; }
+function snowClearSeenCount(line) { var p = SNOW_CLEAR.progress[snowNormLine(line)]; return p ? Object.keys(p).length : 0; }
+function snowClearPct(line) { var t = snowClearTarget(line); if (!t) return 0; if (snowLineCleared(line)) return 100; return Math.min(100, Math.round(snowClearSeenCount(line) / t * 100)); }
+function snowRussellAvailable() {
+  try {
+    if (SNOW_EVT.phase < 2) return false;
+    for (var k in SNOW_CLEAR_LINES) { if (!snowLineCleared(k)) return true; }
+    return false;
+  } catch (e) { return false; }
+}
+function snowRussellUsableFor(line) {
+  try {
+    var l = snowNormLine(line);
+    if (l === 'bus' || snowIsSubwayLine(l)) return false;
+    if (!SNOW_CLEAR_LINES[l]) return false;
+    if (SNOW_EVT.phase < 2) return false;
+    return !snowLineCleared(l);
+  } catch (e) { return false; }
+}
+function snowClearedLineNames() { var a = []; for (var k in SNOW_CLEAR_LINES) { if (snowLineCleared(k)) a.push(SNOW_CLEAR_LINES[k].name); } return a; }
+function snowBannerExtraHtml() {
+  try {
+    if (SNOW_EVT.phase < 1) return '';
+    var done = snowClearedLineNames(), open = [];
+    for (var k in SNOW_CLEAR_LINES) { if (!snowLineCleared(k)) open.push(SNOW_CLEAR_LINES[k].name); }
+    var h = '';
+    if (SNOW_EVT.phase >= 2) {
+      if (open.length) h += '<div style="margin-top:6px;color:#fed7aa;font-weight:800;">❄️ ラッセル車（使用車両）で地上線・高架線を走ると雪を除雪して運休を解除できます（残り：' + open.join('・') + '）</div>';
+      if (done.length) h += '<div style="margin-top:4px;color:#86efac;font-weight:800;">✅ 除雪完了・運転再開：' + done.join('・') + '</div>';
+    }
+    return h;
+  } catch (e) { return ''; }
+}
+function snowClearedTopic() { return 'shiomi3d/v1/snow_cleared'; }
+function snowPublishCleared(force) {
+  try {
+    var lines = []; for (var k in SNOW_CLEAR.cleared) { if (SNOW_CLEAR.cleared[k] && SNOW_CLEAR_LINES[k]) lines.push(k); }
+    if (!lines.length && !force) return false;
+    if (typeof mqttPublishRetained !== 'function') return false;
+    if (lines.length) return mqttPublishRetained(snowClearedTopic(), { v: 1, ev: snowEventKey(), lines: lines, ts: Date.now() }, true);
+    return mqttPublishRetained(snowClearedTopic(), '', true);
+  } catch (e) { return false; }
+}
+function snowHandleClearedMsg(msg) {
+  try {
+    if (!msg || Number(msg.ev) !== snowEventKey()) return;
+    var arr = Array.isArray(msg.lines) ? msg.lines : [];
+    var added = [], changed = false;
+    for (var i = 0; i < arr.length; i++) {
+      var l = snowNormLine(arr[i]);
+      if (SNOW_CLEAR_LINES[l] && !SNOW_CLEAR.cleared[l]) { SNOW_CLEAR.cleared[l] = true; added.push(SNOW_CLEAR_LINES[l].name); changed = true; }
+    }
+    if (changed) {
+      snowClearSave();
+      try { if (typeof toast === 'function') toast('❄️ オンラインの除雪により【' + added.join('・') + '】の雪運休が解除されました！通常車両で運転できます', 'ok'); } catch (e) {}
+      try { snowUpdateHomeBanner(); } catch (e) {}
+      try { if (typeof snowClearHudUpdate === 'function') snowClearHudUpdate(); } catch (e) {}
+      snowPublishCleared();
+      try { if (typeof drawHomeMap === 'function') drawHomeMap(); } catch (e) {}
+    }
+  } catch (e) {}
+}
+try { window.SNOW_CLEAR_LINES = SNOW_CLEAR_LINES; window.SNOW_CLEAR_DEBUG = { state: SNOW_CLEAR, key: snowEventKey, cleared: snowLineCleared, pct: snowClearPct, seen: snowClearSeenCount, reset: snowClearResetAll, publish: snowPublishCleared, handle: snowHandleClearedMsg, targets: SNOW_CLEAR_LINES, block: snowBlockNewPlay, avail: snowRussellAvailable, usable: snowRussellUsableFor }; } catch (e) {}
+
 function snowBlockNewPlay(line) {
   if (SNOW_EVT.phase < 2) return false;
   /* v2.9.28b：地下鉄3路線（紫雲地下線・翠雲線・天峰線）は13:30以降も15:00以降も新規プレイ可能 */
   if (snowIsSubwayLine(line || '')) return false;
-  var _m = '❄️ 大雪による運転見合わせ対応のため、ただいま地上線・高架線の新規プレイを停止しています（地下鉄線・乗客モード・見学はご利用いただけます）';
+  var _ln = snowNormLine(line || 'loop');
+  if (_ln !== 'bus' && snowLineCleared(_ln)) return false; /* v2.9.33：除雪完了・運転再開した路線は通常どおり新規プレイ可能 */
+  /* v2.9.33：ラッセル車を選択中なら、まだ運休中の地上・高架線に除雪出動できる */
+  if (_ln !== 'bus' && typeof vehSelGet === 'function' && vehSelGet() === 'russell' && snowRussellUsableFor(_ln)) return false;
+  var _m = '❄️ 大雪による運転見合わせ対応のため、ただいま地上線・高架線の新規プレイを停止しています（地下鉄線・乗客モード・見学、および❄️ ラッセル車での除雪出動はご利用いただけます）';
   try { if (typeof window !== 'undefined' && typeof window.toast === 'function') { window.toast(_m, 'warn'); } } catch (e) {}
   try {
     var _el = document.getElementById('__hToast');
@@ -142,6 +247,13 @@ function snowEventSync() {
     try { window.__SNOW_EVENT = { phase: e.phase, active: e.active, t: e.t }; } catch (_e) {}
     try { if (typeof window.__onSnowPhaseChange === 'function') window.__onSnowPhaseChange(e.phase, prev); } catch (_e2) {}
   }
+  /* v2.9.33：大雪イベント終了（翌朝5:00＝phase 0）で除雪状態を全路線リセット */
+  try {
+    if (e.phase === 0 && SNOW_CLEAR.ev && (Object.keys(SNOW_CLEAR.cleared).length || Object.keys(SNOW_CLEAR.progress).length)) {
+      snowClearResetAll(); try { snowPublishCleared(true); } catch (_e4) {}
+    }
+  } catch (_e5) {}
+  try { if (typeof vehSyncOptions === 'function') vehSyncOptions(); } catch (_e6) {}
   try { snowMaybeShowP4Notice(); } catch (_e3) {}
 }
 window.__SNOW_INFO = snowEventInfo;
@@ -166,6 +278,7 @@ function snowUpdateHomeBanner() {
     else if (ph === 2) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：地上線・高架線の新規プレイ停止中（13:30〜）</div><div>大雪による運転見合わせ対応のため、地上線・高架線（環状線・各支線・バス）の新規の運転・車掌・バスの乗務開始を停止しています。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）</b>・乗客モード・見学はご利用いただけます。13:30より前から乗務中の列車は15:00まで運転できます。</div>';
     else if (ph === 3) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：積雪・AI列車の減便を実施中（14:00〜）</div><div>地上線・高架線の新規プレイは停止中です（地下鉄線は利用可）。積雪が進み、AI列車の本数を順次減らしています。15:00から地上・高架線は運転を見合わせます（地下鉄線は地下区間のみ減便・折り返し運転）。</div>';
     else h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：運転見合わせ中（15:00〜翌朝5:00）</div><div>地上線・高架線は運転を見合わせています（乗客モード・見学のみ）。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）は新規プレイ可能</b>で、地下区間のみ大幅減便・大変混雑しながら折り返し運転中です（地上駅の一つ手前の駅で折り返し）。翌朝5:00に通常運転へ自動復帰します。</div>';
+    h += snowBannerExtraHtml();
     if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
   } catch (e) {}
 }
@@ -2029,6 +2142,7 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/chat', { qos: 0 });
       /* v2.9.29：ログイン前（直前）に他の人が送った今日の全体チャット履歴（retained）を受け取る */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/chat_hist', { qos: 0 });
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/snow_cleared', { qos: 0 }); /* v2.9.33：除雪による運休解除の共有（retained） */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/mic', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/dispatch/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/ai/#', { qos: 0 });
@@ -2038,6 +2152,7 @@ function initOnlineClient() {
       syncDriverToMQTT();
       if (typeof subscribeSocialTopics === 'function') subscribeSocialTopics();
       try { if (typeof chatSharePublishSoon === 'function') chatSharePublishSoon(); } catch (_cs) {}
+      try { if (typeof snowPublishCleared === 'function') snowPublishCleared(); } catch (_sc) {}
       if (typeof refreshSocialUI === 'function') refreshSocialUI();
       updateOnlineHud();
       updateDriverCardUI();
@@ -2066,6 +2181,10 @@ function initOnlineClient() {
         }
         if (topic === 'shiomi3d/v1/chat_hist') {
           try { handleIncomingChatHist(JSON.parse(message.toString())); } catch (_ch) {}
+          return;
+        }
+        if (topic === 'shiomi3d/v1/snow_cleared') {
+          try { if (typeof snowHandleClearedMsg === 'function') snowHandleClearedMsg(JSON.parse(message.toString())); } catch (_sc) {}
           return;
         }
         if (topic === 'shiomi3d/v1/mic') {
@@ -5713,10 +5832,33 @@ function sendPlayNotification(lineId, svcKey, startI, stName) {
    freight=貨物列車（電気機関車＋コンテナ貨車）／steam=蒸気機関車（SL＋レトロ客車）
    選んだ車種は localStorage（td_vehicle）に保存し、次の乗務（boot）から反映する。 */
 const VEH_KEY='td_vehicle';
-const VEH_TYPES=['auto','modern','old','airport','diesel','freight','steam'];
-function vehSelGet(){try{const v=localStorage.getItem(VEH_KEY);return VEH_TYPES.indexOf(v)>=0?v:'auto';}catch(e){return 'auto';}}
-function vehSelSet(v){if(VEH_TYPES.indexOf(v)<0)v='auto';try{localStorage.setItem(VEH_KEY,v);}catch(e){}return v;}
-window.__vehSelGet=vehSelGet;window.__vehSelSet=vehSelSet;
+const VEH_TYPES=['auto','modern','old','airport','diesel','freight','steam','russell'];
+function vehSelGet(){
+  try{
+    let v=localStorage.getItem(VEH_KEY);
+    /* v2.9.33：ラッセル車は雪運休中のみ。通常日／全路線除雪完了後に開いたら自動で「おまかせ」に戻す */
+    if(v==='russell' && typeof snowRussellAvailable==='function' && !snowRussellAvailable()){ try{localStorage.setItem(VEH_KEY,'auto');}catch(e){} v='auto'; }
+    return VEH_TYPES.indexOf(v)>=0?v:'auto';
+  }catch(e){return 'auto';}
+}
+function vehSelSet(v){
+  if(v==='russell' && typeof snowRussellAvailable==='function' && !snowRussellAvailable()) v='auto';
+  if(VEH_TYPES.indexOf(v)<0)v='auto';
+  try{localStorage.setItem(VEH_KEY,v);}catch(e){}
+  return v;
+}
+/* v2.9.33：使えない選択肢は出さない。雪運休中（地上・高架線の未除雪路線がある間）だけラッセル車を表示 */
+function vehSyncOptions(){
+  try{
+    const vs=document.getElementById('vehicleSel'); if(!vs) return;
+    const avail=(typeof snowRussellAvailable==='function')?snowRussellAvailable():false;
+    const opt=vs.querySelector('option[value="russell"]');
+    if(opt){ opt.hidden=!avail; opt.disabled=!avail; }
+    if(!avail && vs.value==='russell'){ vs.value='auto'; vehSelSet('auto'); }
+    const hint=document.getElementById('vehSnowHint'); if(hint) hint.classList.toggle('hide',!avail);
+  }catch(e){}
+}
+window.__vehSelGet=vehSelGet;window.__vehSelSet=vehSelSet;window.vehSyncOptions=vehSyncOptions;
 window.__PAX = false;
 function boot(LINE_ID,SVC,START_I){
 window.__CUR_LINE_ID = LINE_ID;
@@ -5880,7 +6022,9 @@ if(BRANCH)for(const st of STATIONS)for(const k of (B6Q?['A','B','C','D','M','N']
 const OWNK0=(SERVICES[SVC]&&SERVICES[SVC].key)||'A',OWNOLD=BRANCH&&!(B3&&(OWNK0==='C'||OWNK0==='D'))&&LINE_ID!=='branch2'&&LINE_ID!=='branch5'&&LINE_ID!=='branch6'&&LINE_ID!=='branch8'&&LINE_ID!=='branch9'; /* 自分の電車が古い形式か（紫雲・連絡高速は環状線と同じ新しい電車） */
 const LCDSLIM=(LINE_ID==='branch2'); /* 紫雲地下線：環状線の車両から液晶を減らした仕様 */
 /* v2.9.25：使用車両。auto は路線標準（環状線など=modern、支線の旧型=old、空港支線=airport） */
-const VEH_SEL=vehSelGet();
+const VEH_SEL0=vehSelGet();
+/* v2.9.33：地下鉄線（雪運休しない）ではラッセル車を使わず、路線標準の車両で運転する */
+const VEH_SEL=(VEH_SEL0==='russell' && (SNOW_EVT.phase<2 || snowIsSubwayLine(LINE_ID||'loop')))?'auto':VEH_SEL0;
 const VEH_DEF=(LINE_ID==='branch6')?'airport':(OWNOLD?'old':'modern');
 const VEH=(VEH_SEL==='auto')?VEH_DEF:VEH_SEL;
 window.__VEH=VEH;
@@ -6126,6 +6270,7 @@ function updateSnowBanner() {
   else if (ph === 2) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：地上線・高架線の新規プレイ停止中（13:30〜）</div><div>大雪による運転見合わせ対応のため、地上線・高架線（環状線・各支線・バス）の新規の運転・車掌・バスの乗務開始を停止しています。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）</b>・乗客モード・見学はご利用いただけます。13:30より前から乗務中の列車は15:00まで運転できます。</div>';
   else if (ph === 3) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：積雪・AI列車の減便を実施中（14:00〜）</div><div>地上線・高架線の新規プレイは停止中です（地下鉄線は利用可）。積雪が進み、AI列車の本数を順次減らしています。15:00から地上・高架線は運転を見合わせます（地下鉄線は地下区間のみ減便・折り返し運転）。</div>';
   else h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：運転見合わせ中（15:00〜翌朝5:00）</div><div>地上線・高架線は運転を見合わせています（乗客モード・見学のみ）。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）は新規プレイ可能</b>で、地下区間のみ大幅減便・大変混雑しながら折り返し運転中です（地上駅の一つ手前の駅で折り返し）。翌朝5:00に通常運転へ自動復帰します。</div>';
+  h += snowBannerExtraHtml();
   if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
 }
 function snowStationHasSuspended(st) {
@@ -6143,7 +6288,7 @@ function snowStationHasSuspended(st) {
   return false;
 }
 function snowStationSkipFor(a, st) {
-  if (SNOW_EVT.phase < 4 || !snowGroundLine(snowCurLine())) return false;
+  if (SNOW_EVT.phase < 4 || !snowGroundLine(snowCurLine()) || snowLineCleared(snowCurLine())) return false;
   if (!a || !st) return false;
   try { if (st.i === 0 || st.i === termIdxOf(a.key) || st.i === NST - 1) return false; } catch (e) {}
   return snowStationHasSuspended(st);
@@ -6239,15 +6384,104 @@ function snowSubwayPhase4Init() {
     }
   }
 }
+/* ===== v2.9.33：ラッセル車の除雪HUD・進捗・運休解除（boot内） ===== */
+function snowClearHudEl() {
+  var el = document.getElementById('russellHud');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'russellHud';
+    el.style.cssText = 'position:fixed;left:50%;bottom:15%;transform:translateX(-50%);z-index:9600;pointer-events:none;background:linear-gradient(160deg,rgba(15,23,42,.94),rgba(124,45,18,.94));border:1.5px solid #fb923c;border-radius:14px;padding:9px 16px;color:#fff7ed;font:800 13px/1.5 system-ui,sans-serif;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,.5);max-width:92vw;';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function snowClearHudUpdate() {
+  try {
+    var line = snowCurLine();
+    if (typeof VEH === 'undefined' || VEH !== 'russell' || PAX || snowIsSubwayLine(line) || SNOW_EVT.phase < 2) { var old = document.getElementById('russellHud'); if (old) old.remove(); return; }
+    var el = snowClearHudEl();
+    var name = snowClearLineName(line);
+    if (snowLineCleared(line)) {
+      el.innerHTML = '❄️ 除雪完了：<b>' + name + '</b> の雪運休は解除済みです（通常車両で運転できます）';
+    } else {
+      var t = snowClearTarget(line), c = snowClearSeenCount(line), pct = snowClearPct(line), left = Math.max(0, t - c);
+      var barW = 180, filled = Math.round(barW * pct / 100);
+      el.innerHTML = '❄️ ラッセル車 除雪中｜<b>' + name + '</b>　除雪進捗: <b>' + pct + '%</b>（' + c + '/' + t + '駅）'
+        + '<div style="margin:4px auto 3px;width:' + barW + 'px;height:7px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden;"><div style="width:' + filled + 'px;height:7px;background:linear-gradient(90deg,#fdba74,#f97316);"></div></div>'
+        + 'あと<b>' + left + '駅</b>で ' + name + ' 運休解除';
+    }
+    el.style.display = '';
+  } catch (e) {}
+}
+function snowClearShowDone(line) {
+  try {
+    var old = document.getElementById('snowClearDone'); if (old) old.remove();
+    var name = snowClearLineName(line);
+    var wrap = document.createElement('div'); wrap.id = 'snowClearDone';
+    wrap.setAttribute('role', 'alertdialog'); wrap.setAttribute('aria-label', '雪運休解除のお知らせ');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9850;background:rgba(2,6,23,.62);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;';
+    wrap.innerHTML = '<div style="width:min(640px,100%);background:linear-gradient(160deg,rgba(15,23,42,.98),rgba(154,52,18,.97));border:2px solid #fdba74;border-radius:22px;padding:24px 20px 18px;text-align:center;color:#fff;box-shadow:0 24px 80px rgba(0,0,0,.75);">'
+      + '<div style="font-size:54px;line-height:1;">❄️🚂</div>'
+      + '<div style="font-size:11px;font-weight:900;letter-spacing:.1em;color:#fed7aa;margin:8px 0 10px;">SNOW CLEARING COMPLETE ・ 除雪完了</div>'
+      + '<div id="snowClearDoneMsg" style="font-size:clamp(19px,3.6vw,27px);font-weight:900;line-height:1.5;text-shadow:0 2px 10px rgba(0,0,0,.4);">❄️ ラッセル車の除雪により【' + name + '】の雪運休が解除されました！</div>'
+      + '<div style="font-size:13px;color:#ffedd5;margin-top:10px;line-height:1.7;">通常車両で運転できるようになりました。ほかの路線もラッセル車で除雪できます。</div>'
+      + '<button type="button" id="snowClearDoneClose" style="margin-top:16px;min-width:150px;padding:12px 26px;border:none;border-radius:12px;background:linear-gradient(180deg,#fb923c,#ea580c);color:#fff;font:inherit;font-weight:900;font-size:15px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4);">OK</button></div>';
+    document.body.appendChild(wrap);
+    var btn = wrap.querySelector('#snowClearDoneClose'); if (btn) btn.onclick = function () { try { wrap.remove(); } catch (e) {} };
+    wrap.addEventListener('click', function (ev) { if (ev.target === wrap) { try { wrap.remove(); } catch (e) {} } });
+    setTimeout(function () { try { if (wrap.parentNode) wrap.remove(); } catch (e) {} }, 15000);
+  } catch (e) {}
+}
+function snowClearTick(dt) {
+  try {
+    if (typeof VEH === 'undefined' || VEH !== 'russell') { var oh = document.getElementById('russellHud'); if (oh) oh.remove(); return; }
+    if (PAX || !G || G.phase !== 'play') return;
+    var line = snowCurLine();
+    if (snowIsSubwayLine(line)) return;
+    snowClearHudUpdate();
+    if (SNOW_EVT.phase < 2 || snowLineCleared(line) || G.snowSuspended) return;
+    var prog = SNOW_CLEAR.progress[line] || (SNOW_CLEAR.progress[line] = {});
+    var added = null;
+    if (G.atStation !== null) { var stA = stOf(G.atStation); if (stA && !prog[stA.i]) added = stA; }
+    if (!added && G.s != null) {
+      var off = (typeof ownStopOff === 'function') ? ownStopOff(G.key) : 0;
+      for (var i = 0; i < NST; i++) {
+        if (prog[i]) continue;
+        var sst = STATIONS[i];
+        if (Math.abs(sdiff(G.s, sst.s + off)) < 45) { added = sst; break; }
+      }
+    }
+    if (added) {
+      prog[added.i] = 1;
+      snowClearSave();
+      var t = snowClearTarget(line), c = snowClearSeenCount(line), pct = snowClearPct(line), left = Math.max(0, t - c);
+      if (c >= t) {
+        SNOW_CLEAR.cleared[line] = true;
+        try { window.SNOW_CLEARED_LINES = SNOW_CLEAR.cleared; } catch (e) {}
+        snowClearSave();
+        snowClearHudUpdate();
+        snowClearShowDone(line);
+        try { toast('❄️ ラッセル車の除雪により【' + snowClearLineName(line) + '】の雪運休が解除されました！通常車両で運転できます', 'ok'); } catch (e) {}
+        try { snowUpdateHomeBanner(); updateSnowBanner(); } catch (e) {}
+        try { snowPublishCleared(); } catch (e) {}
+        try { if (typeof drawHomeMap === 'function') drawHomeMap(); } catch (e) {}
+      } else {
+        try { toast('❄️ ' + added.name + '駅を除雪（除雪進捗: ' + pct + '% / あと' + left + '駅で ' + snowClearLineName(line) + ' 運休解除）', 'info'); } catch (e) {}
+        try { snowClearHudUpdate(); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+}
+window.__snowClearHudUpdate = snowClearHudUpdate;
 function snowGameTick(dt) {
   var ph = SNOW_EVT.phase;
   if (ph < 1) return;
   snowForceWeather();
   _snowBannerT += (dt || 0.016);
   if (_snowBannerT > 0.5) { _snowBannerT = 0; try { updateSnowBanner(); } catch (e) {} }
+  try { snowClearTick(dt); } catch (e) {}
   if (ph >= 4) {
     if (!PAX && G && G.phase === 'play') {
-      if (!snowSubwayNow()) {
+      if (!snowSubwayNow() && !snowLineCleared(snowCurLine()) && !(typeof VEH !== 'undefined' && VEH === 'russell')) { /* v2.9.33：ラッセル車は除雪出動中なので運転見合わせにしない */
         if (!G.snowSuspended) {
           var atStop = (G.atStation !== null);
           if (G.snowSuspend === 'pending' && atStop) {
@@ -6268,7 +6502,7 @@ function snowGameTick(dt) {
             /* 駅間で完全に止まったときは最寄り駅の扱いにする */
           }
         }
-      } else {
+      } else if (snowSubwayNow()) {
         snowSubwayPhase4Init();
         if (!window.__snowSubGuide) {
           window.__snowSubGuide = true;
@@ -6287,13 +6521,13 @@ window.__onSnowPhaseChange = function (ph, prev) {
   if (ph === 4) {
     try { toast(snowSubwayNow() ? '❄️ 大雪のため、地下区間のみ大幅減便して運転しています（大変混雑しています）' : '❄️ 大雪のため、運転を見合わせています。次の駅まで運転して停車します', 'warn'); } catch (e) {}
     try {
-      if (snowGroundLine(snowCurLine())) {
+      if (snowGroundLine(snowCurLine()) && !snowLineCleared(snowCurLine())) {
         for (var i = 0; i < OT.length; i++) {
           var a = OT[i]; if (!a || a.state === 'off' || a.snowSusp) continue;
           if (a.state === 'dwell' && !a.terminate) aiSnowSuspend(a);
           else { a._snowStopNext = true; if (a.state === 'run') a._final = 1; }
         }
-      } else snowSubwayPhase4Init();
+      } else if (snowSubwayNow()) snowSubwayPhase4Init();
     } catch (e) {}
     try { snowGameTick(0.016); } catch (e) {}
   }
@@ -10127,6 +10361,16 @@ function addLights(tr){
     const t=new THREE.Sprite(GLOW.tail);t.scale.set(0.7,0.7,1);t.position.set(0,1.72,-fz*9.88);r.add(t);lg.push(t);
     const hw=new THREE.Mesh(UNIT_PLANE,TM.ledW);hw.scale.set(0.32,0.3,1);hw.position.set(0,3.62,fz*9.52);hw.rotation.y=ryF;f.add(hw);lg.push(hw);
     const trm=new THREE.Mesh(UNIT_PLANE,TM.ledR);trm.scale.set(0.2,0.12,1);trm.position.set(0,1.72,-fz*9.82);trm.rotation.y=ryR;r.add(trm);lg.push(trm);
+  } else if(tr.veh==='russell'){ /* v2.9.33：ラッセル車 — 前面4灯の投光ライトと最後尾の赤い尾灯（グロー控えめ） */
+    const gmat=GLOW.head.clone(); gmat.opacity=0.5;
+    for(const sx of [-1,1]){
+      for(const ly of [2.42,1.28]){
+        const ls=ly>2?1.05:0.8; const h=new THREE.Sprite(gmat);h.scale.set(ls,ls,1);h.position.set(sx*(ly>2?0.86:1.0),ly,fz*8.34);f.add(h);lg.push(h);
+        const hw=new THREE.Mesh(UNIT_PLANE,TM.ledW);hw.scale.set(0.36,0.26,1);hw.position.set(sx*(ly>2?0.86:1.0),ly,fz*8.27);hw.rotation.y=ryF;f.add(hw);lg.push(hw);
+      }
+      const t=new THREE.Sprite(GLOW.tail);t.scale.set(0.6,0.6,1);t.position.set(sx*0.98,1.5,-fz*9.75);r.add(t);lg.push(t);
+      const trm=new THREE.Mesh(UNIT_PLANE,TM.ledR);trm.scale.set(0.2,0.12,1);trm.position.set(sx*0.98,1.5,-fz*9.71);trm.rotation.y=ryR;r.add(trm);lg.push(trm);
+    }
   } else if(tr.veh==='freight'){ /* v2.9.25：電気機関車 — 前面2灯と、最後尾のコンテナ貨車の尾灯 */
     for(const sx of [-1,1]){
       const h=new THREE.Sprite(GLOW.head);h.scale.set(1.35,1.35,1);h.position.set(sx*0.86,2.04,fz*9.78);f.add(h);lg.push(h);
@@ -10267,6 +10511,76 @@ function specialTemplate(kind){
     B('stRed',2.86,0.3,0.2,0,0.95,9.5);
     B('stDark',3.0,0.5,4.4,0,0.72,6.25);
     for(const c of [[-0.55,3.42,4.7,1.2,0.34,1.3,0.3,0.25,0],[0.35,3.55,5.4,1.5,0.4,1.6,0.25,-0.2,0.2],[-0.1,3.68,6.3,1.3,0.38,1.4,-0.18,0.15,-0.25],[0.5,3.45,7.0,1.1,0.32,1.2,0.2,0.3,0.15],[-0.5,3.48,7.4,1.2,0.34,1.25,-0.22,-0.18,0.2],[0.05,3.52,8.1,1.3,0.36,1.3,0.15,0.2,-0.1]])B('stCoal',c[3],c[4],c[5],c[0],c[1],c[2],c[6],c[7],c[8]);
+  } else if(kind==='rsLoco'){
+    /* ===== v2.9.33：ラッセル車（除雪機関車）——朱赤/オレンジの車体・警戒ストライプ・V字スノープラウ・左右ウイング・黄色回転灯・投光ライト ===== */
+    B('rsDark',2.86,0.5,19.6,0,0.86,0);
+    for(const end of [-1,1]){B('rsDark',0.5,0.34,0.46,0,0.88,end*9.86);B('rsYellow',2.4,0.16,0.2,0,1.06,end*9.62);}
+    for(const bz of [-5.9,5.9]){
+      B('rsDark',2.34,0.52,3.2,0,0.68,bz);
+      for(const dz of [-0.95,0.95]){for(const wx of [-0.74,0.74])put('rsDark',wheelGeo,wx,0.43,bz+dz,0,0,Math.PI/2);B('rsMetal',1.6,0.12,0.16,0,0.58,bz+dz);}
+    }
+    for(const sx of [-1,1])B('rsDark',0.5,0.32,8.6,sx*1.18,0.86,1.2);
+    /* 機関室（後半分）と運転台（前半分） */
+    B('rsOrange',2.76,2.55,11.4,0,2.42,2.2);
+    B('rsOrange2',2.6,2.72,4.5,0,2.5,-5.85);
+    B('rsDark',2.86,0.24,11.8,0,3.81,2.2);
+    B('rsDark',2.72,0.2,4.85,0,3.95,-5.85);
+    for(const sx of [-1,1]){
+      PL('rsStripe',19.2,0.42,sx*1.392,1.72,0,sx*Math.PI/2);
+      PL('rsCream',19.2,0.12,sx*1.394,2.0,0,sx*Math.PI/2);
+      PL('rsNum',1.75,0.55,sx*1.392,2.62,3.2,sx*Math.PI/2);
+      for(const zc of [0.1,2.6,5.2])for(let i=0;i<5;i++)B('rsDark',0.05,0.085,1.9,sx*1.386,2.48+i*0.15,zc);
+      PL('glass',0.95,0.66,sx*1.306,3.02,-5.75,sx*Math.PI/2);
+      PL('glass',0.5,0.55,sx*1.306,3.0,-7.5,sx*Math.PI/2);
+      rod('rsYellow',sx*1.41,1.95,7.6,sx*1.41,1.95,-3.0,0.055);
+      rod('rsYellow',sx*1.41,1.95,-3.0,sx*1.41,3.5,-3.0,0.055);
+      rod('rsYellow',sx*1.41,3.5,-3.0,sx*1.41,3.5,7.6,0.055);
+      for(const zz of [-2.8,0.7,4.2,7.4])rod('rsYellow',sx*1.41,1.95,zz,sx*1.41,3.5,zz,0.045);
+      B('rsDark',0.12,0.06,1.3,sx*1.44,0.68,4.6);B('rsDark',0.12,0.06,1.3,sx*1.44,0.68,-6.4);
+      B('rsDark',1.0,0.26,1.6,0,4.0,4.6);B('rsMetal',0.34,0.55,0.34,0,4.25,1.2);CYL('rsDark',0.24,0.28,0.18,10,0,4.5,1.2,0,0,0);
+    }
+    /* 前面運転台の窓（-z向き） */
+    PL('glassF',0.68,0.6,-0.62,3.03,-8.114,Math.PI);PL('glassF',0.68,0.6,0.62,3.03,-8.114,Math.PI);
+    B('rsDark',0.95,0.06,0.05,0,3.4,-8.12);B('rsDark',0.95,0.06,0.05,0,2.68,-8.12);
+    B('rsDark',0.06,0.74,0.05,0,3.04,-8.12);B('rsDark',0.06,0.74,0.05,-1.05,3.04,-8.12);B('rsDark',0.06,0.74,0.05,1.05,3.04,-8.12);
+    /* 運転台上部の投光ライト（2灯） */
+    for(const sx of [-1,1]){B('rsDark',0.42,0.3,0.14,sx*0.86,2.38,-8.12);B('rsMetal',0.36,0.24,0.06,sx*0.86,2.38,-8.2);PL('lampOff',0.3,0.2,sx*0.86,2.38,-8.24,Math.PI);}
+    B('rsDark',2.5,0.1,0.12,0,3.78,-8.1);
+    /* 黄色の回転灯（屋根中央） */
+    CYL('rsDark',0.26,0.26,0.14,12,0,4.07,-4.9,0,0,0);
+    CYL('rsYellow',0.18,0.2,0.1,12,0,4.18,-4.9,0,0,0);
+    CYL('rsBeacon',0.17,0.16,0.26,12,0,4.34,-4.9,0,0,0);
+    CYL('rsYellow',0.19,0.19,0.05,12,0,4.49,-4.9,0,0,0);
+    /* ホイッスル・アンテナ */
+    CYL('rsMetal',0.05,0.05,0.5,8,-0.7,4.1,-7.4,0,0,0);CYL('rsMetal',0.05,0.05,0.4,8,0.7,4.05,-7.4,0,0,0);
+    rod('rsMetal',0,4.0,6.8,0,5.3,6.4,0.04);
+    /* 後部の梯子・尾灯・「除雪」プレート */
+    B('rsStripe',2.5,0.3,0.08,0,1.56,7.97);
+    for(const sx of [-1,1]){B('rsDark',0.34,0.26,0.08,sx*0.95,1.55,7.94);PL('ledR',0.26,0.16,sx*0.95,1.55,7.99,0);}
+    PL('rsNum',1.65,0.52,0,2.55,7.965,0);
+    rod('rsYellow',-0.8,2.1,7.98,-0.8,3.8,7.98,0.05);rod('rsYellow',0.8,2.1,7.98,0.8,3.8,7.98,0.05);
+    for(const yy of [2.5,2.95,3.4])B('rsYellow',1.6,0.05,0.05,0,yy,7.98);
+    /* ===== V字スノープラウ（先頭 -z、左右対称の大きな三角板） ===== */
+    for(const sx of [-1,1]){
+      put('rsOrange',boxGeo(2.45,1.72,0.16),sx*0.88,1.3,-8.98,0,sx*0.62,0);
+      put('rsStripe',boxGeo(2.5,0.5,0.18),sx*0.88,0.5,-9.02,0,sx*0.62,0);
+      put('rsYellow',boxGeo(2.48,0.09,0.2),sx*0.88,2.15,-8.95,0,sx*0.62,0);
+      for(const t of [-0.55,0,0.55]){
+        const rx=sx*(0.88+t*0.8), rz=-8.98+t*0.6;
+        put('rsDark',boxGeo(0.09,1.7,0.2),rx,1.3,rz,0,sx*0.62,0);
+      }
+      rod('rsDark',sx*0.55,1.0,-8.15,sx*0.95,1.15,-9.35,0.12);
+      rod('rsDark',sx*0.9,1.85,-8.15,sx*1.25,1.75,-9.05,0.09);
+      /* ===== 左右ウイング（除雪板） ===== */
+      put('rsOrange',boxGeo(0.78,1.28,0.14),sx*1.52,1.28,-7.72,0,-sx*0.36,0);
+      put('rsStripe',boxGeo(0.8,0.3,0.16),sx*1.54,0.62,-7.74,0,-sx*0.36,0);
+      put('rsYellow',boxGeo(0.78,0.08,0.16),sx*1.5,1.94,-7.7,0,-sx*0.36,0);
+      B('rsDark',0.16,1.5,0.2,sx*1.38,1.3,-7.45);
+      rod('rsDark',sx*1.34,1.85,-7.2,sx*1.6,1.5,-7.55,0.08);
+      rod('rsMetal',sx*1.34,0.95,-7.2,sx*1.55,0.85,-7.55,0.07);
+    }
+    /* 中央の鼻先 */
+    B('rsYellow',0.14,1.5,0.2,0,1.18,-9.58);B('rsDark',0.34,0.34,0.28,0,0.6,-9.6);
   }
   const out={};for(const k in parts)out[k]=mergeGeos(parts[k]);TPL[kind]=out;return out;
 }
@@ -10306,10 +10620,84 @@ function updSteamSmoke(dt){
     p.m.opacity=Math.max(0,Math.min(0.78,0.78*(1-u*u)*(0.45+0.55*Math.min(1,u*7))));
   }
 }
+/* ===== v2.9.33：ラッセル車の雪飛沫パーティクル（軽量スプライト24個・走行速度連動）＋黄色回転灯＋除雪音 ===== */
+let _RS_SNOW_TEX=null;
+const RUSSELL_FX={tr:null,parts:[],beacon:null,light:null,snd:null};
+function addRussellFx(tr){
+  if(!tr||!tr.cars||!tr.cars.length)return;
+  if(!_RS_SNOW_TEX){_RS_SNOW_TEX=canvasTex(128,128,(x,w,h)=>{const g=x.createRadialGradient(64,64,3,64,64,62);g.addColorStop(0,'rgba(255,255,255,0.98)');g.addColorStop(0.4,'rgba(232,244,255,0.78)');g.addColorStop(1,'rgba(220,236,255,0)');x.fillStyle=g;x.fillRect(0,0,w,h);});}
+  for(const p of RUSSELL_FX.parts){try{if(p.m)p.m.dispose();}catch(e){}}
+  RUSSELL_FX.parts=[];
+  try{if(RUSSELL_FX.beacon&&RUSSELL_FX.beacon.parent)RUSSELL_FX.beacon.parent.remove(RUSSELL_FX.beacon);if(RUSSELL_FX.light&&RUSSELL_FX.light.parent)RUSSELL_FX.light.parent.remove(RUSSELL_FX.light);}catch(e){}
+  RUSSELL_FX.tr=tr;
+  const car=tr.cars[0]||tr.cars[tr.cars.length-1]; if(!car)return;
+  const tex=(typeof glowTex!=='undefined'&&glowTex)?glowTex:_RS_SNOW_TEX;
+  const bm=new THREE.SpriteMaterial({map:tex,color:0xffc21a,transparent:true,opacity:0.9,depthWrite:false,blending:THREE.AdditiveBlending});
+  const bsp=new THREE.Sprite(bm); bsp.scale.set(1.6,1.6,1); bsp.position.set(0,4.42,-4.9); bsp.layers.set(2); bsp.layers.enable(1); car.add(bsp); RUSSELL_FX.beacon=bsp;
+  const lm=new THREE.SpriteMaterial({map:tex,color:0xfff1c2,transparent:true,opacity:0.32,depthWrite:false,blending:THREE.AdditiveBlending});
+  const lsp=new THREE.Sprite(lm); lsp.scale.set(2.6,1.6,1); lsp.position.set(0,2.3,-10.3); lsp.layers.set(2); lsp.layers.enable(1); car.add(lsp); RUSSELL_FX.light=lsp;
+  for(let i=0;i<24;i++){
+    const m=new THREE.SpriteMaterial({map:_RS_SNOW_TEX,color:0xf3f8ff,transparent:true,opacity:0,depthWrite:false,fog:false});
+    const sp=new THREE.Sprite(m); sp.scale.set(1.2,1.2,1); sp.position.set(0,0.5,-9.4); sp.visible=false;
+    sp.layers.set(2); sp.layers.enable(1); car.add(sp);
+    RUSSELL_FX.parts.push({sp,m,age:-(i/24)*0.8,life:0.7,side:i%2?1:-1,seed:Math.random()});
+  }
+}
+function updRussellFx(dt){
+  const F=RUSSELL_FX; if(!F||!F.tr||!F.parts.length)return;
+  if(typeof ownTrain==='undefined'||!ownTrain||F.tr!==ownTrain)return;
+  if(!(dt>0))return;
+  const v=(typeof G!=='undefined'&&G)?Math.abs(G.v||0):0; const snowy=(SNOW_EVT.phase>=1);
+  const t=performance.now()/1000;
+  if(F.beacon){const b=0.45+0.5*Math.abs(Math.sin(t*7)); F.beacon.material.opacity=b*(snowy?1:0.25); F.beacon.scale.set(1.4+0.5*b,1.4+0.5*b,1); F.beacon.position.x=Math.sin(t*7)*0.22;}
+  if(F.light){F.light.material.opacity=snowy?0.32:0.18;}
+  const active=(v>0.4&&snowy)?1:0;
+  for(const p of F.parts){
+    if(!active){p.age=-(Math.random()*0.2);p.sp.visible=false;continue;}
+    p.age+=dt;
+    if(p.age<0){p.sp.visible=false;continue;}
+    if(p.age>=p.life){p.age=-Math.random()*0.22;p.life=0.55+Math.random()*0.45;p.sp.visible=false;continue;}
+    const u=p.age/p.life;
+    p.sp.visible=true;
+    const spd=Math.min(1,v/22);
+    const sx=p.side;
+    p.sp.position.set(sx*(0.95+u*(1.2+1.8*spd)), 0.65+u*(0.9+1.6*spd), -9.2-u*(1.5+2.4*spd)+(p.seed-0.5)*0.6);
+    const sc=0.65+u*(1.7+1.2*spd); p.sp.scale.set(sc,sc*0.9,1);
+    p.m.opacity=Math.min(0.85, (0.5+0.5*spd)*(1-u*u)*(0.5+0.5*Math.min(1,u*6)));
+  }
+}
+function ensureRussellSound(){
+  try{
+    const ac=window.__AC; if(!ac) return null;
+    if(RUSSELL_FX.snd && RUSSELL_FX.snd.ac===ac) return RUSSELL_FX.snd;
+    const len=Math.floor(ac.sampleRate*1.0), buf=ac.createBuffer(1,len,ac.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+    const src=ac.createBufferSource(); src.buffer=buf; src.loop=true;
+    const bp=ac.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=520; bp.Q.value=0.7;
+    const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1400;
+    const g=ac.createGain(); g.gain.value=0;
+    src.connect(bp); bp.connect(lp); lp.connect(g);
+    try{ if(typeof outNode==='function'&&outNode()) g.connect(outNode()); else g.connect(ac.destination); }catch(e){ try{g.connect(ac.destination);}catch(_){} }
+    src.start();
+    RUSSELL_FX.snd={ac,src,g};
+  }catch(e){ RUSSELL_FX.snd=null; }
+  return RUSSELL_FX.snd;
+}
+function updRussellSound(){
+  try{
+    if(typeof VEH==='undefined'||VEH!=='russell'){ if(RUSSELL_FX.snd){ try{RUSSELL_FX.snd.g.gain.value=0;}catch(e){} } return; }
+    const ac=window.__AC; if(!ac) return;
+    const s=ensureRussellSound(); if(!s) return;
+    const v=(typeof G!=='undefined'&&G)?Math.abs(G.v||0):0;
+    const on=(SNOW_EVT.phase>=1 && G && G.phase==='play' && !PAX) ? 1 : 0;
+    const target=on*Math.min(0.11, 0.015+v*0.0022)*(0.75+0.25*Math.sin(performance.now()/55));
+    try{ s.g.gain.setTargetAtTime(target, ac.currentTime, 0.15); }catch(e){ try{s.g.gain.value=target;}catch(_e){} }
+  }catch(e){}
+}
 function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv){
   const VEH=vehOv||'';
   const B6V=(VEH==='airport')||(!vehOv&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6');
-  const GC=greenCars||[],NC=(VEH==='diesel')?1:(nCar||NCAR),old=VEH?((VEH==='old'||VEH==='diesel'||VEH==='steam')?true:false):(oldOv!==undefined?(oldOv&&withDoors):(BRANCH&&withDoors)); /* 支線の電車は古い形式（天宮支線は一部が本線と同じ電車）。v2.9.25：vehOv で使用車両を指定 */
+  const GC=greenCars||[],NC=(VEH==='diesel'||VEH==='russell')?1:(nCar||NCAR),old=VEH?((VEH==='old'||VEH==='diesel'||VEH==='steam')?true:false):(oldOv!==undefined?(oldOv&&withDoors):(BRANCH&&withDoors)); /* 支線の電車は古い形式（天宮支線は一部が本線と同じ電車）。v2.9.25：vehOv で使用車両を指定 */
   const c1=new THREE.Color(liv),c2=c1.clone().lerp(new THREE.Color(0xffffff),0.45);
   const mats={liv1:new THREE.MeshLambertMaterial({color:c1,side:DS}),liv2:new THREE.MeshLambertMaterial({color:c2,side:DS}),dest:null};const dk=mkCanvas(256,48);drawDest(dk,dest);mats.dest=new THREE.MeshBasicMaterial({map:dk.tex,side:DS});if(old){mats.body=OLDBODY;mats.iwall=OLDI.iwall;mats.iseat=OLDI.iseat;mats.ifloor=OLDI.ifloor;mats.pseat=OLDI.pseat;mats.pstrap=OLDI.pstrap;drawDestRoll(dk,dest);}
   if(VEH==='freight'){ /* v2.9.25：貨物列車（電気機関車＋コンテナ貨車）の専用マテリアル */
@@ -10346,6 +10734,19 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
     const stNumTex=canvasTex(256,96,(x,w,h)=>{x.fillStyle='#15120e';x.fillRect(0,0,w,h);x.strokeStyle='#d4a83a';x.lineWidth=6;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#f0cf6a';x.textAlign='center';x.textBaseline='middle';x.font='800 52px '+FONT;x.fillText('C2026',w/2,h/2+2);});
     mats.stNum=new THREE.MeshBasicMaterial({map:stNumTex,side:DS});
   }
+  if(VEH==='russell'){ /* v2.9.33：ラッセル車（除雪機関車）の専用マテリアル */
+    mats.rsOrange=new THREE.MeshPhongMaterial({color:0xd8451e,specular:0x552010,shininess:38,side:DS});
+    mats.rsOrange2=new THREE.MeshPhongMaterial({color:0xb9320f,specular:0x442010,shininess:34,side:DS});
+    mats.rsYellow=new THREE.MeshPhongMaterial({color:0xf5b21b,specular:0xfff0a0,shininess:55,side:DS});
+    mats.rsDark=new THREE.MeshPhongMaterial({color:0x1b1f27,specular:0x555555,shininess:45,side:DS});
+    mats.rsMetal=new THREE.MeshPhongMaterial({color:0xb9c0c8,specular:0xffffff,shininess:85});
+    mats.rsCream=new THREE.MeshPhongMaterial({color:0xf4efe2,specular:0x666666,shininess:30,side:DS});
+    mats.rsBeacon=new THREE.MeshBasicMaterial({color:0xffd21a});
+    const rsStripeTex=canvasTex(128,128,(x,w,h)=>{x.fillStyle='#f4b41a';x.fillRect(0,0,w,h);x.strokeStyle='#171a20';x.lineWidth=16;for(let i=-h;i<w+h;i+=32){x.beginPath();x.moveTo(i,0);x.lineTo(i+h,h);x.stroke();}});
+    mats.rsStripe=new THREE.MeshBasicMaterial({map:rsStripeTex,side:DS});
+    const rsNumTex=canvasTex(256,96,(x,w,h)=>{x.fillStyle='#7a1a08';x.fillRect(0,0,w,h);x.strokeStyle='#ffd75e';x.lineWidth=6;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#fff3d6';x.textAlign='center';x.textBaseline='middle';x.font='900 44px '+FONT;x.fillText('除雪車',w/2,36);x.font='700 20px '+FONT;x.fillText('RUSSELL  RR-3320',w/2,70);});
+    mats.rsNum=new THREE.MeshBasicMaterial({map:rsNumTex,side:DS});
+  }
   if(B6V&&!old){ /* v20261216f：空港支線（空港支線専用車両）。メタリックシルバー／パールホワイトにスカイブルー＋オレンジ、専用ブルー車内 */
     mats.liv1.color.setHex(0x0f9bd7);mats.liv2.color.setHex(0xf47b20);
     mats.body=new THREE.MeshPhongMaterial({color:0xe8edf3,specular:0xc5d0db,shininess:95,side:DS});
@@ -10362,17 +10763,18 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
   }
   const grp=new THREE.Group(),cars=[],leds=[];
   const gm={};
-  const SPECIAL=(VEH==='freight'||VEH==='steam');
+  const SPECIAL=(VEH==='freight'||VEH==='steam'||VEH==='russell');
   for(let k=0;k<NC;k++){
     const gr=(SPECIAL||VEH==='diesel')?false:(GC.indexOf(k)>=0);
     const cross=(SPECIAL||VEH==='diesel')?false:isCrossCar(k,gr,B6V);
     let tpl;
     if(VEH==='freight')tpl=(k===0)?specialTemplate('frLoco'):specialTemplate('frWagon');
     else if(VEH==='steam')tpl=(k===0)?specialTemplate('stLoco'):carTemplate(false,false,false,false,false,true,false,false,false);
+    else if(VEH==='russell')tpl=specialTemplate('rsLoco'); /* v2.9.33：ラッセル車（1両・専用モデル） */
     else tpl=carTemplate(k===0,k===NC-1,k%3===1,!withDoors,gr,old,flatGreen&&gr,cross,B6V);
     const g=new THREE.Group();g.rotation.order='YXZ';g.userData.green=gr;g.userData.gflat=!!(flatGreen&&gr);
     g.userData.cabF=(VEH==='steam'&&k>0)?false:(k===0);g.userData.cabR=(VEH==='steam'&&k>0)?false:(k===NC-1);
-    g.userData.noSaloon=(VEH==='freight')||(VEH==='steam'&&k===0);g.userData.loco=((VEH==='freight'||VEH==='steam')&&k===0);
+    g.userData.noSaloon=(VEH==='freight')||(VEH==='russell')||(VEH==='steam'&&k===0);g.userData.loco=((VEH==='freight'||VEH==='steam'||VEH==='russell')&&k===0);
     const mm=(VEH==='freight'&&k>0)?Object.assign({},mats,{c0:mats['cont'+((k*3)%5)],c1:mats['cont'+((k*3+2)%5)],c2:mats['cont'+((k*3+4)%5)]}):(gr?Object.assign({},mats,gm):mats);
     for(const key in tpl)g.add(new THREE.Mesh(tpl[key],mm[key]||TM[key]));
     if(cross){try{buildCrossSeats(g,k===0,k===NC-1,mm);}catch(e){console.warn('xseat',e);}}
@@ -10386,18 +10788,19 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
       }
     }
     g.userData.doors={'-1':[],'1':[]};
-    const carDoors=withDoors&&(VEH!=='freight')&&!(VEH==='steam'&&k===0);
+    const carDoors=withDoors&&(VEH!=='freight')&&(VEH!=='russell')&&!(VEH==='steam'&&k===0);
     if(carDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const kk of [-1,1]){const m=new THREE.Mesh(leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+kk*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k:kk});}
     if(carDoors&&VEH!=='steam'){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
     if(carDoors&&SEMI_LINES[LINE_ID]&&VEH!=='steam')buildSemiButtons(g,gr); /* v20261213e：港見支線（MINI）・環状線でも3Dドア横ボタンを付ける */
     /* v20261216h：客室のつり革（揺れる振り子）。実際のメッシュは、その車両に乗ったときに ensureCarStraps で作る */
     if(!gr&&carDoors&&VEH!=='steam'){try{g.userData.strapDef={list:strapListFor(k===0,k===NC-1,B6V),mats:mm,b6:B6V};}catch(e){}}
     cars.push(g);grp.add(g);}
-  scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old,veh:VEH,b6v:B6V};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);if(VEH==='steam'){try{addSteamSmoke(tr);}catch(e){}}return tr;
+  scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old,veh:VEH,b6v:B6V};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);if(VEH==='steam'){try{addSteamSmoke(tr);}catch(e){}}if(VEH==='russell'){try{addRussellFx(tr);}catch(e){}}return tr;
 }
 function disposeTrain(tr){
   if(!tr)return;
   try{if(typeof STEAM_SMOKE!=='undefined'&&STEAM_SMOKE.tr===tr){for(const p of STEAM_SMOKE.parts){try{if(p.m)p.m.dispose();}catch(e){}}STEAM_SMOKE.tr=null;STEAM_SMOKE.parts=[];}}catch(e){}
+  try{if(typeof RUSSELL_FX!=='undefined'&&RUSSELL_FX.tr===tr){for(const p of RUSSELL_FX.parts){try{if(p.m)p.m.dispose();}catch(e){}}RUSSELL_FX.tr=null;RUSSELL_FX.parts=[];if(RUSSELL_FX.beacon&&RUSSELL_FX.beacon.material)RUSSELL_FX.beacon.material.dispose();if(RUSSELL_FX.light&&RUSSELL_FX.light.material)RUSSELL_FX.light.material.dispose();RUSSELL_FX.beacon=null;RUSSELL_FX.light=null;}}catch(e){}
   try{if(tr.sled){if(tr.leds)for(const m of tr.leds)m.material=SLED_OFF;tr.sled.tr=null;tr.sled=null;}}catch(e){}
   try{if(typeof CABATT!=='undefined'&&CABATT.has(tr)){const gs=CABATT.get(tr);for(const g of gs){if(g.parent)g.parent.remove(g);CABPOOL.push(g);}CABATT.delete(tr);}}catch(e){}
   try{if(tr.grp&&tr.grp.parent)tr.grp.parent.remove(tr.grp);}catch(e){}
@@ -10701,7 +11104,7 @@ const SVCLOOK={A:[0x14935f,'普通'],B:[0x14935f,'普通'],C:[0xe8731e,'快速']
 const OWNK=(SERVICES[SVC]&&SERVICES[SVC].key)||'A',OWNCARS=BRANCH?NCAR:(NCARS[OWNK]||NCAR);
 const GREENCARS=(SERVICES[SVC]&&SERVICES[SVC].kind==='ltd')?[3,4]:(SERVICES[SVC]&&SERVICES[SVC].kind==='exp')?Array.from({length:OWNCARS},(_,i)=>i):[];
 const GREENFLAT=!!(SERVICES[SVC]&&SERVICES[SVC].kind==='exp');
-let ownTrain=buildTrain('普通',false,0x14935f,true,GREENCARS,(VEH==='diesel')?1:OWNCARS,BRANCH?OWNOLD:undefined,GREENFLAT,VEH);ownTrain.grp.traverse(o=>o.layers.set(1));
+let ownTrain=buildTrain('普通',false,0x14935f,true,GREENCARS,(VEH==='diesel'||VEH==='russell')?1:OWNCARS,BRANCH?OWNOLD:undefined,GREENFLAT,VEH);ownTrain.grp.traverse(o=>o.layers.set(1));
 window.__ownTrainGet=()=>ownTrain; /* v2.9.26：publishPresence 等のモジュール関数から最新の自列車を参照 */
 const cityTrains=[0,1,2,3].map(j=>buildTrain('',j%2===1,0x1f5fbf,false));
 const followT=buildTrain('普通',false,0x14935f,true,undefined,undefined,B3?false:undefined);
@@ -11684,7 +12087,7 @@ cplane(0.428, 0.038, IND_MAT, 0, 0, 0.002, indRig);
 
 /* ===== v2.9.25：貨物列車（電気機関車）・蒸気機関車（SL）の運転台ビュー =====
    客室の無い車両は後ろの客室を隠し、前面窓の外に見えるボイラー／ショートフードと専用の計器盤を付ける。 */
-if(VEH==='steam'||VEH==='freight'){
+if(VEH==='steam'||VEH==='freight'||VEH==='russell'){
   try{salG.visible=false;for(const s of CABSTRAPS){if(s.g)s.g.visible=false;}}catch(e){}
   const locoTex=(txt,sub,col)=>canvasTex(256,96,(x,w,h)=>{x.fillStyle='#0c0f14';x.fillRect(0,0,w,h);x.strokeStyle=col||'#d9b24a';x.lineWidth=5;x.strokeRect(3,3,w-6,h-6);x.fillStyle=col||'#f0cf6a';x.textAlign='center';x.textBaseline='middle';x.font='800 '+(sub&&txt.length>2?34:40)+'px '+FONT;x.fillText(txt,w/2,sub?h/2-6:h/2+2);if(sub){x.font='700 15px '+FONT;x.fillText(sub,w/2,h/2+28);}});
   if(VEH==='steam'){
@@ -11698,6 +12101,15 @@ if(VEH==='steam'||VEH==='freight'){
     const dome=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.34,0.42,16),matGold);dome.position.set(0.52,2.92,-2.2);cab.add(dome);
     const pl1=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:locoTex('圧力計','BOILER PRESSURE'),side:DS}));pl1.scale.set(0.3,0.12,1);pl1.position.set(0.52,2.158,0.52);pl1.rotation.x=-Math.PI/2;cab.add(pl1);
     const pl2=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:locoTex('C2026','STEAM LOCOMOTIVE'),side:DS}));pl2.scale.set(0.34,0.12,1);pl2.position.set(-0.95,2.158,0.52);pl2.rotation.x=-Math.PI/2;cab.add(pl2);
+  } else if(VEH==='russell'){ /* v2.9.33：ラッセル車の運転台ビュー（朱赤のエンジンフード＋黄色帯＋専用計器盤） */
+    const matOr=new THREE.MeshPhongMaterial({color:0xd8451e,specular:0x552010,shininess:38,side:DS});
+    const matDk=new THREE.MeshPhongMaterial({color:0x1b1f27,specular:0x555555,shininess:45,side:DS});
+    const matYl=new THREE.MeshPhongMaterial({color:0xf5b21b,specular:0xfff0a0,shininess:55,side:DS});
+    const hd=new THREE.Mesh(boxGeo(2.3,1.15,2.6),matOr);hd.position.set(-0.12,2.02,-1.5);cab.add(hd);
+    const hb=new THREE.Mesh(boxGeo(2.33,0.12,2.63),matDk);hb.position.set(-0.12,2.63,-1.5);cab.add(hb);
+    const yb=new THREE.Mesh(boxGeo(2.34,0.1,2.64),matYl);yb.position.set(-0.12,1.95,-1.5);cab.add(yb);
+    const plA=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:locoTex('除雪車','SNOWPLOW  RR-3320'),side:DS}));plA.scale.set(0.36,0.13,1);plA.position.set(0.52,2.158,0.52);plA.rotation.x=-Math.PI/2;cab.add(plA);
+    const plB=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:locoTex('除雪装置','PLOW / WING'),side:DS}));plB.scale.set(0.32,0.12,1);plB.position.set(-0.95,2.158,0.52);plB.rotation.x=-Math.PI/2;cab.add(plB);
   } else {
     const matNavy=new THREE.MeshPhongMaterial({color:0x1b335f,specular:0x8fa8c8,shininess:60,side:DS});
     const matCream=new THREE.MeshPhongMaterial({color:0xe7dfc8,specular:0x666666,shininess:30,side:DS});
@@ -11947,7 +12359,7 @@ function xferArrive(p){const st=STATIONS[p.st],tk=p.xk;p.end=null;p.xk=null;
 function startFlows(st,k,frontS,train,allow){
   if(k==='G'||k==='H')return {a:0,b:0};
   if(train==='OWN'&&(G.isTest||G.depotRun||G.rsManual==='試運転'||G.rsManual==='回送'))return {a:0,b:0};
-  if(train==='OWN'&&typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.veh==='freight')return {a:0,b:0}; /* v2.9.25：貨物列車は乗客なし */
+  if(train==='OWN'&&typeof ownTrain!=='undefined'&&ownTrain&&(ownTrain.veh==='freight'||ownTrain.veh==='russell'))return {a:0,b:0}; /* v2.9.25：貨物列車・v2.9.33ラッセル車は乗客なし */
   if(train&&train!=='OWN'&&train.test)return {a:0,b:0};
   return withCrowdSeed('flow|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>startFlowsBody(st,k,frontS,train,allow));
 }
@@ -11955,7 +12367,7 @@ function startFlowsBody(st,k,frontS,train,allow){
   if(k==='G'||k==='H')return {a:0,b:0}; /* 特急の地下ホームは乗降の列を作らない（地下駅の空間を優先） */
   if(train&&train!=='OWN'&&train.snowSusp)return {a:0,b:0}; /* v2.9.29：大雪運転見合わせ中の列車には乗降させない */
   if(train==='OWN'&&typeof G!=='undefined'&&G&&G.snowSuspended)return {a:0,b:0};
-  const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=own?ownGreenFor():greenCarsFor(k),NC=own?(VEH==='diesel'?1:(B6Q?b6OwnCars():carsFor(k))):carsFor(k),flipFlow=own?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TO.dir<0)),_fdp=flowDoorsAt(st,own?((B3&&G.trackKey)?G.trackKey:G.key):((train&&train.key)||k),frontS,flipFlow,gc,NC),doors=_fdp.doors,fNum=_fdp.flip,ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
+  const T=TK[k],own=train==='OWN',okey=(own&&B3&&G.trackKey)?G.trackKey:k,TO=TK[okey]||T,isShTr=!BRANCH&&st.i===0&&(train==='OWN'||(train&&train.p)),sd=isShTr?-T.side(st):TO.side(st),base=isShTr?ownTrackOff(k,st.s):TO.off(st.s),gc=own?ownGreenFor():greenCarsFor(k),NC=own?((VEH==='diesel'||VEH==='russell')?1:(B6Q?b6OwnCars():carsFor(k))):carsFor(k),flipFlow=own?(G.dir<0):(train&&train.dir!=null?(train.dir<0):(TO.dir<0)),_fdp=flowDoorsAt(st,own?((B3&&G.trackKey)?G.trackKey:G.key):((train&&train.key)||k),frontS,flipFlow,gc,NC),doors=_fdp.doors,fNum=_fdp.flip,ls=own?(G.door.local||sd*G.dir)*(ownTrain.rev?-1:1):train?sd*trSgn(train.tr):0;
   let allowJ=(allow&&allow.length)?allow.filter(j=>j>=0&&j<doors.length):null;
   if(fNum&&allowJ&&allowJ.length)allowJ=allowJ.map(j=>NC-1-j); /* 半自動ドアの番号は列車側→ホーム側の号車へ */
   const last=!!G.list&&stOf(G.list.length-1)===st,lastAI=BRANCH&&train&&train!=='OWN'&&st.i===termIdxOf(train.key);
@@ -12293,7 +12705,7 @@ function pullWaiters(st,k,allow){const train=trainOpenAt(st,k);if(!train)return 
   return withCrowdSeed('pull|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>pullWaitersBody(st,k,train,allow));}
 function pullWaitersBody(st,k,train,allow){
   if(train==='OWN'&&(G.isTest||G.rsManual==='試運転'||G.rsManual==='回送'||G.depotRun))return 0; /* v2.6.3：回送・試運転・入庫は乗せない */
-  if(train==='OWN'&&typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.veh==='freight')return 0; /* v2.9.25：貨物列車は乗客なし */
+  if(train==='OWN'&&typeof ownTrain!=='undefined'&&ownTrain&&(ownTrain.veh==='freight'||ownTrain.veh==='russell'))return 0; /* v2.9.25：貨物列車・v2.9.33ラッセル車は乗客なし */
   if(train&&train!=='OWN'&&train.test)return 0;
   if(train==='OWN'&&G.noBoard)return 0; /* 戸閉めを押した後だけ打ち切り（満員でもドアへ向かう） */
   if(train&&train!=='OWN'&&train.terminate)return 0; /* v2.8.0：最終電車には乗せない */
@@ -12424,7 +12836,7 @@ function headwaySec(){return 150/Math.max(0.05,freqF(hourNow()));}
 function mkAI(name,tr,opts){const a=Object.assign({name,tr,key:'A',dir:1,s:0,v:0,state:'off',t:0,timer:0,frac:0,side:1,vis:false,last:-1,doors:true,vmax:22,flowed:false,snd:null,sndF:{}},opts);OT.push(a);return a;}
 const VMAX={A:22,B:22,C:31,D:31,E:34,F:34,G:58.33,H:58.33}; /* 特急は最高210km/h */
 function setLook(tr,key){let [col,nm]=SVCLOOK[key];
-  if(tr.veh==='freight'||tr.veh==='steam')return; /* v2.9.25：貨物列車・SLは専用塗装のまま */
+  if(tr.veh==='freight'||tr.veh==='steam'||tr.veh==='russell')return; /* v2.9.25：貨物列車・SLは専用塗装のまま（v2.9.33：ラッセル車も） */
   if(tr.b6v&&!tr.old){const _rp=(KIND[key]==='rapid');tr.mats.liv1.color.setHex(_rp?0xf47b20:0x0f9bd7);tr.mats.liv2.color.setHex(_rp?0x0f9bd7:0xf47b20);if(tr.mats.accent)tr.mats.accent.color.setHex(_rp?0x0f9bd7:0xf47b20);} /* 空港支線空港アクセス：スカイブルー＋オレンジ（空港快速はオレンジ基調） */
   else{tr.mats.liv1.color.setHex(col);tr.mats.liv2.color.setHex(col).lerp(new THREE.Color(0xffffff),0.45);}
   if(tr.old){const d=b6term(key,TK[key].dir);drawDestRoll(tr.dk,(MINI?'ワンマン　':'普通　')+d.name);
@@ -12655,7 +13067,7 @@ function aiRun(a,dt){
         const camS=PAX?(RIDE?RIDE.a.s:W.s):G.s;
         if(a.stSt&&Math.abs(sdiff(camS,a.stSt.s))<1400){const r=startFlows(a.stSt,a.key,a.stSt.s+T.so,a);a.load=a.test?0:((term||a.terminate)?r.b:clamp(a.load-Math.min(r.a,a.load)+r.b,0,maxLoadFor(a.key)));}else if(term||a.terminate||a.test)a.load=0;else a.load=clamp(a.load+irand(-6,10),Math.round(trainLoadFor(a.key)*0.55),maxLoadFor(a.key));if(snowSubwayCrowd()&&!a.terminate)a.load=Math.round(maxLoadFor(a.key)*rand(0.94,1.0));}}
     if(a.stSt)aiSounds(a,el,tot);
-    if(!_isFollower&&a.t<=0&&a.terminate&&a!==FT&&!(RIDE&&RIDE.a===a)){if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())){aiSnowSuspend(a);}else{TT_ENDED[a.key]=(TT_ENDED[a.key]||0)+1;aiHide(a,0);}} /* v2.8.0：最終電車・減便で運用終了：全員降車→戸閉→消滅（v2.9.28：大雪の見合わせは消灯して停車） */
+    if(!_isFollower&&a.t<=0&&a.terminate&&a!==FT&&!(RIDE&&RIDE.a===a)){if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine())){aiSnowSuspend(a);}else{TT_ENDED[a.key]=(TT_ENDED[a.key]||0)+1;aiHide(a,0);}} /* v2.8.0：最終電車・減便で運用終了：全員降車→戸閉→消滅（v2.9.28：大雪の見合わせは消灯して停車） */
     else if(!_isFollower&&a.t<=0&&SNOW_EVT.phase>=4&&snowSubwayNow()&&a.stSt&&a.stSt.i===1&&a.dir<0&&a!==FT){aiTurn(a,a.stSt);}
     else if(!_isFollower&&a.t<=0&&BRANCH&&a.stSt&&a.stSt.i===termIdxOf(a.key)&&a!==FT){aiTurn(a,a.stSt);}
     else if(!_isFollower&&a.t<=0){const leftSt=a.stSt;if(leftSt)a.last=leftSt.i;try{if(a.sndF&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;}}catch(e){}a.state='run';a.frac=0;a.forceDep=false;a.shiomiDepMs=0;}
@@ -13088,7 +13500,7 @@ function initSyncedAiTrains(){
     const vps=virtualAiPositions(LINE_ID,nowB);
     if(!vps.length){_brAiInit=false;return;}   /* v2.8.0：深夜の運休時間帯は支線のAI列車0本 */
     if(_brAiInit)return;_brAiInit=true;
-    if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine()))return; /* v2.9.28：大雪で地上・高架線は運転見合わせ（新規にAI列車を置かない） */
+    if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine()))return; /* v2.9.28：大雪で地上・高架線は運転見合わせ（v2.9.33：除雪完了した路線は運転再開） */
     const _sub4=SNOW_EVT.phase>=4&&snowSubwayNow();let _subSpawned=0;const _subCap=Math.max(1,Math.ceil(vps.length*0.35)); /* 地下鉄線：大幅減便（2本→1本、4本→2本程度） */
     let _vps=vps;
     if(_sub4){
@@ -13132,7 +13544,7 @@ function initSyncedAiTrains(){
   const vpsL=virtualAiPositions((CFG&&CFG.id)||'loop',nowL);
   for(const k of ALLK){
     const pool=POOL[k];if(!pool||!pool.length)continue;
-    if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine()))continue; /* v2.9.28：大雪で地上・高架線は運転見合わせ */
+    if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine()))continue; /* v2.9.28：大雪で地上・高架線は運転見合わせ（v2.9.33：除雪完了した路線は再開） */
     if(!svcRunningAt(k,nowL)){TT_ENDED[k]=0;continue;}   /* v2.8.0：運休時間帯はAI列車を置かない */
     if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir))continue; /* プレイヤーと同じ線はAIを出さず、反対線をAI専用にする */
     if(hourNow()<23&&SNOW_EVT.phase<3)TT_ENDED[k]=0;
@@ -13301,7 +13713,7 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
       try{ONLINE_CLIENT.publish('shiomi3d/v1/ai/state',JSON.stringify({leader:ONLINE_CLIENT_ID,line:(CFG.id||'loop'),ts:Date.now(),trains}),{qos:0});}catch(e){}
     }
   }
-  for(const k of ALLK){const sp=spacingNow(k),pool=POOL[k],d=TK[k].dir,own=!PAX&&G.key===k;if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine()))continue; /* v2.9.28：大雪の見合わせ中は新規にAI列車を出さない */
+  for(const k of ALLK){const sp=spacingNow(k),pool=POOL[k],d=TK[k].dir,own=!PAX&&G.key===k;if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine()))continue; /* v2.9.28：大雪の見合わせ中は新規にAI列車を出さない（v2.9.33：除雪完了した路線は再開） */
     for(const a of pool){if(a.state==='off')continue;if(!a.tr)acquireAiTr(a);aiRun(a,dt);if(RIDE&&RIDE.a===a){if(!a.tr)acquireAiTr(a);continue;}const rel=d*sdiff(G.s,a.s);if(rel>4200||rel<-3200||(own&&rel<-150&&rel>-400)||!hasTrack(a.s)||(!BRANCH&&!hasTrack(a.s+a.dir*125)))aiHide(a,0);}
     POOLT[k]=(POOLT[k]||0)-dt;
     if(!on)continue;
@@ -14901,11 +15313,11 @@ function updEnv(){
 
 /* ================= doors ================= */
 /* v2.9.25：自列車の両数（diesel=1両ディーゼルは1両）。停止位置・ドア・乗降・車内表示はすべてこの両数を使う */
-function ownCarCountNow(){if(VEH==='diesel')return 1;if(B6Q&&typeof G!=='undefined'&&G&&G.b6n)return G.b6n;return carsFor((typeof G!=='undefined'&&G&&G.key)||'A');}
-function ownGreenFor(){return (VEH==='diesel'||VEH==='freight'||VEH==='steam')?[]:greenCarsFor((typeof G!=='undefined'&&G&&G.key)||'A');}
-const b6OwnCars=()=>((VEH==='diesel')?1:((B6Q&&typeof G!=='undefined'&&G&&G.b6n)?G.b6n:(typeof G!=='undefined'&&G?carsFor(G.key):6)));
-const b6OwnSo=k=>{if(!B6Q)return (VEH==='diesel')?((TK[k]&&TK[k].dir<0)?-(CARL):0):((TK[k]&&TK[k].so)||0);if(k==='N')return (VEH==='diesel')?-(CARL):-8*CARL;return (TK[k]&&TK[k].dir<0)?-(b6OwnCars()*CARL):0;};
-function ownStopOff(k){k=k||G.key;if(B6Q)return b6OwnSo(k);if(B3&&G.trackKey)return G.dir>0?0:(VEH==='diesel'?-(CARL):soFor(k));if(VEH==='diesel')return (TK[k]&&TK[k].dir<0)?-(CARL):0;return (TK[k]&&TK[k].so)||0;}
+function ownCarCountNow(){if(VEH==='diesel'||VEH==='russell')return 1;if(B6Q&&typeof G!=='undefined'&&G&&G.b6n)return G.b6n;return carsFor((typeof G!=='undefined'&&G&&G.key)||'A');}
+function ownGreenFor(){return (VEH==='diesel'||VEH==='freight'||VEH==='steam'||VEH==='russell')?[]:greenCarsFor((typeof G!=='undefined'&&G&&G.key)||'A');}
+const b6OwnCars=()=>((VEH==='diesel'||VEH==='russell')?1:((B6Q&&typeof G!=='undefined'&&G&&G.b6n)?G.b6n:(typeof G!=='undefined'&&G?carsFor(G.key):6)));
+const b6OwnSo=k=>{if(!B6Q)return (VEH==='diesel'||VEH==='russell')?((TK[k]&&TK[k].dir<0)?-(CARL):0):((TK[k]&&TK[k].so)||0);if(k==='N')return (VEH==='diesel'||VEH==='russell')?-(CARL):-8*CARL;return (TK[k]&&TK[k].dir<0)?-(b6OwnCars()*CARL):0;};
+function ownStopOff(k){k=k||G.key;if(B6Q)return b6OwnSo(k);if(B3&&G.trackKey)return G.dir>0?0:((VEH==='diesel'||VEH==='russell')?-(CARL):soFor(k));if(VEH==='diesel'||VEH==='russell')return (TK[k]&&TK[k].dir<0)?-(CARL):0;return (TK[k]&&TK[k].so)||0;}
 const stopS=v=>{const st=stOf(v);return st.s+ownStopOff(G.key);};
 function stopDist(v){return G.dir*sdiff(G.s,stopS(v));}
 /* ===== v20261219a：空港支線 8両編成（前4両＋後ろ4両）の増解結 ===== */
@@ -14913,7 +15325,7 @@ function b6RebuildOwn(n){
   const needGreen=ownGreenFor();
   try{if(typeof OWNAI!=='undefined'&&OWNAI&&OWNAI.insideSet)releaseInterior(OWNAI);}catch(e){}
   try{disposeTrain(ownTrain);}catch(e){}
-  ownTrain=buildTrain('普通',G.dir<0,0x14935f,true,needGreen,(VEH==='diesel')?1:n,false,undefined,VEH);
+  ownTrain=buildTrain('普通',G.dir<0,0x14935f,true,needGreen,(VEH==='diesel'||VEH==='russell')?1:n,false,undefined,VEH);
   ownTrain.grp.traverse(o=>o.layers.set(1));
   if(typeof OWNAI!=='undefined'&&OWNAI)OWNAI.tr=ownTrain;
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;setLook(ownTrain,G.key);
@@ -15687,6 +16099,7 @@ function turnaround(){
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;drawOwnDest();planFrom(nowMs()+20000);
   if(OWNAI&&OWNAI.insideSet)releaseInterior(OWNAI);ownTrain.cars.reverse();ownTrain.rev=!ownTrain.rev;addLights(ownTrain);relayoutLean(); /* 最後尾だった車両が先頭に */
   if(ownTrain.veh==='steam'){try{addSteamSmoke(ownTrain);}catch(e){}} /* v2.9.25：折り返し後もSLの煙を機関車に付け直す */
+  if(ownTrain.veh==='russell'){try{addRussellFx(ownTrain);}catch(e){}} /* v2.9.33：折り返し後もラッセル車の雪飛沫・回転灯を付け直す */
   try{let xf=false;if(LINE_ID==='branch6')for(const car of ownTrain.cars){const u=car&&car.userData;if(u&&u.cross&&u.cross.tgt){u.cross.tgt=0;xf=true;}}if(xf)toast('折り返し：転換クロスシートを進行方向へ戻しました','info');}catch(e){}
   if(G.promoLoop)stopPromoLoop(false);G.promoOn=false;clearAutoMelTimers();G.autoMelOn=false;G.autoMelFired=false;G.autoMelBusy=false;
   /* ドアが開いていたら閉めずに維持し、運転士から見た左右(local)だけ新しい向きへ合わせる */
@@ -17659,7 +18072,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   if(R&&R.branch&&R.kind!=='pax'&&R.kind!=='staff'&&SNOW_EVT.phase>=4&&snowIsSubwayLine(LINE_ID)&&STATIONS[si]&&STATIONS[si].i===0)si=1;
   if(R.kind==='staff'){startPassenger(si);return;}
   G.depotRun=(R.kind==='depot'); /* v2.5.3：入庫作業（車庫へ入る回送だけの仕事） */
-  if(R.kind!=='pax'){G.load=(R.kind==='test'||G.depotRun||VEH==='freight')?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test'||G.depotRun||VEH==='freight')?0:saloonFromLoad(G.load,(VEH==='diesel'?1:carsFor(R.key||'A'))));},50);}
+  if(R.kind!=='pax'){G.load=(R.kind==='test'||G.depotRun||VEH==='freight'||VEH==='russell')?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test'||G.depotRun||VEH==='freight'||VEH==='russell')?0:saloonFromLoad(G.load,((VEH==='diesel'||VEH==='russell')?1:carsFor(R.key||'A'))));},50);}
   if(R.kind==='pax'){G.route=r;startPassenger(si);return;}
   G.route=r;G.key=R.key;G.mainKey=G.key;G.dir=TK[G.key].dir;G.isTest=(R.kind==='test');G.isExtra=(R.kind==='extra');G.isCharter=(R.kind==='charter');G.extraPass=false;G.rsManual=null;
   G.b6n=null;G.b6split=false;G.b6coupled=false;G.b6aiN=null;G.b6turn=null;if(B6Q&&R.key==='D'&&R.coupled)G.b6n=4;
@@ -17667,7 +18080,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.destManual=(()=>{try{const sv=JSON.parse(localStorage.getItem('td_dest')||'null');if(sv&&sv.line===LINE_ID&&sv.name){const i=STATIONS.findIndex(s=>s.name===sv.name);if(i>=0)return i;}}catch(e){}return null;})();
   if(R.kind==='depot')G.destManual=null;
   {const bEx=document.getElementById('btnExtraStopToggle');if(bEx){const showEx=!!((G.isExtra||G.isCharter)&&!PAX);bEx.classList.toggle('hide',!showEx);bEx.classList.remove('pass');bEx.textContent='🛑 各駅停車: ON';if(!bEx._bound){bEx._bound=true;bEx.onclick=()=>{if(!G||( (!G.isExtra)&&(!G.isCharter) ))return;G.extraPass=!G.extraPass;bEx.classList.toggle('pass',!!G.extraPass);bEx.textContent=G.extraPass?'⏩ 駅通過: ON':'🛑 各駅停車: ON';toast(G.extraPass?'臨時・団体：駅に停車しない（通過・自由停車）に切り替えました':'臨時・団体：駅に停車する（自動停車）に切り替えました','info');};}}}
-  {const needCars=(VEH==='diesel')?1:((B6Q&&G.b6n)?G.b6n:carsFor(G.key)),needGreen=ownGreenFor();
+  {const needCars=(VEH==='diesel'||VEH==='russell')?1:((B6Q&&G.b6n)?G.b6n:carsFor(G.key)),needGreen=ownGreenFor();
     if(ownTrain.cars.length!==needCars){disposeTrain(ownTrain);ownTrain=buildTrain('普通',false,0x14935f,true,needGreen,needCars,BRANCH?OWNOLD:undefined,undefined,VEH);ownTrain.grp.traverse(o=>o.layers.set(1));if(OWNAI)OWNAI.tr=ownTrain;}}
   if(R.branch){let idx=STATIONS.filter(s=>serves(s,R.key)).map(s=>s.i);
     if(R.kind!=='pax'&&R.kind!=='staff'&&SNOW_EVT.phase>=4&&snowIsSubwayLine(LINE_ID)){idx=idx.filter(i=>i!==0);} /* v2.9.28b：地下鉄は1番駅折り返し（0番地上駅へ行かない） */
@@ -17689,7 +18102,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.s=st.s+ownStopOff(G.key);G.nv=G.list?Math.max(0,G.list.indexOf(si)):0;G.atStation=G.nv;G.depCheck=null;G.depAt=G.s;
   /* v2.5.3：入庫作業：汐見駅の滞泊位置から、車庫の2番留置線へ向かう専用線に載せる */
   if(G.depotRun){G.key='DA';G.mainKey='A';G.dir=TK.DA.dir;G.list=null;G.nv=0;G.atStation=null;G.depCheck=null;
-    G.s=mod(STATIONS[0].s-(VEH==='diesel'?CARL:carsFor('DA')*CARL),L);G.depAt=G.s;G.depotDone=false;G.depotTargetS=DEPOT_ENTRY.stopS;}
+    G.s=mod(STATIONS[0].s-((VEH==='diesel'||VEH==='russell')?CARL:carsFor('DA')*CARL),L);G.depAt=G.s;G.depotDone=false;G.depotTargetS=DEPOT_ENTRY.stopS;}
   /* 車庫（汐見車両基地）からの出庫：本線に入った位置から扉を閉めてスタート */
   if(DEPOT_START&&!BRANCH&&!PAX&&!MINI&&TK[G.key].dir>0){
     G.s=mod(DEPOT.b+120,L);G.atStation=null;G.depCheck=null;G.v=0;G.nv=0;G.depAt=G.s;G.depotJoinPending=true;
@@ -17722,7 +18135,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   const loc=localSide(st);G.door=(G.depotRun)?{state:'closed',frac:0,side:loc*G.dir,local:loc}:(DEPOT_START&&!BRANCH&&!PAX&&TK[G.key].dir>0)?{state:'closed',frac:0,side:1,local:1}:{state:'open',frac:1,side:loc*G.dir,local:loc};
   const _semiStart=!G.depotRun&&G.door.state==='open'&&semiOn(st,G.key);
   if(_semiStart)semiBeginOwn(); /* 半自動の駅から乗務を始めるときも、ドアはボタンで開ける */
-  G.phase='play';G._spawnMs=nowMs();clearAiAroundPlayerSpawn();G.zoom=null;G.flowV=(G.depotRun||DEPOT_START&&!BRANCH&&!PAX)?-1:G.nv;G.asked=false;if(G.isTest||G.depotRun||VEH==='freight'){G.load=0;}else{if(G.load==null||G.load<10)G.load=trainLoadFor(G.key);if(!(DEPOT_START&&!BRANCH&&!PAX)&&!_semiStart)startFlows(st,G.key,G.s,'OWN');}salFill((G.isTest||G.depotRun||VEH==='freight')?0:saloonFromLoad(G.load,b6OwnCars()));planFrom(nowMs()+30000);
+  G.phase='play';G._spawnMs=nowMs();clearAiAroundPlayerSpawn();G.zoom=null;G.flowV=(G.depotRun||DEPOT_START&&!BRANCH&&!PAX)?-1:G.nv;G.asked=false;if(G.isTest||G.depotRun||VEH==='freight'||VEH==='russell'){G.load=0;}else{if(G.load==null||G.load<10)G.load=trainLoadFor(G.key);if(!(DEPOT_START&&!BRANCH&&!PAX)&&!_semiStart)startFlows(st,G.key,G.s,'OWN');}salFill((G.isTest||G.depotRun||VEH==='freight')?0:saloonFromLoad(G.load,b6OwnCars()));planFrom(nowMs()+30000);
   if(G.depotRun){
     setTimeout(()=>{if(G.phase!=='play')return;toast('🛠️ 入庫作業：汐見駅 → 汐見車両基地 2番留置線。構内はゆっくり（15km/h以下）で、停止位置にぴたりと停めてください','ok');},1200);
     drawOwnDest();
@@ -18683,7 +19096,7 @@ function nearStrapTaken(list,spots,x,z){if(Math.abs(x)<0.4||Math.abs(x)>0.9)retu
 function sitPose(p,st){const g=p.g;personPose(g,'sit');g.position.set(st.x,st.h-0.84*g.scale.y,st.z);g.rotation.set(0,st.yaw,0);}
 function isNoPaxTrain(a){
   if(!a)return false;
-  if(a===OWNAI)return !!(G&&(G.isTest||G.depotRun||G.rsManual==='試運転'||G.rsManual==='回送'||(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.veh==='freight')));
+  if(a===OWNAI)return !!(G&&(G.isTest||G.depotRun||G.rsManual==='試運転'||G.rsManual==='回送'||(typeof ownTrain!=='undefined'&&ownTrain&&(ownTrain.veh==='freight'||ownTrain.veh==='russell'))));
   return !!a.test;
 }
 function populateCars(a,cars){if(isNoPaxTrain(a))return;if(!_crowdSeedDepth)return withCrowdSeed('inside|'+LINE_ID+'|'+trainStopSeed(a)+'|'+(cars||[]).join(','),()=>populateCarsBody(a,cars));return populateCarsBody(a,cars);}
@@ -18866,7 +19279,7 @@ function salFree(p){pbRemove(p,false);if(p.strapI!=null&&SAL.strap[p.strapI]===p
 function syncSalFromCar(){
   if(PAX||!ownTrain||!ownTrain.cars||!ownTrain.cars.length)return;
   if(typeof G!=='undefined'&&G&&(G.snowSuspended||G.load===0)){for(const p of SAL.people.slice())salFree(p);SAL.seat.fill(null);SAL.stand.length=0;SAL.strap.fill(null);SAL.on=false;return;} /* v2.9.29：見合わせ・全員降車中は運転台後ろの客室にも乗客を出さない */
-  if(ownTrain.veh==='freight'||ownTrain.veh==='steam'){for(const p of SAL.people.slice())salFree(p);SAL.seat.fill(null);SAL.stand.length=0;SAL.strap.fill(null);SAL.on=false;return;} /* v2.9.25：貨物・SLは運転台の後ろに客室がない */
+  if(ownTrain.veh==='freight'||ownTrain.veh==='steam'||ownTrain.veh==='russell'){for(const p of SAL.people.slice())salFree(p);SAL.seat.fill(null);SAL.stand.length=0;SAL.strap.fill(null);SAL.on=false;return;} /* v2.9.25：貨物・SL・v2.9.33ラッセル車は運転台の後ろに客室がない */
   const a=ownAI();if(!a)return;
   const k0=CONDV?(ownTrain.cars.length-1):0;
   if(!isPop(a,k0))populateCars(a,[k0]);
@@ -19768,6 +20181,8 @@ function update(dt,now){
   skyGroup.position.set(rig.position.x,0,rig.position.z);groundPlane.position.set(rig.position.x,-0.3,rig.position.z);
   if(!isQLU()||(frameN%3)===0)try{updStraps(dt);}catch(e){}  /* v20261216h：つり革の揺れ。v2.9.27：loopxは3フレームに1回 */
   try{updSteamSmoke(dt);}catch(e){} /* v2.9.25：蒸気機関車の白い煙 */
+  try{updRussellFx(dt);}catch(e){} /* v2.9.33：ラッセル車の雪飛沫・回転灯 */
+  try{updRussellSound();}catch(e){} /* v2.9.33：ラッセル車の除雪音 */
   if(G.walkOn)updWalk(dt);else{updCamera(dt,now);if(G.crew==='twoC')updAvatar(dt);}
   const ex=canExit();if(G.hold&&ex){G.hold.t+=dt;if(G.hold.t>=HOLD_T){G.hold=null;enterWalk();}}
   for(const k of ['L','R'])drawExitBtn(k,G.hold&&G.hold.k===k?Math.min(1,G.hold.t/HOLD_T):0,ex);
@@ -20735,6 +21150,8 @@ window.__T={
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;
+/* v2.9.33：ラッセル車の検証用（読み取りのみ） */
+window.__T.russellFx=()=>({veh:(typeof VEH!=='undefined'?VEH:''),ownVeh:(ownTrain&&ownTrain.veh)||'',cars:(ownTrain&&ownTrain.cars)?ownTrain.cars.length:0,parts:RUSSELL_FX.parts.length,visible:RUSSELL_FX.parts.filter(p=>p.sp&&p.sp.visible).length,beacon:!!RUSSELL_FX.beacon,light:!!RUSSELL_FX.light,sndGain:RUSSELL_FX.snd?Math.round(RUSSELL_FX.snd.g.gain.value*1000)/1000:null});
 /* v20261219m：検証用：フレームと同じ順で物理・自動運転を早送りする（挙動は変えない） */
 window.__T.simStep=(n,dt)=>{n=n|0;dt=dt||0.02;for(let i=0;i<n;i++){try{updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAuto(dt);updAtoStaff(dt);}catch(e){window.__SHIOMI_ERRORS.push('simStep: '+((e&&e.message)||e));break;}}return {s:+G.s.toFixed(2),v:+G.v.toFixed(3),at:G.atStation,nv:G.nv,d:+stopDist(G.nv).toFixed(2),ato:!!G.ato,door:G.door.state,bc:Math.round(G.bc)};};
 window.__T.slopeInfo=()=>({slopeAt:(s0)=>(Yat(s0+2)-Yat(s0-2))/4,stopS:(i)=>stopS(i)});
@@ -21184,6 +21601,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (t.veh === 'freight') return '貨物';
     if (t.veh === 'steam') return 'SL';
     if (t.veh === 'diesel') return 'ディーゼル';
+    if (t.veh === 'russell') return 'ラッセル車';
     if (a.rsManual === '試運転' || a.test) return '試運転';
     if (a.rsManual === '回送' || a.depotRun) return '回送';
     if (a.charter) return '団体・臨時';
@@ -21657,6 +22075,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     });
     x.restore();
   }
+  /* v2.9.33：大雪イベント中は路線図にも路面の除雪完了・運休中を表示 */
+  try{
+    if(typeof SNOW_EVT!=='undefined'&&SNOW_EVT.phase>=2&&typeof SNOW_CLEAR_LINES!=='undefined'){
+      var sLines=Object.keys(SNOW_CLEAR_LINES), bx=W-236, by=H-26-sLines.length*16;
+      x.fillStyle='rgba(15,23,42,0.9)'; x.fillRect(bx,by-6,224,sLines.length*16+14);
+      x.font='700 11px '+FONT; x.textAlign='left';
+      for(var sli=0;sli<sLines.length;sli++){var slk=sLines[sli];var slc=(typeof snowLineCleared==='function')&&snowLineCleared(slk);x.fillStyle=slc?'#86efac':'#fca5a5';x.fillText((slc?'✅ ':'❄️ ')+SNOW_CLEAR_LINES[slk].name+(slc?' 除雪完了・運転再開':' 運休中'),bx+8,by+10+sli*16);}
+    }
+  }catch(e){}
   x.fillStyle='#98a7bf';x.fillText('全長 約'+Math.round(cfg.L/1000)+'km　'+sts.length+'駅',12,H-12);}
   window.drawHomeMap = drawHomeMap;
   drawHomeMap();
@@ -22577,10 +23004,12 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     }
   }
 
-  /* v2.9.25：🚆 使用車両（路線・種別を問わず、運転する車両を選べる。localStorage に保存） */
+  /* v2.9.25：🚆 使用車両（路線・種別を問わず、運転する車両を選べる。localStorage に保存）
+     v2.9.33：ラッセル車は雪運休中（地上・高架線の未除雪路線がある間）だけ選択肢に出す */
   {const vs=document.getElementById('vehicleSel');
-   if(vs){vs.value=vehSelGet();
-     vs.addEventListener('change',()=>{vehSelSet(vs.value);try{hToast('🚆 使用車両を保存しました（次の乗務から反映）','ok');}catch(e){}});}
+   if(vs){try{vehSyncOptions();}catch(e){}vs.value=vehSelGet();
+     vs.addEventListener('change',()=>{const v=vehSelSet(vs.value);if(vs.value!==v)vs.value=v;try{if(v==='russell')hToast('❄️ ラッセル車を選択しました（雪運休中の地上・高架線で出動できます）','ok');else hToast('🚆 使用車両を保存しました（次の乗務から反映）','ok');}catch(e){}});}
+   try{setInterval(function(){try{vehSyncOptions();}catch(e){}},1000);}catch(e){}
   }
   const btnSelectLoop = document.getElementById('btnSelectLoop');
   if(btnSelectLoop)btnSelectLoop.onclick=()=>{currentDutyView='viewLoop';showHomeView('viewLoop');};
@@ -24013,6 +24442,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 91,
+        date: '2026/12/21',
+        sender: '名無し運転士さん',
+        q: '雪運休があるならラッセル車を追加してほしいです。ラッセル車が通ると運休解除。ラッセル車は雪運休のときのみ使用可能、AIは無しでお願いできますか！！',
+        a: 'ご意見ありがとうございます！採用させていただき、大雪・運転見合わせイベント中にだけ使える「❄️ ラッセル車（雪運休時のみ）」を追加しました！\n【使い方】大雪イベント中（地上線・高架線の新規プレイ停止中）に「🚆 使用車両」を見ると「❄️ ラッセル車（雪運休時のみ）」が選べます。地上線・高架線を選んで出動すると、ラッセル車で走行できます。通常時は選択肢に表示されず、使えません。\n【車両】朱赤・オレンジの車体に黄色と黒の警戒ストライプ、黄色の回転灯、4灯の投光ライト、大きなV字スノープラウと左右ウイングを備えています。走行中は雪をかき分ける白い雪飛沫が出て、除雪の音が鳴ります。\n【除雪と運休解除】ラッセル車で走って駅を通過すると除雪が進み、画面に「❄️ 除雪進捗: 〇〇% / あと〇駅で〇〇線 運休解除」と表示されます。環状線8駅・白峰支線6駅・天宮高架線10駅・港見支線4駅・四嶺連絡高速線7駅・空港支線8駅を除雪すると、その路線の雪運休が解除され、通常の車両でも運転できるようになります！解除はほかのプレイヤーにも共有され、ホーム画面の大雪バナー・路線図にも「✅ 除雪完了・運転再開」と表示されます。翌朝5:00のイベント終了で通常運転に戻ります。\n【AIなし】ご要望どおり、ラッセル車はAI列車には一切出ません（プレイヤー専用）。\nぜひ大雪の日にラッセル車で除雪してみてください！'
+      },
       {
         id: 90,
         date: '2026/12/20',
