@@ -95,6 +95,44 @@ function snowBlockNewPlay(line) {
   } catch (e) {}
   return true;
 }
+/* ===== v2.9.29：大雪フェーズ4（15:00〜翌5:00 運転見合わせ）開始時の大型通知 =====
+   ・サイトを開いた／ログインした全員、およびプレイ中に15:00を迎えた全員に大きく表示する
+   ・「❄️ 雪のため午後の運転を見合わせます（地下鉄のみ運転できます）」＋閉じるボタン
+   ・表示はページ読み込みごとに1回（閉じたあと何度も出さない） */
+window.__snowShowP4Notice = function () {
+  try {
+    var old = document.getElementById('snowP4Notice');
+    if (old) { try { old.remove(); } catch (e) {} }
+    var wrap = document.createElement('div');
+    wrap.id = 'snowP4Notice';
+    wrap.setAttribute('role', 'alertdialog');
+    wrap.setAttribute('aria-label', '大雪 運転見合わせのお知らせ');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(2,6,23,0.74);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;';
+    var msgJa = '❄️ 雪のため午後の運転を見合わせます（地下鉄のみ運転できます）';
+    var msg = msgJa, closeTxt = '閉じる';
+    try { if (window.__I18N && typeof window.__I18N.t === 'function') { var tr = window.__I18N.t(msgJa); if (tr) msg = tr; closeTxt = window.__I18N.t('閉じる') || closeTxt; } } catch (e) {}
+    wrap.innerHTML = '<div style="width:min(700px,100%);background:linear-gradient(160deg,rgba(15,23,42,0.98),rgba(30,64,175,0.98));border:2px solid #93c5fd;border-radius:22px;box-shadow:0 24px 80px rgba(0,0,0,0.75);padding:26px 22px 20px;text-align:center;color:#fff;">'
+      + '<div style="font-size:60px;line-height:1;margin-bottom:8px;">❄️</div>'
+      + '<div style="font-size:11.5px;font-weight:900;letter-spacing:.12em;color:#93c5fd;margin-bottom:12px;">❄️ SNOW NOTICE ・ 大雪 運転見合わせ</div>'
+      + '<div id="snowP4NoticeMsg" style="font-size:clamp(22px,4.4vw,34px);font-weight:900;line-height:1.45;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.45);"></div>'
+      + '<div style="font-size:12.5px;color:#dbeafe;margin-top:12px;line-height:1.6;">地下鉄線（紫雲地下線・翠雲線・天峰線）は地下区間で折り返し運転中です。運転再開は翌朝5:00の予定です。</div>'
+      + '<button type="button" id="snowP4NoticeClose" style="margin-top:18px;min-width:170px;padding:13px 28px;border:none;border-radius:12px;background:linear-gradient(180deg,#38bdf8,#0284c7);color:#fff;font:inherit;font-weight:900;font-size:16px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.4);"></button>'
+      + '</div>';
+    document.body.appendChild(wrap);
+    var msgEl = wrap.querySelector('#snowP4NoticeMsg'); if (msgEl) msgEl.textContent = msg;
+    var btn = wrap.querySelector('#snowP4NoticeClose'); if (btn) { btn.textContent = closeTxt; btn.addEventListener('click', function () { try { wrap.remove(); } catch (e) {} }); }
+    wrap.addEventListener('click', function (ev) { if (ev.target === wrap) { try { wrap.remove(); } catch (e) {} } });
+  } catch (e) {}
+};
+function snowMaybeShowP4Notice() {
+  try {
+    if (SNOW_EVT.phase !== 4) return;
+    if (window.__SNOW_P4_NOTICE_DONE) return;
+    window.__SNOW_P4_NOTICE_DONE = true;
+    var fire = function () { try { if (typeof window.__snowShowP4Notice === 'function' && !document.getElementById('snowP4Notice')) window.__snowShowP4Notice(); } catch (e) {} };
+    if (document.body) fire(); else setTimeout(fire, 800);
+  } catch (e) {}
+}
 function snowEventSync() {
   var e = snowEventInfo(Date.now());
   if (typeof window !== 'undefined' && window.__SNOW_FORCE_PHASE != null) e.phase = window.__SNOW_FORCE_PHASE; /* 検証用（非表示） */
@@ -104,6 +142,7 @@ function snowEventSync() {
     try { window.__SNOW_EVENT = { phase: e.phase, active: e.active, t: e.t }; } catch (_e) {}
     try { if (typeof window.__onSnowPhaseChange === 'function') window.__onSnowPhaseChange(e.phase, prev); } catch (_e2) {}
   }
+  try { snowMaybeShowP4Notice(); } catch (_e3) {}
 }
 window.__SNOW_INFO = snowEventInfo;
 try { window.__SNOW_EVENT = { phase: SNOW_EVT.phase, active: SNOW_EVT.active, t: SNOW_EVT.t }; } catch (e) {}
@@ -130,7 +169,7 @@ function snowUpdateHomeBanner() {
     if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
   } catch (e) {}
 }
-try { snowUpdateHomeBanner(); setInterval(function () { try { snowEventSync(); snowUpdateHomeBanner(); try { if (typeof window.__refreshDailyCond === 'function') window.__refreshDailyCond(); } catch (_e) {} } catch (e) {} }, 1000); } catch (e) {}
+try { try { snowEventSync(); } catch (_e0) {} snowUpdateHomeBanner(); setInterval(function () { try { snowEventSync(); snowUpdateHomeBanner(); try { if (typeof window.__refreshDailyCond === 'function') window.__refreshDailyCond(); } catch (_e) {} } catch (e) {} }, 1000); } catch (e) {}
 
 /* ===== クリスマスの絵（車体ラッピング・車内液晶で共用） ===== */
 function xmasFlake(x,px,py,r,col,al){
