@@ -381,6 +381,24 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 #cabRouteMapModal .crm-box.rm-wide{width:min(1080px,96vw)}
 .rm-topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .rm-map-hint{font-size:12px;color:#94a3b8;line-height:1.5}
+/* v2.9.29：路線図の全列車リアルタイム表示 */
+.rm-live-panel{border:1px solid rgba(56,189,248,.35);border-radius:12px;background:rgba(8,17,32,.82);padding:8px 10px;margin-bottom:8px;max-height:230px;overflow:auto}
+.rm-live-head{font-size:12.5px;font-weight:900;color:#7dd3fc;margin-bottom:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rm-live-n{background:#0ea5e9;color:#fff;border-radius:99px;padding:1px 8px;font-size:11px}
+.rm-live-time{font-size:10.5px;color:#94a3b8;font-weight:600;margin-left:auto}
+.rm-live-group{margin:4px 0 6px}
+.rm-live-lname{font-size:11.5px;font-weight:800;color:#cbd5e1;display:flex;align-items:center;gap:5px;margin:2px 0}
+.rm-live-lname i{display:inline-block;width:9px;height:9px;border-radius:50%}
+.rm-live-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;line-height:1.5;padding:2px 0;border-top:1px dashed rgba(148,163,184,.16)}
+.rm-live-kind{font-size:10.5px;font-weight:900;color:#fff;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.rm-live-name{color:#f1f5f9;font-weight:800}
+.rm-live-ride{background:#ec4899;color:#fff;border-radius:6px;padding:0 5px;font-size:10px}
+.rm-live-pos{color:#cbd5e1}
+.rm-live-stat{font-weight:800}
+.rm-live-empty{font-size:11.5px;color:#64748b;padding:2px 0}
+.rm-live-linebox{border:1px solid rgba(56,189,248,.3);border-radius:10px;background:rgba(8,17,32,.72);padding:8px 10px;margin:6px 0 10px}
+.rm-card-live{font-size:11px;border-top:1px solid rgba(148,163,184,.18);padding-top:4px;margin-top:2px}
+.rm-live-cardhead{font-size:11px;font-weight:800;color:#7dd3fc}
 .rm-zoomctl{display:flex;align-items:center;gap:6px;margin-left:auto}
 .rm-zoomctl button{min-width:34px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
 .rm-zoomctl button:hover{background:#334155;border-color:#60a5fa}
@@ -1498,6 +1516,8 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
             <li><strong>💬 チャットの履歴をログイン前の分も表示</strong>：全体チャットで、ログインする前（直前の10分前など）に他の人が送った今日のメッセージが表示されるようになりました。前日以前のメッセージは引き続き表示されません。</li>
             <li><strong>🚇 運転見合わせ中の地下鉄を激混みに</strong>：地下鉄3路線（紫雲地下線・翠雲線・天峰線）は運転見合わせ中、車内もホームも乗客でぎゅうぎゅうの満員電車になりました。外から見ても車内から見ても一目で混雑がわかります。</li>
             <li><strong>🗺️ 路線図に全列車の現在地・種別・状況をリアルタイム表示</strong>：路線図に、線路上にいるすべてのAI列車とプレイヤー列車（自分・オンラインの他プレイヤー）の現在地マーカーを表示し、停車駅・駅間、種別（各停・快速・快特など）、状況（走行中・停車中・折り返し中・信号待ち・運転見合わせ中など）をリアルタイムで確認できるようになりました。</li>
+            <li><strong>🚉 翠湖駅で翠雲線に乗り換えられるように修正</strong>：環状線の翠湖駅で、乗客モードの「🚉 乗り換え」やホーム移動の画面に翠雲線への乗り換えボタンが出ていなかった不具合を修正しました。あわせて白峰駅での天峰線、汐見中央での翠雲線・天峰線の相互乗り換え、運転士の乗り換えメニューにも翠雲線・天峰線を追加しました。</li>
+            <li><strong>🔊 走行中の音割れ（音が割れる不具合）を修正</strong>：走行音・モーター音・ジョイント音・放送・発車メロディなどが大きく重なっても音割れしないよう、音の出口に余裕（ヘッドルーム）とリミッター（音量を自動で抑える装置）・ソフトクリップを入れて全体の音量バランスを整えました。</li>
           </ul>
         </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
