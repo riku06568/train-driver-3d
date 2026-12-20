@@ -5115,9 +5115,16 @@ if(B3)for(const st of STATIONS){if(st.cls!=='Q')continue;const s0=st.s,Cc=s=>TK.
   seg(s0+200,s0+360,Dd,Cc); /* 反対寄り：D→C */
   seg(s0+200,s0+360,Cc,Dd); /* 反対寄り：C→D（両渡り線） */}
 for(const cp of CITYPAIRS){const st=STATIONS[cp.ci];TRACKS.push({k:'E2',off:cp.t1,a:st.s-662,b:st.s+538});TRACKS.push({k:'E2',off:cp.t2,a:st.s-662,b:st.s+538});}
-if(BRANCH&&!MINI&&!B6Q){const mk=(a,b,rev)=>({k:'X',off:s=>sepB(s)*clamp(rev?(b-s)/(b-a):(s-a)/(b-a),0,1),a,b});const s0=STATIONS[0],sN=STATIONS[NST-1];
+if(BRANCH&&!MINI&&!B6Q){const mk=(a,b,rev)=>({k:'X',off:s=>sepB(s)*clamp(rev?(b-s)/(b-a):(s-a)/(b-a),0,1),a,b});let s0=STATIONS[0],sN=STATIONS[NST-1];
   TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,false));TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,true)); /* 両渡り（シーサスクロッシング） */
-  TRACKS.push(mk(sN.s-PB-95,sN.s-PB-30,true));TRACKS.push(mk(sN.s-PB-95,sN.s-PB-30,false));}
+  TRACKS.push(mk(sN.s-PB-95,sN.s-PB-30,true));TRACKS.push(mk(sN.s-PB-95,sN.s-PB-30,false));
+  /* v2.9.28c：地下鉄3路線（紫雲地下線・翠雲線・天峰線）の1番駅（銀杏坂・紫雲台・天宮西＝地上駅0番の一つ手前の折り返し駅）の前後に両渡り線（A↔B）を3Dの線路・枕木で設置。
+     折り返した列車が物理的にも反対側の線路へ渡れる見た目にする。 */
+  if(CFG&&(CFG.id==='branch2'||CFG.id==='branch8'||CFG.id==='branch9')&&STATIONS[1]){const st1=STATIONS[1],pbs=PBof(st1);
+    const xs=[[st1.s-pbs-115,st1.s-pbs-35],[st1.s+PF+35,st1.s+PF+115]];
+    for(const x of xs){TRACKS.push(mk(x[0],x[1],false));TRACKS.push(mk(x[0],x[1],true));}
+    TRACKS.push({k:'X',cross:true,a:st1.s-pbs-115,b:st1.s-pbs-35,off:mk(st1.s-pbs-115,st1.s-pbs-35,false).off}); /* 片渡り(見た目用の重ね) */
+    TRACKS.push({k:'X',cross:true,a:st1.s+PF+35,b:st1.s+PF+115,off:mk(st1.s+PF+35,st1.s+PF+115,false).off});}}
 for(let j=0;j<DEPOT.n;j++)TRACKS.push({k:'Y',off:yardOff(j),a:DEPOT.a,b:j===0?DEPOT.b+165:DEPOT.b+40,yard:true});
 const soFor=k=>-(carsFor(k)*CARL); // 逆方向の列車も正方向と同じ範囲に停め、始点・終点のホームドアとドア位置を一致させる
 const isIsl=st=>st.cls!=='L'&&st.cls!=='M';
@@ -16706,7 +16713,7 @@ function applyView(){const W=innerWidth,H=innerHeight;portrait=H>W;camera.aspect
 function monStation(){if(G.atStation!==null)return stOf(G.atStation);if(G.depCheck!==null)return stOf(G.depCheck);const d=stopDist(G.nv);return d<260&&d>-10?stOf(G.nv):null;}
 function zoomTo(k){if(!ZOOM[k])return;G.zoom=G.zoom===k?null:k;}
 const camTarget=new THREE.Vector3();let camYaw=0,camPitch=-0.19;
-function updCamera(dt,now){let yaw,pitch;
+function updCamera(dt,now){if(typeof window!=='undefined'&&window.__DBG_CAM){const _d=window.__DBG_CAM;if(camera.parent&&camera.parent!==scene){camera.parent.remove(camera);}if(camera.parent!==scene)scene.add(camera);camera.position.set(_d[0],_d[1],_d[2]);camera.lookAt(_d[3],_d[4],_d[5]);camera.layers.enable(1);camera.layers.enable(2);return;}let yaw,pitch;
   if(window.__DEVCAM){try{const D=window.__DEVCAM;if(D.fov&&camera.fov!==D.fov){camera.fov=D.fov;camera.updateProjectionMatrix();}if(camera.parent&&camera.parent!==scene)scene.add(camera);camera.layers.enable(0);camera.layers.enable(1);camera.layers.enable(2);camera.position.set(D.p[0],D.p[1],D.p[2]);camera.lookAt(D.t[0],D.t[1],D.t[2]);}catch(e){}return;}
 
   if(G.lean){camTarget.set(G.lean*1.8,YE+0.03,1.35);yaw=Math.PI-G.lean*0.12+G.lookY;pitch=-0.16-G.lookP;}
@@ -19731,6 +19738,9 @@ window.__T={
   snowTick:(dt)=>{try{snowGameTick(dt||0.016);}catch(_e){return {err:String(_e)};}return {v:G.v, at:G.atStation, sus:G.snowSuspend||'', sused:!!G.snowSuspended, passed:G.snowPassedStation||null, phase:SNOW_EVT.phase, gph:G.phase, pax:!!PAX, sub:snowSubwayNow(), has2:snowStationHasSuspended(STATIONS[2])};},
   snowHas:(i)=>snowStationHasSuspended(STATIONS[i]),
   dbgNextSig:(k,s,dir)=>nextSignal(k,s,dir),
+  P:(s)=>P(s),
+  camAt:(s,o,y,ts,to,ty)=>{const p=offs(s,o,y),q=offs(ts,to,ty);window.__DBG_CAM=[p.x,p.y,p.z,q.x,q.y,q.z];return [p.x,p.y,p.z,q.x,q.y,q.z];},
+  camClear:()=>{window.__DBG_CAM=null;},
   cam:()=>{const r=typeof RIDE!=='undefined'?RIDE:null; const car=(r&&r.a&&r.a.tr&&r.a.tr.cars)?r.a.tr.cars[r.k]:null; return {parentIsCar:!!(camera.parent&&car&&camera.parent===car), local:[+camera.position.x.toFixed(2),+camera.position.y.toFixed(2),+camera.position.z.toFixed(2)], scene:camera.parent===scene, layers:camera.layers.mask, parentType:(camera.parent&&camera.parent.type)||null};},
   snowAiSuspend:()=>{for(const a of OT){if(a.state!=='off'&&a.state==='dwell')aiSnowSuspend(a);}return true;},
   STAR:()=>STATIONS.map(s=>[s.i,s.name,Math.round(s.s),Math.round(Yat(s.s)*10)/10,s.under?1:0]),
