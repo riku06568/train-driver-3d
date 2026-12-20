@@ -83,6 +83,7 @@ function snowGroundLine(l) { return !snowIsSubwayLine(l); } /* 環状線・白�
 function snowSubwayTurnIdx(l) { return snowIsSubwayLine(l) ? 1 : -1; } /* 地下鉄線：地上駅は0番、折り返しはその一つ前の1番駅 */
 function snowEventSync() {
   var e = snowEventInfo(Date.now());
+  if (typeof window !== 'undefined' && window.__SNOW_FORCE_PHASE != null) e.phase = window.__SNOW_FORCE_PHASE; /* 検証用（非表示） */
   var prev = SNOW_EVT.phase;
   SNOW_EVT.t = e.t; SNOW_EVT.phase = e.phase; SNOW_EVT.active = e.active;
   if (e.phase !== prev) {
@@ -5279,7 +5280,14 @@ function updateSnowBanner() {
 }
 function snowBlockNewPlay() {
   if (SNOW_EVT.phase < 2) return false;
-  try { hToast('❄️ 大雪による運転見合わせ対応のため、ただいま新規プレイを停止しています（乗客モード・見学はご利用いただけます）', 'warn'); } catch (e) {}
+  var _m = '❄️ 大雪による運転見合わせ対応のため、ただいま新規プレイを停止しています（乗客モード・見学はご利用いただけます）';
+  try { hToast(_m, 'warn'); } catch (e) {}
+  try {
+    var _el = document.getElementById('__hToast');
+    if (!_el) { _el = document.createElement('div'); _el.id = '__hToast'; _el.style.cssText = 'position:fixed;left:50%;bottom:16%;transform:translateX(-50%);z-index:99999;background:rgba(12,20,34,.94);color:#eef2f8;border:1px solid #2b3c57;border-radius:12px;padding:10px 16px;font:600 13px/1.45 sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.45);max-width:80vw;text-align:center;line-height:1.5'; document.body.appendChild(_el); }
+    _el.textContent = _m; _el.style.opacity = '1';
+    clearTimeout(_el._t); _el._t = setTimeout(function () { _el.style.opacity = '0'; }, 3600);
+  } catch (e) {}
   return true;
 }
 function snowStationHasSuspended(st) {
@@ -5342,7 +5350,7 @@ function aiSnowSuspend(a) {
 function snowPlayerSuspendNow(st) {
   if (!G || G.snowSuspended) return;
   G.snowSuspended = true; G.snowSuspend = 'done'; G.snowSuspSt = st ? st.i : null;
-  try { G.load = 0; G.flowV = -1; G.v = 0; G.mnotch = 0; G.auto = false; G.ato = false; G.manualOverride = false; G.promoOn = false; G.promoLoop = null; } catch (e) {}
+  try { G.load = 0; G.flowV = -1; G.v = 0; G.mnotch = 0; G.auto = false; G.ato = false; G.manualOverride = false; G.promoOn = false; G.promoLoop = null; G.walkOn = false; for (var _pi = active.length - 1; _pi >= 0; _pi--) { var _pp = active[_pi]; if (_pp && _pp.flow === 'OWN') { try { freePerson(_pp); } catch (_e) {} } } } catch (e) {}
   try { if (typeof salFill === 'function') salFill(0); } catch (e) {}
   try { if (typeof releaseInterior === 'function' && typeof OWNAI !== 'undefined' && OWNAI) releaseInterior(OWNAI); } catch (e) {}
   try { var ls = st ? localSide(st) : 1; G.door = { state: 'closed', frac: 0, side: ls * G.dir, local: ls }; setDoors(ownTrain, G.door.side, 0); } catch (e) {}
@@ -5378,6 +5386,18 @@ function snowSubwayPhase4Init() {
         var xx = list[j]; if (RIDE && RIDE.a === xx) continue;
         try { aiHide(xx, 0); } catch (e) {}
       }
+    }
+    /* 減便の結果1本も残らなかったときは、地下区間の最寄り駅から1本だけ運転を続ける */
+    var anyAct = false; for (var q2 = 0; q2 < OT.length; q2++) { if (OT[q2] && OT[q2].state !== 'off' && OT[q2].stSt && OT[q2].stSt.i !== 0) { anyAct = true; break; } }
+    if (!anyAct) {
+      try {
+        var cand = []; for (var ci = 0; ci < STATIONS.length; ci++) { if (STATIONS[ci].i === 0) continue; if (STATIONS[ci].s < st1.s + 70) continue; cand.push(STATIONS[ci]); }
+        if (cand.length) {
+          var nr = 0, bd = 1e9; for (var ni = 0; ni < cand.length; ni++) { var dd = Math.abs(sdiff((G && G.s != null ? G.s : 0), cand[ni].s)); if (dd < bd) { bd = dd; nr = ni; } }
+          var pk = (!PAX && G && G.key === 'A') ? 'B' : 'A', pl2 = POOL[pk];
+          if (pl2) { var a2 = pl2.find(function (x) { return x && x.state === 'off'; }); if (a2) { aiSpawnAtStation(a2, pk, cand[nr], false, 2); a2.load = Math.round(maxLoadFor(pk) * 0.95); } }
+        }
+      } catch (e) {}
     }
   }
 }
@@ -11542,9 +11562,9 @@ function nextSignal(k,s,dir){const sk=sigKey(k),b=BND[sk];if(!b||!b.length)retur
       }
     }
   }
-  if(asp!=='R'&&SNOW_EVT.phase>=4&&snowSubwayLine(snowCurLine())&&dir<0){
-    const _st1=STATIONS[1];
-    if(_st1){for(const o of OT){if(!o||o.state==='off'||!o.stSt||o.stSt.i!==1)continue;const _still=o.state==='dwell'||(o.state==='run'&&o.dir>0&&o.dir*sdiff(o.s,_st1.s)<carsFor(o.key)*CARL+45);if(_still){const dd=dir*sdiff(s,_st1.s);if(dd>0&&dd<=dist+300){asp='R';break;}}}}
+  if(asp!=='R'&&SNOW_EVT.phase>=4&&snowSubwayNow()&&dir<0){
+    const _st1=STATIONS[1],_sp1=_st1?(_st1.s+(TK[k]?TK[k].so:0)):0; /* 1番駅（折り返し駅）の停止位置 */
+    if(_st1){for(const o of OT){if(!o||o.state==='off'||!o.stSt||o.stSt.i!==1)continue;const _still=o.state==='dwell'||(o.state==='run'&&o.dir>0&&o.dir*sdiff(o.s,_st1.s)<carsFor(o.key)*CARL+45);if(_still){const dd=dir*sdiff(s,_sp1);if(dd>0&&dd<=dist+450){asp='R';break;}}}}
   }
   return {x,dist,asp};}
 function sigLimit(k,s,dir,v){const ns=nextSignal(k,s,dir);if(!ns)return 99;
@@ -11790,7 +11810,7 @@ function aiRun(a,dt){
         if(a.stSt&&Math.abs(sdiff(camS,a.stSt.s))<1400){const r=startFlows(a.stSt,a.key,a.stSt.s+T.so,a);a.load=a.test?0:((term||a.terminate)?r.b:clamp(a.load-Math.min(r.a,a.load)+r.b,0,maxLoadFor(a.key)));}else if(term||a.terminate||a.test)a.load=0;else a.load=clamp(a.load+irand(-6,10),Math.round(trainLoadFor(a.key)*0.55),maxLoadFor(a.key));if(snowSubwayCrowd()&&!a.terminate)a.load=Math.round(maxLoadFor(a.key)*rand(0.94,1.0));}}
     if(a.stSt)aiSounds(a,el,tot);
     if(!_isFollower&&a.t<=0&&a.terminate&&a!==FT&&!(RIDE&&RIDE.a===a)){if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())){aiSnowSuspend(a);}else{TT_ENDED[a.key]=(TT_ENDED[a.key]||0)+1;aiHide(a,0);}} /* v2.8.0：最終電車・減便で運用終了：全員降車→戸閉→消滅（v2.9.28：大雪の見合わせは消灯して停車） */
-    else if(!_isFollower&&a.t<=0&&SNOW_EVT.phase>=4&&snowSubwayLine(snowCurLine())&&a.stSt&&a.stSt.i===1&&a.dir<0&&a!==FT){aiTurn(a,a.stSt);}
+    else if(!_isFollower&&a.t<=0&&SNOW_EVT.phase>=4&&snowSubwayNow()&&a.stSt&&a.stSt.i===1&&a.dir<0&&a!==FT){aiTurn(a,a.stSt);}
     else if(!_isFollower&&a.t<=0&&BRANCH&&a.stSt&&a.stSt.i===termIdxOf(a.key)&&a!==FT){aiTurn(a,a.stSt);}
     else if(!_isFollower&&a.t<=0){const leftSt=a.stSt;if(leftSt)a.last=leftSt.i;try{if(a.sndF&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;}}catch(e){}a.state='run';a.frac=0;a.forceDep=false;a.shiomiDepMs=0;}
       /* 乗っている電車の発車後放送は updRide の「次駅放送」に一本化（同じ放送を2系統から同時に鳴らさない） */}
@@ -12223,12 +12243,31 @@ function initSyncedAiTrains(){
     if(!vps.length){_brAiInit=false;return;}   /* v2.8.0：深夜の運休時間帯は支線のAI列車0本 */
     if(_brAiInit)return;_brAiInit=true;
     if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine()))return; /* v2.9.28：大雪で地上・高架線は運転見合わせ（新規にAI列車を置かない） */
-    const _sub4=SNOW_EVT.phase>=4&&snowSubwayLine(snowCurLine());let _subSpawned=0;const _subCap=Math.max(2,Math.ceil(vps.length*0.28));
-    for(const v of vps){
-      if(_sub4){ if(_subSpawned>=_subCap)break; } /* 地下鉄線：大幅減便（約3割を残す） */
+    const _sub4=SNOW_EVT.phase>=4&&snowSubwayNow();let _subSpawned=0;const _subCap=Math.max(1,Math.ceil(vps.length*0.35)); /* 地下鉄線：大幅減便（2本→1本、4本→2本程度） */
+    let _vps=vps;
+    if(_sub4){
+      const _st1=STATIONS[1],_cand=[];
+      for(const st of STATIONS){if(st.i===0)continue;if(_st1&&st.s<_st1.s+70)continue;_cand.push(st);}
+      if(_cand.length){
+        let _near=0,_bd=1e9;for(let i=0;i<_cand.length;i++){const d=Math.abs(sdiff((G&&G.s!=null?G.s:0),_cand[i].s));if(d<_bd){_bd=d;_near=i;}}
+        const _ownK=(!PAX&&G&&G.key)?G.key:'A';
+        _vps=[];
+        for(let i=0;i<_subCap;i++){
+          const st=_cand[(_near+i*Math.max(1,Math.floor(_cand.length/Math.max(1,_subCap))))%_cand.length];
+          const dirKey=(i%2===0)?(_ownK==='A'?'B':'A'):_ownK;
+          _vps.push({key:dirKey,s:st.s+(TK[dirKey]?TK[dirKey].so:0),_dwell:st});
+        }
+      }
+    }
+    for(const v of _vps){
+      if(_sub4&&_subSpawned>=_subCap)break;
       if(!PAX&&G.phase==='play'&&sameTrack({key:v.key,dir:TK[v.key].dir},G.key,v.s,G.dir))continue; /* プレイヤーと同じ線はプレイヤー専用にし、反対線をAI列車専用にする */
       const pool=POOL[v.key];if(!pool)continue;
       const a=pool.find(x=>x.state==='off');if(!a)continue;
+      if(_sub4&&v._dwell){ /* 地下鉄線：地下区間の駅から運転開始（地上区間の0番駅には置かない）。大混雑 */
+        try{aiSpawnAtStation(a,v.key,v._dwell,false,2);a.load=Math.round(maxLoadFor(a.key)*rand(0.92,1.0));_subSpawned++;}catch(e){}
+        continue;
+      }
       let pos=mod(v.s,L);
       if(_sub4){const _st1=STATIONS[1];if(_st1&&pos<_st1.s+70)continue;} /* v2.9.28：地下鉄線の地上区間（0番駅）にはAI列車を置かない */
       if(PAX&&typeof W!=='undefined'&&W&&W.st&&Math.abs(sdiff(pos,W.s))<1300)continue; /* v2.9.28：乗客モードで駅の目の前に突然出現させない */
@@ -18663,11 +18702,13 @@ function update(dt,now){
   envT+=dt;if(envT>3){envT=0;updEnv();}
   clkT+=dt;if(clkT>(isQLU()?1.0:0.5)){clkT=0;drawClock();}
   if(G.phase==='play'&&!PAX){
-    updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAsk(dt);updAuto(dt);updAtoStaff(dt);
-    if (typeof recordDrivingProgress === 'function') {
-      const curSpd = Math.abs(G.v || 0);
-      recordDrivingProgress((curSpd / 3600) * dt, dt);
-    }
+    if(!G.snowSuspended){ /* v2.9.28：大雪による運転見合わせ中は運転・乗降の更新を止める（全員降車・戸閉・消灯を維持） */
+      updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAsk(dt);updAuto(dt);updAtoStaff(dt);
+      if (typeof recordDrivingProgress === 'function') {
+        const curSpd = Math.abs(G.v || 0);
+        recordDrivingProgress((curSpd / 3600) * dt, dt);
+      }
+    } else { G.v=0; G.load=0; }
   }else setDoors(ownTrain,G.door.side,G.door.frac);
   updChunks((window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null)?window.__DISP.focusS:(G.walkOn?W.s:G.s));
   if(!(window.__DISP&&window.__DISP.on))try{unloadFarChunks(G.walkOn?W.s:G.s,dt);}catch(e){}
@@ -19661,9 +19702,10 @@ window.toast=toast;
 window.__AUD={get AC(){return AC;},get master(){return master;},get SR(){return SR;},get jointDBG(){return {pt:G._ptT||0,comp:G._compT||0,rel:G._relT||0,bridge:bridgeAt(G.s)};},get camera(){return camera;},get TK(){return TK;},get STATIONS(){return STATIONS;},offsG,tone,mnote,melody,playSong,chime,ponSnd,doorOpenSnd,doorCloseSnd,playGuide,playStationAnnounce,ltdSong,SONG_A,SONG_B,promoRun,loadAnnBuffer,listenerSealed,clamp};
 window.__T={
   /* v2.9.28：大雪イベント・乗車バグの検証用（読み取りのみ） */
-  snow:()=>{const o={phase:SNOW_EVT.phase,t:SNOW_EVT.t,wx:(typeof WX!=='undefined'&&WX)?WX.id:'',g:G.phase,snowSuspend:G.snowSuspend||'',snowSuspended:!!G.snowSuspended,gLoad:G.load,gV:G.v,gAt:G.atStation,wxpts:!!WXPTS,wxptsPhase:WXPTS&&WXPTS.__snowPhase,snowG:!!(_snowG&&_snowG.visible),snowGop:_snowG?_snowG.material.opacity:0,lightsOff:!!(ownTrain&&ownTrain.__lightsOff),door:G.door?G.door.state:'',ot:OT.filter(a=>a.state!=='off').map(a=>({n:a.name,k:a.key,st:a.state,s:Math.round(a.s),v:+(a.v||0).toFixed(1),stSt:a.stSt?a.stSt.i:null,susp:!!a.snowSusp,load:a.load,tr:a.tr?!!a.tr:false}))};return o;},
-  snowPhase:(ph)=>{const pv=SNOW_EVT.phase;SNOW_EVT.phase=ph;try{window.__onSnowPhaseChange(ph,pv);}catch(e){}return SNOW_EVT.phase;},
-  snowTick:(dt)=>snowGameTick(dt||0.016),
+  snow:()=>{const o={phase:SNOW_EVT.phase,t:SNOW_EVT.t,wx:(typeof WX!=='undefined'&&WX)?WX.id:'',g:G.phase,snowSuspend:G.snowSuspend||'',snowSuspended:!!G.snowSuspended,gLoad:G.load,gV:G.v,gAt:G.atStation,wxpts:!!WXPTS,wxptsPhase:WXPTS&&WXPTS.__snowPhase,snowG:!!(_snowG&&_snowG.visible),snowGop:_snowG?_snowG.material.opacity:0,lightsOff:!!(ownTrain&&ownTrain.__lightsOff),door:G.door?G.door.state:'',ot:OT.filter(a=>a.state!=='off').map(a=>({n:a.name,k:a.key,st:a.state,s:Math.round(a.s),v:+(a.v||0).toFixed(1),stSt:a.stSt?a.stSt.i:null,susp:!!a.snowSusp,load:a.load,tr:a.tr?!!a.tr:false,fin:!!a._final,t:+(a.t||0).toFixed(1),side:a.side||0}))};return o;},
+  snowPhase:(ph)=>{window.__SNOW_FORCE_PHASE=ph;const pv=SNOW_EVT.phase;SNOW_EVT.phase=ph;try{window.__onSnowPhaseChange(ph,pv);}catch(e){}return SNOW_EVT.phase;},
+  snowTick:(dt)=>{try{snowGameTick(dt||0.016);}catch(_e){return {err:String(_e)};}return {v:G.v, at:G.atStation, sus:G.snowSuspend||'', sused:!!G.snowSuspended, passed:G.snowPassedStation||null, phase:SNOW_EVT.phase, gph:G.phase, pax:!!PAX, sub:snowSubwayNow(), has2:snowStationHasSuspended(STATIONS[2])};},
+  snowHas:(i)=>snowStationHasSuspended(STATIONS[i]),
   snowAiSuspend:()=>{for(const a of OT){if(a.state!=='off'&&a.state==='dwell')aiSnowSuspend(a);}return true;},
   STAR:()=>STATIONS.map(s=>[s.i,s.name,Math.round(s.s),Math.round(Yat(s.s)*10)/10,s.under?1:0]),
   /* v1.9.7：放送の結合結果を確認するための診断（開発・検証用。読み取りのみ） */
