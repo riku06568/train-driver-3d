@@ -17650,8 +17650,11 @@ function rideGhostTrain(p){
      列車をその場に残して停車・ドア開にし、乗客が「降車する」でホームに降りられるようにする */
   if(!RIDE||!RIDE.a)return false;
   const a=RIDE.a;
-  if(p&&!a.p&&a!==p.ai)return false;
-  if(p&&p.tr){a.tr=p.tr;p.tr=null;if(p.ai)p.ai.tr=null;}   /* 列車の持ち主を乗客側へ移す（呼び出し元の dispose を避ける） */
+  /* v2.9.28d：乗っている列車の運転士本人が退出したときだけゴースト停車する（無関係な他プレイヤーの退出で乗車中の列車がゴースト化する不具合を修正） */
+  if(p&&p.ai!==a)return false;
+  if(!a.p&&a.isGhost)return false;
+  /* v2.9.28d：aはp.aiと同じオブジェクトのことがあるため、a.trを設定した後にp.ai.trをnullにしてしまうとa.trまで消えてゴースト停車が失敗していた。p.trの付け替えだけ行う */
+  if(p&&p.tr){a.tr=p.tr;p.tr=null;}
   if(!a.tr)return false;
   a.tr.grp.visible=true;
   a.state='dwell';a.v=0;a.frac=1;a.t=9999;a.dwellTot=9999;
