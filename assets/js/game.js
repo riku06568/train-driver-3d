@@ -81,6 +81,20 @@ function snowEventInfo(nowMs) {
 function snowIsSubwayLine(l) { return l === 'branch2' || l === 'branch8' || l === 'branch9'; }
 function snowGroundLine(l) { return !snowIsSubwayLine(l); } /* 環状線・白峰・天宮・港見・四嶺・空港・白樺・バス＝地上・高架 */
 function snowSubwayTurnIdx(l) { return snowIsSubwayLine(l) ? 1 : -1; } /* 地下鉄線：地上駅は0番、折り返しはその一つ前の1番駅 */
+function snowBlockNewPlay(line) {
+  if (SNOW_EVT.phase < 2) return false;
+  /* v2.9.28b：地下鉄3路線（紫雲地下線・翠雲線・天峰線）は13:30以降も15:00以降も新規プレイ可能 */
+  if (snowIsSubwayLine(line || '')) return false;
+  var _m = '❄️ 大雪による運転見合わせ対応のため、ただいま地上線・高架線の新規プレイを停止しています（地下鉄線・乗客モード・見学はご利用いただけます）';
+  try { if (typeof window !== 'undefined' && typeof window.toast === 'function') { window.toast(_m, 'warn'); } } catch (e) {}
+  try {
+    var _el = document.getElementById('__hToast');
+    if (!_el) { _el = document.createElement('div'); _el.id = '__hToast'; _el.style.cssText = 'position:fixed;left:50%;bottom:16%;transform:translateX(-50%);z-index:99999;background:rgba(12,20,34,.94);color:#eef2f8;border:1px solid #2b3c57;border-radius:12px;padding:10px 16px;font:600 13px/1.45 sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.45);max-width:80vw;text-align:center;line-height:1.5'; document.body.appendChild(_el); }
+    _el.textContent = _m; _el.style.opacity = '1';
+    clearTimeout(_el._t); _el._t = setTimeout(function () { _el.style.opacity = '0'; }, 3600);
+  } catch (e) {}
+  return true;
+}
 function snowEventSync() {
   var e = snowEventInfo(Date.now());
   if (typeof window !== 'undefined' && window.__SNOW_FORCE_PHASE != null) e.phase = window.__SNOW_FORCE_PHASE; /* 検証用（非表示） */
@@ -110,13 +124,13 @@ function snowUpdateHomeBanner() {
     el.classList.remove('hide');
     var h = '';
     if (ph === 1) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪・運転見合わせイベント開催中（12/20 13:00〜12/21 5:00）</div><div>13:00〜 全線で雪が降っています。13:30から新規の運転プレイを停止します（乗客モード・見学はご利用いただけます）。</div>';
-    else if (ph === 2) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：新規プレイ停止中（13:30〜）</div><div>大雪による運転見合わせ対応のため、ただいま新規の運転・車掌・バスの乗務開始を停止しています。乗客モード・見学はご利用いただけます。13:30より前から乗務中の列車は15:00まで運転できます。</div>';
-    else if (ph === 3) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：積雪・AI列車の減便を実施中（14:00〜）</div><div>新規プレイは停止中です。積雪が進み、AI列車の本数を順次減らしています。15:00から地上・高架線は運転を見合わせます（地下鉄線は地下区間のみ減便運転）。</div>';
-    else h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：運転見合わせ中（15:00〜翌朝5:00）</div><div>地上線・高架線は運転を見合わせています（乗客モード・見学のみ）。地下鉄線（紫雲地下線・翠雲線・天峰線）は地下区間のみ大幅減便して混雑運転中です。翌朝5:00に通常運転へ自動復帰します。</div>';
+    else if (ph === 2) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：地上線・高架線の新規プレイ停止中（13:30〜）</div><div>大雪による運転見合わせ対応のため、地上線・高架線（環状線・各支線・バス）の新規の運転・車掌・バスの乗務開始を停止しています。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）</b>・乗客モード・見学はご利用いただけます。13:30より前から乗務中の列車は15:00まで運転できます。</div>';
+    else if (ph === 3) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：積雪・AI列車の減便を実施中（14:00〜）</div><div>地上線・高架線の新規プレイは停止中です（地下鉄線は利用可）。積雪が進み、AI列車の本数を順次減らしています。15:00から地上・高架線は運転を見合わせます（地下鉄線は地下区間のみ減便・折り返し運転）。</div>';
+    else h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：運転見合わせ中（15:00〜翌朝5:00）</div><div>地上線・高架線は運転を見合わせています（乗客モード・見学のみ）。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）は新規プレイ可能</b>で、地下区間のみ大幅減便・大変混雑しながら折り返し運転中です（地上駅の一つ手前の駅で折り返し）。翌朝5:00に通常運転へ自動復帰します。</div>';
     if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
   } catch (e) {}
 }
-try { snowUpdateHomeBanner(); setInterval(function () { try { snowEventSync(); snowUpdateHomeBanner(); } catch (e) {} }, 1000); } catch (e) {}
+try { snowUpdateHomeBanner(); setInterval(function () { try { snowEventSync(); snowUpdateHomeBanner(); try { if (typeof window.__refreshDailyCond === 'function') window.__refreshDailyCond(); } catch (_e) {} } catch (e) {} }, 1000); } catch (e) {}
 
 /* ===== クリスマスの絵（車体ラッピング・車内液晶で共用） ===== */
 function xmasFlake(x,px,py,r,col,al){
@@ -202,7 +216,12 @@ function diaForDate(d){
 const DIA_NAME={normal:'通常ダイヤ',extra:'臨時・団体ダイヤ',change:'変更ダイヤ'};
 const WX_NAME={clear:'晴れ',cloudy:'曇り',rain:'雨',snow:'雪',fog:'霧'};
 const WX_ICON={clear:'☀️',cloudy:'☁️',rain:'🌧️',snow:'❄️',fog:'🌫️'};
-function dailyCondition(){const now=new Date();const wid=weatherForDate(now),dia=diaForDate(now);
+function dailyCondition(){const now=new Date();let wid=weatherForDate(now),dia=diaForDate(now);
+  /* v2.9.28：大雪・運転見合わせイベント中（13:00〜翌5:00）は天気・ダイヤ表示を大雪仕様に切り替える */
+  var _sp=(typeof SNOW_EVT!=='undefined'&&SNOW_EVT)?SNOW_EVT.phase:0;
+  if(_sp>=1){
+    return {wid:'snow',dia:dia,date:now,wxName:(_sp>=3?'大雪':'雪'),season:SEASON_KANJI[seasonOfDate(now)],diaName:'大雪特別ダイヤ',snowEvent:true,snowPhase:_sp};
+  }
   return {wid,dia,date:now,wxName:(WX_NAME[wid]||'晴れ'),season:SEASON_KANJI[seasonOfDate(now)],diaName:DIA_NAME[dia]};}
 /* タイトル・運転条件モーダル・HUDの「今日の天気／ダイヤ」表示を更新する */
 /* v20261219d：言語切替に対応した日付・天気表示 */
@@ -216,6 +235,13 @@ const __WEN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function dailyCondText(){
   const c=(window.__DAILY_COND&&window.__DAILY_COND.wid)?window.__DAILY_COND:dailyCondition();
   const L=__i18nLang();
+  /* v2.9.28：大雪イベント中の表示（❄️雪／大雪・❄️大雪特別ダイヤ） */
+  var _sp=(typeof SNOW_EVT!=='undefined'&&SNOW_EVT)?SNOW_EVT.phase:(c.snowPhase||0);
+  if(_sp>=1){
+    var _wn=(_sp>=3?'大雪':'雪'), _yn=__i18nT('❄️ 大雪特別ダイヤ');
+    var _note=(_sp>=4)?'（15:00〜 地上・高架線は運転見合わせ／地下鉄は地下区間のみ減便・折り返し運転）':(_sp>=3?'（14:00〜 積雪・AI列車の順次減便）':'（13:00〜 全線降雪／13:30〜 地上・高架線の新規プレイ停止）');
+    return {short:'❄️ '+_wn+'　'+_yn, long:'❄️ '+__i18nT('今日の天気：')+_wn+__i18nT('（大雪・運転見合わせイベント開催中）')+'\n🚄 '+__i18nT('今日のダイヤ：')+_yn+_note};
+  }
   const wkj=['日','月','火','水','木','金','土'][c.date.getDay()];
   const dateStr=(L==='ja')?((c.date.getMonth()+1)+'月'+c.date.getDate()+'日 '+wkj):((( __MON[L]||__MON.en)[c.date.getMonth()])+' '+c.date.getDate()+', '+__WEN[c.date.getDay()]);
   const man=(()=>{try{return localStorage.getItem('td_dia')||'auto';}catch(e){return 'auto';}})();
@@ -233,7 +259,8 @@ function refreshDailyCond(){
   const man=(()=>{try{return localStorage.getItem('td_dia')||'auto';}catch(e){return 'auto';}})();
   const dc=window.__DAILY_COND||{};
   const dispDia=(man==='normal'||man==='extra'||man==='change')?man:(dc.dia||'normal');
-  if(b){b.innerHTML=WX_ICON[dc.wid||'clear']+' '+__i18nT(dc.wxName||'')+'<br>🚄 '+__i18nT(DIA_NAME[dispDia]||dc.diaName||'')+(dc.season?'<span style="opacity:.65">'+(__i18nLang()==='ja'?'（':'(')+__i18nT(dc.season)+(__i18nLang()==='ja'?'）':')')+'</span>':'');}
+  if(b){ if(typeof SNOW_EVT!=='undefined'&&SNOW_EVT&&SNOW_EVT.phase>=1){ var _spb=SNOW_EVT.phase; b.innerHTML='❄️ '+(__i18nT(_spb>=3?'大雪':'雪'))+'<br>🚄 '+__i18nT('❄️ 大雪特別ダイヤ')+'<span style="opacity:.8">'+(_spb>=4?'（見合わせ）':_spb>=3?'（減便）':'')+'</span>'; }
+    else b.innerHTML=WX_ICON[dc.wid||'clear']+' '+__i18nT(dc.wxName||'')+'<br>🚄 '+__i18nT(DIA_NAME[dispDia]||dc.diaName||'')+(dc.season?'<span style="opacity:.65">'+(__i18nLang()==='ja'?'（':'(')+__i18nT(dc.season)+(__i18nLang()==='ja'?'）':')')+'</span>':'');}
 }
 window.__refreshDailyCond=refreshDailyCond;
   /* v20261219d：5言語切替時に動的な表示（今日の運転条件・運転士証・オンライン一覧）を更新 */
@@ -5273,22 +5300,10 @@ function updateSnowBanner() {
   el.classList.remove('hide');
   var h = '';
   if (ph === 1) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪・運転見合わせイベント開催中（12/20 13:00〜12/21 5:00）</div><div>13:00〜 全線で雪が降っています。13:30から新規の運転プレイを停止します（乗客モード・見学はご利用いただけます）。</div>';
-  else if (ph === 2) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：新規プレイ停止中（13:30〜）</div><div>大雪による運転見合わせ対応のため、ただいま新規の運転・車掌・バスの乗務開始を停止しています。乗客モード・見学はご利用いただけます。13:30より前から乗務中の列車は15:00まで運転できます。</div>';
-  else if (ph === 3) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：積雪・AI列車の減便を実施中（14:00〜）</div><div>新規プレイは停止中です。積雪が進み、AI列車の本数を順次減らしています。15:00から地上・高架線は運転を見合わせます（地下鉄線は地下区間のみ減便運転）。</div>';
-  else h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：運転見合わせ中（15:00〜翌朝5:00）</div><div>地上線・高架線は運転を見合わせています（乗客モード・見学のみ）。地下鉄線（紫雲地下線・翠雲線・天峰線）は地下区間のみ大幅減便して混雑運転中です。翌朝5:00に通常運転へ自動復帰します。</div>';
+  else if (ph === 2) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：地上線・高架線の新規プレイ停止中（13:30〜）</div><div>大雪による運転見合わせ対応のため、地上線・高架線（環状線・各支線・バス）の新規の運転・車掌・バスの乗務開始を停止しています。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）</b>・乗客モード・見学はご利用いただけます。13:30より前から乗務中の列車は15:00まで運転できます。</div>';
+  else if (ph === 3) h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：積雪・AI列車の減便を実施中（14:00〜）</div><div>地上線・高架線の新規プレイは停止中です（地下鉄線は利用可）。積雪が進み、AI列車の本数を順次減らしています。15:00から地上・高架線は運転を見合わせます（地下鉄線は地下区間のみ減便・折り返し運転）。</div>';
+  else h = '<div style="font-weight:900;font-size:15px;color:#fff;">❄️ 大雪：運転見合わせ中（15:00〜翌朝5:00）</div><div>地上線・高架線は運転を見合わせています（乗客モード・見学のみ）。<b>地下鉄線（紫雲地下線・翠雲線・天峰線）は新規プレイ可能</b>で、地下区間のみ大幅減便・大変混雑しながら折り返し運転中です（地上駅の一つ手前の駅で折り返し）。翌朝5:00に通常運転へ自動復帰します。</div>';
   if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
-}
-function snowBlockNewPlay() {
-  if (SNOW_EVT.phase < 2) return false;
-  var _m = '❄️ 大雪による運転見合わせ対応のため、ただいま新規プレイを停止しています（乗客モード・見学はご利用いただけます）';
-  try { hToast(_m, 'warn'); } catch (e) {}
-  try {
-    var _el = document.getElementById('__hToast');
-    if (!_el) { _el = document.createElement('div'); _el.id = '__hToast'; _el.style.cssText = 'position:fixed;left:50%;bottom:16%;transform:translateX(-50%);z-index:99999;background:rgba(12,20,34,.94);color:#eef2f8;border:1px solid #2b3c57;border-radius:12px;padding:10px 16px;font:600 13px/1.45 sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.45);max-width:80vw;text-align:center;line-height:1.5'; document.body.appendChild(_el); }
-    _el.textContent = _m; _el.style.opacity = '1';
-    clearTimeout(_el._t); _el._t = setTimeout(function () { _el.style.opacity = '0'; }, 3600);
-  } catch (e) {}
-  return true;
 }
 function snowStationHasSuspended(st) {
   if (!st) return false;
@@ -5432,6 +5447,10 @@ function snowGameTick(dt) {
         }
       } else {
         snowSubwayPhase4Init();
+        if (!window.__snowSubGuide) {
+          window.__snowSubGuide = true;
+          try { var _s0n = STATIONS[0] ? STATIONS[0].name : '', _s1n = STATIONS[1] ? STATIONS[1].name : ''; var _gm = '❄️ 大雪のため地下鉄は地下区間のみ大幅減便・大変混雑で運転中です。地上駅（' + _s0n + '）の一つ手前の ' + _s1n + ' 駅で折り返し運転です'; window.__snowSubGuideMsg = _gm; toast(_gm, 'warn'); } catch (e) {}
+        }
       }
     }
   }
@@ -16755,7 +16774,10 @@ function driveModeToast(m){
   }
 }
 window.__applyDriveMode=applyDriveMode;window.__driveModeToast=driveModeToast;
-function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{preloadGuides();}catch(e){}if(R.kind==='staff'){startPassenger(si);return;}
+function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{preloadGuides();}catch(e){}
+  /* v2.9.28b：大雪イベント15:00〜の地下鉄は地上駅（0番駅）の手前の1番駅から折り返し運転 */
+  if(R&&R.branch&&R.kind!=='pax'&&R.kind!=='staff'&&SNOW_EVT.phase>=4&&snowIsSubwayLine(LINE_ID)&&STATIONS[si]&&STATIONS[si].i===0)si=1;
+  if(R.kind==='staff'){startPassenger(si);return;}
   G.depotRun=(R.kind==='depot'); /* v2.5.3：入庫作業（車庫へ入る回送だけの仕事） */
   if(R.kind!=='pax'){G.load=(R.kind==='test'||G.depotRun||VEH==='freight')?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test'||G.depotRun||VEH==='freight')?0:saloonFromLoad(G.load,(VEH==='diesel'?1:carsFor(R.key||'A'))));},50);}
   if(R.kind==='pax'){G.route=r;startPassenger(si);return;}
@@ -16767,7 +16789,9 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   {const bEx=document.getElementById('btnExtraStopToggle');if(bEx){const showEx=!!((G.isExtra||G.isCharter)&&!PAX);bEx.classList.toggle('hide',!showEx);bEx.classList.remove('pass');bEx.textContent='🛑 各駅停車: ON';if(!bEx._bound){bEx._bound=true;bEx.onclick=()=>{if(!G||( (!G.isExtra)&&(!G.isCharter) ))return;G.extraPass=!G.extraPass;bEx.classList.toggle('pass',!!G.extraPass);bEx.textContent=G.extraPass?'⏩ 駅通過: ON':'🛑 各駅停車: ON';toast(G.extraPass?'臨時・団体：駅に停車しない（通過・自由停車）に切り替えました':'臨時・団体：駅に停車する（自動停車）に切り替えました','info');};}}}
   {const needCars=(VEH==='diesel')?1:((B6Q&&G.b6n)?G.b6n:carsFor(G.key)),needGreen=ownGreenFor();
     if(ownTrain.cars.length!==needCars){disposeTrain(ownTrain);ownTrain=buildTrain('普通',false,0x14935f,true,needGreen,needCars,BRANCH?OWNOLD:undefined,undefined,VEH);ownTrain.grp.traverse(o=>o.layers.set(1));if(OWNAI)OWNAI.tr=ownTrain;}}
-  if(R.branch){const idx=STATIONS.filter(s=>serves(s,R.key)).map(s=>s.i);G.list=R.dir>0?idx:idx.slice().reverse();}
+  if(R.branch){let idx=STATIONS.filter(s=>serves(s,R.key)).map(s=>s.i);
+    if(R.kind!=='pax'&&R.kind!=='staff'&&SNOW_EVT.phase>=4&&snowIsSubwayLine(LINE_ID)){idx=idx.filter(i=>i!==0);} /* v2.9.28b：地下鉄は1番駅折り返し（0番地上駅へ行かない） */
+    G.list=R.dir>0?idx:idx.slice().reverse();}
   else{G.list=null;G.cyc=STATIONS.filter(st=>serves(st,G.key)).map(st=>st.i);if(G.dir<0)G.cyc=[G.cyc[0],...G.cyc.slice(1).reverse()];G.cpos=Math.max(0,G.cyc.indexOf(si));}
   /* 乗務（ここで前回、上の停車駅リストの設定を壊していた → ツーマンで発車しない・別の駅に出る原因） */
   G.manual=(MINI&&!PAX)||G.depotRun;G.mnotch=-4;setTimeout(()=>{updMascon();if(G.depotRun)toast('入庫作業：手動運転です。右のマスコン（Q加速／Zブレーキ）で車庫へ進みます','info');else if(G.manual)toast('港見支線は手動運転：右のマスコンで加速（Q）・ブレーキ（Z）','info');},1200);
@@ -19702,10 +19726,12 @@ window.toast=toast;
 window.__AUD={get AC(){return AC;},get master(){return master;},get SR(){return SR;},get jointDBG(){return {pt:G._ptT||0,comp:G._compT||0,rel:G._relT||0,bridge:bridgeAt(G.s)};},get camera(){return camera;},get TK(){return TK;},get STATIONS(){return STATIONS;},offsG,tone,mnote,melody,playSong,chime,ponSnd,doorOpenSnd,doorCloseSnd,playGuide,playStationAnnounce,ltdSong,SONG_A,SONG_B,promoRun,loadAnnBuffer,listenerSealed,clamp};
 window.__T={
   /* v2.9.28：大雪イベント・乗車バグの検証用（読み取りのみ） */
-  snow:()=>{const o={phase:SNOW_EVT.phase,t:SNOW_EVT.t,wx:(typeof WX!=='undefined'&&WX)?WX.id:'',g:G.phase,snowSuspend:G.snowSuspend||'',snowSuspended:!!G.snowSuspended,gLoad:G.load,gV:G.v,gAt:G.atStation,wxpts:!!WXPTS,wxptsPhase:WXPTS&&WXPTS.__snowPhase,snowG:!!(_snowG&&_snowG.visible),snowGop:_snowG?_snowG.material.opacity:0,lightsOff:!!(ownTrain&&ownTrain.__lightsOff),door:G.door?G.door.state:'',ot:OT.filter(a=>a.state!=='off').map(a=>({n:a.name,k:a.key,st:a.state,s:Math.round(a.s),v:+(a.v||0).toFixed(1),stSt:a.stSt?a.stSt.i:null,susp:!!a.snowSusp,load:a.load,tr:a.tr?!!a.tr:false,fin:!!a._final,t:+(a.t||0).toFixed(1),side:a.side||0}))};return o;},
+  snow:()=>{const o={phase:SNOW_EVT.phase,t:SNOW_EVT.t,wx:(typeof WX!=='undefined'&&WX)?WX.id:'',g:G.phase,snowSuspend:G.snowSuspend||'',snowSuspended:!!G.snowSuspended,gLoad:G.load,gV:G.v,gAt:G.atStation,wxpts:!!WXPTS,wxptsPhase:WXPTS&&WXPTS.__snowPhase,snowG:!!(_snowG&&_snowG.visible),snowGop:_snowG?_snowG.material.opacity:0,lightsOff:!!(ownTrain&&ownTrain.__lightsOff),door:G.door?G.door.state:'',ot:OT.filter(a=>a.state!=='off').map(a=>({n:a.name,k:a.key,st:a.state,s:Math.round(a.s),v:+(a.v||0).toFixed(1),stSt:a.stSt?a.stSt.i:null,susp:!!a.snowSusp,load:a.load,tr:a.tr?!!a.tr:false,fin:!!a._final,t:+(a.t||0).toFixed(1),side:a.side||0,paxc:!!a.paxConn,app:!!a._paxApproach}))};return o;},
   snowPhase:(ph)=>{window.__SNOW_FORCE_PHASE=ph;const pv=SNOW_EVT.phase;SNOW_EVT.phase=ph;try{window.__onSnowPhaseChange(ph,pv);}catch(e){}return SNOW_EVT.phase;},
   snowTick:(dt)=>{try{snowGameTick(dt||0.016);}catch(_e){return {err:String(_e)};}return {v:G.v, at:G.atStation, sus:G.snowSuspend||'', sused:!!G.snowSuspended, passed:G.snowPassedStation||null, phase:SNOW_EVT.phase, gph:G.phase, pax:!!PAX, sub:snowSubwayNow(), has2:snowStationHasSuspended(STATIONS[2])};},
   snowHas:(i)=>snowStationHasSuspended(STATIONS[i]),
+  dbgNextSig:(k,s,dir)=>nextSignal(k,s,dir),
+  cam:()=>{const r=typeof RIDE!=='undefined'?RIDE:null; const car=(r&&r.a&&r.a.tr&&r.a.tr.cars)?r.a.tr.cars[r.k]:null; return {parentIsCar:!!(camera.parent&&car&&camera.parent===car), local:[+camera.position.x.toFixed(2),+camera.position.y.toFixed(2),+camera.position.z.toFixed(2)], scene:camera.parent===scene, layers:camera.layers.mask, parentType:(camera.parent&&camera.parent.type)||null};},
   snowAiSuspend:()=>{for(const a of OT){if(a.state!=='off'&&a.state==='dwell')aiSnowSuspend(a);}return true;},
   STAR:()=>STATIONS.map(s=>[s.i,s.name,Math.round(s.s),Math.round(Yat(s.s)*10)/10,s.under?1:0]),
   /* v1.9.7：放送の結合結果を確認するための診断（開発・検証用。読み取りのみ） */
@@ -21369,7 +21395,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       /* v2.5.3：ご意見箱（肉っちさん）入庫作業だけの仕事 */
       b.innerHTML = '<div class="no">' + S.short + '</div><h2>入庫作業 汐見車両基地</h2><p>汐見駅を出て、汐見車両基地の留置線へ入庫する回送運転だけの仕事です。マスコン（手動）で引込線をゆっくり進み、格納庫の2番留置線の停止位置にぴたりと停めてください。乗客は乗せません。</p><div class="meta"><span>約2.5km</span><span>手動運転</span><span>回送</span></div>';
       b.addEventListener('click', () => {
-        if(snowBlockNewPlay())return; /* v2.9.28：大雪イベントの新規プレイ停止 */
+        if(snowBlockNewPlay('loop'))return; /* v2.9.28b：地上線の新規プレイ停止 */
         currentDutyView = 'viewLoop';
         unlockMedia(false);
         window.__TROUBLE_MODE = false;
@@ -21556,7 +21582,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   });
   /* 快速特急・各駅停車：開始駅を選ぶ前に乗務（ワンマン／ツーマン運転士／ツーマン車掌）を選ぶ */
   function pickStation(id){const S=SERVICES[id];avFromCrew=false;
-    if(S&&S.kind!=='pax'&&S.kind!=='staff'&&snowBlockNewPlay())return; /* v2.9.28：大雪イベントの新規プレイ停止 */
+    if(S&&S.kind!=='pax'&&S.kind!=='staff'&&snowBlockNewPlay(S.line||'loop'))return; /* v2.9.28b：地上・高架線のみ新規プレイ停止（地下鉄は可） */
     if(S.kind==='pax'){avFor=id;document.getElementById('home').classList.add('hide');buildAvCtl();document.getElementById('avSel').classList.remove('hide');return;}
     if(S.kind==='ltd'||S.kind==='local'||S.line==='branch3'||S.line==='branch6'){crewFor=id;document.getElementById('home').classList.add('hide');document.getElementById('crewSelTitle').textContent=S.name.replace('　',' ');
       for(const b of document.querySelectorAll('#crewGrid button'))b.classList.toggle('on',b.dataset.c===CREWSEL);document.getElementById('crewSel').classList.remove('hide');return;}
@@ -21568,7 +21594,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   document.getElementById('crewBack').addEventListener('click',()=>{document.getElementById('crewSel').classList.add('hide');document.getElementById('home').classList.remove('hide');showHomeView(currentDutyView);});
   function pickStationGo(id){
     const S=SERVICES[id];
-    if(S&&S.kind!=='pax'&&S.kind!=='staff'&&snowBlockNewPlay()){try{document.getElementById('home').classList.remove('hide');showHomeView('viewMain');}catch(e){}return;}
+    if(S&&S.kind!=='pax'&&S.kind!=='staff'&&snowBlockNewPlay(S.line||'loop')){try{document.getElementById('home').classList.remove('hide');showHomeView('viewMain');}catch(e){}return;}
     const isMinatomi = (S.line === 'branch4');
     const isOfflineLine = (S.line === 'branch4' || S.line === 'branch7');
     const isOnlineSvc = !isOfflineLine && S.kind !== 'pax' && S.kind !== 'staff'; // 港見支線・白樺ローカル線・乗客・駅員以外は他列車から1km以上離して開始
@@ -21579,7 +21605,11 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     document.getElementById('stSelTitle').textContent=S.name.replace('　',' ')+((S.kind!=='pax'&&S.kind!=='staff'&&(S.kind==='ltd'||S.kind==='local'||S.line==='branch3'||S.line==='branch6'))?'（'+({one:'ワンマン',twoD:'ツーマン・運転士',twoC:'ツーマン・車掌'})[CREWSEL]+'）':'') + (S.kind==='pax' ? (S.paxOnly ? ' [🚫 運転不可・乗客モード専用]' : '') : (!isOfflineLine ? ' [🌐 リアルタイム常時オンライン]' : ' [📴 オフライン専用]'));
     document.getElementById('stSelSub').textContent=(S.kind==='pax'||S.kind==='staff') ? '【乗客・駅員モード】どの駅でも選べます（他プレイヤーがいる駅にもそのまま行けます）' : (isOnlineSvc ? '【リアルタイム常時オンライン】他列車から1km以上離れた駅を選択してください' : '【オフライン専用】港見支線は短距離ローカル線（16km・4駅）のためオフライン運行です。開始駅を選択してください');
     const g=document.getElementById('stGrid');g.innerHTML='';const L2=S.line?LN[S.line].sts:null;const _rs=(S.marina&&LN[S.line].cfg.marineStops)?LN[S.line].cfg.marineStops:(S.line?LN[S.line].cfg.rapidStops:null);const L3=S.rapid?L2.filter(st=>_rs.includes(st.i)):(S.marina&&LN[S.line].cfg.marineStops?L2.filter(st=>LN[S.line].cfg.marineStops.includes(st.i)):S.line==='branch4'?(S.dir>0?[L2[0],L2[0]]:[L2[L2.length-1],L2[L2.length-1]]):L2);
-    const list=(S.kind==='pax'||S.kind==='staff')?(L2||sts):S.branch?(S.dir>0?L3.slice(0,-1):L3.slice(1).reverse()):stopsOf(sts,S.kind);
+    let list=(S.kind==='pax'||S.kind==='staff')?(L2||sts):S.branch?(S.dir>0?L3.slice(0,-1):L3.slice(1).reverse()):stopsOf(sts,S.kind);
+    /* v2.9.28b：大雪イベント15:00〜（Phase4）の地下鉄は地上駅（0番駅）の一つ手前の1番駅で折り返し運転。0番駅へは運転にいけない */
+    const _subTurnNow=(SNOW_EVT.phase>=4&&S.kind!=='pax'&&S.kind!=='staff'&&snowIsSubwayLine(S.line||''));
+    if(_subTurnNow&&list&&list.filter){list=list.filter(function(st){return st&&st.i!==0;});}
+    if(_subTurnNow){const _subEl=document.getElementById('stSelSub');if(_subEl){const _s0=(L2&&L2[0])?L2[0].name:'地上駅',_s1=(L2&&L2[1])?L2[1].name:'';_subEl.textContent='❄️ 大雪のため地下区間のみ運転中（大幅減便・大変混雑）。'+_s0+'駅（地上）の一つ手前の'+_s1+'駅で折り返し運転です。';}}
     curOnlineStList = list;
     if (!window.__stSelPoll) {
       window.__stSelPoll = setInterval(() => {
@@ -21600,7 +21630,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         bt.innerHTML=st.name+'<small>'+({M:'主要駅',X:'快特停車',R:'快速停車',L:'',J:'乗換駅',Q:'2面4線',T:'通過線',I:'島式'}[st.cls]||'')+'</small>';
       }
       bt.addEventListener('click',()=>{
-        if(S.kind!=='pax'&&S.kind!=='staff'&&snowBlockNewPlay())return; /* v2.9.28：大雪イベントの新規プレイ停止 */
+        if(S.kind!=='pax'&&S.kind!=='staff'&&snowBlockNewPlay(S.line||'loop'))return; /* v2.9.28b：地上・高架線のみ新規プレイ停止 */
         if (isOnlineSvc) {
           const freshBlocked = checkOnlineStationBlocked(st, S.key, S.line || 'loop');
           if (freshBlocked) {
@@ -24225,7 +24255,7 @@ window.__boot=boot;
       if(mode==='ride'){S.pax=1+Math.floor(Math.random()*3);}
       showInfo(mode==='ride'?'バスが出発します。座席から車窓を楽しんでください':'アクセル（▲）で発進。停留所の水色のリングに停めて🚪でドアを開けます',4600);
     }
-    bDrive.addEventListener('click',()=>{if(SNOW_EVT.phase>=2){try{hToast('❄️ 大雪による運転見合わせ対応のため、ただいま新規プレイを停止しています（バスの乗車・見学はご利用いただけます）','warn');}catch(e){}return;}begin('drive');});
+    bDrive.addEventListener('click',()=>{if(SNOW_EVT.phase>=2){if(typeof snowBlockNewPlay==='function')snowBlockNewPlay('bus');try{hToast('❄️ 大雪による運転見合わせ対応のため、ただいまバスの運転（新規プレイ）を停止しています（バスの乗車・見学はご利用いただけます）','warn');}catch(e){}return;}begin('drive');});
     bRide.addEventListener('click',()=>begin('ride'));
 
     B={root,canvas:cv,renderer,actx,abort:kb,raf:0,get state(){return S;}};
