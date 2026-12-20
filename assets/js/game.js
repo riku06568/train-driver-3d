@@ -2784,6 +2784,190 @@ function initChatMentions() {
     };
   } catch (e) {}
 }
+/* ===== v2.9.31：チャット・DM送信前の確認モーダル ===== */
+let SEND_CONFIRM_STATE = null;
+let SEND_CONFIRM_BOUND = false;
+function sendConfirmModalEl() { return document.getElementById('sendConfirmModal'); }
+function sendConfirmIsOpen() {
+  const m = sendConfirmModalEl();
+  return !!(m && !m.classList.contains('hide'));
+}
+function sendConfirmPeerName(peer) {
+  const c = socialCodeNorm(peer || DM_PEER || '');
+  try {
+    const s = mySocial();
+    if (c && s.friends && s.friends[c] && s.friends[c].name) return String(s.friends[c].name).slice(0, 24);
+  } catch (e) {}
+  const nm = (typeof accountNameBySocialCode === 'function') ? accountNameBySocialCode(c) : '';
+  if (nm) return String(nm).slice(0, 24);
+  try { if (c && typeof ONLINE_PLAYERS !== 'undefined' && ONLINE_PLAYERS[c] && ONLINE_PLAYERS[c].name) return String(ONLINE_PLAYERS[c].name).slice(0, 24); } catch (e) {}
+  return '運転士';
+}
+function hideSendConfirm() {
+  const m = sendConfirmModalEl();
+  if (m) { m.classList.add('hide'); m.setAttribute('aria-hidden', 'true'); }
+  SEND_CONFIRM_STATE = null;
+}
+/* 送信前に一度確認画面を出す（表示中は二重に開かない） */
+function openSendConfirm(cfg) {
+  cfg = cfg || {};
+  const modal = sendConfirmModalEl();
+  if (!modal) return false;
+  if (sendConfirmIsOpen()) return false;
+  const kind = cfg.kind || 'chat';
+  const source = cfg.source || 'manual';
+  const text = String(cfg.text == null ? '' : cfg.text);
+  const peer = (kind === 'chat') ? '' : socialCodeNorm(cfg.peer || DM_PEER || '');
+  if (kind !== 'chat' && !peer) { try { hToast('送る相手（フレンド）を選んでください', 'warn'); } catch (e) {} return false; }
+  if ((kind === 'chat' || kind === 'dm' || kind === 'line') && !text.trim()) return false;
+  const peerName = (kind === 'chat') ? '' : sendConfirmPeerName(peer);
+  const iconEl = document.getElementById('sendConfirmIcon');
+  const titleMain = document.getElementById('sendConfirmTitleMain');
+  const destBody = document.getElementById('sendConfirmDestBody');
+  const prev = document.getElementById('sendConfirmPreview');
+  if (!titleMain || !destBody || !prev) return false;
+  if (iconEl) iconEl.textContent = ({ chat: '💬', dm: '✉️', line: '🔗', photo: '📷', file: '📎' })[kind] || '💬';
+  /* 見出し：送信先がひと目でわかるように */
+  if (kind === 'chat') {
+    titleMain.textContent = '全体チャットに送信しますか？';
+  } else {
+    const suffix = kind === 'dm' ? 'さんへのDMを送信しますか？'
+      : kind === 'line' ? 'さんへのLINEリンクを送信しますか？'
+      : kind === 'photo' ? 'さんへの写真を送信しますか？' : 'さんへのファイルを送信しますか？';
+    titleMain.innerHTML = '';
+    const who = document.createElement('span'); who.className = 'scm-who'; who.textContent = peerName;
+    titleMain.appendChild(who);
+    const sfx = document.createElement('span'); sfx.textContent = suffix;
+    titleMain.appendChild(sfx);
+  }
+  /* 送信先 */
+  destBody.innerHTML = '';
+  if (kind === 'chat') {
+    destBody.innerHTML = '<span>' + escapeHtml('🌐 全体チャット') + '</span><span class="scm-dest-sub">' + escapeHtml('オンラインの全員に表示されます') + '</span>';
+  } else {
+    const av = (typeof resolveAvatar === 'function') ? resolveAvatar(peer, peerName) : '';
+    destBody.innerHTML = '<span class="scm-dest-av">' + avatarHtml(av, peerName, 26, peer) + '</span>'
+      + '<span>' + escapeHtml(peerName) + '</span>'
+      + (peer ? '<span class="scm-dest-sub">#' + escapeHtml(peer) + '</span>' : '');
+  }
+  /* 送信する内容のプレビュー（@メンションは色付き・XSSエスケープ徹底） */
+  if (kind === 'chat') {
+    const showText = text.replace(/[\r\n]+/g, ' ').trim().slice(0, 60);
+    let mlist = [];
+    try { mlist = chatMentionResolveFromText(showText, CHAT_MENTION_PENDING); } catch (e) {}
+    prev.innerHTML = chatMentionFormatHtml(showText, mlist);
+  } else if (kind === 'dm') {
+    prev.textContent = text.replace(/[\r\n]+/g, ' ').trim().slice(0, SOCIAL_MAX_DM_TEXT);
+  } else if (kind === 'line') {
+    const u = sanitizeLineUrl(cfg.url || text) || '';
+    prev.innerHTML = '<div class="scm-lineurl">🔗 ' + escapeHtml(u) + '</div><div class="scm-sub">' + escapeHtml(DM_LINE_WARN) + '</div>';
+  } else if (kind === 'photo') {
+    const out = cfg.payload || {};
+    prev.innerHTML = '<img alt="写真"><div class="scm-sub">📷 ' + escapeHtml(String(out.w || 0) + '×' + String(out.h || 0)) + '</div>';
+    const im = prev.querySelector('img');
+    if (im && isSafeDMPhotoDataUrl(out.data)) im.src = out.data;
+  } else if (kind === 'file') {
+    const out = cfg.payload || {};
+    prev.innerHTML = '📎 ' + escapeHtml(dmSafeFileName(out.name)) + '<div class="scm-sub">' + escapeHtml(dmFmtBytes(out.size)) + '</div>';
+  }
+  SEND_CONFIRM_STATE = {
+    kind: kind, source: source, text: text, peer: peer, peerName: peerName,
+    payload: cfg.payload || null,
+    url: (kind === 'line') ? (sanitizeLineUrl(cfg.url || text) || '') : ''
+  };
+  modal.classList.remove('hide');
+  modal.setAttribute('aria-hidden', 'false');
+  try { if (window.__I18N && typeof window.__I18N.apply === 'function') window.__I18N.apply(modal); } catch (e) {}
+  try { const box = document.getElementById('sendConfirmBox'); if (box) box.focus({ preventScroll: true }); } catch (e) {}
+  return true;
+}
+/* キャンセル：送信しない。手入力だった場合は入力欄の文字を消さずに残す */
+function sendConfirmCancel() {
+  if (!sendConfirmIsOpen()) return;
+  const st = SEND_CONFIRM_STATE;
+  hideSendConfirm();
+  try {
+    if (st && st.kind === 'chat' && st.source === 'manual') {
+      const ci = document.getElementById('chatInput');
+      if (ci) { ci.focus(); try { ci.setSelectionRange(ci.value.length, ci.value.length); } catch (e) {} }
+    } else if (st && st.kind === 'dm' && st.source === 'manual') {
+      const di = document.getElementById('dmInput');
+      if (di) di.focus();
+    }
+  } catch (e) {}
+}
+/* 「送信する」を押したときだけ実際に送信し、入力欄をクリアする */
+function sendConfirmAccept() {
+  if (!sendConfirmIsOpen()) return;
+  const st = SEND_CONFIRM_STATE;
+  hideSendConfirm();
+  if (!st) return;
+  if (st.kind === 'chat') {
+    try { sendQuickChat(st.text); } catch (e) {}
+    const ci = document.getElementById('chatInput');
+    if (ci) {
+      if (st.source === 'manual') ci.value = '';
+      else if (ci.value.trim() === String(st.text).trim()) ci.value = '';
+    }
+    try { chatMentionClosePop(); } catch (e) {}
+  } else if (st.kind === 'dm') {
+    if (st.peer) DM_PEER = st.peer;
+    try { sendDM(st.text); } catch (e) {}
+    const di = document.getElementById('dmInput');
+    if (di) {
+      if (st.source === 'manual') di.value = '';
+      else if (di.value.trim() === String(st.text).trim()) di.value = '';
+    }
+  } else if (st.kind === 'line') {
+    if (st.peer) DM_PEER = st.peer;
+    try { sendDMLine(st.url); } catch (e) {}
+  } else if (st.kind === 'photo') {
+    if (st.peer) DM_PEER = st.peer;
+    try { sendDMMedia('photo', st.payload); } catch (e) {}
+  } else if (st.kind === 'file') {
+    if (st.peer) DM_PEER = st.peer;
+    try { sendDMMedia('file', st.payload); } catch (e) {}
+  }
+}
+function initSendConfirm() {
+  try {
+    if (SEND_CONFIRM_BOUND) return;
+    const modal = sendConfirmModalEl();
+    if (!modal) return;
+    SEND_CONFIRM_BOUND = true;
+    const cancelBtn = document.getElementById('sendConfirmCancel');
+    const okBtn = document.getElementById('sendConfirmOk');
+    if (cancelBtn) cancelBtn.addEventListener('click', function (e) { e.preventDefault(); sendConfirmCancel(); });
+    if (okBtn) okBtn.addEventListener('click', function (e) { e.preventDefault(); sendConfirmAccept(); });
+    /* 背景タップで閉じる（送信しない） */
+    modal.addEventListener('click', function (e) { if (e.target === modal) sendConfirmCancel(); });
+    /* 確認モーダル表示中は、後ろのフォーム送信・ゲームのキー操作（Enter連打含む）を止める。
+       Escape＝キャンセル。Tabでボタン移動、ボタン上のEnter/Spaceはそのままボタンを押す。 */
+    document.addEventListener('keydown', function (e) {
+      if (!sendConfirmIsOpen()) return;
+      const t = e.target;
+      const inBtn = !!(t && t.closest && t.closest('#sendConfirmOk,#sendConfirmCancel'));
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation(); try { e.stopImmediatePropagation(); } catch (_) {}
+        sendConfirmCancel(); return;
+      }
+      if (e.key === 'Tab') return;
+      if (inBtn && (e.key === 'Enter' || e.key === ' ')) { e.stopPropagation(); return; }
+      e.stopPropagation();
+      if (e.key === 'Enter') e.preventDefault();
+    }, true);
+    window.__SEND_CONFIRM = {
+      open: openSendConfirm, cancel: sendConfirmCancel, accept: sendConfirmAccept,
+      isOpen: sendConfirmIsOpen,
+      state: function () {
+        return SEND_CONFIRM_STATE ? {
+          kind: SEND_CONFIRM_STATE.kind, source: SEND_CONFIRM_STATE.source, text: SEND_CONFIRM_STATE.text,
+          peer: SEND_CONFIRM_STATE.peer, peerName: SEND_CONFIRM_STATE.peerName, url: SEND_CONFIRM_STATE.url || ''
+        } : null;
+      }
+    };
+  } catch (e) {}
+}
 function sendQuickChat(text) {
   const clean = String(text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 60);
   if (!clean) return;
@@ -3811,7 +3995,7 @@ function isAvatarZoomExcluded(el) {
   return !!(el.closest('#btnCardAvatar') || el.closest('#cardAvatar') || el.closest('#btnAvatarFromModal') ||
             el.closest('#btnAvatarResetFromModal') || el.closest('#avatarModal') || el.closest('#btnAvatarPickFile') ||
             el.closest('#btnAvatarOpenCamera') || el.closest('#btnAvatarCapture') || el.closest('#btnAvatarReset') ||
-            el.closest('a[download]') || el.closest('#dmMediaModal'));
+            el.closest('a[download]') || el.closest('#dmMediaModal') || el.closest('#sendConfirmModal'));
 }
 /* ===== v20261219g：問い合わせコード／名前からプロフィールを探す ===== */
 function findProfileSource(code, name){
@@ -3976,7 +4160,8 @@ function onDMPhotoPicked(e) {
   hToast('📷 写真を軽くしています…', 'info');
   compressDMImageFile(f, function (err, out) {
     if (err || !out) { hToast('📷 写真を圧縮できませんでした。別の写真で試してください', 'warn'); return; }
-    sendDMMedia('photo', out);
+    /* v2.9.31：写真も送信前に確認画面 */
+    openSendConfirm({ kind: 'photo', text: '', payload: out, source: 'pick', peer: DM_PEER });
   });
 }
 function onDMFilePicked(e) {
@@ -3988,7 +4173,7 @@ function onDMFilePicked(e) {
     hToast('📷 画像は写真として軽くして送ります…', 'info');
     compressDMImageFile(f, function (err, out) {
       if (err || !out) { hToast('📷 写真を圧縮できませんでした。別のファイルで試してください', 'warn'); return; }
-      sendDMMedia('photo', out);
+      openSendConfirm({ kind: 'photo', text: '', payload: out, source: 'pick', peer: DM_PEER });
     });
     return;
   }
@@ -4000,7 +4185,8 @@ function onDMFilePicked(e) {
   rd.onload = function () {
     const data = String(rd.result || '');
     if (!isSafeDMFileDataUrl(data)) { hToast('📎 このファイルは送信できません（対応していない形式か、大きすぎます）', 'warn'); return; }
-    sendDMMedia('file', { data: data, name: f.name || 'file', mime: f.type || 'application/octet-stream', size: f.size });
+    /* v2.9.31：ファイルも送信前に確認画面 */
+    openSendConfirm({ kind: 'file', text: '', payload: { data: data, name: f.name || 'file', mime: f.type || 'application/octet-stream', size: f.size }, source: 'pick', peer: DM_PEER });
   };
   rd.onerror = function () { hToast('📎 ファイルを読み込めませんでした', 'warn'); };
   rd.readAsDataURL(f);
@@ -4136,7 +4322,14 @@ function initSocialUI() {
   if (tFr) tFr.addEventListener('click', function () { setChatTab('friends'); });
   if (dmBack) dmBack.addEventListener('click', function () { setChatTab('friends'); });
   const dmForm = $('dmForm'), dmInput = $('dmInput');
-  if (dmForm && dmInput) dmForm.addEventListener('submit', function (e) { e.preventDefault(); const v = dmInput.value; dmInput.value = ''; sendDM(v); });
+  if (dmForm && dmInput) dmForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (sendConfirmIsOpen()) return; /* v2.9.31：確認モーダル表示中の二重送信防止 */
+    const v = dmInput.value;
+    if (!String(v || '').trim()) return;
+    /* v2.9.31：送信前に確認画面（「送信する」で sendDM 実行・入力欄クリア） */
+    openSendConfirm({ kind: 'dm', text: v, source: 'manual', peer: DM_PEER });
+  });
   /* v20261219e：DMの定型文ボタン（ホーム全画面・運転中の両方で使う） */
   try {
     const dmPresetGrid = $('dmPresetGrid');
@@ -4147,7 +4340,8 @@ function initSocialUI() {
         if (!btn) return;
         ev.preventDefault(); ev.stopPropagation();
         if (!DM_PEER) { hToast('送る相手（フレンド）を選んでください', 'warn'); return; }
-        sendDM(btn.getAttribute('data-msg') || btn.textContent || '');
+        /* v2.9.31：定型文も送信前に確認画面 */
+        openSendConfirm({ kind: 'dm', text: btn.getAttribute('data-msg') || btn.textContent || '', source: 'preset', peer: DM_PEER });
       };
       /* v2.9.26：pointerup と click の両方を登録していたため、タッチ端末で1回押すと2回送信されていた。click のみに統一 */
       dmPresetGrid.addEventListener('click', onPick);
@@ -4192,9 +4386,10 @@ function initSocialUI() {
       return;
     }
     if (dmLineInput && !dmLineInput.value) dmLineInput.value = u;
-    sendDMLine(u);
+    /* v2.9.31：LINEリンクも送信前に確認画面 */
+    openSendConfirm({ kind: 'line', text: u, url: u, source: 'manual', peer: DM_PEER });
   });
-  if (dmLineInput) dmLineInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); const u = sanitizeLineUrl(dmLineInput.value); if (u) sendDMLine(u); else saveMyLineUrl(); } });
+  if (dmLineInput) dmLineInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); const u = sanitizeLineUrl(dmLineInput.value); if (u) openSendConfirm({ kind: 'line', text: u, url: u, source: 'manual', peer: DM_PEER }); else saveMyLineUrl(); } });
   try { refreshDMLineUI(); } catch (e) {}
   const dmMediaClose = $('dmMediaClose');
   if (dmMediaClose) dmMediaClose.addEventListener('click', closeDMMediaModal);
@@ -4411,6 +4606,7 @@ window.__AVATAR = { open: openAvatarModal, close: closeAvatarModal, apply: apply
 initAvatarUI();
 initSocialUI();
 try { initChatMentions(); } catch (e) {}
+try { initSendConfirm(); } catch (e) {}
 
 /* ===== 車掌モード：リアルタイムマイク放送（車内／車外） ===== */
 const _MU_DEC = new Float32Array(256);
@@ -20421,7 +20617,7 @@ try{
   const _kbClick=function(id){ const e=typeof id==='string'?document.getElementById(id):id; if(e&&_kbIsVis(e)){ try{e.click();}catch(err){} return true; } return false; };
   const _kbIsTyping=function(ev){ const t=ev.target; if(!t) return false; const tag=(t.tagName||'').toUpperCase(); if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') return true; if(t.isContentEditable) return true; try{ if(t.closest&&t.closest('[contenteditable="true"],[contenteditable=""]')) return true; }catch(e){} return false; };
   const _kbModal=function(){
-    const ids=['kbHelpModal','qualSheet','driverTabletModal','cabRouteMapModal','chatTray','dmMediaModal','profileCardModal','avatarModal','termsModal','profilePromptModal','onlinePanel','crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel'];
+    const ids=['sendConfirmModal','kbHelpModal','qualSheet','driverTabletModal','cabRouteMapModal','chatTray','dmMediaModal','profileCardModal','avatarModal','termsModal','profilePromptModal','onlinePanel','crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel'];
     for(const id of ids){ const e=document.getElementById(id); if(e&&_kbIsVis(e)) return e; }
     return null;
   };
@@ -20474,7 +20670,7 @@ try{
       if(modal && modal.id==='chatTray'){ if(ev.code==='Escape'){ try{closeChatPanel();}catch(e){} ev.preventDefault(); } return; }
       if(modal){
         if(ev.code==='Escape'){
-          const closer=modal.querySelector('#dtClose,#btnCabRouteMapClose,#dmMediaClose,#qualClose,.qclose,.modal-close,#crewMicClose,#crewItvClose,#crewStafClose,#crewAnnClose,#kbHelpClose');
+          const closer=modal.querySelector('#sendConfirmCancel,#dtClose,#btnCabRouteMapClose,#dmMediaClose,#qualClose,.qclose,.modal-close,#crewMicClose,#crewItvClose,#crewStafClose,#crewAnnClose,#kbHelpClose');
           if(closer){ ev.preventDefault(); closer.click(); return; }
           return;
         }
@@ -23645,13 +23841,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (chatForm && chatInput) {
       chatForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        if (sendConfirmIsOpen()) return; /* v2.9.31：確認モーダル表示中の二重送信防止 */
         const msg = chatInput.value.trim();
         if (!msg) return;
-        if (typeof sendQuickChat === 'function') sendQuickChat(msg);
-        chatInput.value = '';
+        /* v2.9.31：送信前に確認画面（「送信する」で sendQuickChat 実行・入力欄クリア） */
+        openSendConfirm({ kind: 'chat', text: msg, source: 'manual' });
       });
       chatInput.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && chatTray) {
+          if (sendConfirmIsOpen()) return;
           chatInput.blur();
           chatTray.classList.add('hide');
         }
@@ -23659,8 +23857,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     }
     document.querySelectorAll('.chat-preset-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        const msg = btn.dataset.msg;
-        if (typeof sendQuickChat === 'function') sendQuickChat(msg);
+        const msg = btn.dataset.msg || btn.textContent || '';
+        /* v2.9.31：定型文も送信前に確認画面 */
+        openSendConfirm({ kind: 'chat', text: msg, source: 'preset' });
       });
     });
     window.addEventListener('keydown', (e) => {
