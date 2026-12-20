@@ -1229,13 +1229,15 @@ function socialFriendUnion(target, src) {
     if (!code) continue;
     const name = String(f.name == null ? '' : f.name).slice(0, 16);
     const since = Number(f.since) || 0;
+    const seenTs = Number(f.lastSeenTs) || 0;
     if (!target[code]) {
-      target[code] = { code: code, name: name || '運転士', since: since || Date.now() };
+      target[code] = { code: code, name: name || '運転士', since: since || Date.now(), lastSeenTs: seenTs };
       added++;
     } else {
       const t = target[code];
       if (name && (!t.name || t.name === '運転士')) t.name = name;
       if (since && (!Number(t.since) || since < Number(t.since))) t.since = since;
+      if (seenTs > (Number(t.lastSeenTs) || 0)) t.lastSeenTs = seenTs;
     }
   }
   return added;
@@ -1272,6 +1274,119 @@ function socialIsCodeOnline(code) {
   } catch (e) {}
   return false;
 }
+/* ===== v2.9.32：フレンドの「最後にログイン（オンライン）した時刻」を記録し、一覧を最近ログイン順に並べる =====
+   s.friends[code].lastSeenTs に保存（shiomi_social_v1）。オンライン接続時の presence・social/state 受信で更新する。 */
+let _socialSeenSaveTimer = null;
+function socialSeenSaveSoon() {
+  try {
+    if (_socialSeenSaveTimer) return;
+    _socialSeenSaveTimer = setTimeout(function () { _socialSeenSaveTimer = null; try { saveSocialStore(); } catch (e) {} }, 1200);
+  } catch (e) {}
+}
+function socialFriendByCodeOrName(s, code, name) {
+  if (!s || !s.friends) return null;
+  const c = socialCodeNorm(code);
+  if (c && s.friends[c]) return s.friends[c];
+  if (name) {
+    const nk = socialNameKey(name);
+    if (nk && nk !== socialNameKey('運転士')) {
+      for (const k in s.friends) { const f = s.friends[k]; if (f && socialNameKey(f.name) === nk) return f; }
+    }
+  }
+  return null;
+}
+function socialTouchFriendSeen(code, name, ts) {
+  try {
+    const s = mySocial();
+    const f = socialFriendByCodeOrName(s, code, name);
+    if (!f) return false;
+    const t = Number(ts) || Date.now();
+    if (t > (Number(f.lastSeenTs) || 0)) {
+      f.lastSeenTs = t;
+      try { socialArchiveFriends(s); } catch (e) {}
+      socialSeenSaveSoon();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+function socialFriendOnlineInfo(code, name) {
+  const c = socialCodeNorm(code), now = Date.now();
+  let best = null, bestT = 0;
+  try {
+    for (const pid in ONLINE_PLAYERS) {
+      const p = ONLINE_PLAYERS[pid];
+      if (!p || (p.lastSeen && (now - p.lastSeen > 30000))) continue;
+      if ((c && socialCodeNorm(p.code) === c) || (name && p.name === name)) {
+        /* オンライン同士の順番は「そのセッションを始めた時刻」が新しい順（lastSeen は毎パケット更新されるので使わない） */
+        const st = Number(p.sessionTs) || Number(p.firstSeen) || 0;
+        if (!best || st > bestT) { best = p; bestT = st; }
+      }
+    }
+  } catch (e) {}
+  return best ? { online: true, active: bestT } : { online: false, active: 0 };
+}
+function socialFriendLastSeenTs(f, s) {
+  if (!f) return 0;
+  const seen = Number(f.lastSeenTs) || 0;
+  const dm = s ? socialDmLastTs(s, f.code) : 0;
+  const since = Number(f.since) || 0;
+  return Math.max(seen, dm, since);
+}
+function socialSortedFriends(s) {
+  s = s || mySocial();
+  const list = Object.keys(s.friends).map(function (k) { return s.friends[k]; }).filter(function (f) { return f && typeof f === 'object'; });
+  const infos = new Map();
+  list.forEach(function (f) { infos.set(f, socialFriendOnlineInfo(f.code, f.name)); });
+  list.sort(function (a, b) {
+    const ia = infos.get(a) || { online: false, active: 0 }, ib = infos.get(b) || { online: false, active: 0 };
+    if (ia.online !== ib.online) return ia.online ? -1 : 1;            /* ① オンライン中のフレンドが最上位 */
+    if (ia.online && ib.online && ib.active !== ia.active) return ib.active - ia.active; /* ② オンライン同士はセッション開始が新しい順 */
+    const la = socialFriendLastSeenTs(a, s), lb = socialFriendLastSeenTs(b, s);
+    if (lb !== la) return lb - la;                                      /* ③ オフラインは最後にログインした時刻が新しい順 */
+    const na = String(a.name || ''), nb = String(b.name || '');
+    if (na !== nb) return na < nb ? -1 : 1;
+    return String(a.code || '') < String(b.code || '') ? -1 : 1;
+  });
+  return list;
+}
+function socialFriendOrderKey() {
+  try {
+    const s = mySocial();
+    return socialSortedFriends(s).map(function (f) { return (f.code || '') + ':' + (socialFriendOnlineInfo(f.code, f.name).online ? '1' : '0'); }).join('|');
+  } catch (e) { return ''; }
+}
+let _socialOrderLastKey = '';
+function socialFriendOrderMayChanged(force) {
+  try {
+    const fp = document.getElementById('friendPanel');
+    if (!fp || fp.classList.contains('hide')) { return; }
+    const ae = document.activeElement;
+    if (!force && ae && ae.id === 'friendCodeInput') return; /* 問い合わせコード入力中は並び替えで再描画しない */
+    const key = socialFriendOrderKey();
+    if (force || key !== _socialOrderLastKey) { _socialOrderLastKey = key; renderFriendPanel(); }
+  } catch (e) {}
+}
+function fmtLastSeenShort(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  const md = (d.getMonth() + 1) + '/' + d.getDate();
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '/' : '') + md + ' ' + hm;
+}
+function orderedOnlinePlayerIds() {
+  const ids = Object.keys(ONLINE_PLAYERS || {});
+  let s = null; try { s = mySocial(); } catch (e) {}
+  const score = function (pid) {
+    const p = ONLINE_PLAYERS[pid]; if (!p) return -1;
+    let fr = false;
+    try { fr = !!(s && p.code && s.friends[socialCodeNorm(p.code)]); } catch (e) {}
+    const st = Math.max(Number(p.sessionTs) || 0, Number(p.firstSeen) || 0, Number(p.lastSeen) || 0);
+    return (fr ? 1e15 : 0) + st;
+  };
+  ids.sort(function (a, b) { return score(b) - score(a); });
+  return ids;
+}
 function socialDmLastTs(s, code) {
   const thr = (s && s.dms && s.dms[code]) || [];
   let t = 0;
@@ -1289,7 +1404,7 @@ function socialDedupeFriends(s) {
     const nk = socialNameKey(f.name || '');
     if (!nk) continue;
     const code = socialCodeNorm(f.code || k) || k;
-    (groups[nk] = groups[nk] || []).push({ key: k, code: code, name: String(f.name || ''), since: Number(f.since) || 0 });
+    (groups[nk] = groups[nk] || []).push({ key: k, code: code, name: String(f.name || ''), since: Number(f.since) || 0, lastSeenTs: Number(f.lastSeenTs) || 0 });
   }
   let changed = 0;
   for (const nk in groups) {
@@ -1304,11 +1419,12 @@ function socialDedupeFriends(s) {
     });
     const rep = g[0];
     if (!s.dms) s.dms = {};
-    const all = []; let minSince = 0, maxRead = 0, maxReadBy = 0, maxReadSent = 0, maxReadDirty = 0, dirty = false;
+    const all = []; let minSince = 0, maxSeen = 0, maxRead = 0, maxReadBy = 0, maxReadSent = 0, maxReadDirty = 0, dirty = false;
     for (const e of g) {
       const thr = s.dms[e.key];
       if (Array.isArray(thr)) for (let i = 0; i < thr.length; i++) all.push(thr[i]);
       if (e.since && (!minSince || e.since < minSince)) minSince = e.since;
+      if ((e.lastSeenTs || 0) > maxSeen) maxSeen = e.lastSeenTs;
       maxRead = Math.max(maxRead, Number(s.read && s.read[e.key]) || 0);
       maxReadBy = Math.max(maxReadBy, Number(s.dmReadBy && s.dmReadBy[e.key]) || 0);
       maxReadSent = Math.max(maxReadSent, Number(s.dmReadSent && s.dmReadSent[e.key]) || 0);
@@ -1327,7 +1443,7 @@ function socialDedupeFriends(s) {
       trimDMThread(merged);
       s.dms[rep.key] = merged;
     }
-    s.friends[rep.key] = { code: rep.key, name: rep.name, since: minSince || rep.since || Date.now() };
+    s.friends[rep.key] = { code: rep.key, name: rep.name, since: minSince || rep.since || Date.now(), lastSeenTs: maxSeen };
     if (maxRead) s.read[rep.key] = Math.max(Number(s.read[rep.key]) || 0, maxRead);
     if (maxReadBy) { if (!s.dmReadBy) s.dmReadBy = {}; s.dmReadBy[rep.key] = Math.max(Number(s.dmReadBy[rep.key]) || 0, maxReadBy); }
     if (maxReadSent) { if (!s.dmReadSent) s.dmReadSent = {}; s.dmReadSent[rep.key] = Math.max(Number(s.dmReadSent[rep.key]) || 0, maxReadSent); }
@@ -1370,7 +1486,7 @@ function socialDedupeArchive(st) {
     for (const k in ar) {
       const f = ar[k] || {}; const nk = socialNameKey(f.name || ''); if (!nk) continue;
       const code = socialCodeNorm(f.code || k) || k;
-      (groups[nk] = groups[nk] || []).push({ key: k, code: code, name: String(f.name || ''), since: Number(f.since) || 0 });
+      (groups[nk] = groups[nk] || []).push({ key: k, code: code, name: String(f.name || ''), since: Number(f.since) || 0, lastSeenTs: Number(f.lastSeenTs) || 0 });
     }
     let removed = 0;
     for (const nk in groups) {
@@ -1381,6 +1497,8 @@ function socialDedupeArchive(st) {
         if (a.since !== b.since) return b.since - a.since;
         return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
       });
+      let maxSeenA = 0; for (const e of g) if ((e.lastSeenTs || 0) > maxSeenA) maxSeenA = e.lastSeenTs;
+      if (ar[g[0].key] && maxSeenA > (Number(ar[g[0].key].lastSeenTs) || 0)) ar[g[0].key].lastSeenTs = maxSeenA;
       for (let i = 1; i < g.length; i++) { delete ar[g[i].key]; removed++; }
     }
     return removed;
@@ -1444,11 +1562,11 @@ function socialPublishState() {
     const friends = {};
     for (const c in s.friends) {
       const f = s.friends[c] || {};
-      friends[c] = { code: c, name: f.name || '', since: Number(f.since) || 0 };
+      friends[c] = { code: c, name: f.name || '', since: Number(f.since) || 0, lastSeenTs: Number(f.lastSeenTs) || 0 };
     }
     return mqttPublishRetained(socialStateTopic(my), {
       v: 1, type: 'social_state', code: my, name: CURRENT_DRIVER.name || '運転士',
-      friends: friends, ts: Date.now()
+      friends: friends, lastSeenTs: Date.now(), ts: Date.now()
     }, true);
   } catch (e) { return false; }
 }
@@ -2105,6 +2223,7 @@ function handleRemotePlayerUpdate(data) {
       sq: data.sq | 0
     };
     ONLINE_PLAYERS[data.id] = p;
+    try { if (socialTouchFriendSeen(p.code, p.name, now)) socialFriendOrderMayChanged(); } catch (e) {} /* v2.9.32：フレンドの最終ログイン時刻を更新 */
     try {
       if (!p.isPax && p.state !== 'passenger') {
         toast('👤 ' + p.name + ' さんが乗務を開始しました', 'ok');
@@ -2185,6 +2304,7 @@ function handleRemotePlayerUpdate(data) {
     p.state = data.state || p.state;
     p.isPax = data.isPax !== undefined ? !!data.isPax : p.isPax;
     p.lastSeen = now;
+    try { if (socialTouchFriendSeen(p.code, p.name, now)) socialFriendOrderMayChanged(); } catch (e) {} /* v2.9.32：フレンドの最終ログイン時刻を更新 */
     /* v2.9.30：デッドレコニング用に「受信した位置・速度・向き・受信時刻」をパケット受信ごとに記録。
        送信側のタイムスタンプ data.ts があれば、時計差＋最小遅延（tsSkew）を推定して
        通信遅延のジッターに影響されない経過時間で予測できるようにする */
@@ -3316,6 +3436,8 @@ function subscribeSocialTopics() {
     ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
     ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
     ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
+    /* v2.9.32：フレンドの social/state（retained）を購読し、相手の最後のログイン時刻を受け取る */
+    try { const sf = mySocial(); for (const fc in sf.friends) { ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', encodeURIComponent(fc)]), { qos: 0 }); } } catch (e2) {}
   } catch (err) {}
   publishPendingSocial();
   try { socialPublishState(); } catch (e) {}
@@ -3421,15 +3543,7 @@ function cancelFriendRequest(code) {
   refreshSocialUI();
 }
 function isFriendOnline(code, name) {
-  const c = socialCodeNorm(code);
-  const now = Date.now();
-  for (const pid in ONLINE_PLAYERS) {
-    const p = ONLINE_PLAYERS[pid];
-    if (!p) continue;
-    if (p.lastSeen && (now - p.lastSeen > 30000)) continue;
-    if ((c && socialCodeNorm(p.code) === c) || (name && p.name === name)) return true;
-  }
-  return false;
+  return socialFriendOnlineInfo(code, name).online; /* v2.9.32：オンライン判定を共通化 */
 }
 function openDMThread(code) {
   const c = socialCodeNorm(code);
@@ -3631,11 +3745,26 @@ function handleSocialMessage(topic, raw) {
   const p = topic.split('/');
   const kind = p[2];
   let dir = '', to = '', from = '', dmSub = '';
-  /* v20261219h：自分宛の retained フレンド一覧（social/state/<自分>）を和集合で取り込む */
+  /* v20261219h：自分宛の retained フレンド一覧（social/state/<自分>）を和集合で取り込む
+     v2.9.32：フレンドの social/state も購読し、最後にログイン（オンライン）した時刻 lastSeenTs を更新する */
   if (kind === 'social' && p.length >= 5 && p[3] === 'state') {
     const my0 = mySocialCode();
     const owner = socialCodeNorm(decodeURIComponent(p[4] || ''));
-    if (!my0 || owner !== my0) return;
+    if (!my0 || !owner) return;
+    if (owner !== my0) {
+      try {
+        const sF = mySocial();
+        const fF = sF.friends[owner];
+        if (fF) {
+          const seen = Math.max(Number(msg.lastSeenTs) || 0, Number(msg.ts) || 0);
+          if (seen > (Number(fF.lastSeenTs) || 0)) {
+            fF.lastSeenTs = seen; saveSocialStore();
+            try { socialFriendOrderMayChanged(); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+      return;
+    }
     const fr = msg.friends && typeof msg.friends === 'object' ? msg.friends : null;
     if (!fr) return;
     const s0 = mySocial();
@@ -3647,7 +3776,7 @@ function handleSocialMessage(topic, raw) {
       try { flushPendingDMs(); } catch (e) {}   /* v2.9.30：友達復元前に届いて保留したDMを反映 */
       try { refreshSocialUI(); } catch (e) {}
       try { hToast('👥 フレンド情報を復元しました（' + added + '名）', 'ok'); } catch (e) {}
-    }
+    } else { saveSocialStore(); }
     return;
   }
   if (kind === 'fr' && p.length >= 6) { dir = p[3]; to = socialCodeNorm(decodeURIComponent(p[4] || '')); from = socialCodeNorm(decodeURIComponent(p[5] || '')); }
@@ -3697,10 +3826,12 @@ function handleSocialMessage(topic, raw) {
         delete s.incoming[from];
         delete s.outgoing[from];
         socialDedupeFriends(s);
+        if (socialIsCodeOnline(from)) s.friends[from].lastSeenTs = Date.now();
         socialArchiveFriends(s);
         saveSocialStore();
         try { flushPendingDMs(); } catch (e) {}
         try { socialPublishState(); } catch (e) {}
+        try { if (ONLINE_CLIENT && ONLINE_CLIENT.connected) ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', encodeURIComponent(from)]), { qos: 0 }); } catch (e) {} /* v2.9.32：新しいフレンドの最終ログイン時刻も購読 */
         hToast('🤝 ' + nm + ' さんとフレンドになりました！DMを送れます', 'ok');
       }
     } else if (hadOutgoing) {
@@ -3859,9 +3990,11 @@ function friendRowFriend(f, unread) {
   let last = '';
   const thr = mySocial().dms[f.code] || [];
   if (thr.length) last = dmMsgSummary(thr[thr.length - 1]);
-  return '<div class="fp-item">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36, f.code)
+  const seenTs = Number(f.lastSeenTs) || 0;
+  const seenTxt = (seenTs && !on) ? (' ・🕒 最終ログイン ' + fmtLastSeenShort(seenTs)) : '';
+  return '<div class="fp-item" data-friend-code="' + escapeHtml(f.code) + '" data-online="' + (on ? '1' : '0') + '">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36, f.code)
     + '<div class="fp-info"><div class="fp-name">' + escapeHtml(f.name) + ' <span style="font-size:10px;color:' + (on ? '#4ade80' : '#64748b') + ';">● ' + (on ? 'オンライン' : 'オフライン') + '</span>' + badge + '</div>'
-    + '<div class="fp-sub">' + escapeHtml(last ? ('最新DM: ' + last.slice(0, 26) + (last.length > 26 ? '…' : '')) : 'DMを送れます') + '</div></div>'
+    + '<div class="fp-sub">' + escapeHtml((last ? ('最新DM: ' + last.slice(0, 26) + (last.length > 26 ? '…' : '')) : 'DMを送れます') + seenTxt) + '</div></div>'
     + '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(f.code) + '">✉️ DM</button></div>';
 }
 function renderFriendPanel() {
@@ -3875,7 +4008,7 @@ function renderFriendPanel() {
   }
   const inc = Object.keys(s.incoming).map(function (k) { return s.incoming[k]; });
   const out = Object.keys(s.outgoing).map(function (k) { return s.outgoing[k]; });
-  const frs = Object.keys(s.friends).map(function (k) { return s.friends[k]; });
+  const frs = socialSortedFriends(s); /* v2.9.32：オンライン中のフレンド→最後にログインした順 */
   if (inc.length) html += '<div class="fp-sec"><div class="fp-sec-title">📥 届いたフレンド申請（' + inc.length + '）</div>' + inc.map(friendRowIncoming).join('') + '</div>';
   if (out.length) html += '<div class="fp-sec"><div class="fp-sec-title">📤 申請中（' + out.length + '）</div>' + out.map(friendRowOutgoing).join('') + '</div>';
   html += '<div class="fp-sec"><div class="fp-sec-title">👥 フレンド（' + frs.length + '）</div>';
@@ -3890,6 +4023,7 @@ function renderFriendPanel() {
   }
   html += '<div class="fp-note" style="font-size:10.5px;">あなたの問い合わせコード：<b style="color:#fbbf24;font-family:\'DotGothic16\',monospace;">' + escapeHtml(mySocialCode() || '----') + '</b></div>';
   fp.innerHTML = html;
+  try { _socialOrderLastKey = socialFriendOrderKey(); } catch (e) {}
 }
 function renderDMView() {
   const log = document.getElementById('dmLog');
@@ -4448,7 +4582,7 @@ function initSocialUI() {
   if (btnChatClose) btnChatClose.addEventListener('click', function () { closeChatPanel(); });
   const btnNavNews = $('btnNavNews');
   if (btnNavNews) btnNavNews.addEventListener('click', function () { setTimeout(function () { renderNotices(); updateUnreadBadges(); }, 30); });
-  setInterval(function () { refreshChatConnUI(); updateUnreadBadges(); }, 2500);
+  setInterval(function () { refreshChatConnUI(); updateUnreadBadges(); try { socialFriendOrderMayChanged(); } catch (e) {} }, 2500);
   refreshSocialUI();
   renderMyAvatarUI();
   setChatTab('all');
@@ -4593,7 +4727,10 @@ window.__SOCIAL = {
   setChatTab: setChatTab, refreshSocialUI: refreshSocialUI, updateUnreadBadges: updateUnreadBadges,
   renderNotices: renderNotices, unread: socialUnreadCounts, handleSocialMessage: handleSocialMessage,
   sendDMMedia: sendDMMedia, compressDMImageFile: compressDMImageFile,
-  publishDMRead: publishDMRead, notifyIncomingDM: notifyIncomingDM, renderDMView: renderDMView
+  publishDMRead: publishDMRead, notifyIncomingDM: notifyIncomingDM, renderDMView: renderDMView,
+  /* v2.9.32：フレンド一覧の並び替え（最近ログインした順） */
+  sortedFriends: socialSortedFriends, touchSeen: socialTouchFriendSeen, friendOnlineInfo: socialFriendOnlineInfo,
+  orderKey: socialFriendOrderKey, orderedPlayerIds: orderedOnlinePlayerIds
 };
 window.__openChatPanel = openChatPanel;
 window.__sendQuickChat = sendQuickChat;
@@ -5070,7 +5207,7 @@ function renderHomeOnlineList(now) {
     + ' <span class="hoc-svc">' + escapeHtml(mySvc) + '</span></div>'
     + '<div class="hoc-sub">' + escapeHtml(mySub) + '</div></div></div>';
   let others = 0;
-  for (const pid in ONLINE_PLAYERS) {
+  for (const pid of orderedOnlinePlayerIds()) { /* v2.9.32：フレンドを上に、新しいセッション順 */
     const p = ONLINE_PLAYERS[pid];
     if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
     const spd = Math.round((p.v || 0) * 3.6);
@@ -5144,7 +5281,7 @@ function updateOnlineHud(force) {
           </div>
         `;
       }
-      for (const pid in ONLINE_PLAYERS) {
+      for (const pid of orderedOnlinePlayerIds()) { /* v2.9.32：フレンドを上に、新しいセッション順 */
         const p = ONLINE_PLAYERS[pid];
         if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
         const spd = Math.round((p.v || 0) * 3.6);
