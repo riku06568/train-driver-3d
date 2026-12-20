@@ -2002,12 +2002,14 @@ function initOnlineClient() {
           }
           return;
         }
-        if (topic.startsWith('shiomi3d/v1/fr/') || topic.startsWith('shiomi3d/v1/dm/')) {
+        /* v2.9.30：social/state（フレンド一覧の retained 復元）もソーシャル処理へ回す。
+           これまで social/ がここに届かず、フレンド一覧の復元処理が動かず／プレイヤー一覧にIDなしの幽霊エントリを作っていた */
+        if (topic.startsWith('shiomi3d/v1/fr/') || topic.startsWith('shiomi3d/v1/dm/') || topic.startsWith('shiomi3d/v1/social/')) {
           try { handleSocialMessage(topic, message.toString()); } catch (e) {}
           return;
         }
         const data = JSON.parse(message.toString());
-        if (!data || data.id === ONLINE_CLIENT_ID) return;
+        if (!data || !data.id || data.id === ONLINE_CLIENT_ID) return;
         if (data.offline) {
           removeRemotePlayer(data.id);
           return;
@@ -2055,6 +2057,16 @@ function handleRemotePlayerUpdate(data) {
       load: data.load || 180,
       stName: data.stName || '',
       smoothS: data.s,
+      /* v2.9.30：デッドレコニング用の受信スナップショット */
+      lastRxMs: now,
+      rxS: (typeof data.s === 'number' && isFinite(data.s)) ? data.s : null,
+      rxV: (typeof data.v === 'number' && isFinite(data.v)) ? Math.max(0, data.v) : 0,
+      rxDir: data.dir != null ? data.dir : 1,
+      rxTs: (data.ts != null && isFinite(Number(data.ts))) ? Number(data.ts) : null,
+      tsSkew: (data.ts != null && isFinite(Number(data.ts))) ? (now - Number(data.ts)) : null,
+      rxAcc: 0,
+      posV: (typeof data.v === 'number' && isFinite(data.v)) ? Math.max(0, data.v) : 0,
+      smoothV: (typeof data.v === 'number' && isFinite(data.v)) ? Math.max(0, data.v) : 0,
       state: data.state || 'driving',
       isPax: !!data.isPax,
       lastSeen: now,
@@ -2173,6 +2185,34 @@ function handleRemotePlayerUpdate(data) {
     p.state = data.state || p.state;
     p.isPax = data.isPax !== undefined ? !!data.isPax : p.isPax;
     p.lastSeen = now;
+    /* v2.9.30：デッドレコニング用に「受信した位置・速度・向き・受信時刻」をパケット受信ごとに記録。
+       送信側のタイムスタンプ data.ts があれば、時計差＋最小遅延（tsSkew）を推定して
+       通信遅延のジッターに影響されない経過時間で予測できるようにする */
+    if (data.s != null && isFinite(data.s)) {
+      const _nV = (data.v != null && isFinite(data.v)) ? Math.max(0, data.v) : (p.rxV || 0);
+      const _nTs = (data.ts != null && isFinite(Number(data.ts))) ? Number(data.ts) : null;
+      /* v2.9.30：直近パケットの速度変化から加速度（減速含む）を推定。デッドレコニングを等加速度で行い、
+         減速〜停車時に位置が行き過ぎないようにする（ノイズは -4.5〜+2.0 m/s² に制限） */
+      if (_nTs != null && p.rxTs != null) {
+        const _dtS = (_nTs - p.rxTs) / 1000;
+        if (_dtS > 0.15 && _dtS < 5) {
+          let _nA = clamp((_nV - (p.rxV || 0)) / _dtS, -4.5, 2.0);
+          if (Math.abs(_nA) < 0.15) _nA = 0;               /* 微小ノイズは0（巡航中は等速予測） */
+          /* 実測の速度差から直接求める（平滑化すると減速開始で遅れ、停車位置を行き過ぎるため） */
+          p.rxAcc = _nA;
+        }
+      }
+      p.rxS = data.s;
+      p.rxV = _nV;
+      p.rxDir = data.dir != null ? data.dir : (p.dir || 1);
+      p.lastRxMs = now;
+      if (_nTs != null) {
+        p.rxTs = _nTs;
+        const _skD = now - p.rxTs;
+        if (p.tsSkew == null || !isFinite(p.tsSkew) || _skD < p.tsSkew) p.tsSkew = _skD;
+        else p.tsSkew += (_skD - p.tsSkew) * 0.02;   /* 時計差がゆっくりずれても追従 */
+      } else { p.rxTs = null; p.tsSkew = null; }
+    }
     if ((data.v || 0) > 0.05 || (prevS != null && data.s != null && Math.abs(data.s - prevS) > 0.05) || (prevPaxS != null && data.paxS != null && Math.abs(data.paxS - prevPaxS) > 0.05)) {
       p.moveCount = (p.moveCount || 0) + 1;
       p.lastMoveTs = now;
@@ -2502,9 +2542,254 @@ function makeSpeechBubbleSprite(text) {
 
 let _lastChatAt = 0;
 /* v20261218d: appendChatLog は下のチャット履歴・ソーシャルブロックで定義（履歴保存・アイコン・フレンド申請ボタン対応） */
+/* ===== v2.9.30：@メンション（候補表示・全員にハイライト表示・対象者へ大きめ通知） ===== */
+const CHAT_MENTION_MAX = 5;
+let CHAT_MENTION_PENDING = [];   /* 候補ポップアップから選んだ対象（送信時に本文と突き合わせて確定） */
+function chatMentionSanitize(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [], seen = {};
+  for (let i = 0; i < list.length && out.length < CHAT_MENTION_MAX; i++) {
+    const m = list[i]; if (!m || typeof m !== 'object') continue;
+    const name = String(m.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 24);
+    if (!name) continue;
+    const code = m.code ? socialCodeNorm(m.code) : '';
+    const id = m.id ? String(m.id).slice(0, 80) : '';
+    const k = name + '|' + code + '|' + id;
+    if (seen[k]) continue; seen[k] = true;
+    out.push({ id: id, code: code, name: name });
+  }
+  return out;
+}
+/* 現在オンラインの人（自分以外）をメンション候補として返す */
+function chatMentionOnlineList() {
+  const out = [];
+  try {
+    for (const pid in ONLINE_PLAYERS) {
+      const p = ONLINE_PLAYERS[pid];
+      if (!p || !p.name) continue;
+      if (!p.id || pid === ONLINE_CLIENT_ID || p.id === ONLINE_CLIENT_ID) continue; /* 自分・IDなしの幽霊エントリは候補にしない */
+      const line = p.line || 'loop';
+      const st = (p.isPax || p.state === 'passenger') ? 'pax' : (p.state === 'driving' ? 'driving' : 'idle');
+      out.push({ id: String(p.id || pid), code: p.code ? socialCodeNorm(p.code) : '', name: String(p.name).slice(0, 24), line: line, st: st, isDev: !!p.isDev, avatar: p.avatar || null });
+    }
+  } catch (e) {}
+  out.sort(function (a, b) { if (a.st !== b.st) return (a.st === 'driving' ? 0 : 1) - (b.st === 'driving' ? 0 : 1); return String(a.name).localeCompare(String(b.name), 'ja'); });
+  return out;
+}
+/* 本文中の @名前（手打ち含む）と候補選択から、実際のメンション対象を確定する */
+function chatMentionResolveFromText(text, extra) {
+  const body = String(text || '');
+  const pool = [], seen = {};
+  const pushP = function (m) { if (!m || !m.name) return; const k = m.name + '|' + (m.code || '') + '|' + (m.id || ''); if (seen[k]) return; seen[k] = true; pool.push({ id: m.id || '', code: m.code || '', name: m.name }); };
+  if (Array.isArray(extra)) for (const m of extra) pushP(m);
+  for (const m of chatMentionOnlineList()) pushP(m);
+  pool.sort(function (a, b) { return b.name.length - a.name.length; });
+  const out = [];
+  for (const m of pool) {
+    if (out.length >= CHAT_MENTION_MAX) break;
+    if (body.indexOf('@' + m.name) >= 0) out.push({ id: m.id || '', code: m.code || '', name: m.name });
+  }
+  return chatMentionSanitize(out);
+}
+/* テキスト内の @名前 を色付きバッジでハイライト（XSSエスケープ徹底：1文字ずつエスケープして組み立てる） */
+function chatMentionFormatHtml(text, mentions) {
+  const body = String(text == null ? '' : text);
+  const ms = chatMentionSanitize(mentions);
+  if (!ms.length) return escapeHtml(body);
+  const names = ms.map(function (m) { return m.name; }).filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+  if (!names.length) return escapeHtml(body);
+  let out = '', i = 0;
+  while (i < body.length) {
+    let hit = null;
+    if (body.charAt(i) === '@') {
+      for (const nm of names) { if (body.substr(i + 1, nm.length) === nm) { hit = nm; break; } }
+    }
+    if (hit) { out += '<span class="chat-mention">@' + escapeHtml(hit) + '</span>'; i += 1 + hit.length; }
+    else { out += escapeHtml(body.charAt(i)); i++; }
+  }
+  return out;
+}
+function chatMentionIsMe(mentions, senderId) {
+  if (senderId && senderId === ONLINE_CLIENT_ID) return false;   /* 自分自身の送信では通知しない */
+  const myCode = mySocialCode();
+  const myName = String(MY_PLAYER_NAME || (CURRENT_DRIVER && CURRENT_DRIVER.name) || '');
+  const ms = chatMentionSanitize(mentions);
+  for (const m of ms) {
+    if (m.id && m.id === ONLINE_CLIENT_ID) return true;
+    if (myCode && m.code && socialCodeNorm(m.code) === myCode) return true;
+    if (myName && m.name && m.name === myName) return true;
+  }
+  return false;
+}
+/* 対象者への「少し大きめ」のメンション通知（プレイ中・ホーム画面のどちらでも表示） */
+let MENTION_NOTICE_TIMER = null;
+function hideMentionNotice() {
+  const el = document.getElementById('mentionNoticeBanner');
+  if (el) el.classList.add('hide');
+  if (MENTION_NOTICE_TIMER) { clearTimeout(MENTION_NOTICE_TIMER); MENTION_NOTICE_TIMER = null; }
+}
+function mentionChime() {
+  try {
+    if (typeof AC === 'undefined' || !AC) return;
+    if (AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+    tone(659.3, 0, 0.14, 'sine', 0.11, master);
+    tone(880, 0.10, 0.16, 'sine', 0.10, master);
+    tone(1174.7, 0.21, 0.26, 'sine', 0.09, master);
+  } catch (e) {}
+}
+function showMentionNotice(name, text, code, avatar, senderId) {
+  const el = document.getElementById('mentionNoticeBanner');
+  if (!el) return;
+  const avEl = document.getElementById('mentionNoticeAvatar');
+  const nmEl = document.getElementById('mentionNoticeName');
+  const txEl = document.getElementById('mentionNoticeText');
+  const safeName = String(name || '運転士').slice(0, 24);
+  if (avEl) avEl.innerHTML = avatarHtml(avatar || resolveAvatar(code, safeName), safeName, 40, code || '');
+  if (nmEl) nmEl.textContent = safeName;
+  if (txEl) txEl.textContent = String(text || '').slice(0, 60);
+  el.setAttribute('data-code', code || '');
+  el.setAttribute('data-id', senderId || '');
+  el.classList.remove('hide');
+  try { if (window.__I18N && typeof window.__I18N.apply === 'function') window.__I18N.apply(el); } catch (e) {}
+  try { mentionChime(); } catch (e) {}
+  if (MENTION_NOTICE_TIMER) clearTimeout(MENTION_NOTICE_TIMER);
+  MENTION_NOTICE_TIMER = setTimeout(function () { hideMentionNotice(); }, 30000);
+}
+/* ---- @メンション候補ポップアップの制御 ---- */
+let CHAT_MENTION_ITEMS = [];
+let CHAT_MENTION_ACTIVE = -1;
+let CHAT_MENTION_QUERY = null;      /* null=閉じている */
+let CHAT_MENTION_RANGE = null;      /* {start, end} 置換範囲 */
+function chatMentionClosePop() {
+  CHAT_MENTION_QUERY = null; CHAT_MENTION_ITEMS = []; CHAT_MENTION_ACTIVE = -1; CHAT_MENTION_RANGE = null;
+  const pop = document.getElementById('chatMentionPop');
+  if (pop) { pop.classList.add('hide'); pop.innerHTML = ''; }
+}
+function chatMentionStatusLabel(m) {
+  if (m.st === 'pax') return '🚶 乗客モード';
+  if (m.st === 'driving') return '🚆 ' + lineDisplayName(m.line || 'loop') + ' 乗務中';
+  return '💤 オンライン';
+}
+function chatMentionRenderPop() {
+  const pop = document.getElementById('chatMentionPop');
+  if (!pop) return;
+  if (CHAT_MENTION_QUERY == null) { pop.classList.add('hide'); pop.innerHTML = ''; return; }
+  const all = chatMentionOnlineList();
+  const q = String(CHAT_MENTION_QUERY || '').toLowerCase();
+  CHAT_MENTION_ITEMS = all.filter(function (m) {
+    if (!q) return true;
+    return m.name.toLowerCase().indexOf(q) >= 0 || (m.code && m.code.toLowerCase().indexOf(q) >= 0);
+  }).slice(0, 8);
+  if (CHAT_MENTION_ACTIVE >= CHAT_MENTION_ITEMS.length) CHAT_MENTION_ACTIVE = 0;
+  if (CHAT_MENTION_ACTIVE < 0) CHAT_MENTION_ACTIVE = CHAT_MENTION_ITEMS.length ? 0 : -1;
+  if (!CHAT_MENTION_ITEMS.length) {
+    pop.innerHTML = '<div class="cmp-empty">' + escapeHtml('該当するオンラインの乗務員がいません') + '</div>';
+    pop.classList.remove('hide');
+    return;
+  }
+  let html = '<div class="cmp-head">' + escapeHtml('👋 メンションする相手を選択') + '</div>';
+  CHAT_MENTION_ITEMS.forEach(function (m, idx) {
+    const sel = idx === CHAT_MENTION_ACTIVE;
+    html += '<button type="button" class="cmp-item' + (sel ? ' sel' : '') + '" data-idx="' + idx + '" role="option" aria-selected="' + (sel ? 'true' : 'false') + '">'
+      + '<span class="cmp-av">' + avatarHtml(resolveAvatar(m.code, m.name), m.name, 26, m.code) + '</span>'
+      + '<span class="cmp-main"><span class="cmp-name">' + escapeHtml(m.name) + (m.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '') + '</span>'
+      + '<span class="cmp-sub">' + (m.code ? '#' + escapeHtml(m.code) + '　' : '') + escapeHtml(chatMentionStatusLabel(m)) + '</span></span>'
+      + '</button>';
+  });
+  pop.innerHTML = html;
+  pop.classList.remove('hide');
+}
+function chatMentionPick(idx) {
+  const m = CHAT_MENTION_ITEMS[idx];
+  const input = document.getElementById('chatInput');
+  if (!m || !input) return;
+  const rng = CHAT_MENTION_RANGE || { start: input.selectionStart || String(input.value || '').length, end: input.selectionStart || String(input.value || '').length };
+  const v = String(input.value || '');
+  const before = v.slice(0, rng.start), after = v.slice(rng.end);
+  const ins = '@' + m.name + ' ';
+  input.value = (before + ins + after).slice(0, 60);
+  const pos = Math.min(60, before.length + ins.length);
+  try { input.focus(); input.setSelectionRange(pos, pos); } catch (e) {}
+  CHAT_MENTION_PENDING = chatMentionSanitize(CHAT_MENTION_PENDING.concat([{ id: m.id, code: m.code, name: m.name }]));
+  chatMentionClosePop();
+}
+function chatMentionDetect() {
+  const input = document.getElementById('chatInput');
+  if (!input) { chatMentionClosePop(); return; }
+  const v = String(input.value || '');
+  let pos = (typeof input.selectionStart === 'number') ? input.selectionStart : v.length;
+  if (pos == null) pos = v.length;
+  const before = v.slice(0, pos);
+  const at = before.lastIndexOf('@');
+  if (at < 0) { chatMentionClosePop(); return; }
+  const q = before.slice(at + 1);
+  if (/[\s@]/.test(q)) { chatMentionClosePop(); return; }
+  const changed = (CHAT_MENTION_QUERY !== q || CHAT_MENTION_QUERY == null);
+  CHAT_MENTION_QUERY = q;
+  CHAT_MENTION_RANGE = { start: at, end: pos };
+  if (changed) CHAT_MENTION_ACTIVE = 0;
+  chatMentionRenderPop();
+}
+function initChatMentions() {
+  try {
+    if (window.__CHAT_MENTION_BOUND) return;
+    const input = document.getElementById('chatInput');
+    const pop = document.getElementById('chatMentionPop');
+    if (!input || !pop) return;
+    window.__CHAT_MENTION_BOUND = true;
+    input.addEventListener('input', function () { CHAT_MENTION_PENDING = []; chatMentionDetect(); });
+    input.addEventListener('click', function () { chatMentionDetect(); });
+    input.addEventListener('keyup', function (e) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') chatMentionDetect();
+    });
+    input.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== input) chatMentionClosePop(); }, 200); });
+    /* 候補選択は capture で先に処理（Enterで送信されないように） */
+    input.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (CHAT_MENTION_QUERY == null) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!CHAT_MENTION_ITEMS.length) return;
+        e.preventDefault(); e.stopPropagation();
+        CHAT_MENTION_ACTIVE = (CHAT_MENTION_ACTIVE + (e.key === 'ArrowDown' ? 1 : -1) + CHAT_MENTION_ITEMS.length) % CHAT_MENTION_ITEMS.length;
+        chatMentionRenderPop();
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        if (!CHAT_MENTION_ITEMS.length) { chatMentionClosePop(); return; }
+        e.preventDefault(); e.stopImmediatePropagation();
+        chatMentionPick(CHAT_MENTION_ACTIVE < 0 ? 0 : CHAT_MENTION_ACTIVE);
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation(); chatMentionClosePop();
+      }
+    }, true);
+    pop.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    pop.addEventListener('click', function (e) {
+      const b = e.target && e.target.closest ? e.target.closest('.cmp-item') : null;
+      if (!b) return;
+      e.preventDefault();
+      chatMentionPick(Number(b.getAttribute('data-idx')) || 0);
+    });
+    const banner = document.getElementById('mentionNoticeBanner');
+    if (banner) {
+      banner.addEventListener('click', function (e) {
+        const isClose = !!(e.target && e.target.closest && e.target.closest('#mentionNoticeClose'));
+        if (isClose) { e.stopPropagation(); hideMentionNotice(); return; }
+        hideMentionNotice();
+        try { openChatPanel({ tab: 'all' }); } catch (err) {}
+      });
+    }
+    window.__CHAT_MENTION = {
+      list: chatMentionOnlineList, resolve: chatMentionResolveFromText, isMe: chatMentionIsMe,
+      format: chatMentionFormatHtml,
+      show: showMentionNotice, hide: hideMentionNotice, detect: chatMentionDetect, pick: chatMentionPick,
+      items: function () { return CHAT_MENTION_ITEMS.slice(); }, open: function () { return CHAT_MENTION_QUERY != null; }
+    };
+  } catch (e) {}
+}
 function sendQuickChat(text) {
   const clean = String(text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 60);
   if (!clean) return;
+  /* v2.9.30：@メンション対象を確定（候補選択＋手打ち @名前 の両方に対応） */
+  const mentionList = chatMentionResolveFromText(clean, CHAT_MENTION_PENDING);
+  CHAT_MENTION_PENDING = [];
   const now = Date.now();
   if (now - _lastChatAt < 700) return;
   _lastChatAt = now;
@@ -2518,6 +2803,7 @@ function sendQuickChat(text) {
     code: (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode) || '',
     isDev: isDev,
     text: clean,
+    mentions: mentionList,
     s: curG ? curG.s : null,
     stName: stObj ? stObj.name : '',
     ts: now
@@ -2527,7 +2813,7 @@ function sendQuickChat(text) {
       ONLINE_CLIENT.publish('shiomi3d/v1/chat', JSON.stringify(payload), { qos: 0 });
     } catch(e) {}
   }
-  appendChatLog(MY_PLAYER_NAME, clean, true, isDev, CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode, now, ONLINE_CLIENT_ID);
+  appendChatLog(MY_PLAYER_NAME, clean, true, isDev, CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode, now, ONLINE_CLIENT_ID, mentionList);
   try { chatSharePublishSoon(); } catch (e) {}
   displayChatBubble(ONLINE_CLIENT_ID, MY_PLAYER_NAME, clean, true);
   showChatHudMsg(MY_PLAYER_NAME, clean, true, isDev);
@@ -2541,11 +2827,18 @@ function handleIncomingChat(chat) {
   if (!text) return;
   /* v20261219k：昨日以前の古い全体チャット（保留・遅延配信など）は表示しない */
   if (chat.ts != null && isFinite(Number(chat.ts)) && chatDayKey(Number(chat.ts)) !== chatTodayKey()) return;
+  /* v2.9.30：@メンション（送信データの mentions、古い送信元は本文の @名前 から判定） */
+  let mentions = chatMentionSanitize(chat.mentions);
+  if (!mentions.length) mentions = chatMentionResolveFromText(text, null);
   chatChime();
-  appendChatLog(name, text, false, isDev, chat.code || '', (chat.ts != null ? Number(chat.ts) : Date.now()), chat.id || '');
+  appendChatLog(name, text, false, isDev, chat.code || '', (chat.ts != null ? Number(chat.ts) : Date.now()), chat.id || '', mentions);
   try { chatSharePublishSoon(); } catch (e) {}
   showChatHudMsg(name, text, false, isDev);
   displayChatBubble(chat.id, name, text, false);
+  /* 自分がメンションされたときだけ、少し大きめの通知を出す（自分の送信では出さない） */
+  if (chatMentionIsMe(mentions, chat.id || '')) {
+    try { showMentionNotice(name, text, chat.code || '', resolveAvatar(chat.code || '', name), chat.id || ''); } catch (e) {}
+  }
 }
 
 /* =====================================================================
@@ -2584,7 +2877,7 @@ const CHAT_SHARED_KEY = 'shiomi_chat_shared_v1';
 let CHAT_SHARE_LAST = '';
 let CHAT_SHARE_TIMER = null;
 function chatMsgKey(m) { return String(Math.round(Number(m && m.ts) || 0)) + '|' + String((m && m.name) || '') + '|' + String((m && m.text) || ''); }
-function chatSharedFields(m) { return { id: m.id || '', name: m.name || '運転士', code: m.code || '', isDev: !!m.isDev, text: m.text || '', ts: Number(m.ts) || 0 }; }
+function chatSharedFields(m) { return { id: m.id || '', name: m.name || '運転士', code: m.code || '', isDev: !!m.isDev, text: m.text || '', ts: Number(m.ts) || 0, mentions: chatMentionSanitize(m.mentions) }; }
 function chatNormShared(m, myId) {
   if (!m || typeof m !== 'object') return null;
   const ts = Number(m.ts) || 0;
@@ -2594,7 +2887,7 @@ function chatNormShared(m, myId) {
   const name = String(m.name || '運転士').slice(0, 24);
   const id = String(m.id || '');
   const isMe = (id && typeof ONLINE_CLIENT_ID !== 'undefined' && id === ONLINE_CLIENT_ID) || (!id && typeof MY_PLAYER_NAME !== 'undefined' && name === MY_PLAYER_NAME);
-  return { name: name, text: text, isMe: !!isMe, isDev: !!m.isDev, code: m.code ? socialCodeNorm(m.code) : '', ts: ts, id: id };
+  return { name: name, text: text, isMe: !!isMe, isDev: !!m.isDev, code: m.code ? socialCodeNorm(m.code) : '', ts: ts, id: id, mentions: chatMentionSanitize(m.mentions) };
 }
 function chatMergeIntoMem(list) {
   const hist = loadChatHistory();
@@ -2778,13 +3071,13 @@ function renderChatHistory() {
       + '<div class="cli-av">' + avatarHtml(av, m.name, 22) + '</div>'
       + '<div class="cli-body">'
       + '<div class="cli-head"><span class="ct">' + fmtChatTime(m.ts) + '</span><span class="cn">' + devBadge + escapeHtml(isMe ? 'あなた' : m.name) + ':</span>' + frBtn + '</div>'
-      + '<div class="cli-text">' + escapeHtml(m.text) + '</div>'
+      + '<div class="cli-text">' + chatMentionFormatHtml(m.text, m.mentions) + '</div>'
       + '</div></div>';
   }
   log.innerHTML = html;
   log.scrollTop = log.scrollHeight;
 }
-function appendChatLog(name, text, isMe, isDev, code, ts, id) {
+function appendChatLog(name, text, isMe, isDev, code, ts, id, mentions) {
   pruneChatHistoryToday();
   const hist = loadChatHistory();
   const _ts = (ts != null && isFinite(Number(ts)) && Number(ts) > 0) ? Number(ts) : Date.now();
@@ -2795,7 +3088,8 @@ function appendChatLog(name, text, isMe, isDev, code, ts, id) {
     isDev: !!isDev,
     code: code ? socialCodeNorm(code) : '',
     ts: _ts,
-    id: id ? String(id) : ''
+    id: id ? String(id) : '',
+    mentions: chatMentionSanitize(mentions)
   };
   const _k = chatMsgKey(_entry);
   for (let i = 0; i < hist.length; i++) if (hist[i] && chatMsgKey(hist[i]) === _k) { renderChatHistory(); return; }
@@ -2827,15 +3121,17 @@ function subscribeSocialTopics() {
       ONLINE_CLIENT.unsubscribe(socialTopic(['fr', 'req', old, '#']));
       ONLINE_CLIENT.unsubscribe(socialTopic(['fr', 'res', old, '#']));
       ONLINE_CLIENT.unsubscribe(socialTopic(['dm', old, '#']));
+      ONLINE_CLIENT.unsubscribe(socialTopic(['social', 'state', old]));
     } catch (err) {}
   }
   SOCIAL_SUB_CODE = c;
   try {
-    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
-    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
-    ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
-    /* v20261219h：自分宛の retained フレンド一覧（別端末・再接続で復元） */
+    /* v2.9.30：フレンド一覧（retained）を最初に購読し、オフライン中に届いたDM・承認が
+       「まだ友達として復元されていない」状態で捨てられないようにする */
     ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', e]), { qos: 0 });
+    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
+    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
+    ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
   } catch (err) {}
   publishPendingSocial();
   try { socialPublishState(); } catch (e) {}
@@ -2905,6 +3201,7 @@ function acceptFriendRequest(code, name) {
   socialDedupeFriends(s);
   socialArchiveFriends(s);
   saveSocialStore();
+  try { flushPendingDMs(); } catch (e) {}
   try { socialPublishState(); } catch (e) {}
   mqttPublishRetained(socialTopic(['fr', 'res', encodeURIComponent(c), encodeURIComponent(my)]),
     { v: 1, type: 'friend_accept', code: my, name: CURRENT_DRIVER.name || '運転士', status: 'accept', ts: ts }, true);
@@ -3163,6 +3460,7 @@ function handleSocialMessage(topic, raw) {
     if (added > 0 || ded > 0) {
       socialArchiveFriends(s0);
       saveSocialStore();
+      try { flushPendingDMs(); } catch (e) {}   /* v2.9.30：友達復元前に届いて保留したDMを反映 */
       try { refreshSocialUI(); } catch (e) {}
       try { hToast('👥 フレンド情報を復元しました（' + added + '名）', 'ok'); } catch (e) {}
     }
@@ -3192,6 +3490,7 @@ function handleSocialMessage(topic, raw) {
       mqttPublishRetained(socialTopic(['fr', 'res', encodeURIComponent(from), encodeURIComponent(my)]),
         { v: 1, type: 'friend_accept', code: my, name: CURRENT_DRIVER.name || '運転士', status: 'accept', ts: Date.now() }, true);
       mqttPublishRetained(socialTopic(['fr', 'req', encodeURIComponent(my), encodeURIComponent(from)]), '', true);
+      try { flushPendingDMs(); } catch (e) {}
       return;
     }
     const prev = s.incoming[from];
@@ -3216,6 +3515,7 @@ function handleSocialMessage(topic, raw) {
         socialDedupeFriends(s);
         socialArchiveFriends(s);
         saveSocialStore();
+        try { flushPendingDMs(); } catch (e) {}
         try { socialPublishState(); } catch (e) {}
         hToast('🤝 ' + nm + ' さんとフレンドになりました！DMを送れます', 'ok');
       }
@@ -3229,7 +3529,15 @@ function handleSocialMessage(topic, raw) {
   }
   if (kind === 'dm') {
     if (msg.code && socialCodeNorm(msg.code) !== fromRaw) return;
-    if (!s.friends[from]) return;
+    if (!s.friends[from]) {
+      /* v2.9.30：まだフレンドとして復元されていない（再ログイン直後に retained DM が social/state より先に届いた等）。
+         捨てずに保留しておき、フレンド復元・承認時に追いついて反映する */
+      if (dmSub === 'read') return;
+      if (!s.pendingDms || typeof s.pendingDms !== 'object') s.pendingDms = {};
+      s.pendingDms[from] = { name: String(msg.name || '').slice(0, 16), msgs: Array.isArray(msg.msgs) ? msg.msgs.slice(-SOCIAL_DM_BATCH * 2) : [], ts: Number(msg.ts) || 0 };
+      saveSocialStore();
+      return;
+    }
     /* v20261219k：相手がDMを開いた（既読）通知 */
     if (dmSub === 'read') {
       if (msg.type && msg.type !== 'dm_read') return;
@@ -3296,6 +3604,25 @@ function handleSocialMessage(topic, raw) {
     }
     return;
   }
+}
+/* v2.9.30：保留したオフラインDMを、フレンド復元後にまとめて取り込む */
+function flushPendingDMs() {
+  try {
+    const s = mySocial();
+    const pd = s.pendingDms;
+    if (!pd || typeof pd !== 'object') return 0;
+    const my = mySocialCode();
+    if (!my) return 0;
+    let n = 0;
+    for (const c in pd) {
+      if (!s.friends[c] || !pd[c]) continue;
+      const payload = { v: 1, type: 'dm', code: c, name: pd[c].name || (s.friends[c] && s.friends[c].name) || '運転士', msgs: pd[c].msgs || [], ts: pd[c].ts || 0 };
+      delete s.pendingDms[c];
+      try { handleSocialMessage(socialTopic(['dm', encodeURIComponent(my), encodeURIComponent(c)]), JSON.stringify(payload)); n++; } catch (e) {}
+    }
+    saveSocialStore();
+    return n;
+  } catch (e) { return 0; }
 }
 /* ---- UI：未読バッジ・フレンドタブ・DM・お知らせ ---- */
 function socialUnreadCounts() {
@@ -4083,6 +4410,7 @@ window.__AVATAR = { open: openAvatarModal, close: closeAvatarModal, apply: apply
 
 initAvatarUI();
 initSocialUI();
+try { initChatMentions(); } catch (e) {}
 
 /* ===== 車掌モード：リアルタイムマイク放送（車内／車外） ===== */
 const _MU_DEC = new Float32Array(256);
@@ -14111,7 +14439,10 @@ function updOTAudio(){if(!AC)return;if(AC.state==='suspended'||AC.state==='inter
         const ridingP = !!(_rA && ((_rA.p && _rA.p === p) || _rA === p.ai));
         const pvRaw = (typeof p.v === 'number' && isFinite(p.v)) ? Math.max(0, p.v) : 0;
         const _rideV = (ridingP && typeof RIDE.rideV === 'number' && isFinite(RIDE.rideV)) ? Math.max(0, RIDE.rideV) : 0;
-        const pv = ridingP ? Math.max(pvRaw, Math.min(30, _rideV)) : pvRaw;
+        /* v2.9.30：パケット受信のたびに 0↔高速 を行き来してエンジンの空吹かし（ブイーンブイーン）になるのを防ぐため、
+           音の速度は強く平滑化した p.smoothV（乗車中はさらに平滑化済みの RIDE.rideV と併用）だけを使う */
+        const _smV = (typeof p.smoothV === 'number' && isFinite(p.smoothV)) ? Math.max(0, p.smoothV) : pvRaw;
+        const pv = ridingP ? Math.max(_smV, Math.min(30, _rideV)) : _smV;
         const gv = (typeof G !== 'undefined' && G && typeof G.v === 'number' && isFinite(G.v)) ? Math.max(0, G.v) : 0;
         const sp = Math.min(1.8, pv / 16);
         let d = 1e9;
@@ -14132,23 +14463,23 @@ function updOTAudio(){if(!AC)return;if(AC.state==='suspended'||AC.state==='inter
         const distG = otDistGain(d);
         if(ridingP && p.tr && p.tr.grp) p.tr.grp.visible = true; /* 乗車中は距離に関係なく必ず表示・音を維持 */
         if(S.gIn && S.gIn.gain){
-          try{ S.gIn.gain.setTargetAtTime(ridingP ? clamp(sp * 1.05 + (pv > 0.2 ? 0.03 : 0), 0, 2.0) : 0, t, 0.3); }catch(e){}
+          try{ S.gIn.gain.setTargetAtTime(ridingP ? clamp(sp * 1.05 + (pv > 0.2 ? 0.03 : 0), 0, 2.0) : 0, t, 0.55); }catch(e){}
         }
         if(S.g && S.g.gain){
-          try{ S.g.gain.setTargetAtTime(ridingP ? 0 : clamp(sp * 2.8 * distG, 0, 4.0), t, 0.35); }catch(e){}
+          try{ S.g.gain.setTargetAtTime(ridingP ? 0 : clamp(sp * 2.8 * distG, 0, 4.0), t, 0.5); }catch(e){}
         }
         if(S.f && S.f.frequency){
-          try{ S.f.frequency.setTargetAtTime(clamp(320 + pv * 22, 100, 2000), t, 0.3); }catch(e){}
+          try{ S.f.frequency.setTargetAtTime(clamp(320 + pv * 22, 100, 2000), t, 0.7); }catch(e){}
         }
         if(S.mg && S.mg.gain){
-          try{ S.mg.gain.setTargetAtTime(pv > 0.4 ? 0.38 : 0, t, 0.3); }catch(e){}
+          try{ S.mg.gain.setTargetAtTime(pv > 0.4 ? 0.38 : 0, t, 0.6); }catch(e){}
         }
         if(S.mo && S.mo.frequency){
-          try{ S.mo.frequency.setTargetAtTime(clamp(75 + pv * 18, 50, 800), t, 0.3); }catch(e){}
+          try{ S.mo.frequency.setTargetAtTime(clamp(75 + pv * 18, 50, 800), t, 0.7); }catch(e){}
         }
         if(S.pan && S.pan.pan){
           const pVal = clamp(tv.dot(camR) / (tv.length() + 1), -0.9, 0.9);
-          try{ S.pan.pan.setTargetAtTime(isFinite(pVal) ? pVal : 0, t, 0.2); }catch(e){}
+          try{ S.pan.pan.setTargetAtTime(isFinite(pVal) ? pVal : 0, t, 0.35); }catch(e){}
         }
         if(!ridingP&&d<24&&Math.abs(pv+gv)>6){
           if(!p.whooshPlayed){
@@ -17929,7 +18260,22 @@ function rideWalk(dt){
   /* v2.9.29：乗車中の車体速度を自前で計測（MQTTのv=0落ち対策）＋ジョイント音「ガタンゴトン」を鳴らす */
   try{
     if(a.s!=null&&dt>0){
-      if(RIDE._ls!=null){const _rv=Math.abs(sdiff(RIDE._ls,a.s))/dt;RIDE.rideV=(RIDE.rideV==null)?_rv:(_rv>RIDE.rideV?_rv:RIDE.rideV*0.94+_rv*0.06);}
+      /* v2.9.30：車体速度 RIDE.rideV は「実経過時間」で計測する（描画フレームの dt は 0.05 で頭打ちのため、
+         低フレームレート端末で実経過とのズレから速度が跳ねるのを防ぐ）。
+         パケット境界やスナップで生じる1フレームのスパイクは 0〜30m/s にクランプし、変化率制限（加速2.5/減速4.5 m/s²）＋EMAで強く平滑化 */
+      const _nowR=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
+      const _rdt=RIDE._vT?clamp((_nowR-RIDE._vT)/1000,0.001,0.25):Math.max(dt,0.001);
+      RIDE._vT=_nowR;
+      if(RIDE._ls!=null){
+        const _rvRaw=clamp(Math.abs(sdiff(RIDE._ls,a.s))/_rdt,0,30);
+        if(RIDE.rideV==null||!isFinite(RIDE.rideV)){RIDE.rideV=_rvRaw;}
+        else{
+          const _pv=RIDE.rideV;
+          const _dv=clamp((_rvRaw-_pv)*(1-Math.exp(-_rdt/0.45)), -4.5*_rdt, 2.5*_rdt);
+          RIDE.rideV=Math.max(0,_pv+_dv);
+        }
+        if(RIDE.rideV<0.05)RIDE.rideV=0;
+      }
       RIDE._ls=a.s;
     }
     const _av=Math.abs(a.v||0);
@@ -19410,29 +19756,84 @@ function frameBody(now){
             else drawDest(p.tr.dk, p.dest);
           }
 
-          // カクつき解消：速度と方向によるデッドレコニング（外挿）で滑らかに補間
-          /* v1.9.7：受信した位置を「時刻つき」で貯めて、少し前（240ms）の時刻を補間して描く。
-             通信間隔でのカクつき・速度の詰まり・位置飛びをなくす */
-          p.samples = p.samples || [];
-          if (!p.samples.length || p.samples[p.samples.length-1].ts !== p.lastSeen) {
-            p.samples.push({ ts: p.lastSeen, s: (p.s||0), v: (p.v||0), dir: (p.dir||1) });
-            if (p.samples.length > 8) p.samples.shift();
+          // v2.9.30：カクつき・ブーン音の根本修正 —— デッドレコニング予測＋平滑速度 p.smoothV
+          /* MQTTパケット（約400ms〜1秒間隔）の受信位置 p.rxS / 速度 p.rxV / 向き p.rxDir と受信時刻 p.lastRxMs から
+             s_pred = rxS + dir * rxV * elapsed で毎フレームの位置を予測する。
+             ・経過時間は 1.5 秒で頭打ち（パケットが途絶しても位置が暴走しない）
+             ・停車判定（rxV < 0.35）のときは予測を止め、平滑減速して停止位置でピタッと止まる
+             ・p.smoothS は「強く平滑化した速度 p.smoothV（EMA＋加速度レート制限）」×dt で毎フレーム進め、
+               予測との誤差は瞬時にスナップさせず 0.35 秒の時定数でゆっくり吸収（位置飛び・カクつきを排除）
+             ・環状線は mod(..., L) でラップ対応 */
+          if (p.rxS == null || !isFinite(p.rxS)) {
+            p.rxS = (typeof p.s === 'number' && isFinite(p.s)) ? p.s : 0;
+            p.rxV = (typeof p.v === 'number' && isFinite(p.v)) ? Math.max(0, p.v) : 0;
+            p.rxDir = (p.dir != null ? p.dir : 1);
+            p.lastRxMs = p.lastRxMs || p.lastSeen || nowMsTime;
           }
-          const PLAYOUT = 240;
-          const trT = nowMsTime - PLAYOUT;
-          let sA = p.samples[0], sB = null;
-          for (let i = p.samples.length - 1; i >= 0; i--) { const q = p.samples[i]; if (q.ts <= trT) { sA = q; sB = p.samples[i+1] || null; break; } }
-          let targetS2;
-          if (sB && sB.ts > sA.ts) targetS2 = mod(sA.s + sdiff(sA.s, sB.s) * clamp((trT - sA.ts)/(sB.ts - sA.ts), 0, 1), L);
-          else targetS2 = mod(sA.s + (sA.dir||1) * (sA.v||0) * Math.max(0, trT - sA.ts)/1000, L);
-          if (!isFinite(p.smoothS)) p.smoothS = targetS2;
-          let ds = sdiff(p.smoothS, targetS2);
-          if (!isFinite(ds)) ds = 0;
-          const _maxStep = (Math.abs(p.v||0) + 8) * dt;   /* 1フレームで詰められる量に上限（速度が飛ばない） */
-          if (Math.abs(ds) > 80) {
-            p.smoothS = targetS2;                          /* 路線変更・出現時・大きなズレは即座に合わせる */
+          /* 描画フレームの dt は物理用に 0.05 で頭打ちのことがあるため、遠隔列車の平滑化は実経過時間 _mrDt で行う
+             （低フレームレート端末でもデッドレコニングの予測速度と描画速度がずれない） */
+          const _mrDtRaw = (p._lastSmMs != null) ? ((nowMsTime - p._lastSmMs) / 1000) : dt;
+          p._lastSmMs = nowMsTime;
+          const _mrDt = clamp(_mrDtRaw, 0.001, 0.25);
+          /* 経過時間：送信時刻 rxTs があれば「時計差＋最小遅延」を引いた送信からの経過時間（通信遅延のジッターに強い）。
+             無い場合は受信時刻 lastRxMs からの経過時間にフォールバック。どちらも過大時間は 1.5 秒で頭打ち */
+          const _mrAnchor = (p.rxTs != null && p.tsSkew != null && isFinite(p.tsSkew)) ? (p.rxTs + p.tsSkew) : (p.lastRxMs || nowMsTime);
+          const _mrElapsed = clamp(nowMsTime - _mrAnchor, 0, 1500);
+          const _mrDir = ((p.rxDir != null ? p.rxDir : (p.dir || 1)) >= 0) ? 1 : -1;
+          const _mrRxV = Math.max(0, p.rxV || 0);
+          const _mrStopped = _mrRxV < 0.35;                  /* 停車判定 */
+          /* 等加速度デッドレコニング：s_pred = rxS + dir*(v*el + 0.5*a*el^2)。減速中は速度0になる時刻で止める */
+          const _mrAcc = (typeof p.rxAcc === 'number' && isFinite(p.rxAcc)) ? clamp(p.rxAcc, -4.5, 2.0) : 0;
+          let _mrPredS;
+          if (_mrStopped || _mrElapsed <= 0) {
+            _mrPredS = mod(p.rxS, L);
           } else {
-            p.smoothS = mod(p.smoothS + clamp(ds, -_maxStep, _maxStep), L);
+            let _el = _mrElapsed / 1000;
+            if (_mrAcc < -0.05) { const _tStop = _mrRxV / (-_mrAcc); if (_el > _tStop) _el = _tStop; }
+            const _dist = _mrRxV * _el + 0.5 * _mrAcc * _el * _el;
+            _mrPredS = mod(p.rxS + _mrDir * Math.max(0, _dist), L);
+          }
+          /* 強く平滑化した速度 p.smoothV（EMA τ=0.35s ＋ 加速度レート制限：加速3.5 / 減速4.5、停車時は6.0 m/s²）
+             音の周波数・音量はこの p.smoothV をゆっくり追従させて空吹かし音を防ぐ */
+          if (typeof p.smoothV !== 'number' || !isFinite(p.smoothV)) p.smoothV = _mrRxV;
+          {
+            const _emaV = p.smoothV + (_mrRxV - p.smoothV) * (1 - Math.exp(-_mrDt / 0.35));
+            const _dvMaxUp = 3.5 * _mrDt, _dvMaxDn = (_mrStopped ? 6.0 : 4.5) * _mrDt;
+            if (_mrStopped && p.smoothV < 0.45) p.smoothV = 0;
+            else p.smoothV = Math.max(0, p.smoothV + clamp(_emaV - p.smoothV, -_dvMaxDn, _dvMaxUp));
+          }
+          /* 位置描画用の速度 p.posV：予測の瞬間速度（rxV + rxAcc*経過時間、減速時は0で止める）へ
+             レート制限付きで追従させる。減速中も予測位置と歩調が合い、停車位置を行き過ぎない。
+             音用の p.smoothV はさらに強く平滑化した別の値として持つ */
+          const _mrTargetV = _mrStopped ? 0 : Math.max(0, _mrRxV + _mrAcc * (Math.min(_mrElapsed, 1500) / 1000));
+          if (typeof p.posV !== 'number' || !isFinite(p.posV)) p.posV = _mrTargetV;
+          {
+            const _pmax = (_mrStopped ? 12.0 : 11.0) * _mrDt;
+            p.posV = Math.max(0, p.posV + clamp(_mrTargetV - p.posV, -_pmax, _pmax));
+            if ((_mrStopped || _mrTargetV <= 0.05) && p.posV < 0.3) p.posV = 0;
+          }
+          /* 位置：平滑速度×実経過時間 で一定方向へ進み、予測との誤差はゆっくり吸収（スナップさせない） */
+          if (typeof p.smoothS !== 'number' || !isFinite(p.smoothS)) p.smoothS = _mrPredS;
+          let _mrErr = sdiff(p.smoothS, _mrPredS);
+          if (!isFinite(_mrErr)) _mrErr = 0;
+          if (Math.abs(_mrErr) > 400) {
+            p.smoothS = mod(_mrPredS, L); p.smoothV = _mrRxV; p.posV = _mrRxV;   /* 路線変更・出現・テレポート等の大ジャンプは即合わせ */
+          } else {
+            let _mrStep = _mrDir * p.posV * _mrDt;
+            const _mrCorr = _mrErr * (1 - Math.exp(-_mrDt / 0.5));
+            const _mrCorrFwd = (p.posV * 0.25 + 1.2) * _mrDt;   /* 前へ詰める補正の1フレーム上限 */
+            const _mrCorrBack = (p.posV * 0.2 + 0.8) * _mrDt;   /* 後ろへ戻す補正は特にゆっくり（逆走して見えない） */
+            /* 停車判定中は、わずかな行き過ぎ（1.5m未満）を戻さずその場でピタッと止める（停止後に逆走して見えるのを防ぐ） */
+            const _mrHoldBack = _mrStopped && _mrErr > -1.5;
+            _mrStep += _mrCorr >= 0 ? clamp(_mrCorr, 0, _mrCorrFwd) : (_mrHoldBack ? 0 : clamp(_mrCorr, -_mrCorrBack, 0));
+            let _mrNext = p.smoothS + _mrStep;
+            if (_mrStopped) {
+              const _dTo = sdiff(p.smoothS, _mrPredS);        /* 停止位置を越えない */
+              const _mv = sdiff(p.smoothS, _mrNext);
+              if (_dTo >= 0 ? (_mv > _dTo) : (_mv < _dTo)) _mrNext = p.smoothS + _dTo;
+            }
+            p.smoothS = mod(_mrNext, L);
+            if (_mrStopped && Math.abs(sdiff(p.smoothS, _mrPredS)) < 0.1) { p.smoothS = mod(_mrPredS, L); p.smoothV = 0; p.posV = 0; }
           }
 
           if (!p.ai) {
@@ -19451,7 +19852,7 @@ function frameBody(now){
           p.ai.key = k;
           p.ai.dir = p.dir || 1;
           p.ai.s = p.smoothS;
-          p.ai.v = p.v || 0;
+          p.ai.v = (typeof p.smoothV === 'number' && isFinite(p.smoothV)) ? p.smoothV : (p.v || 0);
           p.ai.frac = p.doorFrac != null ? p.doorFrac : (p.door === 'open' ? 1.0 : 0.0);
           p.ai.state = ((p.v || 0) < 0.6 && (p.door === 'open' || p.door === 'opening' || p.door === 'semi' || p.ai.frac > 0.3)) ? 'dwell' : 'run';
           
