@@ -1160,7 +1160,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.38)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.39)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1226,7 +1226,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.38 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.39 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1492,7 +1492,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.38)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.39)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1596,6 +1596,21 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.39</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.39 (2026.12.21)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>📢 四嶺連絡高速線の車内放送を修正しました</strong>：環状化した全41駅すべての駅名音声（日本語・英語）を新設し、「次は〇〇です」「まもなく〇〇です。出口は左／右側です」が正しく流れるようにしました。始発駅の案内も環状線向け（外回り・内回り、各駅停車・快速）に刷新し、快速は停車駅だけを次駅として案内します。</li>
+            <li><strong>🚃 四嶺連絡高速線の4線すべてにAI列車が走るように</strong>：快速外回り・快速内回り・緩行外回り・緩行内回りの各線にAI列車が常時走り、対向列車や並走・追い抜き列車とすれ違えるようになりました。</li>
+            <li><strong>🔧 快速線のAI列車を新型8両・緩行線を旧型4両に統一</strong>：四嶺連絡高速線のAI列車が快速線でも旧型車になっていたのを修正し、快速（C・D線）は新型8両、緩行（A・B線）は旧型4両で走るようにしました。</li>
+            <li><strong>💺 車内の乗客の座り姿勢を修正</strong>：座席に座る乗客が膝を曲げて腰掛けられず立っているように見えていたのを直し、座面にしっかり腰掛けて足を床につける自然な姿勢にしました。</li>
+            <li><strong>👥 運転台から見える乗客の二重表示を解消</strong>：運転台の後ろの客室を見たときに同じ乗客が二重に表示されていた不具合を修正しました。</li>
+            <li><strong>🪟 車内巡回中の窓の外の景色を修正</strong>：車内を歩いているときに窓の外が真っ暗になっていた不具合を修正し、線路・街・地面が正しく描かれるようにしました。</li>
+            <li><strong>🎛️ 四嶺連絡高速線（緩行・旧型ワンマン）の運転台を修正</strong>：丸ボタン3つ（ドア開・メロディ・ドア閉）の文字が上下逆さまだったのを正立にし、逆転器レバーと重ならない運転台右側の傾斜パネルへ移動しました。乗降確認モニター4画面は中央寄りにまとめて通常視点でも見渡せるようにし、スタフ（乗務行路表）はモニターに重ならない位置へ移動しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.38</span>
@@ -4494,7 +4509,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261221h', function () {});
+      loadScript('assets/js/game.js?v=20261221i', function () {});
     });
   });
 })();
