@@ -1160,7 +1160,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.39)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.40)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1226,7 +1226,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.39 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.40 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1492,7 +1492,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.39)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.40)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1596,6 +1596,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.40</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.40 (2026.12.21)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>📢 アナウンスに乗客が反応するようになりました</strong>：「駆け込み乗車はおやめください」と言うと、走って乗ろうとしていた乗客・乗車待ちの一部が「乗車を控えます」「次の電車にします」と反応して見送り、駆け込む人もほとんどいなくなります。「ドアが閉まります」では急ぐ・ドアを見る、「お降りください」では降りる準備、「お静かに願います」ではおしゃべりをやめる、次駅案内では顔を上げて聞くなど、内容に合わせて反応します。</li>
+            <li><strong>🎤 マイクパネルに定型アナウンス＆放送文入力</strong>：乗務員マイクのパネルに「🏃 駆け込みおやめ」「🚪 ドアが閉まります」「🚶 お降りください」「🤫 お静かに」のボタンと、自由に放送文を入力できる欄を追加しました。マイクON中は対応ブラウザの音声認識で話した内容も乗客に伝わります（オンラインの同じ路線のプレイヤーにも共有）。</li>
+            <li><strong>🚪 分散乗車</strong>：ホームで待つ乗客が、周りの混み具合（同じドアに並ぶ人数・ドア前の乗客・混雑）を見て、自分で空いているドア・車両を選んで並ぶようになりました。駆け込む人も空いているドアを探します。</li>
+            <li><strong>🚶 ホーム・駅構内の自由モーション</strong>：待っている乗客や駅構内の人たちが、乗客同士・柱・ベンチ・壁・ホームドアを避けながら、ベンチや案内板のまわりをぶらぶら歩いたり立ち止まって見回したりして自然に動きます。車内では席や立ち位置から大きく移動せず、周りを見回す・スマホを見る・窓の外を見る・荷物を調整する・つり革を持ち直す・うなずく等の細かな仕草をその場でするようになりました。</li>
+            <li><strong>🦴 自然な関節の動き</strong>：人間と同じ可動域に制限しました（膝は後ろにしか曲がらない・肘は前にしか曲がらない・首や腰も過度に回らない）。立ち姿・座り・つり革・歩行・スマホ・会話・仕草のすべてで不自然な関節の曲がりが起きません。</li>
+            <li><strong>👗 服装・今の行動を自分で分かって答える</strong>：AI乗客が自分の服装（上着の色・コート・スカート／ズボン・マフラー・メガネ・ネクタイ・かばん等）と、いまの行動（ホームで待つ・空いているドアを探している・乗車を控えている・車内で座っている／つり革・スマホを見ている 等）を認識し、「今何着てる？」「今何してる？」に実際の見た目・状態どおりに答えます（無料無制限AI・ローカル応答の両方に対応）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.39</span>
@@ -4118,6 +4132,18 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
     <button id="micOutBtn" style="flex:1;padding:10px 6px;border:none;border-radius:10px;background:#d97706;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">📣 車外放送</button>
     <button id="micOffBtn" style="padding:10px 10px;border:none;border-radius:10px;background:#475569;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">OFF</button>
   </div>
+  <div style="margin-top:10px;font-size:11.5px;color:#93c5fd;font-weight:700;">🔊 乗客に伝わる定型アナウンス（AI乗客が反応）</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+    <button type="button" data-paxann="駆け込み乗車はおやめください" style="padding:8px 4px;border:none;border-radius:9px;background:#b91c1c;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🏃 駆け込みおやめ</button>
+    <button type="button" data-paxann="ドアが閉まります" style="padding:8px 4px;border:none;border-radius:9px;background:#b45309;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🚪 ドアが閉まります</button>
+    <button type="button" data-paxann="お降りください" style="padding:8px 4px;border:none;border-radius:9px;background:#0f766e;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🚶 お降りください</button>
+    <button type="button" data-paxann="お静かに願います" style="padding:8px 4px;border:none;border-radius:9px;background:#475569;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">🤫 お静かに</button>
+  </div>
+  <div style="display:flex;gap:6px;margin-top:6px;">
+    <input id="paxAnnText" type="text" placeholder="放送文を入力（例：駆け込み乗車はおやめください）" style="flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid rgba(148,163,184,0.4);background:#0f172a;color:#fff;font-size:12.5px;font-family:inherit;">
+    <button type="button" id="paxAnnSend" style="padding:8px 12px;border:none;border-radius:9px;background:#7c3aed;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">送信</button>
+  </div>
+  <div style="margin-top:5px;font-size:11px;color:#94a3b8;line-height:1.5;">マイクON中は音声認識（対応ブラウザ）で話した内容も乗客に伝わります。<span id="paxAnnSrState"></span></div>
 </div>
 <div id="crewItvPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(440px,92vw);background:rgba(10,18,34,0.94);border:2px solid #38bdf8;border-radius:14px;padding:10px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -4509,7 +4535,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261221i', function () {});
+      loadScript('assets/js/game.js?v=20261221j', function () {});
     });
   });
 })();

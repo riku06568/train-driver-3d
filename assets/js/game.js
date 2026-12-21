@@ -2193,6 +2193,7 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/chat_hist', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/snow_cleared', { qos: 0 }); /* v2.9.33：除雪による運休解除の共有（retained） */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/mic', { qos: 0 });
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/pax/ann', { qos: 0 }); /* v2.9.40：乗客アナウンス反応の共有 */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/dispatch/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/ai/#', { qos: 0 });
       startOnlinePublishLoop();
@@ -2241,6 +2242,15 @@ function initOnlineClient() {
           if (mic && mic.id && mic.id !== ONLINE_CLIENT_ID && mic.pcm) {
             handleIncomingMic(mic);
           }
+          return;
+        }
+        if (topic === 'shiomi3d/v1/pax/ann') {
+          try {
+            const pa = JSON.parse(message.toString());
+            if (pa && pa.id && pa.id !== ONLINE_CLIENT_ID && pa.text && pa.line === ((CFG && CFG.id) || 'loop')) {
+              if (typeof paxAnnounce === 'function') paxAnnounce(pa.text);
+            }
+          } catch (_pa) {}
           return;
         }
         if (topic === 'shiomi3d/v1/events') {
@@ -5371,6 +5381,7 @@ async function startCrewMic(mode) {
     proc.connect(zeroGain);
     zeroGain.connect(ac.destination);
     m.on = true; m.stream = stream; m.src = src; m.nodes = [hpIn, lpIn, compIn, inGain]; m.proc = proc; m.zeroGain = zeroGain; m.acc = [];
+    try{paxSpeechStart();}catch(e){} /* v2.9.40：マイクON中は音声認識（対応ブラウザ）で発話文を乗客にも伝える */
     _updCrewMicUI();
     if (typeof toast === 'function') toast(m.mode === 'out' ? '📣 マイクON（車外放送）' : '📢 マイクON（車内放送）', 'ok');
   } catch (e) {
@@ -5382,6 +5393,7 @@ async function startCrewMic(mode) {
 function stopCrewMic() {
   const m = window.__CREW_MIC;
   m.on = false;
+  try{paxSpeechStop();}catch(e){}
   m.acc = [];
   try { if (m.proc) m.proc.disconnect(); } catch (e) {}
   try { if (m.nodes) m.nodes.forEach(n => { try { n.disconnect(); } catch (e) {} }); } catch (e) {}
@@ -12117,6 +12129,19 @@ function paxRigFrame(rig,dt,opt){
     else if(opt.idleV===3){aRz=2.35;fRx=-0.5;}                                                          /* 腕組み/つり革の手 */
   }
   if(opt.coat==='hold'&&pose!=='walk'&&pose!=='sit'){aLx=-0.55;fLx=-1.15;aLz=-0.16;aRx=-0.55;fRx=-1.15;aRz=0.16;}
+  /* v2.9.40：細かな仕草（fidget）をポーズに重ねる（その場から動かない範囲） */
+  const fg=opt.fidget;if(fg&&fg.kind&&(fg.t==null||fg.t>0)){
+    const kd=fg.kind,tt=rig.idleT,fsd=opt.fidSide||1;
+    if(kd==='phone'){aRx=-0.95;aRz=0.18;fRx=-1.75;aLx=-0.35;aLz=-0.12;fLx=-1.25;neckX=0.20;headX=0.14;sy=0.03;}
+    else if(kd==='lookAround'){neckY+=Math.sin(tt*1.15)*0.5;headY+=Math.sin(tt*1.0+0.7)*0.3;}
+    else if(kd==='lookWindow'){neckY+=0.72*fsd;headY+=0.4*fsd;}
+    else if(kd==='shift'){const s0=Math.sin(tt*1.4);hz+=0.025*s0;hx+=0.015*s0;sy+=0.03*s0;thLz+=0.02*s0;thRz+=0.02*s0;}
+    else if(kd==='bag'){aLx=-0.55;aLz=-0.16;fLx=-1.05;aRx=-0.25;fRx=-0.9;neckX=0.14;}
+    else if(kd==='strapAdjust'){aRz+=Math.sin(tt*1.5)*0.08;fRx+=Math.sin(tt*1.5)*0.12;aRx-=0.06;}
+    else if(kd==='nod'){headX+=0.12+Math.sin(tt*2.2)*0.09;neckX+=0.05;}
+    else if(kd==='lookDoor'){neckY+=0.6*fsd;headY+=0.35*fsd;}
+    else if(kd==='lookUp'){neckX-=0.28;headX-=0.16;}
+  }
   /* 車両の揺れ・加減速（つり革・腰・膝で吸収する） */
   const swy=clamp(sway,-1,1);
   hz+=swy*0.10;hz+=lean*0.10;sx-=swy*0.12;sy+=lean*0.10;
@@ -12126,6 +12151,19 @@ function paxRigFrame(rig,dt,opt){
   /* 首・頭（話しかけられた方を見る・会話中の視線） */
   if(opt.turn!=null)neckY+=clamp(opt.turn,-1.2,1.2);
   if(opt.look!=null)headX+=clamp(opt.look,-0.6,0.6);
+  /* v2.9.40：人間の関節可動域に制限（膝は後ろにしか曲がらない・肘は前にしか曲がらない・首や腰も過度に回らない） */
+  const _cl=(v,a,b)=>v<a?a:(v>b?b:v);
+  thLx=_cl(thLx,-1.55,0.32);thRx=_cl(thRx,-1.55,0.32);
+  thLz=_cl(thLz,-0.42,0.42);thRz=_cl(thRz,-0.42,0.42);
+  shLx=_cl(shLx,0.02,2.30);shRx=_cl(shRx,0.02,2.30);
+  ftLx=_cl(ftLx,-0.58,0.62);ftRx=_cl(ftRx,-0.58,0.62);
+  aLx=_cl(aLx,-1.80,1.20);aRx=_cl(aRx,-1.80,1.20);
+  aLz=_cl(aLz,-0.70,0.35);aRz=_cl(aRz,-0.35,2.70);
+  fLx=_cl(fLx,-2.45,0.10);fRx=_cl(fRx,-2.45,0.10);
+  sx=_cl(sx,-0.28,0.90);sy=_cl(sy,-0.45,0.45);sz=_cl(sz,-0.28,0.28);
+  neckX=_cl(neckX,-0.55,0.65);neckY=_cl(neckY,-1.15,1.15);
+  headX=_cl(headX,-0.55,0.65);headY=_cl(headY,-0.95,0.95);
+  hx=_cl(hx,-0.30,0.30);hy=_cl(hy,-0.06,0.12);hz=_cl(hz,-0.20,0.20);
   /* 関節へ反映（なめらかに） */
   ease(B.hips,hx,hy,hz);B.hips.position.y=rig.rest.hips.y+hy;
   ease(B.spine,sx,sy,sz);
@@ -12159,7 +12197,7 @@ function paxRigFrame(rig,dt,opt){
   rig.coat.visible=rig.coatMode==='wear';
   rig.held.visible=rig.coatMode==='hold';
   if(rig.coatMode==='hold'){rig.held.rotation.set(0.55,0,0.15);}
-  rig.phone.visible=opt.phone!=null?!!opt.phone:(pose==='phone');
+  rig.phone.visible=opt.phone?true:(pose==='phone'||(fg&&fg.kind==='phone'));
   if(rig.coatT>0.03){ /* 着脱の途中：腕を下ろして服を持つ動き */
     const f=rig.coatT/0.9,add=Math.sin(f*Math.PI)*0.5;
     rig.bones.armL.rotation.x-=add*0.9;rig.bones.armR.rotation.x-=add*0.9;
@@ -12249,9 +12287,21 @@ function updPaxRigAnim(dt){
     if(p.cmdPose&&p.cmdPose.t>0){pose=p.cmdPose.name;p.cmdPose.t-=dt;}
     const inCar=!!p.pbH||(p.g&&p.g.parent&&p.g.parent.userData&&p.g.parent.userData.cabF!==undefined);
     const moving=!!(p.path&&p.path.length);
+    /* v2.9.40：その場を動かずにする細かな仕草（見回す・スマホ・窓の外・荷物・つり革を持ち直す 等）
+       車内では席や立ち位置から大きく移動しない（歩くのは乗り降りと既存の乗降導線のみ）。 */
+    if(p.fidget){p.fidget.t-=dt;if(p.fidget.t<=0)p.fidget=null;}
+    const canFid=(pose!=='walk'&&pose!=='talk'&&!moving&&!((p.cmdPose&&p.cmdPose.t>0))&&!((p.poseOverride&&p.poseOverride.t>0))&&pose!=='phone');
+    if(canFid&&!p.fidget){
+      p._fidCd=(p._fidCd==null?rand(1.5,6):p._fidCd)-dt;
+      if(p._fidCd<=0){p._fidCd=rand(4.5,11);
+        const listF=pose==='sit'?['phone','lookAround','lookWindow','shift','bag','nod','lookDoor']:pose==='strap'?['lookAround','lookWindow','strapAdjust','nod','shift','bag']:['lookAround','lookWindow','phone','shift','bag','lookDoor','nod'];
+        p.fidget={kind:listF[Math.floor(Math.random()*listF.length)],t:rand(1.8,3.8)};}
+    }
+    let fidSide=1;
+    try{if(inCar){const lx=(p.g&&p.g.position)?p.g.position.x:0;fidSide=lx<0?-1:1;}else{fidSide=(p.face!=null&&p.face!==0)?Math.sign(p.face):1;}}catch(e){}
     const opt={pose,speed:moving?1.25:0,sway:inCar?sw.sway:sw.sway*0.35,lean:inCar?sw.lean:0,
       wind:(typeof WINDOW_WEATHER_WIND==='function'?WINDOW_WEATHER_WIND():0),
-      sitV:p.sitV|0,idleV:(p.idleV|0),phone:!!p.phone,coat:p.coatMode||'off'};
+      sitV:p.sitV|0,idleV:(p.idleV|0),phone:!!p.phone,coat:p.coatMode||'off',fidget:p.fidget||null,fidSide};
     if(p.facing!=null)opt.turn=clamp(p.facing,-1,1)*0.9;
     if(p.kind==='sit'||(p.g&&p.g.userData&&p.g.userData.mode==='sit'))opt.speed=0;
     paxRigFrame(r,dt,opt);
@@ -12759,6 +12809,8 @@ function paxStartTalk(pair,conv){
 function updPaxTalk(dt){
   if(!paxAiEnabled())return;
   if(G.phase!=='play')return;
+  /* v2.9.40：車内放送「お静かに」で会話をやめる */
+  if(Date.now()<(PAXANN.quiet||0)){for(const p of active){if(p.talkMode){p.talkMode=0;p.talkT=0;p.faceYaw=null;}}if(PAXTALK.cur){try{PAXTALK.cur.a.talkMode=0;PAXTALK.cur.b.talkMode=0;}catch(e){}PAXTALK.cur=null;}PAXTALK.cd=Math.max(PAXTALK.cd,1.5);return;}
   paxVoiceLoad();
   for(const p of active){if(p.talkT>0){p.talkT-=dt;if(p.talkT<=0){p.talkMode=0;p.faceYaw=null;}}}
   /* 独り言（近くに誰もいない人） */
@@ -12872,6 +12924,225 @@ function paxDisplayName(p){
   if(!v)return '乗客';
   return (v.ageGroup||'乗客')+'（'+v.age+'歳・'+v.gender+'）';
 }
+
+/* ================= v2.9.40：AI乗客強化（アナウンス連動・分散乗車・自由モーション・自然関節・服装/行動の自己認識） ================= */
+const PAXANN={kakekomi:0,doors:0,alight:0,quiet:0,next:0,holdUntil:0,lastText:'',last:null};
+function paxAnnClassify(text){
+  const t=String(text||'').replace(/\s+/g,'');
+  if(/駆け込|かけ込|かけこみ|駆けこみ|乗車をお控え|お控えください/.test(t))return 'kakekomi';
+  if(/ドアが閉まり|扉が閉まり|戸が閉まり|閉まります/.test(t))return 'doors';
+  if(/降りる|お降り|下車|降ります/.test(t))return 'alight';
+  if(/お静か|静かに|ご遠慮/.test(t))return 'quiet';
+  if(/次は|まもなく|到着|着きます/.test(t))return 'next';
+  return '';
+}
+function paxAnnounce(text,opts){
+  const kind=paxAnnClassify(text);if(!kind)return {kind:'',n:0};
+  const now=Date.now();const dur=kind==='kakekomi'?15000:kind==='doors'?8000:9000;
+  PAXANN[kind]=now+dur;PAXANN.lastText=String(text||'');PAXANN.last={kind,t:now,text:PAXANN.lastText};
+  let n=0;const bubble=(p,txt,sec,kd)=>{try{if(typeof paxBubble==='function')paxBubble(p,txt,sec,kd);}catch(e){}};
+  try{
+    if(kind==='kakekomi'){
+      PAXANN.holdUntil=now+dur;
+      for(const p of active){
+        if(!p||!p.g||!p.g.visible)continue;
+        if(p.kind==='runner'){
+          try{requeue(p);}catch(e){}
+          p.holdOff=now+rand(14000,22000);p.annReact=now+7000;p._holdBubbled=now;n++;
+          if(Math.random()<0.8)bubble(p,pick(['駆け込みやめます','やめときます','次の電車にします']),3.4,'me');
+          continue;
+        }
+        if(p.kind==='wait'||p.kind==='board'||p.kind==='jam'){
+          if(p.kind!=='jam'&&Math.random()<(p.kind==='board'?0.6:0.38)){
+            p.holdOff=now+rand(11000,20000);p.annReact=now+6000;n++;
+            if(n<=6&&Math.random()<0.7)bubble(p,pick(['乗車を控えます','一本見送ります','次の電車にします','駆け込みはやめます','ゆっくり行きます']),3.2,'me');
+          }else if(p.kind==='jam'&&Math.random()<0.3){p.annReact=now+5000;if(n<4){bubble(p,'乗れないや…',2.4);n++;}}
+        }
+      }
+      try{if(G&&G.phase==='play'&&G.flowV>=0){const st=stOf(G.flowV),list=st&&st.wait?st.wait[fkey()]:null;if(list)for(const p of list){if(Math.random()<0.35)p.holdOff=now+rand(10000,18000);}}}catch(e){}
+    }else if(kind==='doors'){
+      for(const p of active){if(n>=8)break;if(!p||!p.g||!p.g.visible)continue;
+        if((p.kind==='wait'||p.kind==='board'||p.kind==='runner'||p.kind==='jam')&&Math.random()<0.4){
+          p.annReact=now+6000;if(p.kind==='wait'&&p.path&&p.path.length===0&&Math.random()<0.5)p._hurry=now+5000;
+          if(Math.random()<0.5){bubble(p,pick(['急がないと','乗ろう乗ろう','ちょっと待って','走ろう']),2.6);n++;}}}
+      for(const q of (typeof INTP!=='undefined'?INTP:[])){if(!q||!q.used||!q.rig)continue;if(Math.random()<0.22){q.annReact=now+4500;q.fidget={kind:'lookDoor',t:3.2};}}
+    }else if(kind==='alight'){
+      for(const q of (typeof INTP!=='undefined'?INTP:[])){if(!q||!q.used)continue;if(Math.random()<0.28){q.annReact=now+6000;try{q.wantAlight=true;}catch(e){}if(n<5){try{bubble(q,pick(['降りまーす','次で降ります','おります']),2.8);n++;}catch(e){}}}}
+    }else if(kind==='quiet'){
+      for(const p of active){if(p&&p.talkMode){p.talkMode=0;p.talkT=0;p.faceYaw=null;}if(p&&p.talkT>0&&Math.random()<0.3)bubble(p,'…（静かに）',2.2);}
+    }else if(kind==='next'){
+      for(const q of (typeof INTP!=='undefined'?INTP:[])){if(!q||!q.used)continue;if(Math.random()<0.32){q.annReact=now+5000;q.fidget={kind:'lookUp',t:2.8};}}
+      for(const p of active){if(!p||!p.g||!p.g.visible)continue;if(p.kind==='wait'&&Math.random()<0.18){p.annReact=now+4500;p._lookTrain=now+4000;}}
+    }
+  }catch(e){}
+  try{window.__PAXANN_LAST={kind,t:Date.now(),n,text:PAXANN.lastText};}catch(e){}
+  return {kind,n};
+}
+window.__paxAnnounce=function(t){return paxAnnounce(t);};
+window.__PAXANN=PAXANN;
+function paxAnnounceSend(text){
+  const r=paxAnnounce(text);
+  try{if(typeof ONLINE_CLIENT!=='undefined'&&ONLINE_CLIENT&&ONLINE_CLIENT.connected){ONLINE_CLIENT.publish('shiomi3d/v1/pax/ann',JSON.stringify({id:ONLINE_CLIENT_ID,line:(CFG&&CFG.id)||'loop',text:String(text||''),t:Date.now()}),{qos:0});}}catch(e){}
+  try{window.__PAXANN_LOG=window.__PAXANN_LOG||[];window.__PAXANN_LOG.push({src:'send',text:String(text||''),t:Date.now()});if(window.__PAXANN_LOG.length>20)window.__PAXANN_LOG.shift();}catch(e){}
+  try{if(typeof toast==='function'&&r.kind)toast('📢 乗客にアナウンスが伝わりました（'+r.n+'人が反応）','info');}catch(e){}
+  return r;
+}
+window.__paxAnnounceSend=function(t){return paxAnnounceSend(t);};
+let _PAXSR=null,_PAXSRon=false;
+function paxSpeechStart(){
+  try{if(_PAXSRon)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+    const r=new SR();r.lang='ja-JP';r.continuous=true;r.interimResults=false;r.maxAlternatives=1;
+    r.onresult=ev=>{try{let txt='';for(let i=ev.resultIndex;i<ev.results.length;i++){if(ev.results[i].isFinal)txt+=ev.results[i][0].transcript;}txt=txt.trim();if(txt){try{window.__PAXANN_LOG=window.__PAXANN_LOG||[];window.__PAXANN_LOG.push({src:'speech',text:txt,t:Date.now()});}catch(e){}paxAnnounceSend(txt);}}catch(e){}};
+    r.onend=()=>{_PAXSRon=false;if(window.__CREW_MIC&&window.__CREW_MIC.on){setTimeout(()=>{try{paxSpeechStart();}catch(e){}},400);}};
+    r.onerror=()=>{};
+    r.start();_PAXSR=r;_PAXSRon=true;try{const e=document.getElementById('paxAnnSrState');if(e)e.textContent='（音声認識中）';}catch(e){}}catch(e){_PAXSRon=false;}
+}
+function paxSpeechStop(){try{if(_PAXSR){_PAXSR.onend=null;_PAXSR.stop();}}catch(e){}_PAXSRon=false;_PAXSR=null;try{const e=document.getElementById('paxAnnSrState');if(e)e.textContent='';}catch(e){}}
+function paxSpeechActive(){return _PAXSRon;}
+
+/* ---- 分散乗車：ドア周りの混雑を見て空いているドアを選ぶ ---- */
+function paxDoorScore(st,k,doors,i,list,p){
+  let sc=Math.random()*0.55;
+  if(list){let q=0;for(const o of list){if(o!==p&&o.j===i)q++;}sc+=q*0.9;}
+  let near=0;try{for(const o of active){if(!o||o===p||o.st!==st.i||!o.g||!o.g.visible)continue;if(o.kind!=='wait'&&o.kind!=='board'&&o.kind!=='jam'&&o.kind!=='runner')continue;const dS=o.doorS!=null?o.doorS:o.s;if(Math.abs(sdiff(dS,doors[i]))<2.4)near+=(o.kind==='jam'?1.6:1);}}catch(e){}
+  sc+=near*1.25;return sc;
+}
+function paxChooseDoor(st,k,doors,list,p,allowJ){
+  try{
+    const gcw=greenCarsFor(k),ncw=carsFor(k),psx=pSexOf(p.g),ltd=KIND[k]==='ltd';
+    let best=-1,bs=1e9;
+    for(let i=0;i<doors.length;i++){
+      if(allowJ&&allowJ.indexOf(i)<0)continue;
+      if(!doorGenderOK(i,gcw,ncw,psx,ltd))continue;
+      const sc=paxDoorScore(st,k,doors,i,list,p);if(sc<bs){bs=sc;best=i;}
+    }
+    if(best<0){if(allowJ&&allowJ.length)return allowJ[(Math.random()*allowJ.length)|0];best=0;}
+    return best;
+  }catch(e){return 0;}
+}
+window.__paxChooseDoor=function(st,k,p,allowJ){try{const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k)),list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:[];return paxChooseDoor(st,k,doors,list,p,allowJ);}catch(e){window.__PAXCH_ERR=String(e);return -1;}};
+
+/* ---- 服装・現在の行動の自己認識 ---- */
+const PAXCOLREF=[[0x15181f,'黒'],[0x181a1f,'黒'],[0x23262b,'黒'],[0x2b2d33,'黒'],[0x1e2632,'紺'],[0x1b2740,'紺'],[0x1d2230,'紺'],[0x2f3b52,'紺'],[0x2c4468,'紺'],[0x3f63b0,'青'],[0x3a5f8a,'青'],[0x3b5b8c,'青'],[0x50607a,'青'],[0x4a4a4a,'グレー'],[0x3a3f4a,'グレー'],[0x3d4450,'グレー'],[0x8a8f96,'グレー'],[0x6b3a3a,'茶'],[0x5a4b3a,'茶'],[0x7a6a4f,'茶'],[0x6b4a2e,'茶'],[0x3a2b22,'茶'],[0x9a8f7a,'ベージュ'],[0xc9c2b0,'ベージュ'],[0xb0a58c,'ベージュ'],[0xd8d3c4,'白'],[0xf2eee6,'白'],[0xf4f2ec,'白'],[0xffffff,'白'],[0x3f5a45,'緑'],[0x2f7f5f,'緑'],[0x2f4f6b,'青'],[0x8a3f5f,'赤紫'],[0x7a3fa0,'紫'],[0xc4456b,'ピンク'],[0xf6d1de,'ピンク'],[0x8a2f3f,'赤'],[0xb03040,'赤'],[0xc22f28,'赤'],[0x7a2b3a,'赤'],[0xd9702b,'オレンジ'],[0xf7ecc4,'黄色']];
+function paxColName(h){
+  if(h==null)return'';h=h|0;let best='',bd=1e9;
+  const r=(h>>16)&255,g=(h>>8)&255,b=h&255;
+  for(const [c,nm] of PAXCOLREF){const dc=((c>>16)&255)-r,dg=((c>>8)&255)-g,db=(c&255)-b,d=dc*dc*0.9+dg*dg*1.1+db*db*0.8;if(d<bd){bd=d;best=nm;}}
+  return best;
+}
+function paxOutfitOf(p){
+  try{
+    const u=(p&&p.g&&p.g.userData)||{};const vi=u.vi|0;const D=(u.child?VDC:VD)[vi]||VD[0];if(!D)return {short:'ふつうの服',full:'ふつうの服装です。',coat:'',scarf:'',glasses:false,tie:false,style:'long',top:'',bottom:'',bag:'',coatMode:'off'};
+    const child=!!D.child||!!u.child,female=!!D.female;
+    const viMod=vi%(D.child?VDC.length:VD.length);
+    const topC=paxColName(D.col),legC=paxColName(D.leg),skC=paxColName(D.skirtC!=null?D.skirtC:(typeof D.sk==='number'?D.sk:0));
+    const style=D.style||'long';
+    const topTxt=topC+'の'+(D.bare?'半袖シャツ':'上着');
+    let bottomTxt;
+    if(style==='skirt'){const kt=D.skirtType|0;const skName=(kt===7?'デニムスカート':(kt===8?'チェックのスカート':((kt===11||kt===13||D.skirtBot<0.27)?'ロングスカート':'スカート')));bottomTxt=skC+'の'+skName;}
+    else{const bName=style==='shorts'?'短パン':(style==='jeans'?'ジーンズ':(style==='wide'?'ワイドパンツ':(style==='cargo'?'カーゴパンツ':'ズボン')));bottomTxt=legC+'の'+bName;}
+    const coatCol=paxColName(PAX_COATC[vi%PAX_COATC.length]);
+    const coatMode=(p&&p.coatMode)||(p&&p.rig&&p.rig.coatMode)||'off';
+    const coatTxt=coatMode==='wear'?(coatCol+'のコート'):(coatMode==='hold'?(coatCol+'のコートを手に持っている'):'');
+    const scarfCol=paxColName(PAX_SCARFC[vi%PAX_SCARFC.length]);
+    const glasses=!!D.glasses,tie=!child&&!D.bare&&(vi%5===2);
+    const bag=D.bag===1?(paxColName(D.bagC)+'のかばん'):D.bag===2?'リュック':D.bag===3?'手提げ袋':'';
+    const acc=[];if(glasses)acc.push('メガネ');if(tie)acc.push('ネクタイ');if(scarfCol)acc.push(scarfCol+'のマフラー');
+    const parts=[];if(coatMode==='wear'&&coatTxt)parts.push(coatTxt);parts.push(topTxt);parts.push(bottomTxt);if(scarfCol)parts.push(scarfCol+'のマフラー');if(glasses)parts.push('メガネ');if(tie)parts.push('ネクタイ');if(bag)parts.push(bag);
+    const short=parts.join('・');
+    let full=(female?'女性':(child?'子ども':'男性'))+'で、';
+    if(coatMode==='wear'&&coatTxt)full+=coatTxt+'を着て、';
+    full+=topTxt+'に'+bottomTxt+(glasses?'、メガネをかけています':'')+(tie?'、ネクタイをしています':'')+(bag?'、'+bag+'を持っています':'')+(coatMode==='hold'&&coatTxt?'、'+coatTxt+'を手に持っています':'')+(scarfCol?'。'+scarfCol+'のマフラーをしています。':'。');
+    return {short,full,coat:coatTxt,coatCol,scarf:scarfCol,glasses,tie,bag,style,top:topTxt,bottom:bottomTxt,female,child,coatMode};
+  }catch(e){return {short:'ふつうの服',full:'ふつうの服装です。',coat:'',scarf:'',glasses:false,tie:false,style:'long',top:'',bottom:'',bag:'',coatMode:'off'};}
+}
+function paxOutfitItem(p,t){
+  try{
+    const o=paxOutfitOf(p);const kid=!!(o.child||paxIsChildBody(p));
+    const mk=(k,a)=>({kid:k,adult:a});
+    if(/コート|上着|ジャケット|外套/.test(t)){
+      if(o.coatMode==='wear')return mk('いまは '+o.coat+' をきてるよ！','いまは'+o.coat+'を着ています。');
+      if(o.coatMode==='hold')return mk('コートは てもちだよ。','コートは手に持っています。');
+      return mk('きょうは コートきてないよ。','今日はコートは着ていません。');
+    }
+    if(/スカート/.test(t))return o.style==='skirt'?mk('いまは '+o.bottom+' だよ！','いまは'+o.bottom+'をはいています。'):mk('スカートは はいてないよ。','スカートははいていません。'+o.bottom+'をはいています。');
+    if(/マフラー/.test(t))return mk((o.scarf||'')+'のマフラーをしてるよ！','いまは'+(o.scarf||'')+'のマフラーをしています。');
+    if(/メガネ|眼鏡/.test(t))return o.glasses?mk('メガネかけてるよ！','メガネをかけています。'):mk('メガネは かけてないよ。','メガネはかけていません。');
+    if(/ネクタイ/.test(t))return o.tie?mk('ネクタイしてるよ！','ネクタイをしています。'):mk('ネクタイは してないよ。','ネクタイはしていません。');
+    if(/かばん|カバン|リュック/.test(t))return o.bag?mk((o.bag)+' をもってるよ！','いまは'+o.bag+'を持っています。'):mk('かばんは もってないよ。','かばんは持っていません。');
+    if(/ズボン|パンツ/.test(t))return o.style==='skirt'?mk('ズボンは はいてないよ。','ズボンははいていません。'+o.bottom+'をはいています。'):mk('いまは '+o.bottom+' だよ！','いまは'+o.bottom+'をはいています。');
+    return null;
+  }catch(e){return null;}
+}
+function paxActionOf(p){
+  try{
+    const now=Date.now();const inCar=!!paxCarOf(p)||!!(p&&p.g&&p.g.parent&&p.g.parent.userData&&p.g.parent.userData.cabF!==undefined);
+    const hold=(p&&(p.holdOff||0)>now);let short='',ja='';
+    if(inCar){
+      const mode=(p.g&&p.g.userData&&p.g.userData.mode)||'';let pose='stand';try{pose=paxRigPoseOf(p);}catch(e){}
+      if(p.phone||pose==='phone'){short='スマホを見ている';ja='いまは車内でスマホを見ています。';}
+      else if(pose==='lookout'||mode==='lookout'){short='窓の外を見ている';ja='いまは車内で窓の外の景色を見ています。';}
+      else if(mode==='strap'||pose==='strap'){short='つり革につかまっている';ja='いまは車内でつり革につかまって立っています。';}
+      else if(pose==='sit'||mode==='sit'||(p.kind==='sit')){short='座っている';ja='いまは車内の座席に座っています。';}
+      else if(p.wantAlight){short='ドアの近くで降りる準備をしている';ja='次の駅で降りる準備をしています。';}
+      else if(p.talkMode){short='近くの人と話している';ja='いまは車内で近くの人と話しています。';}
+      else{short='立っている';ja='いまは車内で立っています。';}
+      if(p.annReact>now)short+='（アナウンスを聞いている）';
+    }else{
+      const kind=p.kind||'';
+      if(kind==='runner'){short='電車に駆け込もうと走っている';ja='いまは電車に駆け込もうと走っています。';}
+      else if(kind==='board'){if(hold){short='乗車を控えて待っている';ja='さっきのアナウンスを聞いて、乗車を控えて次の電車を待っています。';}else{short='電車に乗ろうとしている';ja='いまは電車に乗ろうとしています。';}}
+      else if(kind==='jam'){short='ドアの前で待っている';ja='いまはドアの前で待っています。';}
+      else if(kind==='alight'){short='駅に着いて降りようとしている';ja='いまは駅に着いて降りようとしています。';}
+      else if(kind==='sit'){short='ホームのベンチに座っている';ja='いまはホームのベンチに座っています。';}
+      else if(p.path&&p.path.length){short=p.end==='wander'?'ホームをぶらぶら歩いている':(p._chasingDoor?'空いているドアを探している':'ホームを歩いている');ja=p.end==='wander'?'いまはホームをぶらぶら歩いて見回しています。':(p._chasingDoor?'いまは空いているドアを探して歩いています。':'いまはホームを歩いています。');}
+      else if(kind==='idle'){short='駅構内で立ち止まって周りを見ている';ja='いまは駅構内で立ち止まって周りを見ています。';}
+      else if(hold||p.holdOff>now){short='乗車を控えて待っている';ja='さっきのアナウンスを聞いて、乗車を控えて次の電車を待っています。';}
+      else{short='ホームで電車を待っている';ja='いまはホームで電車を待っています。';}
+      if(p.annReact>now)short+='（アナウンスを聞いている）';
+    }
+    return {short,ja,inCar,hold};
+  }catch(e){return {short:'電車を待っている',ja:'いまは電車を待っています。',inCar:false,hold:false};}
+}
+window.__paxOutfitOf=function(p){return paxOutfitOf(p);};
+window.__paxActionOf=function(p){return paxActionOf(p);};
+try{window.__PAXTEST={
+  announce:(t)=>paxAnnounce(t),
+  send:(t)=>paxAnnounceSend(t),
+  chooseDoor:(st,k,p,allowJ)=>window.__paxChooseDoor(st,k,p,allowJ),
+  outfit:(p)=>paxOutfitOf(p),
+  action:(p)=>paxActionOf(p),
+  prompt:(p,text)=>paxPromptFor(p,text),
+  localReply:(p,text)=>paxLocalReply(p,text,''),
+  holdOffCount:()=>{try{return active.filter(p=>p&&p.holdOff>Date.now()).length;}catch(e){return -1;}},
+  reactInfo:()=>{try{return {ann:Object.assign({},PAXANN),last:window.__PAXANN_LAST||null,log:(window.__PAXANN_LOG||[]).slice(-5),hold:active.filter(p=>p&&p.holdOff>Date.now()).length,talk:PAXTALK.cur?1:0};}catch(e){return String(e);}},
+  jointAudit:()=>{const bad=[];let n=0;try{for(const r of PAXRIG_POOL){if(!r.active)continue;n++;const b=r.bones;const chk=(name,v,lo,hi)=>{if(v<lo-0.04||v>hi+0.04)bad.push({pose:r.pose,name,v:+v.toFixed(2),lo,hi});};
+    chk('thighL.x',b.thighL.rotation.x,-1.55,0.32);chk('thighR.x',b.thighR.rotation.x,-1.55,0.32);
+    chk('thighL.z',b.thighL.rotation.z,-0.42,0.42);chk('thighR.z',b.thighR.rotation.z,-0.42,0.42);
+    chk('shinL.x',b.shinL.rotation.x,0.02,2.30);chk('shinR.x',b.shinR.rotation.x,0.02,2.30);
+    chk('footL.x',b.footL.rotation.x,-0.58,0.62);chk('footR.x',b.footR.rotation.x,-0.58,0.62);
+    chk('armL.x',b.armL.rotation.x,-1.80,1.20);chk('armR.x',b.armR.rotation.x,-1.80,1.20);
+    chk('armL.z',b.armL.rotation.z,-0.70,0.35);chk('armR.z',b.armR.rotation.z,-0.35,2.70);
+    chk('foreL.x',b.foreL.rotation.x,-2.45,0.10);chk('foreR.x',b.foreR.rotation.x,-2.45,0.10);
+    chk('spine.x',b.spine.rotation.x,-0.28,0.90);chk('spine.y',b.spine.rotation.y,-0.45,0.45);chk('spine.z',b.spine.rotation.z,-0.28,0.28);
+    chk('neck.x',b.neck.rotation.x,-0.55,0.65);chk('neck.y',b.neck.rotation.y,-1.15,1.15);chk('head.x',b.head.rotation.x,-0.55,0.65);chk('head.y',b.head.rotation.y,-0.95,0.95);
+  }}catch(e){return {err:String(e)};}return {n,badN:bad.length,bad:bad.slice(0,6)};},
+  fidgetInfo:()=>{try{return PAXRIG_POOL.filter(r=>r.active).map(r=>({pose:r.pose,fid:r.owner&&r.owner.fidget?r.owner.fidget.kind:null,phone:r.phone.visible}));}catch(e){return [];}},
+  wanderOnce:()=>{try{WANDER.t=0.7;updWander(0.7);}catch(e){}try{return active.filter(p=>p.kind==='wait'||p.kind==='idle').map(p=>({k:p.kind,st:p.st,path:p.path?p.path.length:0,end:p.end||null,face:p.face}));}catch(e){return [];}},
+  spawnRunner:()=>{try{const r=spawnRunner();return r?{kind:r.kind,s:+r.s.toFixed(1),door:r.doorS}:null;}catch(e){return String(e);}},
+  speechActive:()=>_PAXSRon,
+  tick:(dt,n)=>{try{for(let i=0;i<(n||1);i++){try{updPeople(dt||0.05);}catch(e){}try{updWander(dt||0.05);}catch(e){}}}catch(e){}},
+  tickAnim:(dt,n)=>{try{for(let i=0;i<(n||1);i++){try{updPaxRigAnim(dt||0.05);}catch(e){}}}catch(e){}},
+  tickRigs:(dt,n)=>{try{for(let i=0;i<(n||1);i++){try{PAXRIG_SCAN=1;updPaxRigs(dt||0.2);}catch(e){}}}catch(e){}},
+  aiOn:()=>paxAiEnabled(),
+  rigCount:()=>PAXRIG_POOL.filter(r=>r.active).length,
+  resetFids:()=>{try{for(const q of INTP)if(q.used)q._fidCd=0;return true;}catch(e){return false;}},
+  doorsOf:(st,k)=>{try{const T=TK[k];return doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k));}catch(e){return [];}},
+  boundsOK:(sti)=>{try{const bad=[];let n=0;for(const p of active){if(!p||!p.g||!p.g.visible||p.kind!=='wait'||p.st!==sti)continue;n++;const k=(p.flow&&TK[p.flow])?p.flow:'A';const pr=platRange(STATIONS[p.st],k);if(!pr)continue;const lo=Math.min(pr[0],pr[1])-0.6,hi=Math.max(pr[0],pr[1])+0.6;if(p.o<lo||p.o>hi)bad.push({o:+p.o.toFixed(1),lo:+lo.toFixed(1),hi:+hi.toFixed(1),k:p.flow});}return {n,badN:bad.length,bad:bad.slice(0,4)};}catch(e){return String(e);}},
+  doorStats:(st,k)=>{try{const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k));const list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:[];const q={};for(const o of list){if(o.kind==='wait'||o.kind==='board')q[o.j]=(q[o.j]||0)+1;}const a={};for(const o of active){if(o.st===st.i&&(o.kind==='wait'||o.kind==='board'||o.kind==='runner'||o.kind==='jam')){const dS=o.doorS!=null?o.doorS:o.s;let bj=-1,bd=1e9;doors.forEach((d,i)=>{const dd=Math.abs(sdiff(dS,d));if(dd<bd){bd=dd;bj=i;}});if(bd<2.4)a[bj]=(a[bj]||0)+1;}}return {nDoors:doors.length,listQ:q,activeNear:a,hold:list.filter(o=>(o.holdOff||0)>Date.now()).length};}catch(e){return String(e);}}
+};}catch(e){}
+
+
 function paxContextOf(p){
   const st=p.st>=0?STATIONS[p.st]:null;
   let next=null,line='';
@@ -12880,7 +13151,8 @@ function paxContextOf(p){
   const coat=p.coatMode==='wear'?'コートを着ている':p.coatMode==='hold'?'コートを手に持っている':'上着を着ていない';
   const inCar=!!paxCarOf(p);
   let veh='電車';try{const map={modern:'通勤形電車',old:'旧型電車',airport:'空港アクセス車両',diesel:'ディーゼルカー',freight:'貨物列車',steam:'蒸気機関車（SL）',russell:'ラッセル車'};veh=map[(typeof VEH!=='undefined'?VEH:'')]||'電車';}catch(e){}
-  return {line:line||'汐見環状線',st:st?st.name:'',next:next?next.name:'',wx,coat,inCar,veh,seat:!!p.sit,strap:p.g&&p.g.userData&&p.g.userData.mode==='strap'};
+  const outfit=paxOutfitOf(p),action=paxActionOf(p);
+  return {line:line||'汐見環状線',st:st?st.name:'',next:next?next.name:'',wx,coat,inCar,veh,seat:!!p.sit,strap:p.g&&p.g.userData&&p.g.userData.mode==='strap',outfit,action};
 }
 function paxPromptFor(p,userText){
   const v=paxVoiceOf(p),c=paxContextOf(p);
@@ -12888,7 +13160,10 @@ function paxPromptFor(p,userText){
   const mem=paxMemLines(p);
   return 'あなたは「汐見環状線 3D」という電車ゲームの乗客です。以下の人物として、運転士（プレイヤー）と日本語で話してください。\n'+
    '年齢:'+age+'歳 / 性別:'+gen+' / 性格:'+persona+'\n'+
-   'いま:'+(c.inCar?'車内':'駅のホーム')+' / 路線:'+c.line+' / 駅:'+(c.st||'走行中')+' / 次:'+(c.next||'終点')+' / 車両:'+c.veh+' / 天気:'+c.wx+' / 服装:'+c.coat+'\n'+
+   'いま:'+((c.action&&c.action.short)||(c.inCar?'車内':'駅のホーム'))+'（'+(c.inCar?'車内':'駅のホーム')+'） / 路線:'+c.line+' / 駅:'+(c.st||'走行中')+' / 次:'+(c.next||'終点')+' / 車両:'+c.veh+' / 天気:'+c.wx+'\n'+
+   'あなたの服装（自分で見える範囲）: '+((c.outfit&&c.outfit.full)||c.coat)+'\n'+
+   '現在の行動: '+((c.action&&c.action.ja)||'')+'\n'+
+   '服装や「今何着てる？」「今何してる？」と聞かれたら、上の「あなたの服装」「現在の行動」のとおりに自然に答える。\n'+
    (mem.length?('あなたの記憶（これまでの運転士とのやりとり）:\n'+mem.map(x=>'- '+x).join('\n')+'\n'):'')+
    'ルール: 年齢に合った話し方（子どもは子どもらしく、年配は落ち着いた口調）。1〜2文・40文字以内。\n'+
    '決まり: 車内では乗り降り以外は席（またはその場）から動けない。車内で移動や姿勢変更（近くに来て・座って・立って・つり革・隣の車両へ など）を頼まれたら、動けないことを一言添えて自然に断る（「降りて」は乗り降りなので可）。\n'+
@@ -12987,6 +13262,18 @@ function paxLocalReply(p,userText,cmdNote){
     };
     const arr=okmap[act]||[kid?'うん、わかった！':'わかりました。'];
     return out(paxPickLine(p,arr),'none');
+  }
+  /* v2.9.40：服装・現在の行動の自己認識（見た目と実際の状態から答える） */
+  if(/何着|なに着|なんき|服装|何を着|服(は|を)|コート|上着|ジャケット|スカート|ズボン|パンツ|マフラー|メガネ|眼鏡|かばん|カバン|リュック|ネクタイ/.test(t)){
+    const o=c.outfit||paxOutfitOf(p),oa=paxOutfitItem(p,t);
+    if(oa)return out(kid?oa.kid:oa.adult);
+    return out(kid?('いまは '+o.short+' だよ！'):(old?('いまは'+o.short+'ですよ。'):('いまは'+o.short+'です。')));
+  }
+  if(/何して|なにして|なにをして|今.*何(を)?(して|やって)|いま何|今何|どうしてる|どうしてます|何やって|状態|どこにいる|どこらへん/.test(t)){
+    const a=c.action||paxActionOf(p);let ja=a.ja||'電車を待っています。';
+    if(kid)ja=ja.replace(/です。/g,'だよ！').replace(/しています。/g,'してるよ！').replace(/います。/g,'いるよ！').replace(/ています。/g,'てるよ！');
+    else if(old)ja=ja.replace(/です。/g,'ですな。').replace(/しています。/g,'しております。').replace(/ています。/g,'ております。');
+    return out(ja);
   }
   /* 3) 通常の会話（年齢・口調・状況・記憶を反映） */
   if(/こんにちは|こんちわ|おはよう|おはよ|こんばんは|やあ|どうも(?!う)/.test(t)){
@@ -14368,9 +14655,9 @@ function queueSlot(qi){
 }
 function spawnOneWait(st,k,doors,list,q,already,pReuse){ /* already=true: 最初から列にいる / false: 階段から歩く */
   const T=TK[k],sd=T.side(st),base=T.off(st.s),pr=platRange(st,k),oMin=Math.min(pr[0],pr[1])+0.4,oMax=Math.max(pr[0],pr[1])-0.4;
-  let j=(!already&&trainArrivedAt(st,k))?pickDoorNearStairs(doors,st):pickDoorIdx(doors,st);const p=pReuse||getPerson();
+  let j=(!already&&trainArrivedAt(st,k))?pickDoorNearStairs(doors,st):paxChooseDoor(st,k,doors,list,pReuse||null);const p=pReuse||getPerson();
   {const gcw=greenCarsFor(k),ncw=carsFor(k),psx=pSexOf(p.g),ltdw=KIND[k]==='ltd',gk=carGenderOfDoor(j,gcw,ncw,ltdw);
-    if(gk&&gk!==psx){const okj=[];doors.forEach((d2,i2)=>{if(doorGenderOK(i2,gcw,ncw,psx,ltdw))okj.push(i2);});if(okj.length)j=okj[(Math.random()*okj.length)|0];}}
+    if(gk&&gk!==psx){const okj=[];doors.forEach((d2,i2)=>{if(doorGenderOK(i2,gcw,ncw,psx,ltdw))okj.push(i2);});if(okj.length){okj.sort((a,b)=>paxDoorScore(st,k,doors,a,list,p)-paxDoorScore(st,k,doors,b,list,p));j=okj[0];}}} /* v2.9.40：性別専用車は空いているドアを選ぶ */
   q[j]=(q[j]||0)+1;const qi=list.filter(p=>p.j===j).length;
   p.st=st.i;p.kind='wait';p.flow=k;p.j=j;p.q=qi;p.face=-sd;p.trackO=base;
   const {col,row}=queueSlot(qi);
@@ -14474,10 +14761,16 @@ function startFlowsBody(st,k,frontS,train,allow){
   const pk=platKey(st,k);
   const list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:(st.wait[pk]||[]);
   if(!noBoard){
+  const _stay=[];
   for(const p of list){if(p.kind!=='wait')continue;
+    /* v2.9.40：駆け込み乗車おやめください等の放送を聞いて乗車を控えている人は、この電車を見送る（次の電車で乗る） */
+    if(!p.forceIn&&(p.holdOff||0)>Date.now()){if(!p._holdBubbled||Date.now()-p._holdBubbled>8000){p._holdBubbled=Date.now();try{paxBubble(p,pick(['次の電車にします','一本見送ります','乗車を控えます']),2.8);}catch(e){}}_stay.push(p);continue;}
     if(doors[p.j]===undefined)p.j=irand(0,doors.length-1);if(allowJ&&allowJ.indexOf(p.j)<0){ /* 半自動：開いているドアへ振り替え（専用車の性別が合うドアを優先） */
       const _psx=pSexOf(p.g),_ltd=KIND[k]==='ltd',_okj=allowJ.filter(_j2=>doorGenderOK(_j2,gc,NC,_psx,_ltd)),_pool=_okj.length?_okj:allowJ;
-      let _bj=_pool[0],_bd=1e9;for(const _j2 of _pool){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j];
+      let _bj=_pool[0],_bd=1e9;for(const _j2 of _pool){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}
+    /* v2.9.40：分散乗車。周りの混み具合（同じドアに並ぶ人数・ドア前の乗客）を見て、自分で空いているドアへ移る */
+    {const _pj0=p.j;const _nj=paxChooseDoor(st,k,doors,list,p,allowJ);if(_nj!==p.j){p._chasingDoor=Math.abs(_nj-_pj0)>0;p.j=_nj;}}
+    const ds=doors[p.j];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     /* 待たずにすぐ乗り込む */
     const bq=(ac[p.j]||0);p.delay=rand(0,0.1)+Math.min(0.9,bq*0.16);
@@ -14485,11 +14778,13 @@ function startFlowsBody(st,k,frontS,train,allow){
     p.path=[[ds+(p.s>ds?0.25:-0.25)+((bq%3)-1)*0.42, base+sd*(1.9+0.34*(bq%2))],[ds+((bq%2)?0.22:-0.22)+rand(-0.08,0.08), base+sd*(1.12+0.16*(bq%2))]];
     p.speed=rand(1.55,2.1);p.end='board';nb++;
     p.train=train||null;{const cd=flowCarOf(fNum,p.j,gc,NC);p.car=cd[0];p.dz=cd[1];}p.ls=ls;ac[p.j]=(ac[p.j]||0)+1;}
-  list.length=0;}
-  if(k===fkey()){G.doorS=allowJ?allowJ.map(_jj=>doors[_jj]):doors;G.runnerPlanned=Math.random()<0.55;G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
+  list.length=0;if(_stay.length)list.push(..._stay);}
+  if(k===fkey()){G.doorS=allowJ?allowJ.map(_jj=>doors[_jj]):doors;G.runnerPlanned=Math.random()<((Date.now()<(PAXANN.kakekomi||0))?0.08:0.55);G.runnerSpawned=false;G.runnerT=rand(2,5);G.load=clamp((G.load||trainLoadFor(G.key))-aN+nb,0,maxLoadFor(G.key));}
   return {a:aN,b:nb};
 }
-function spawnRunner(){return withCrowdSeed('runner|'+LINE_ID+'|'+fkey()+'|'+(G.flowV|0)+'|'+(G.sq||0),()=>{const fk=fkey(),st=stOf(G.flowV),T=TK[fk],_isShR=!BRANCH&&st.i===0,sd=_isShR?-T.side(st):T.side(st),base=_isShR?ownTrackOff(fk,st.s):T.off(st.s);const [ex,eo]=exitPt(st,fk);const p=getPerson();let ds=pick(G.doorS);
+function spawnRunner(){return withCrowdSeed('runner|'+LINE_ID+'|'+fkey()+'|'+(G.flowV|0)+'|'+(G.sq||0),()=>{if(Date.now()<(PAXANN.kakekomi||0)&&Math.random()<0.85)return; /* v2.9.40：駆け込みおやめくださいの放送後は駆け込む人がほとんどいない */
+  const fk=fkey(),st=stOf(G.flowV),T=TK[fk],_isShR=!BRANCH&&st.i===0,sd=_isShR?-T.side(st):T.side(st),base=_isShR?ownTrackOff(fk,st.s):T.off(st.s);const [ex,eo]=exitPt(st,fk);const p=getPerson();let ds=pick(G.doorS);
+  try{if(G.doorS&&G.doorS.length>1){let bd=ds,bn=1e9;for(const d3 of G.doorS){let cn=0;for(const o of active){if(!o||o.st!==st.i||!o.g||!o.g.visible)continue;if(o.kind!=='wait'&&o.kind!=='board'&&o.kind!=='runner'&&o.kind!=='jam')continue;const dS=o.doorS!=null?o.doorS:o.s;if(Math.abs(sdiff(dS,d3))<2.4)cn+=o.kind==='jam'?1.6:1;}cn+=Math.random()*0.8;if(cn<bn){bn=cn;bd=d3;}}ds=bd;}}catch(e){}
   {const gcw3=ownGreenFor(),ncw3=b6OwnCars(),psx3=pSexOf(p.g),ltdw3=KIND[fk]==='ltd',ok3=G.doorS.filter(d3=>doorGenderOK(G.doorS.indexOf(d3),gcw3,ncw3,psx3,ltdw3));if(ok3.length&&!doorGenderOK(G.doorS.indexOf(ds),gcw3,ncw3,psx3,ltdw3))ds=pick(ok3);}
   p.st=st.i;p.kind='runner';p.flow=fk;p.trackO=base;p.doorS=ds;p.s=ex;p.o=eo;p.speed=3.3;
   p.path=[[ds+(ex>ds?0.6:-0.6),base+sd*2.2],[ds+rand(-0.35,0.35),base+sd*1.6],[ds+rand(-0.4,0.4),base+sd*0.4]];p.end='board';});}
@@ -14670,7 +14965,7 @@ function wanderSpotOf(st,k,fromO){
   let s=spots[(Math.random()*spots.length)|0]+rand(-2.2,2.2);
   if(Math.abs(sdiff(s,st.s-75))<7)s+=9;                       /* 階段の真ん前は避ける */
   s=st.s+clamp(sdiff(st.s,s),-PBof(st)+3,PF-3);
-  const far=(Math.abs(lo-fromO)>Math.abs(hi-fromO))?lo:hi;    /* 線路から遠い側（ベンチ・自販機側） */
+  const far=(fromO==null||fromO===-99)?(Math.abs(lo)>Math.abs(hi)?lo:hi):((Math.abs(lo-fromO)>Math.abs(hi-fromO))?lo:hi);    /* 線路から遠い側（ベンチ・自販機側） */
   const o=clamp(far+(far===hi?-1:1)*rand(0.7,1.4),lo+0.6,hi-0.6);
   return [s,o];
 }
@@ -14680,18 +14975,19 @@ function updWander(dt){
   let n=0;
   for(const p of active){
     if(n>=26)break;
-    if(p.kind!=='wait'||p.st<0||p.trackO===-99||!p.g.visible)continue;
+    if((p.kind!=='wait'&&p.kind!=='idle')||p.st<0||!p.g.visible)continue;
+    if(p.kind==='wait'&&p.trackO===-99)continue;
     const st=STATIONS[p.st];if(!st)continue;
     if(Math.abs(sdiff(here,st.s))>330)continue;
     if(p.delay>0||(p.path&&p.path.length))continue;
-    const fk=p.flow||'A';
-    if(!svcRunning(fk)&&!playerSvcPresence(st,fk))continue;   /* 深夜の運休ホームでは歩かない */
-    if(trainOpenAt(st,physKey(fk,st.s)))continue;             /* ドア開中は列に戻る */
+    const fk=p.flow||'A';const fkW=(typeof TK!=='undefined'&&TK[fk])?fk:(Object.keys(TK)[0]||'A');
+    if(p.kind==='wait'&&!svcRunning(fk)&&!playerSvcPresence(st,fk))continue;   /* 深夜の運休ホームでは歩かない */
+    if(p.kind==='wait'&&trainOpenAt(st,physKey(fk,st.s)))continue;             /* ドア開中は列に戻る */
     p._wT=(p._wT==null?rand(2,16):p._wT)-0.6;
     if(p._wT>0)continue;
     p._wT=rand(9,30);
     if(Math.random()<0.3){p.face=Math.random()<0.5?-1:1;p._wT=rand(1.2,4);n++;continue;} /* 立ち止まって周りを見る */
-    const sp=wanderSpotOf(st,fk,p.trackO);if(!sp)continue;
+    const sp=wanderSpotOf(st,fkW,p.kind==='idle'?-99:p.trackO);if(!sp)continue;
     p.speed=rand(0.75,1.15);p.path=[[sp[0],sp[1]]];p.end='wander';n++;
   }
 }
@@ -14725,6 +15021,7 @@ function updPeople(dt){sweepStranded();
         if(!p.path.length&&p.end==='bench'){p.end=null;p.benchSit=p.benchWait||p.benchSit;p.benchWait=null;p.kind='sit';p.face=0;p.path=[];p.speed=0;continue;}
         if(!p.path.length&&(p.end==='board'||p.end==='free')){
           if(p.end==='board'){
+            if((p.holdOff||0)>Date.now()&&!p.forceIn){requeue(p);continue;} /* v2.9.40：放送を聞いて乗車を控えた人はドア前で引き返す */
             if(!boardOpen(p)){requeue(p);continue;} /* 列車がいない・ドアが閉まっていたら消さずに待機列へ戻す */
             const squeeze=p.train==='OWN'&&(G.noBoard||(G.atStation!==null&&G.promoted[G.atStation]));
             const full=!p.forceIn&&!squeeze&&p.train==='OWN'&&isTrainFull(G.load,G.key); /* 他の電車は押し込んで乗る */
@@ -16155,6 +16452,7 @@ function coOutAutoOn(){return !!(CO_OUTAUTO&&typeof G!=='undefined'&&G&&G.crew==
 /* ホーム向けに鳴らす：乗務員室では窓越しに小さく・こもって、ホームに出ていれば近距離でそのまま聞こえる */
 function coOutPlay(kind,by){
   const src=GUIDE_URI[kind];if(!src)return;
+  try{const _pt={'out_kakekomi':'駆け込み乗車はおやめください','out_door_open':'ドアが閉まります','out_depart':'まもなく発車します','out_arrive':'まもなく電車が到着します'}[kind]||'';if(_pt)paxAnnounce(_pt);}catch(e){}
   try{window.__CO_OUT_LOG=window.__CO_OUT_LOG||[];window.__CO_OUT_LOG.push({k:kind,by:by||'auto',t:Date.now()});if(window.__CO_OUT_LOG.length>20)window.__CO_OUT_LOG.shift();}catch(e){}
   if(typeof G!=='undefined'&&G&&G.sound===false)return;
   if(typeof PAX!=='undefined'&&PAX)return;
@@ -18241,7 +18539,7 @@ function broadcast(n,sys){if(G.phase!=='play')return;if(annDeadhead()){toast('�
   else if(n===1){soundKey='tab_delay';tag='遅れのお詫び';}
   else if(n===2){soundKey='tab_wait';tag='しばらく停車';}
   else{soundKey='tab_depart';tag='まもなく発車';}
-  toast('放送：'+tag,'info');setTimeout(()=>playGuide(soundKey),900);} /* チャイムの後に声 */
+  toast('放送：'+tag,'info');try{if(n===0&&tag==='案内放送')paxAnnounce('まもなく到着します');else if(n===0&&soundKey==='tab_manners')paxAnnounce('車内ではお静かに願います');}catch(e){}setTimeout(()=>playGuide(soundKey),900);} /* チャイムの後に声 */
 function turnaround(){
   const oldDir=G.dir,oldKey=G.key,oldS=G.s,st0=STATIONS[G.list[G.list.length-1]];
   /* v2.6.4：天宮高架線の2面4線駅での折り返しも、終点駅とまったく同じこの処理で行う。
@@ -19283,6 +19581,7 @@ function brRideWelcome(a){
 function playStationAnnounce(st, mode){
   if(!st||(typeof G!=='undefined'&&G.sound===false)||annDeadhead()) return;
   const info=buildAnnouncementData(st,mode);
+  try{paxAnnounce(mode==='firstStop'?'まもなく発車します。':((mode==='soon'?'まもなく':'次は')+(st.name||'')+'です。'));}catch(e){}
   preloadAnnUrls(info.parts);
   playAnnQueue(info.parts);
 }
@@ -19386,6 +19685,7 @@ function triggerRideAnnounce(a, mode){
   const isSoon=(mode==='soon');
   if(isSoon)stopAdBroadcast();
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
+  try{paxAnnounce(isSoon?'まもなく'+(nst.name||'')+'です。':'次は'+(nst.name||'')+'です。');}catch(e){}
   const _b6j=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?null:'assets/audio/ann/station_jingle.mp3';
   const parts=_b6j?[_b6j,...info.parts]:info.parts.slice();
   preloadAnnUrls(parts);
@@ -19418,6 +19718,7 @@ function triggerNextStationAnnounce(mode){
   if(mode==='soon')stopAdBroadcast();
   const isSoon=mode==='soon';
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
+  try{paxAnnounce(isSoon?'まもなく'+(nst.name||'')+'です。':'次は'+(nst.name||'')+'です。');}catch(e){}
   const _b6j=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6')?null:'assets/audio/ann/station_jingle.mp3';
   const parts=_b6j?[_b6j,...info.parts]:info.parts.slice();
   preloadAnnUrls(parts);
@@ -23354,6 +23655,12 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('cMic',()=>{setCondMenu(false);const p=document.getElementById('crewMicPanel');if(p){p.classList.toggle('hide');syncCrewPanelState();}});
   on('btnCrewMicFab',()=>{const p=document.getElementById('crewMicPanel');if(p){p.classList.toggle('hide');syncCrewPanelState();}});
   on('crewMicClose',()=>{const p=document.getElementById('crewMicPanel');if(p)p.classList.add('hide');syncCrewPanelState();});
+  try{document.querySelectorAll('#crewMicPanel [data-paxann]').forEach(b=>b.addEventListener('click',()=>{const t=b.getAttribute('data-paxann')||'';if(t){if(typeof paxAnnounceSend==='function')paxAnnounceSend(t);}}));
+    const _paBtn=document.getElementById('paxAnnSend');const _paIn=document.getElementById('paxAnnText');
+    const _paDo=()=>{if(!_paIn)return;const t=String(_paIn.value||'').trim();if(!t)return;if(typeof paxAnnounceSend==='function')paxAnnounceSend(t);_paIn.value='';};
+    if(_paBtn)_paBtn.addEventListener('click',_paDo);
+    if(_paIn)_paIn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();_paDo();}});
+  }catch(e){}
   on('micInBtn',()=>startCrewMic('in'));
   on('micOutBtn',()=>startCrewMic('out'));
   on('micOffBtn',()=>stopCrewMic());
