@@ -8308,6 +8308,34 @@ const TEX_MIRROR=cSign('　','#cfe0ea','#cfe0ea');
 const TEX_TOILET=cSign('トイレ Toilets','#1d3f7a','#fff'),TEX_KIDS=cSign('こどもトイレ','#2e7d4f','#fff'),
   TEX_GATE=cSign('改札口 Gates','#14935f','#fff'),TEX_SHOP=cSign('売店 SHOP','#b3202a','#fff'),TEX_EXIT=cSign('出口 Exit','#f0c419','#222');
 const CONC_Y=7.2;
+/* ===== v2.9.43：駅構造4タイプ =====
+   ① groundSmall：地上駅（相対式ホームの小さい駅）＝1番ホーム端に改札口・トイレを併設（跨線橋で反対ホームと接続）
+   ② bridge     ：大きい駅・島式ホームの駅（橋上駅舎）＝跨線橋の端に改札口・トイレ
+   ③ elev       ：高架駅＝ホームの階段を降りた1階に改札口・トイレ
+   ④ under      ：地下駅＝ホームの階段を登った上階（B1F）に改札口・トイレ */
+function stationStructOf(st){
+  if(!st)return 'bridge';
+  const ys=Yat(st.s);
+  if(ys>5)return 'elev';
+  if(ys<-5)return 'under';
+  if(st.cls==='I'||st.cls==='J'||st.cls==='M'||st.cls==='X'||st.cls==='Q')return 'bridge';
+  return 'groundSmall';
+}
+function wcSignTex(kind){
+  const COL={m:['#1d4f91','#2e6fc0','男子トイレ','Men'],f:['#b23a5e','#d4547b','女子トイレ','Women'],k:['#a8760a','#e0a81a','こどもトイレ','Kids']}[kind]||['#1d4f91','#2e6fc0','トイレ','Toilets'];
+  return canvasTex(384,128,(x,w,h)=>{
+    x.fillStyle=COL[0];x.fillRect(0,0,w,h);
+    x.fillStyle='rgba(255,255,255,0.18)';x.fillRect(0,h-10,w,10);
+    x.fillStyle='#ffffff';const cx=62,cy=h/2;
+    if(kind==='m'){x.beginPath();x.arc(cx,cy-34,13,0,Math.PI*2);x.fill();x.fillRect(cx-15,cy-18,30,30);x.fillRect(cx-17,cy+8,14,28);x.fillRect(cx+3,cy+8,14,28);}
+    else if(kind==='f'){x.beginPath();x.arc(cx,cy-34,13,0,Math.PI*2);x.fill();x.beginPath();x.moveTo(cx,cy-20);x.lineTo(cx+24,cy+24);x.lineTo(cx-24,cy+24);x.closePath();x.fill();x.fillRect(cx-9,cy+24,8,12);x.fillRect(cx+1,cy+24,8,12);}
+    else{x.beginPath();x.arc(cx-6,cy-24,11,0,Math.PI*2);x.fill();x.fillRect(cx-19,cy-10,26,24);x.fillRect(cx-20,cy+14,11,16);x.fillRect(cx-3,cy+14,11,16);
+      x.fillStyle=COL[1];x.fillRect(cx+22,cy-30,34,8);x.fillRect(cx+22,cy-30,8,30);x.fillStyle='#ffffff';x.fillRect(cx+22,cy+2,16,6);}
+    x.textAlign='left';x.textBaseline='middle';
+    x.fillStyle='#ffffff';x.font='700 33px '+FONT;x.fillText(COL[2],110,h/2-16);
+    x.fillStyle='rgba(255,255,255,0.88)';x.font='500 21px '+FONT;x.fillText(COL[3],118,h/2+30);
+  });
+}
 /* ===== v2.5.1：改札まわりの案内板（のりば・方面・駅構内案内）=====
    改札の手前に立つ案内板。駅名・のりば（番線／方面／種別）・出口やトイレなどの構内案内を
    1枚のキャンバスに描き、既存の駅名サインと同じ書式で3D看板にする。 */
@@ -8403,6 +8431,18 @@ function exitPathGeom(st){
       cum.push(cum[cum.length-1]+d/n);
     }
     ps=s2;po=o2;py=y2;
+  }
+  if(rise<0.45){
+    /* v2.9.43：高架駅の1階など、改札が地上（B≈0）に直接ある駅は階段を作らず駅前広場へ直結する */
+    const oTop0=doorS?wallO-2.0:wallO-2.0,oFar0=oTop0-run-2.8;
+    const raw0=[[doorS,wallO+0.95,0],[doorS,wallO-0.15,0],[doorS,oTop0,0],[doorS+1.85,oTop0,0],[doorS+2.8,oTop0,0]];
+    const ss0=[],oo0=[],yy0=[],cum0=[0];let ps0=raw0[0][0],po0=raw0[0][1],py0=raw0[0][2];ss0.push(ps0);oo0.push(po0);yy0.push(py0);
+    for(let i=1;i<raw0.length;i++){const s2=raw0[i][0],o2=raw0[i][1],y2=raw0[i][2];const d=Math.hypot(s2-ps0,o2-po0),nn=Math.max(1,Math.ceil(d/0.25));
+      for(let kk=1;kk<=nn;kk++){const tt=kk/nn;ss0.push(ps0+(s2-ps0)*tt);oo0.push(po0+(o2-po0)*tt);yy0.push(py0+(y2-py0)*tt);cum0.push(cum0[cum0.length-1]+d/nn);}
+      ps0=s2;po0=o2;py0=y2;}
+    const G0={ss:ss0,oo:oo0,yy:yy0,cum:cum0,total:cum0[cum0.length-1],B,C,doorS,wallO,oTop:oTop0,oFar:oFar0,colA:doorS,colB:doorS,nF:0,fr:0,run:0,rise:0,flights:[],landings:[],
+      top:{s:doorS,o:wallO+0.95},doorBottom:{s:doorS+1.85,o:oTop0},plaza:{s0:doorS+2.05,s1:doorS+9.2,o0:wallO-0.9,o1:wallO-10.2}};
+    st.__exG=G0;return G0;
   }
   const G={ss,oo,yy,cum,total:cum[cum.length-1],B,C,doorS,wallO,oTop,oFar,colA,colB,nF,fr,run,rise,flights,landings,
     top:{s:doorS,o:wallO+0.95},
@@ -8765,24 +8805,28 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
   sign(TEX_GATE,C.sc-3,C.o0-8.4,B+2.9,3.4,0.85);
   guideBoard(c,st,C,B); /* v2.5.1：改札の手前の案内板（のりば・方面・構内案内） */
   try{addGateBoard(c,st,C,B);}catch(e){} /* 改札口の電光掲示板（発車案内） */
-  { // トイレ（入口・洗面・個室）
-    const s0=C.sc+8,s1=C.sc+18,oF=C.o0-6,oB=C.o0-16,sm=(s0+s1)/2;
-    put(0.25,2.7,C.len*0+ (s1-s0),mWall,sm,oB,B+1.35);                                         // 奥の壁
-    for(const ss of [s0,s1])put(10,2.7,0.25,mWall,ss,(oF+oB)/2,B+1.35);                        // 両側の壁
-    put(10,2.7,0.25,mWall,s0+2.2,oF,B+1.35);put(10,2.7,0.25,mWall,s1-2.2,oF,B+1.35);           // 前の壁（真ん中が入口）
-    sign(TEX_TOILET,sm,oF+0.16,B+2.25,3.0,0.75);
-    for(let q=0;q<4;q++){const ss=s0+1.2+q*2.2;                                                // 個室
-      put(0.12,2.0,2.0,mTile,ss,oB+2.2,B+1.0);put(2.0,2.0,0.12,mTile,ss+1.0,oB+1.25,B+1.0);
-      put(0.9,0.5,0.6,mTile,ss+0.55,oB+1.0,B+0.25);}
-    for(let q=0;q<3;q++)put(0.7,0.2,0.5,mTile,s1-1.4-q*1.3,oF-1.2,B+0.85);                     // 洗面台
-    sign(TEX_MIRROR,s1-2.0,oF-1.5,B+1.5,2.6,0.9,Math.PI);}
-  if(st.cls==='M'||st.cls==='X'){                                                              // こどもトイレ（壁の低い個室）
-    const s0=C.sc+19.5;
-    for(let q=0;q<2;q++){const ss=s0+q*1.6;put(0.1,1.15,1.5,cmat(c,lam(0xf3d9a0)),ss,C.o0-11,B+0.58);}
-    put(3.2,1.15,0.1,cmat(c,lam(0xf3d9a0)),s0+0.8,C.o0-11.8,B+0.58);
-    for(let q=0;q<2;q++)put(0.6,0.35,0.42,mTile,s0+0.8+q*1.6,C.o0-11.4,B+0.18);
-    put(0.5,0.15,0.36,mTile,s0+0.8,C.o0-9.9,B+0.55);
-    sign(TEX_KIDS,s0+0.8,C.o0-10.1,B+1.55,2.2,0.55);}
+  { /* v2.9.43：改札の横に3部屋（男子トイレ・女子トイレ・こどもトイレ）を色分け＋ピクト看板つきで設置 */
+    const oF=C.o0-6,oB=C.o0-14,depth=Math.abs(oF-oB),ts0=C.sc+7.2;
+    const RM={m:{a:ts0,b:ts0+3.8,col:'#1d4f91',lam:0xb9d4f2,tex:wcSignTex('m'),name:'男子トイレ'},
+              f:{a:ts0+4.0,b:ts0+7.6,col:'#b23a5e',lam:0xf3c3d4,tex:wcSignTex('f'),name:'女子トイレ'},
+              k:{a:ts0+7.8,b:ts0+11.2,col:'#a8760a',lam:0xf3e0a6,tex:wcSignTex('k'),name:'こどもトイレ'}};
+    st.wc={};
+    put(0.25,2.8,(ts0+11.2)-ts0+0.5,mWall,(ts0+ts0+11.2)/2,oB,B+1.4);                           // 奥の壁（共通）
+    for(const kk of ['m','f','k']){
+      const R=RM[kk],cS=(R.a+R.b)/2,wS=R.b-R.a,mCol=cmat(c,lam(R.lam));
+      put(depth,2.8,0.14,mCol,R.a,(oF+oB)/2,B+1.4);put(depth,2.8,0.14,mCol,R.b,(oF+oB)/2,B+1.4); // 仕切り壁（奥行き方向）
+      {const halfW=(wS-1.3)/2;put(0.14,2.8,halfW,mCol,R.a+halfW/2,oF,B+1.4);put(0.14,2.8,halfW,mCol,R.b-halfW/2,oF,B+1.4);put(0.14,0.75,1.3,mCol,cS,oF,B+2.42);} // 前の壁（入口1.3m＋上のまぐさ）
+      put(0.16,2.05,0.16,mCol,cS-0.72,oF,B+1.02);put(0.16,2.05,0.16,mCol,cS+0.72,oF,B+1.02);    // 入口の柱
+      put(depth-0.6,0.12,wS-0.5,cmat(c,lam(0xe9e4d8)),cS,(oF+oB)/2,B+0.06);                      // 室内の床
+      sign(R.tex,cS,oF+0.16,B+2.3,2.55,0.85,faceSide(cS,1));                                                   // 入口の看板（内側向き）
+      sign(R.tex,cS,oB-0.16,B+2.3,2.2,0.74,faceSide(cS,-1));                                             // 外側（改札外）からも見える看板
+      put(0.45,0.2,0.8,mTile,cS-(wS/2-0.78),oF-0.85,B+0.82);put(0.45,0.2,0.8,mTile,cS+(wS/2-0.78),oF-0.85,B+0.82); // 洗面台
+      for(let q=0;q<2;q++){const ss=cS-(wS/2-0.95)+q*(wS-1.9);                                   // 個室
+        put(1.3,1.9,0.1,mTile,ss,oB+1.0,B+0.95);put(0.1,1.9,1.3,mTile,ss-0.62,oB+1.55,B+0.95);put(0.1,1.9,1.3,mTile,ss+0.62,oB+1.55,B+0.95);}
+      st.wc[kk]={s:cS,oFront:oF,oIn:oF-2.8,name:R.name};
+    }
+    sign(TEX_TOILET,C.sc+9.2,oB-0.16,B+3.05,2.8,0.6,faceSide(C.sc+9.2,-1));
+  }
   if(st.big)for(let i2=0;i2<3;i2++){const ss=C.sc-16+i2*8;                                     // 売店
     put(6.0,2.6,0.3,mWall,ss,C.o1+0.5,B+1.3);
     put(5.4,1.0,1.2,cmat(c,lam(0xd8c9a8)),ss,C.o1+1.6,B+0.5);
@@ -8826,10 +8870,19 @@ function buildStation(st,c){
   const i=st.i,s0=st.s-PBof(st),s1=st.s+PF,prevN=STATIONS[(i+NST-1)%NST].name,nextN=STATIONS[(i+1)%NST].name,sb=st.s-75;
   const b6prev=B6Q?(B6PREV[i]>=0?STATIONS[B6PREV[i]].name:''):prevN,b6next=B6Q?(B6NEXT[i]>=0?STATIONS[B6NEXT[i]].name:''):nextN;
   const pv=BRANCH&&!B5Q&&i===0?'':b6prev,nx=BRANCH&&!B5Q&&(i===NST-1||(B6Q&&(i===13))) ?'':b6next;
-  const ys=Yat(st.s),elev=ys>5,under=ys<-5,roof=!under;st.elev=elev;st.under=under;const stairH=elev?3.0:under?5.6:6.3;
+  const ys=Yat(st.s),elev=ys>5,under=ys<-5,roof=!under;st.elev=elev;st.under=under;
+  /* v2.9.43：駅構造4タイプ（①地上小駅／②橋上駅舎・島式／③高架駅／④地下駅） */
+  st.struct=stationStructOf(st);
+  const platY=ys+PH;
+  const _concY=(st.struct==='groundSmall')?platY:(st.struct==='elev'?0:(st.struct==='under'?platY+5.6:platY+6.3));
+  st.concY=_concY;
+  const stairH=_concY-platY;             /* 正＝ホームから上る（橋上・地下B1）／負＝高架ホームから1階へ降りる */
+  const stairCy=PH+stairH/2,stairLen=Math.abs(stairH);
+  st.stairO={};
+  const regStair=(keys,ofn)=>{const o=typeof ofn==='function'?ofn(sb):ofn;for(const kk of keys)st.stairO[kk]=o;if(stairLen>0.25)inst(c,'stair',sb,o,stairCy,2.6,stairLen,9);return o;};
   const island=(eA,eB,keyL,keyR)=>{const mid=islandPlat(c,s0,s1,eA,eB,roof);
     boards(c,st,s0+5,s1,mid(-0.06),-1,TK[keyL].dir>0?pv:nx,TK[keyL].dir>0?nx:pv);boards(c,st,s0+5,s1,mid(0.06),1,TK[keyR].dir>0?pv:nx,TK[keyR].dir>0?nx:pv);
-    inst(c,'stair',sb,mid(0),PH+stairH/2,2.6,stairH,9);
+    regStair([keyL,keyR],mid(0));
     plane(c,clockMat,0.8,0.8,st.s-45,mid(-0.1),3.9,faceSide(st.s-45,-1));
     addLEDs(c,st,mid(-1.0),TK[keyL].dir,[keyL],KIND[keyL]);addLEDs(c,st,mid(1.0),TK[keyR].dir,[keyR],KIND[keyR]);return mid;};
   if(B5Q){ /* v2.9.37：四嶺連絡高速線 方向別複々線。快速停車駅＝方向別島式（C+A／B+D）、緩行のみの駅＝内側A・Bの間に島式 */
@@ -8847,29 +8900,30 @@ function buildStation(st,c){
   else if(BRANCH&&st.cls==='T'){ /* 通過線：外側の副本線に相対式ホーム、真ん中を快速が通過 */
     const eA=platform(c,s0,s1,s=>-sidDev(s)-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+sidDev(s)+1.72,1,5.5,{roof});
     boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
-    inst(c,'stair',sb,eA(3.4),PH+stairH/2,2.6,stairH,9);inst(c,'stair',sb,eB(3.4),PH+stairH/2,2.6,stairH,9);
+    regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,s=>-sidDev(s)-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+sidDev(s)+4.2,-1,['B'],'local');}
   else if(MINI&&st.cls==='L'){ /* 単線の駅：片側に短いホームが1つ（屋根は一部だけ） */
     const eA=platform(c,s0,s1,-1.72,-1,4.6,{roof:false});boards(c,st,s0,s1,eA(4.4),1,pv,nx);
+    regStair(['A','B'],eA(3.4));
     plane(c,clockMat,0.8,0.8,st.s-30,eA(1.8),3.4,faceSide(st.s-30,1));addLEDs(c,st,-3.6,1,['A','B'],'local');}
   else if(st.cls==='L'||(BRANCH&&st.cls!=='J'&&st.cls!=='I')){
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
     boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
-    inst(c,'stair',sb,eA(3.4),PH+stairH/2,2.6,stairH,9);inst(c,'stair',sb,eB(3.4),PH+stairH/2,2.6,stairH,9);
+    regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
   }else if(BRANCH){island(1.72,s=>sepB(s)-1.72,'A','B');}
   else if(st.cls==='M'){ // main station: locals on side platforms, rapid and limited express across the same islands
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
     boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
-    inst(c,'stair',sb,eA(3.4),PH+stairH/2,2.6,stairH,9);inst(c,'stair',sb,eB(3.4),PH+stairH/2,2.6,stairH,9);
+    regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
     island(s=>offC(s)+1.72,s=>offE(s)-1.72,'C','E');island(s=>offF(s)+1.72,s=>offD(s)-1.72,'F','D');}
   else{island(1.72,s=>offC(s)-1.72,'A','C');island(s=>offD(s)+1.72,s=>sepB(s)-1.72,'D','B');
     if(st.cls!=='R'){island(s=>offE(s)+1.72,s=>offF(s)-1.72,'E','F');}}
   for(const ex of st.extra){const mid=islandPlat(c,s0,s1,ex.lo,ex.hi,true);
-    boards(c,st,s0+5,s1,mid(-0.06),-1,'','',ex.line[0]);boards(c,st,s0+5,s1,mid(0.06),1,'','',ex.line[0]);inst(c,'stair',sb,mid(0),PH+3.15,2.6,6.3,9);}
+    boards(c,st,s0+5,s1,mid(-0.06),-1,'','',ex.line[0]);boards(c,st,s0+5,s1,mid(0.06),1,'','',ex.line[0]);if(stairLen>0.25)inst(c,'stair',sb,mid(0),stairCy,2.6,stairLen,9);}
   /* v1.9.8：全ホームに乗車位置案内（号車・グリーン車）を設置 */
   if(!isQLU())for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){boardingMarks(c,st,k,false);if(!BRANCH&&i===0)boardingMarks(c,st,k,true);} /* v20261219b：環状線超軽量は乗車位置マークを省略 */
   if(HOMEDOOR.has(i)&&!isQLU())for(const k of KEYS)if(hasPlat(st,k)&&!physDup(st,k)){buildHomeDoors(c,st,k,false);if(!BRANCH&&i===0)buildHomeDoors(c,st,k,true);} /* v20261219b：環状線超軽量は駅ホームドアを省略（駅の描画負荷を大きく削減） */
@@ -8903,6 +8957,36 @@ function buildStation(st,c){
   if(!BRANCH&&i===0){if(!rpKeys.includes('I'))rpKeys.push('I');if(!rpKeys.includes('J'))rpKeys.push('J');}
   for(const k of rpKeys){const T=TK[k],sd=T.side(st),sm=st.s+T.so-T.dir*Math.max(8,carsFor(k)*CARL-10),om=T.off(st.s)+sd*(1.72+1.15);
     buildRepeater(c,st,k,sm,om,under,MINI&&st.cls==='L');}
+  /* ===== v2.9.43：駅構造4タイプごとの設備（跨線橋・連絡通路） ===== */
+  {const C=concourseGeom(st),BS=THREE.DoubleSide;
+    const boxMesh=(w,h,d,mat,s,o,y,ry)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s,o,y));m.rotation.y=ry!=null?ry:-P(s)[2];addTo(c,m);return m;};
+    const slabMat=cmat(c,new THREE.MeshBasicMaterial({color:0xc9ccc6,side:BS})),railMat=cmat(c,new THREE.MeshBasicMaterial({color:0x6b7480,side:BS}));
+    if(st.struct==='groundSmall'){
+      /* ① 地上小駅：1番ホーム端に改札・トイレ併設＋反対ホームとつながる跨線橋 */
+      const oa=(st.stairO.A!=null?st.stairO.A:null),ob=(st.stairO.B!=null?st.stairO.B:null);
+      if(oa!=null&&ob!=null&&Math.abs(ob-oa)>2.5){
+        const yb=platY+3.25,oM=(oa+ob)/2,span=Math.abs(ob-oa)+3.2;
+        boxMesh(span,0.28,3.4,slabMat,sb,oM,yb);
+        for(const sg of [-1,1])boxMesh(span,0.95,0.09,railMat,sb+sg*1.66,oM,yb+0.6);
+        boxMesh(4.8,0.26,2.8,slabMat,sb+3.4,oa,yb-0.5);boxMesh(4.8,0.26,2.8,slabMat,sb+3.4,ob,yb-0.5);
+        for(const oo of [oa,ob])inst(c,'stair',sb+3.4,oo,PH+1.6,2.6,3.2,4.6);
+        const tx=canvasTex(384,96,(x,w,h)=>{x.fillStyle='#2f6b3a';x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='700 44px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText('跨線橋 Footbridge',w/2,h/2);});
+        for(const sg of [-1,1]){const m=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:tx,side:DS})));m.scale.set(3.6,0.9,1);m.position.copy(offsG(sb+sg*1.76,oM,yb+1.55));m.rotation.y=-P(sb)[2]+(sg<0?Math.PI:0);addTo(c,m);}
+        st.crossBridge={a:oa,b:ob,y:yb};
+      }
+      const oo=(oa!=null?oa:(st.stairO[KEYS.find(k=>st.stairO[k]!=null)]));
+      if(oo!=null){boxMesh(Math.abs(oo-C.o0)+1.4,0.26,5.2,slabMat,sb,(oo+C.o0)/2,platY-0.14);}
+    } else if(st.struct==='bridge'||st.struct==='under'){
+      /* ②橋上駅舎・④地下駅：階段の上とコンコース（改札・トイレ）を連絡通路（跨線橋）でつなぐ */
+      const seen=[];for(const kk in st.stairO){const oo=st.stairO[kk];if(seen.some(v=>Math.abs(v-oo)<1))continue;seen.push(oo);
+        boxMesh(Math.abs(oo-C.o0)+1.5,0.26,7.2,slabMat,sb,(oo+C.o0)/2,st.concY-0.13);
+        for(const sg of [-1,1])boxMesh(Math.abs(oo-C.o0)+1.5,0.95,0.09,railMat,sb+sg*3.6,(oo+C.o0)/2,st.concY+0.5);}
+    } else if(st.struct==='elev'){
+      /* ③ 高架駅：ホームの階段を降りた1階（地上）に改札・トイレ。1階の連絡通路で各階段とコンコースをつなぐ */
+      const seen=[];for(const kk in st.stairO){const oo=st.stairO[kk];if(seen.some(v=>Math.abs(v-oo)<1))continue;seen.push(oo);
+        boxMesh(Math.abs(oo-C.o0)+1.4,0.26,5.2,slabMat,sb,(oo+C.o0)/2,0-0.13);}
+    }
+  }
   const [lo,hi]=(B6Q&&i>=B6M0)?[43.5,46+4.2+6.8*look(B6MW,sb)+4.2]:ourSpan0(sb);
   if(elev){stationBuilding(c,sb,lo+1,hi-1,0,Math.max(4,ys-1.6),false,true);addRoofBox(st.roofs,sb-8,sb+8,lo+1,hi-1,0,Math.max(4,ys-1.6)+0.3);}
   else if(under){ /* 地下駅：ホームの柱・天井照明・壁面の駅名サイン（トンネルの中の駅） */
@@ -8931,9 +9015,14 @@ function buildStation(st,c){
   else if(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'){const t=P(st.s-45)[2],hs=new THREE.Mesh(boxGeo(1,1,1),cmat(c,lam(0xe8e0cf)));hs.scale.set(9,4.2,7);const hx=-12.5-sidDev(st.s-45);hs.position.copy(offsG(st.s-45,hx,2.1));hs.rotation.y=-t;addTo(c,hs);
     const rf=new THREE.Mesh(roofGeo,cmat(c,lam(0x6b3a2a)));rf.scale.set(10,2.4,8);rf.position.copy(offsG(st.s-45,hx,4.2));rf.rotation.y=-t+Math.PI/2;addTo(c,rf);
     addRoofBox(st.roofs,st.s-49,st.s-41,hx-5,hx+5,0,6.7);}
+  else if(st.struct==='groundSmall'){
+    /* ①地上小駅：橋上駅舎は作らず、1番ホーム端の改札・トイレの平屋＋屋根の駅名看板 */
+    const C=concourseGeom(st);
+    const sgn=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:signTex(st,pv,nx,st.kana),side:DS})));
+    sgn.scale.set(3.4,1.05,1);sgn.position.copy(offsG(C.sc,C.o1+0.22,st.concY+4.05));sgn.rotation.y=faceSide(C.sc,-1);addTo(c,sgn);
+  }
   else{stationBuilding(c,sb,lo-2,hi+2,7.4,st.big?16:12,st.big,false);const bd=st.big?12:8;addRoofBox(st.roofs,sb-bd-0.8,sb+bd+0.8,lo-2.8,hi+2.8,7.4,(st.big?16:12)+0.5);}
-  /* 改札口・コンコース（階段の上） */
-  st.concY=Yat(st.s)+PH+stairH;
+  /* 改札口・コンコース（①地上小駅＝1番ホーム端の地上／②橋上＝跨線橋の上／③高架＝1階地上／④地下＝B1F） */
   {const C=concourseGeom(st);addRoofBox(st.roofs,C.sc-C.len/2,C.sc+C.len/2,C.o1,C.o0,st.concY-0.3,st.concY+3.65);}
   CUR_ROOFS_TARGET=null;
   try{buildConcourse(c,st);}catch(e){console.warn(e);}
@@ -8978,6 +9067,8 @@ function buildCrossing(cr){const s=cr.s,c=chunkOf(s),[lo,hi]=ourSpan(s),t=P(s)[2
 /* ================= buildings ================= */
 function nearBig(s){let best=1e9;for(const i of BIG){best=Math.min(best,Math.abs(sdiff(STATIONS[i].s-62,s)));}return best;}
 function clearAt(s,o,r){if(isSea(s,o-r))return false;for(const z of RIVERS)if(Math.abs(sdiff(z.m,s))<62+r)return false;for(const cr of CROSS)if(Math.abs(sdiff(cr.s,s))<r+6)return false;
+  /* v2.9.43：駅の改札・トイレ（コンコース）の敷地内には街の木や建物を置かない */
+  for(const st of STATIONS){try{const C=concourseGeom(st);if(Math.abs(sdiff(C.sc,s))<C.len/2+2&&o<C.o0+2&&o>C.o1-2)return false;}catch(e){}}
   for(const sh of SHIN){const p=offsG(s,o,0);const d=new THREE.Vector3().subVectors(p,sh.F.cen);const along=d.dot(sh.F.dir);if(Math.abs(along)<sh.len/2){const perp=d.clone().addScaledVector(sh.F.dir,-along).length();if(perp<r+14)return false;}}
   for(const ss of [s-r,s,s+r]){for(const v of occAt(ss)){if(o+r+4>v[0]&&o-r-4<v[1])return false;}}return true;}
 const bcols=['#8a8f9a','#a39a8d','#6f7683','#b3a89a','#7d6f66','#94a0a8','#c4c0b6'].map(c=>new THREE.Color(c));
@@ -12598,7 +12689,79 @@ function paxAiSetOn(on){
   try{if(typeof toast==='function')toast(PAXAI_ON?'🤖 AI乗客：ON にしました':'🤖 AI乗客：OFF にしました','info');}catch(e){}
 }
 window.paxAiSetOn=paxAiSetOn;
-/* 30人分の乗客プロフィール（年齢・性別・性格）。音声ファイルは使わない（テキストのみ） */
+/* ===== v2.9.43：AI乗客の性格タイプ（40種）。1人1人に固有の性格・口調を割り当て、無料AIプロンプトとローカル応答の両方に反映する ===== */
+const PAX_TRAITS=[
+ {id:'relaxed',n:'のんびり屋',d:'のんびりしていて、ゆったりした口調。「〜だねぇ」「まあいいか」をよく使う。',bank:['まあ、いいんじゃないかなぁ。','のんびりいこうよぉ。','ふぁ〜、いい天気だねぇ。','あわてなくていいよぉ。']},
+ {id:'hurried',n:'せっかち',d:'せっかちで早口。すぐ急ぎたがる。',bank:['いそがしいいそがしい！','はやくはやく！','時間ないから急ごう。','てきぱきいこう！']},
+ {id:'polite',n:'礼儀正しい',d:'とても礼儀正しく、丁寧な言葉づかい。',bank:['はい、ありがとうございます。','恐れ入ります。','どうぞよろしくお願いします。','失礼いたします。']},
+ {id:'energetic',n:'元気いっぱい',d:'元気いっぱいで明るい。声に張りがある。',bank:['よっしゃー！','元気いっぱいだよ！','いいねいいね！','やる気まんまんだよ！']},
+ {id:'cool',n:'無口・クール',d:'無口でクール。短くそっけない返事。',bank:['……そうだね。','ふーん。','まあね。','別に。']},
+ {id:'tetsu',n:'鉄オタ',d:'鉄道マニア。車両・路線・ダイヤに詳しく、話し出すと熱い。',bank:['この車両、なかなかいいですよ。','ダイヤがね、見どころなんです。','編成がねぇ、たまらないんですよ。','形式が気になりますね。']},
+ {id:'reader',n:'読書好き',d:'読書好きで落ち着いた物知り。',bank:['本を読んでたところです。','落ち着く時間ですよね。','物語みたいな一日ですね。','静かなのがいいんです。']},
+ {id:'talker',n:'おしゃべり',d:'おしゃべり好きで話が止まらない。',bank:['それでね、聞いてよ！','あのさあ、さっきね、','ほんとそれ！わかる！','もっと話したいなあ。']},
+ {id:'worrier',n:'心配性',d:'心配性で慎重。ちょっとしたことでも不安がる。',bank:['大丈夫かなあ……。','ちょっと心配になってきちゃった。','確認しないと不安で。','うーん、気になるなあ。']},
+ {id:'sleepy',n:'寝不足',d:'寝不足で眠そう。ぼーっとしている。',bank:['ふわぁ……眠い……。','昨夜あんまり寝てないんです……。','ぼーっとしちゃう……。','コーヒー飲みたい……。']},
+ {id:'tourist',n:'観光客',d:'旅行中の観光客。もの珍しそうにしていて明るい。',bank:['ここ、初めて来ました！','観光に来たんですよ。','いい街ですね〜！','写真撮りたいなあ。']},
+ {id:'kansai',n:'関西弁',d:'関西弁まじり。「〜やねん」「ほんま」など。',bank:['せやねん。','ほんまやで。','なんでやねん。','おおきに〜。']},
+ {id:'tohoku',n:'東北弁',d:'東北なまり。「〜だべ」「んだ」など。',bank:['んだんだ。','そうだべ。','めんこいねぇ。','ありがてぇ。']},
+ {id:'hakata',n:'博多弁',d:'博多弁。「〜とよ」「ばり」など。',bank:['そうたい。','ばりよかね。','なんしよっと？','おおきに。']},
+ {id:'kindElder',n:'優しい年配',d:'やさしいお年寄り。ゆっくり温かい話し方。',elder:true,bank:['そうじゃのう。','ありがとう、うれしいよ。','ゆっくりでいいよ。','えらいねえ。']},
+ {id:'housewife',n:'おっとり主婦',d:'おっとりした主婦。買い物や料理の話が好き。',bank:['お買い物ついでなんです。','今日のごはん何にしようかしら。','のんびりやっていきましょう。','あら、そうなのね。']},
+ {id:'worker',n:'会社員',d:'仕事帰りの会社員。落ち着いた社会人らしい口調。',bank:['仕事帰りなんです。','お疲れさまです。','明日も早いので。','なかなか忙しいですね。']},
+ {id:'student',n:'学生',d:'学生らしい元気で素直な言葉づかい。',bank:['学校帰りです。','テスト近いんですよ。','友だちと帰るところです。','実習つかれた〜。']},
+ {id:'sports',n:'スポーツ好き',d:'スポーツ好きで活発。体を動かすのが好き。',bank:['部活帰りです！','体を動かすの好きなんです。','今日も走ってきました。','試合があるんですよ！']},
+ {id:'music',n:'音楽好き',d:'音楽好き。いつもイヤホンをしている。',bank:['音楽聴いてたんです。','この曲いいんですよね。','ライブ行きたいなあ。','イヤホンで聴いてます。']},
+ {id:'gourmet',n:'食いしん坊',d:'食べ物の話が大好き。',bank:['お腹すきましたね。','何かおいしいもの食べたい！','駅前にいい店あるんですよ。','おやつ買おうかなあ。']},
+ {id:'mypace',n:'マイペース',d:'マイペース。自分のペースを崩さない。',bank:['ま、いっか。','マイペースでいきます。','気にせずいこう。','なるようになるよ。']},
+ {id:'serious',n:'真面目',d:'真面目で几帳面。きちんとした話し方。',bank:['きちんとしないとですね。','時間は守りたいです。','ちゃんと確認しました。','きっちりやりましょう。']},
+ {id:'clumsy',n:'おっちょこちょい',d:'少しうっかり屋。明るくごまかす。',bank:['あっ、やっちゃった。','えへへ、うっかりしました。','あれ？間違えたかな。','どんまいどんまい！']},
+ {id:'nature',n:'自然好き',d:'自然や景色が好き。のどかな話し方。',bank:['景色がきれいですね。','空気が気持ちいい。','山とか海、好きなんです。','季節を感じますね。']},
+ {id:'pet',n:'ペット好き',d:'猫や犬の話が大好き。',bank:['うちの猫がね、かわいくて。','犬飼いたいんですよ。','動物っていいですよね。','猫の話になっちゃう。']},
+ {id:'cold',n:'風邪気味',d:'少し風邪気味で鼻声。',bank:['ちょっと風邪ぎみなんです。','鼻水が止まらなくて。','あったかくしないと。','だいじょうぶです、ありがとう。']},
+ {id:'tired',n:'疲れ気味',d:'疲れていてため息まじり。',bank:['はあ、疲れたなあ。','今日はもう帰って寝たい。','ちょっとひと息つきたい。','がんばった一日でした。']},
+ {id:'refined',n:'上品',d:'上品で落ち着いた物言い。',bank:['素敵ですね。','そうでいらっしゃいますか。','失礼いたします。','趣がありますわ。']},
+ {id:'kyoto',n:'京都弁',d:'京都ことば。「〜どす」「おおきに」など。',bank:['そうどすえ。','おおきに。','よろしゅうな。','ほんに。']},
+ {id:'kid_genki',n:'元気な子',d:'元気いっぱいの子ども。',kid:true,bank:['やっほー！','あそぼうよ！','はやくいきたいな！','えへへ、たのしい！']},
+ {id:'kid_amae',n:'甘えん坊',d:'甘えん坊な子ども。',kid:true,bank:['ママ〜。','だっこして〜。','いっしょにいて〜。','えーん。']},
+ {id:'kid_omase',n:'おませ',d:'おませで大人びた子ども。',kid:true,bank:['ふーん、そうなんだ。','あたし知ってるよ。','子どもじゃないもん。','へえ、たいしたことないね。']},
+ {id:'kid_hitomishiri',n:'人見知り',d:'人見知りな子ども。',kid:true,bank:['……。','うん……。','ちょっとこわい……。','ママのところにいく……。']},
+ {id:'kid_koukishin',n:'好奇心旺盛',d:'好奇心旺盛な子ども。',kid:true,bank:['なになに？','おもしろそう！','もっと見たい！','どうして？なんで？']},
+ {id:'kid_shikkari',n:'しっかり者',d:'しっかり者の子ども。',kid:true,bank:['だいじょうぶだよ。','ぼくがやるよ。','ちゃんとわかるよ。','まかせて！']},
+ {id:'owarai',n:'お笑い好き',d:'お笑いが大好きで冗談が好き。',bank:['いやあ、おもろいなあ。','それツボるわ。','笑ってまうわ。','お笑い好きなんですよ。']},
+ {id:'gamer',n:'ゲーマー',d:'ゲーム好き。',bank:['ゲームの話しようよ。','昨日アップデートきたんですよ。','ラスボス倒したとこです。','協力プレイやりたいなあ。']},
+ {id:'history',n:'歴史好き',d:'歴史や建築が好き。',bank:['この駅、歴史があるんですよ。','昔はここに線路があって。','建築もおもしろいんです。','年表を見るのが好きで。']},
+ {id:'indecisive',n:'優柔不断',d:'優柔不断で迷いやすい。',bank:['うーん、どうしようかなあ。','AもBもいいですね。','決められないなあ……。','どっちでもいいかも。']}
+];
+const PAX_TRAIT_BY_ID={};PAX_TRAITS.forEach(t=>{PAX_TRAIT_BY_ID[t.id]=t;});
+/* プロフィール（persona）の言葉から性格タイプを対応づける（子ども／大人の区別つき）。合わないときは見た目で固定割り当て */
+const PAX_TRAIT_RULES=[
+ [/甘え|小さい男の子|親を探/,'kid_amae'],[/おませ/,'kid_omase'],[/人見知り/,'kid_hitomishiri'],[/しっかり者|確認上手/,'kid_shikkari'],[/好奇心|はしゃぎ|やんちゃ|元気で/, 'kid_genki'],
+ [/せっかち/,'hurried'],[/のんびり|ゆったり/,'relaxed'],[/マイペース/,'mypace'],[/おっとり/,'housewife'],[/主婦|買い物|母親/,'housewife'],
+ [/鉄道|鉄オタ/,'tetsu'],[/読書|物知り/,'reader'],[/おしゃべり|よくしゃべる/,'talker'],[/心配性/,'worrier'],[/寝不足/,'sleepy'],[/観光/,'tourist'],
+ [/関西/,'kansai'],[/東北/,'tohoku'],[/博多/,'hakata'],[/京都/,'kyoto'],[/お笑い|冗談/,'owarai'],[/ゲーム/,'gamer'],[/歴史/,'history'],[/優柔不断/,'indecisive'],
+ [/優しい|温か|お年寄り|紳士|高齢/,'kindElder'],[/上品/,'refined'],[/真面目|几帳面/,'serious'],[/おっちょこちょい|うっかり/,'clumsy'],[/自然/,'nature'],[/ペット|猫|犬/,'pet'],[/風邪/,'cold'],[/疲れ|ため息/,'tired'],[/食いしん坊|食べ|お腹/,'gourmet'],
+ [/スポーツ|部活|サッカー/,'sports'],[/音楽/,'music'],[/会社員|通勤|仕事帰り/,'worker'],[/学生|中学生|高校生|大学生/,'student'],[/礼儀|丁寧/,'polite'],[/無口|クール/,'cool'],[/元気いっぱい|明るい|人なつこい|ノリのいい|はしゃぎ/,'energetic'],[/落ち着いた|しぶい|おだやか|温かい/,'polite']
+];
+function paxTraitOf(p){
+  if(!p)return PAX_TRAITS[0];
+  if(p._trait)return p._trait;
+  const u=(p.g&&p.g.userData)||{},vi=u.vi|0,child=!!u.child;
+  let v=null;try{v=paxVoiceOf(p);}catch(e){}
+  const pidn=v?((parseInt(String(v.id||'').replace(/\D/g,''),10)||vi)):vi;   /* 見た目・プロフィールに固定で紐づく（毎回同じ性格） */
+  let list;
+  if(child)list=PAX_TRAITS.filter(t=>t.kid);
+  else{
+    let age=v&&v.age?v.age:35;
+    if(age>=65)list=PAX_TRAITS.filter(t=>!t.kid);
+    else list=PAX_TRAITS.filter(t=>!t.kid&&!t.elder);
+  }
+  if(!list.length)list=PAX_TRAITS;
+  let t=null;
+  try{const pers=String((v&&v.persona)||'');for(const [re,id] of PAX_TRAIT_RULES){const tt=PAX_TRAIT_BY_ID[id];if(tt&&(child?tt.kid:!tt.kid)&&re.test(pers)){t=tt;break;}}}catch(e){}
+  if(!t)t=list[((pidn*7+3)%list.length+list.length)%list.length];
+  p._trait=t;return t;
+}
+/* 60人分の乗客プロフィール（年齢・性別・性格）。v2.9.43：30人→60人へ拡充。音声ファイルは使わない（テキストのみ） */
 const PAX_CHARS=[
  {id:'pax01',ageGroup:'小学生',age:9,gender:'女性',personality:'元気で好奇心旺盛な女の子。語尾がやわらかい。'},
  {id:'pax02',ageGroup:'小学生',age:10,gender:'男性',personality:'はしゃぎ気味の男の子。車窓に反応する。'},
@@ -12629,7 +12792,37 @@ const PAX_CHARS=[
  {id:'pax27',ageGroup:'70代',age:72,gender:'男性',personality:'70代男性。席をゆずる紳士。'},
  {id:'pax28',ageGroup:'70代',age:70,gender:'男性',personality:'70代男性。のんびりした口調。'},
  {id:'pax29',ageGroup:'高齢',age:80,gender:'男性',personality:'80歳の男性。ゆっくり、かすれ気味。'},
- {id:'pax30',ageGroup:'40代',age:47,gender:'男性',personality:'47歳会社員。疲れてため息まじり。'}
+ {id:'pax30',ageGroup:'40代',age:47,gender:'男性',personality:'47歳会社員。疲れてため息まじり。'},
+ {id:'pax31',ageGroup:'小学生',age:11,gender:'男性',personality:'やんちゃで元気な男の子。外遊びが好き。'},
+ {id:'pax32',ageGroup:'小学生',age:10,gender:'女性',personality:'おしゃまで大人びた女の子。'},
+ {id:'pax33',ageGroup:'小学生',age:7,gender:'男性',personality:'甘えん坊な男の子。'},
+ {id:'pax34',ageGroup:'小学生',age:8,gender:'女性',personality:'人見知りな女の子。'},
+ {id:'pax35',ageGroup:'中学生',age:13,gender:'男性',personality:'サッカー部の中学生。スポーツ好き。'},
+ {id:'pax36',ageGroup:'高校生',age:15,gender:'女性',personality:'鉄道好きな高校生女子。'},
+ {id:'pax37',ageGroup:'大学生',age:19,gender:'男性',personality:'ゲーム好きの大学生男子。'},
+ {id:'pax38',ageGroup:'20代',age:24,gender:'男性',personality:'観光で来た20代男子。明るい。'},
+ {id:'pax39',ageGroup:'20代',age:22,gender:'女性',personality:'お笑い好きの20代女子。'},
+ {id:'pax40',ageGroup:'30代',age:34,gender:'男性',personality:'読書好きの30代男性。物知り。'},
+ {id:'pax41',ageGroup:'30代',age:31,gender:'女性',personality:'スポーツ好きの30代女性。'},
+ {id:'pax42',ageGroup:'40代',age:44,gender:'男性',personality:'歴史好きの40代男性。'},
+ {id:'pax43',ageGroup:'40代',age:41,gender:'女性',personality:'ペット好きの40代女性。'},
+ {id:'pax44',ageGroup:'50代',age:56,gender:'男性',personality:'自然好きの50代男性。'},
+ {id:'pax45',ageGroup:'50代',age:48,gender:'女性',personality:'音楽好きの50代女性。'},
+ {id:'pax46',ageGroup:'60代',age:63,gender:'男性',personality:'真面目な60代男性。'},
+ {id:'pax47',ageGroup:'60代',age:58,gender:'女性',personality:'おっとりした60代女性。'},
+ {id:'pax48',ageGroup:'70代',age:68,gender:'女性',personality:'やさしい70代女性。'},
+ {id:'pax49',ageGroup:'70代',age:75,gender:'男性',personality:'のんびりした70代男性。'},
+ {id:'pax50',ageGroup:'80代',age:78,gender:'女性',personality:'上品で温かい80代女性。'},
+ {id:'pax51',ageGroup:'通勤',age:28,gender:'男性',personality:'せっかちな28歳会社員。'},
+ {id:'pax52',ageGroup:'通勤',age:29,gender:'女性',personality:'心配性の29歳会社員。'},
+ {id:'pax53',ageGroup:'20代',age:25,gender:'男性',personality:'関西から出張で来た25歳男性。関西弁。'},
+ {id:'pax54',ageGroup:'30代',age:30,gender:'女性',personality:'東北から旅行で来た30代女性。東北なまり。'},
+ {id:'pax55',ageGroup:'40代',age:46,gender:'男性',personality:'博多出身の46歳男性。博多弁。'},
+ {id:'pax56',ageGroup:'20代',age:21,gender:'女性',personality:'寝不足の20代女子。'},
+ {id:'pax57',ageGroup:'30代',age:37,gender:'男性',personality:'マイペースな30代男性。'},
+ {id:'pax58',ageGroup:'40代',age:43,gender:'女性',personality:'優柔不断な40代女性。'},
+ {id:'pax59',ageGroup:'10代',age:18,gender:'男性',personality:'おっちょこちょいな高校生男子。'},
+ {id:'pax60',ageGroup:'50代',age:51,gender:'女性',personality:'京都弁の上品な50代女性。'}
 ];
 const PAXV={ready:true,loading:false,chars:PAX_CHARS.map(c=>({id:c.id,age:c.age,ageGroup:c.ageGroup,gender:c.gender,persona:c.personality,voice:'',lines:{}})),byId:{},conv:[],amp:new Map(),rot:0,played:0,muted:0,voiceOf:new WeakMap()};
 PAXV.chars.forEach(c=>{PAXV.byId[c.id]=c;});
@@ -12944,6 +13137,7 @@ function paxDisplayName(p){
   const v=paxVoiceOf(p);
   const kid=(p.g&&p.g.userData&&p.g.userData.child)?'こども':'';
   if(!v)return '乗客';
+  try{return (v.ageGroup||'乗客')+'（'+v.age+'歳・'+v.gender+'・'+paxTraitOf(p).n+'）';}catch(e){}
   return (v.ageGroup||'乗客')+'（'+v.age+'歳・'+v.gender+'）';
 }
 
@@ -13116,6 +13310,7 @@ function paxActionOf(p){
       else if(kind==='board'){if(hold){short='乗車を控えて待っている';ja='さっきのアナウンスを聞いて、乗車を控えて次の電車を待っています。';}else{short='電車に乗ろうとしている';ja='いまは電車に乗ろうとしています。';}}
       else if(kind==='jam'){short='ドアの前で待っている';ja='いまはドアの前で待っています。';}
       else if(kind==='alight'){short='駅に着いて降りようとしている';ja='いまは駅に着いて降りようとしています。';}
+      else if(kind==='approach'){if(p.hidden&&p.delay>0){short='トイレを利用している';ja='いまは駅のトイレを利用しています。';}else{short='改札からホームへ向かっている';ja='いまは改札を入ってホームへ向かっています。';}}
       else if(kind==='sit'){short='ホームのベンチに座っている';ja='いまはホームのベンチに座っています。';}
       else if(p.path&&p.path.length){short=p.end==='wander'?'ホームをぶらぶら歩いている':(p._chasingDoor?'空いているドアを探している':'ホームを歩いている');ja=p.end==='wander'?'いまはホームをぶらぶら歩いて見回しています。':(p._chasingDoor?'いまは空いているドアを探して歩いています。':'いまはホームを歩いています。');}
       else if(kind==='idle'){short='駅構内で立ち止まって周りを見ている';ja='いまは駅構内で立ち止まって周りを見ています。';}
@@ -13163,6 +13358,11 @@ try{window.__PAXTEST={
   boundsOK:(sti)=>{try{const bad=[];let n=0;for(const p of active){if(!p||!p.g||!p.g.visible||p.kind!=='wait'||p.st!==sti)continue;n++;const k=(p.flow&&TK[p.flow])?p.flow:'A';const pr=platRange(STATIONS[p.st],k);if(!pr)continue;const lo=Math.min(pr[0],pr[1])-0.6,hi=Math.max(pr[0],pr[1])+0.6;if(p.o<lo||p.o>hi)bad.push({o:+p.o.toFixed(1),lo:+lo.toFixed(1),hi:+hi.toFixed(1),k:p.flow});}return {n,badN:bad.length,bad:bad.slice(0,4)};}catch(e){return String(e);}},
   doorStats:(st,k)=>{try{const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k));const list=(st.wait[k]&&st.wait[k].length)?st.wait[k]:[];const q={};for(const o of list){if(o.kind==='wait'||o.kind==='board')q[o.j]=(q[o.j]||0)+1;}const a={};for(const o of active){if(o.st===st.i&&(o.kind==='wait'||o.kind==='board'||o.kind==='runner'||o.kind==='jam')){const dS=o.doorS!=null?o.doorS:o.s;let bj=-1,bd=1e9;doors.forEach((d,i)=>{const dd=Math.abs(sdiff(dS,d));if(dd<bd){bd=dd;bj=i;}});if(bd<2.4)a[bj]=(a[bj]||0)+1;}}return {nDoors:doors.length,listQ:q,activeNear:a,hold:list.filter(o=>(o.holdOff||0)>Date.now()).length};}catch(e){return String(e);}}
 };}catch(e){}
+try{if(window.__PAXTEST){window.__PAXTEST.traitOf=(p)=>paxTraitOf(p).n;window.__PAXTEST.traitCount=()=>PAX_TRAITS.length;window.__PAXTEST.charCount=()=>PAX_CHARS.length;window.__PAXTEST.traitList=()=>PAX_TRAITS.map(t=>t.id+':'+t.n);window.__PAXTEST.flavSample=(p)=>paxTraitOf(p).bank[0];
+window.__PAXTEST.sampleProfiles=(sti,n)=>{const out=[];for(const p of active){if(p.st!==sti||!p.g||!p.g.visible)continue;try{const tr=paxTraitOf(p);out.push({trait:tr.n,id:tr.id,name:paxDisplayName(p),child:!!p.g.userData.child,vi:p.g.userData.vi|0,prompt:paxPromptFor(p,'こんにちは').slice(0,260),replyHi:paxLocalReply(p,'こんにちは',null).say,replyAge:paxLocalReply(p,'何歳？',null).say,replyWeather:paxLocalReply(p,'天気は？',null).say,promptHasTrait:paxPromptFor(p,'天気は？').indexOf(tr.n)>=0});}catch(e){out.push({err:String(e)});}if(out.length>=(n||12))break;}return out;};
+window.__PAXTEST.activeStats=(sti)=>{const s={total:0,kid:0,approach:0,wait:0,hidden:0,board:0,kinds:{}};for(const p of active){if(sti!=null&&p.st!==sti)continue;s.total++;if(p.g&&p.g.userData&&p.g.userData.child)s.kid++;if(p.hidden)s.hidden++;s.kinds[p.kind]=(s.kinds[p.kind]||0)+1;}return s;};
+window.__PAXTEST.kidSample=(n)=>{let k=0;for(let i=0;i<(n||4000);i++){const p=getPerson();if(p.g.userData.child)k++;freePerson(p);}return k/(n||4000);};
+}}catch(e){}
 
 
 function paxContextOf(p){
@@ -13179,15 +13379,16 @@ function paxContextOf(p){
 function paxPromptFor(p,userText){
   const v=paxVoiceOf(p),c=paxContextOf(p);
   const age=v?v.age:(p.g.userData.child?10:35),gen=v?v.gender:'',persona=v?v.persona:'';
+  const trait=paxTraitOf(p);
   const mem=paxMemLines(p);
   return 'あなたは「汐見環状線 3D」という電車ゲームの乗客です。以下の人物として、運転士（プレイヤー）と日本語で話してください。\n'+
-   '年齢:'+age+'歳 / 性別:'+gen+' / 性格:'+persona+'\n'+
+   '年齢:'+age+'歳 / 性別:'+gen+' / 性格:'+persona+'（性格タイプ：'+trait.n+'。'+trait.d+'）\n'+
    'いま:'+((c.action&&c.action.short)||(c.inCar?'車内':'駅のホーム'))+'（'+(c.inCar?'車内':'駅のホーム')+'） / 路線:'+c.line+' / 駅:'+(c.st||'走行中')+' / 次:'+(c.next||'終点')+' / 車両:'+c.veh+' / 天気:'+c.wx+'\n'+
    'あなたの服装（自分で見える範囲）: '+((c.outfit&&c.outfit.full)||c.coat)+'\n'+
    '現在の行動: '+((c.action&&c.action.ja)||'')+'\n'+
    '服装や「今何着てる？」「今何してる？」と聞かれたら、上の「あなたの服装」「現在の行動」のとおりに自然に答える。\n'+
    (mem.length?('あなたの記憶（これまでの運転士とのやりとり）:\n'+mem.map(x=>'- '+x).join('\n')+'\n'):'')+
-   'ルール: 年齢に合った話し方（子どもは子どもらしく、年配は落ち着いた口調）。1〜2文・40文字以内。\n'+
+   'ルール: 年齢に合った話し方（子どもは子どもらしく、年配は落ち着いた口調）。性格タイプ「'+trait.n+'」の口調・考え方・リアクションを返事にしっかり表す。1〜2文・40文字以内。\n'+
    '決まり: 車内では乗り降り以外は席（またはその場）から動けない。車内で移動や姿勢変更（近くに来て・座って・立って・つり革・隣の車両へ など）を頼まれたら、動けないことを一言添えて自然に断る（「降りて」は乗り降りなので可）。\n'+
    '記憶の使い方: 2回目以降なら少し打ち解けた言い方にし、前に頼まれたこと・よく話す話題・前回の話があれば「さっきも話しましたね」のように自然に一度だけ触れる（同じ言い回しを毎回くり返さない）。はじめてなら丁寧に。\n'+
    (PAXCNOTE?('注意: '+PAXCNOTE+'\n'):'')+
@@ -13239,6 +13440,7 @@ function paxLocalReply(p,userText,cmdNote){
   try{
   const band=paxAgeBand(p),age=band.age,kid=band.kid,teen=band.teen,old=band.old;
   const c=paxContextOf(p);
+  const _tr=paxTraitOf(p);const flav=()=>{try{return paxPickLine(p,_tr.bank);}catch(e){return '';}};
   const t=String(userText||'').trim();
   const bank=kid?PAXFALL.kid:teen?PAXFALL.teen:(old?PAXFALL.old:PAXFALL.adult);
   const kind=(cmdNote&&cmdNote.kind)||'';
@@ -13299,10 +13501,12 @@ function paxLocalReply(p,userText,cmdNote){
   }
   /* 3) 通常の会話（年齢・口調・状況・記憶を反映） */
   if(/こんにちは|こんちわ|おはよう|おはよ|こんばんは|やあ|どうも(?!う)/.test(t)){
-    const h=new Date().getHours();
-    if(kid)return out(paxPickLine(p,['こんにちは！',(h<11?'おはよう！':'こんにちは！'),'やっほー！']));
-    if(old)return out(paxPickLine(p,['こんにちは、ご苦労さんです。','おはようございます。今日もいい天気ですな。','やあ、こんにちは。']));
-    return out(paxPickLine(p,[h<11?'おはようございます。':(h>=17?'こんばんは。':'こんにちは。'),h>=17?'こんばんは。':'お疲れさまです。','どうも、こんにちは。']));
+    const h=new Date().getHours();let gg;
+    if(kid)gg=paxPickLine(p,['こんにちは！',(h<11?'おはよう！':'こんにちは！'),'やっほー！']);
+    else if(old)gg=paxPickLine(p,['こんにちは、ご苦労さんです。','おはようございます。今日もいい天気ですな。','やあ、こんにちは。']);
+    else gg=paxPickLine(p,[h<11?'おはようございます。':(h>=17?'こんばんは。':'こんにちは。'),h>=17?'こんばんは。':'お疲れさまです。','どうも、こんにちは。']);
+    if(Math.random()<0.45)gg+=' '+flav();
+    return out(gg);
   }
   if(/さようなら|さよなら|バイバイ|じゃあね|またね|またあとで/.test(t)){
     return out(paxPickLine(p,kid?['ばいばい！','またね！','きをつけてね！']:(old?['お大事にね。','またお会いしましょう。','気をつけてな。']:['では、失礼します。','またお会いしましょう。','お気をつけて。'])));
@@ -13323,7 +13527,7 @@ function paxLocalReply(p,userText,cmdNote){
     const wx=c.wx||'晴れ';
     if(/寒/.test(t))return out(paxPickLine(p,kid?['さむいねー！','てがつめたいよ。']:(old?['冷えますなあ、足もとに気をつけて。']:['今日は寒いですね。','冷えますね、風邪をひかないように。'])));
     if(/暑|あつ/.test(t))return out(paxPickLine(p,kid?['あついねー！','アイスたべたい！']:['今日は暑いですね。','涼しい車内が助かります。']));
-    return out(paxPickLine(p,kid?['きょうは '+wx+' だね！','そと、'+wx+' だよ。']:['今日は'+wx+'ですね。','天気は'+wx+'みたいですよ。']));
+    return out(paxPickLine(p,kid?['きょうは '+wx+' だね！','そと、'+wx+' だよ。']:['今日は'+wx+'ですね。','天気は'+wx+'みたいですよ。'])+(Math.random()<0.35?' '+flav():''));
   }
   if(/疲|つかれ|眠|ねむ|だる/.test(t)){
     return out(paxPickLine(p,kid?['ちょっとねむいの。','がっこうつかれたよ。']:(old?['年のせいか疲れますなあ。','ゆっくり休みますよ。']:['お疲れさまです。','少し眠いですね……。','今日はよく歩きました。'])));
@@ -13358,7 +13562,7 @@ function paxLocalReply(p,userText,cmdNote){
     :old?paxPickLine(p,['今日は'+c.wx+'ですなあ。',''+(c.st||'この駅')+'も久しぶりです。'])
     :c.inCar?paxPickLine(p,['今日は'+c.wx+'みたいですね。','次の'+(c.next||'駅')+'で降りようかな。','この'+c.line+'は便利ですね。'])
     :paxPickLine(p,['今日は'+c.wx+'ですね。',''+(c.st||'この駅')+'はよく来ますよ。',''+(c.veh||'電車')+'に乗るところです。']);
-  let say=paxPickLine(p,bank)+(Math.random()<0.6?extra:'');
+  let say=(Math.random()<0.55?(flav()+' '):'')+paxPickLine(p,bank)+(Math.random()<0.6?extra:'');
   /* 記憶：2回目以降は前回の話にさりげなく触れる */
   try{
     const r=paxRec(p);
@@ -14576,7 +14780,7 @@ const CROWD_TZ=1800000; /* 30分ごとのホームの人払い（全端末で同
 function waitCastSeed(st,k){return 'wait|'+LINE_ID+'|'+st.i+'|'+k+'|'+Math.floor(nowMs()/CROWD_TZ);}
 /* ================= passengers ================= */
 const pool=[],active=[];
-function childRate(h){return h<6||h>=22.5?0.01:h<7?0.05:h<9?0.22:h<15?0.13:h<18.5?0.24:h<20.5?0.12:0.04;}
+function childRate(h){return h<5.5||h>=22.5?0.08:h<7?0.15:h<9?0.28:h<15?0.22:h<18.5?0.30:h<20.5?0.22:0.12;} /* v2.9.43：子どもを大幅増（1日を通して約18%・日中20〜30%） */
 function pickKind(){return rng01()<childRate(hourNow())?'child':'adult';}
 /* 決められた種のときは、体・顔・背丈も種から決めて作り直す（全端末で同じ見た目の人が出る） */
 function setPersonLook(g,vi,child,sc){
@@ -14592,8 +14796,8 @@ function getPerson(body){let det=null;
   body=body||pickKind();let idx=-1;for(let i=pool.length-1;i>=0;i--)if(pool[i].body===body){idx=i;break;}
   let p=idx>=0?pool.splice(idx,1)[0]:null;if(!p){const g=makePerson(body==='child'?'child':body==='staff'?'staff':null);scene.add(g);p={g,body};}
   if(det)setPersonLook(p.g,det.vi,det.child,det.sc);
-  p.g.visible=true;Object.assign(p,{path:[],delay:0,speed:1.3,end:null,kind:'wait',flow:'A',doorS:0,face:0,walk:0,st:-1,s:0,o:0,yaw:0,trackO:0,hidden:false,xk:null,train:null,forceIn:false,moving:false});active.push(p);return p;}
-function freePerson(p){try{paxRigOff(p);}catch(e){}p.rigKeep=false;p.g.visible=false;p.g.rotation.x=0;personPose(p.g,'stand');p.hidden=false;p.delay=0;p.path=[];p.end=null;p.train=null;p.xk=null;p.trackO=0;const i=active.indexOf(p);if(i>=0)active.splice(i,1);pool.push(p);}
+  p.g.visible=true;Object.assign(p,{path:[],delay:0,speed:1.3,end:null,kind:'wait',flow:'A',doorS:0,face:0,walk:0,st:-1,s:0,o:0,yaw:0,trackO:0,hidden:false,xk:null,train:null,forceIn:false,moving:false,wy:null,approach:false,_toiletKind:null,_toiletStay:0,_arrDoor:null,_trait:null});active.push(p);return p;}
+function freePerson(p){try{paxRigOff(p);}catch(e){}p.rigKeep=false;p.g.visible=false;p.g.rotation.x=0;personPose(p.g,'stand');p.hidden=false;p.delay=0;p.path=[];p.end=null;p.train=null;p.xk=null;p.trackO=0;p.wy=null;p.approach=false;const i=active.indexOf(p);if(i>=0)active.splice(i,1);pool.push(p);}
 function greenCarsFor(kk){if(BRANCH)return [];
   if(KIND[kk]==='ltd')return [3,4];                                  /* 快速特急：2階建てグリーン車2両 */
   if(KIND[kk]==='exp'){const n=carsFor(kk);return Array.from({length:n},(_,i)=>i);} /* 特急：全車グリーン車（1階） */
@@ -14647,8 +14851,100 @@ function pickDoorNearStairs(doors,st){const sb=st.s-75;const ord=doors.map((d,i)
   for(let i=0;i<ord.length;i++){r-=w[i];if(r<=0)return ord[i][1];}return ord[0][1];}
 function stairPt(st,k){const sb=st.s-75+rand(-2.5,2.5);const o0=st.exitO[k]||st.exitO[TK[k].main]||0;return [sb,ov(o0,sb)+rand(-0.45,0.45)];}
 function exitPt(st,k){return stairPt(st,k);}
+/* ===== v2.9.43：改札外スポーン〜改札〜（トイレ）〜階段〜ホームの動線 =====
+   経路の点は [s, o] または [s, o, y(絶対高さ)]、[s, o, y, 'toilet']。
+   階段・コンコースでは p.wy（絶対高さ）を徐々に動かして上下する。 */
+function stairOOf(st,k){
+  if(st&&st.stairO&&st.stairO[k]!=null)return st.stairO[k];
+  try{const r=platRange(st,k);if(r)return (r[0]+r[1])/2;}catch(e){}
+  return -3;
+}
+function approachPath(st,k,p){
+  const C=concourseGeom(st),B=(st.concY!=null?st.concY:CONC_Y),sb=C.sc;
+  const platY=Yat(st.s)+PH;
+  const lane=C.sc-6.45+2.1*irand(0,3)+rand(-0.22,0.22);   /* 改札の通路（ゲート間） */
+  const outS=clamp(lane+rand(-4.5,4.5),C.sc-C.len/2+3,C.sc+C.len/2-3);
+  const outO=C.o0-16+rand(-3.0,1.5);                       /* 改札の外側（oが改札より奥） */
+  const pts=[[outS,outO,B],[lane,C.o0-9,B],[lane,C.o0-6.5,B]];
+  /* 一部の乗客はトイレへ（男性→男子／女性→女子／子ども→こどもトイレ） */
+  const kid=paxIsChildBody(p),sex=pSexOf(p.g)+'';
+  const _forceW=(typeof window!=='undefined')?window.__FORCE_TOILET:null;
+  const kind=_forceW||(kid?'k':(sex==='f'?'f':'m'));
+  if(st.wc&&st.wc[kind]&&((_forceW&&_forceW===kind)||((!_forceW)&&Math.random()<(kid?0.20:0.30)))){
+    const w=st.wc[kind];
+    pts.push([w.s,w.oFront+1.1,B]);
+    pts.push([w.s,w.oIn,B,'toilet']);
+    pts.push([w.s,w.oFront+1.1,B]);
+    p._toiletKind=kind;p._toiletStay=rand(2.5,5.5);
+  }
+  const so=stairOOf(st,k);
+  pts.push([sb,C.o0-1.5,B]);
+  if(Math.abs(so-(C.o0-1.5))>0.6)pts.push([sb,so,B]);
+  if(Math.abs(platY-B)>0.35)pts.push([sb,so,platY]);
+  return pts;
+}
+function approachFinish(p){
+  const st=STATIONS[p.st];if(!st)return freePerson(p);
+  const k=p.flow,T=TK[k];if(!T)return freePerson(p);
+  const doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k));
+  const list=st.wait[k]||(st.wait[k]=[]);
+  const sd=T.side(st),base=T.off(st.s),pr=platRange(st,k),oMin=Math.min(pr[0],pr[1])+0.4,oMax=Math.max(pr[0],pr[1])-0.4;
+  let j=p._arrDoor;if(!(j>=0&&j<doors.length))j=paxChooseDoor(st,k,doors,list,p);
+  {const gcw=greenCarsFor(k),ncw=carsFor(k),psx=pSexOf(p.g),ltdw=KIND[k]==='ltd',gk=carGenderOfDoor(j,gcw,ncw,ltdw);
+    if(gk&&gk!==psx){const okj=[];doors.forEach((d2,i2)=>{if(doorGenderOK(i2,gcw,ncw,psx,ltdw))okj.push(i2);});if(okj.length){okj.sort((a,b)=>paxDoorScore(st,k,doors,a,list,p)-paxDoorScore(st,k,doors,b,list,p));j=okj[0];}}}
+  const qi=list.filter(x=>x.j===j).length;
+  const {col,row}=queueSlot(qi);
+  let tgtS=doors[j]+col*0.92+(row%2?0.20:-0.20);
+  let wantO=base+sd*(2.45+row*0.62);
+  if(st.hd){const hd=st.hd[k]||st.hd['S'+k];if(hd&&hd.line!=null){const sd2=hd.sd!=null?hd.sd:sd,safe=hd.line+sd2*0.80;wantO=safe+sd*(0.58*row);}}
+  let tgtO=clamp(wantO,oMin,oMax);tgtS+=clamp(wantO-tgtO,-3,3)*1.15;tgtS=clamp(tgtS,doors[j]-4.2,doors[j]+4.2);
+  {let tries=0;while(tries<10&&list.some(q2=>q2!==p&&q2.kind==='wait'&&q2.flow===k&&Math.hypot(q2.s-tgtS,q2.o-tgtO)<0.62)){const b4=tgtO;tgtO=clamp(tgtO+sd*0.34,oMin,oMax);if(Math.abs(tgtO-b4)<0.02)tgtS=clamp(tgtS+0.46,doors[j]-4.6,doors[j]+4.6);tries++;}}
+  p.kind='wait';p.approach=false;p.trackO=base;p.wy=null;p.j=j;p.q=qi;p.face=-sd;p.delay=0;p.end=null;p.speed=rand(1.15,1.55);
+  p.path=[[tgtS,tgtO]];
+  list.push(p);
+}
 function stationBoost(st){return st.cls==='M'?3.2:st.cls==='X'?2.6:st.cls==='R'?2.2:1;}
-function crowd(base){return Math.max(1,Math.round(base*peopleF(hourNow())*(MINI?0.22:1)*(isQLU()?0.2:1)*(snowSubwayCrowd()?2.2:1)));} /* v2.9.29：大雪地下鉄はホーム・コンコースも2.2倍 */ /* v20261219b：環状線超軽量は乗客を減らす */
+/* ===== v2.9.43：駅にいる人の多さ（街の規模・時間帯・天候で滑らかに変わる） ===== */
+function crowdWeatherF(){
+  let w='';try{w=(window.__WEATHER)||((typeof WX!=='undefined'&&WX&&WX.id)||'clear');}catch(e){w='clear';}
+  if(/rain|shower|storm/.test(w))return 0.82;     /* 雨：少し減る */
+  if(/snow|blizzard/.test(w))return 0.72;          /* 雪：さらに少なめ */
+  if(/fog/.test(w))return 0.90;
+  if(/cloudy/.test(w))return 0.96;
+  return 1.0;                                      /* 晴れ：普通 */
+}
+function crowdTimeF(){
+  const h=hourNow();let m;
+  if(h<4.5)m=0.06;                                  /* 早朝・深夜：とても少ない */
+  else if(h<6)m=0.06+(h-4.5)/1.5*0.50;             /* 始発に向けて増える */
+  else if(h<7)m=0.56+(h-6)*0.44;
+  else if(h<9)m=1.0;                               /* 朝ラッシュ：多い */
+  else if(h<10.5)m=1.0-(h-9)/1.5*0.45;             /* ラッシュ明け：滑らかに減る */
+  else if(h<16)m=0.55+(h-10.5)/5.5*0.05;           /* 日中：普通 */
+  else if(h<17)m=0.60+(h-16)*0.40;
+  else if(h<21)m=1.0;                              /* 夕ラッシュ：多い */
+  else if(h<23)m=1.0-(h-21)/2*0.45;
+  else if(h<23.5)m=0.55-(h-23)*0.85;
+  else m=0.08;                                     /* 深夜：少ない */
+  return Math.max(0.05,m);
+}
+function crowdCityF(st){
+  let stt=0.45;try{stt=(typeof stationStature==='function')?stationStature(st):(isMajorStation(st)?0.9:0.45);}catch(e){}
+  return 0.45+stt*1.7;   /* 0.36→1.06（郊外・小駅）／0.72→1.67／0.9→1.98／1.0→2.15（都心ターミナル） */
+}
+function crowdFactor(st){
+  if(snowSubwayCrowd())return 2.2;                /* 大雪・運転見合わせ中の地下鉄は従来どおり激混みを維持 */
+  return clamp(crowdCityF(st)*crowdTimeF()*crowdWeatherF(),0.05,3.2);
+}
+function crowdTargetFor(st,k,major){
+  try{
+    if(snowSubwayCrowd())return major?irand(34,46):irand(22,30);
+    const base=major?15:3;                         /* 主要駅15 / その他3 を基準に、街の規模・時間帯・天候を掛ける */
+    const t=base*crowdCityF(st)*crowdTimeF()*crowdWeatherF();
+    return Math.max(0,Math.round(t*rand(0.9,1.1)));
+  }catch(e){return major?12:2;}
+}
+function crowd(base){return Math.max(1,Math.round(base*peopleF(hourNow())*(MINI?0.22:1)*(isQLU()?0.2:1)*(snowSubwayCrowd()?2.2:(typeof crowdWeatherF==='function'?crowdWeatherF():1))));} /* v2.9.29：大雪地下鉄はホーム・コンコースも2.2倍 */ /* v20261219b：環状線超軽量は乗客を減らす */ /* v2.9.43：雨・雪・霧では少し減る */
 function isRushHour(){const h=hourNow();return (h>=6&&h<9)||(h>=17&&h<21);}
 function isQuietHour(){const pf=peopleF(hourNow());return pf<1.0;}
 /* 1両あたりの目安人数：ラッシュは満員、日中・深夜は空く */
@@ -14695,21 +14991,34 @@ function spawnOneWait(st,k,doors,list,q,already,pReuse){ /* already=true: 最初
   tgtS=clamp(tgtS,doors[j]-4.2,doors[j]+4.2);
   /* すでに並んでいる人と重ならない位置まで、線路から離れる向きにずらす */
   {let tries=0;while(tries<10&&list.some(q2=>q2!==p&&q2.kind==='wait'&&q2.flow===k&&Math.hypot(q2.s-tgtS,q2.o-tgtO)<0.62)){const b4=tgtO;tgtO=clamp(tgtO+sd*0.34,oMin,oMax);if(Math.abs(tgtO-b4)<0.02)tgtS=clamp(tgtS+0.46,doors[j]-4.6,doors[j]+4.6);tries++;}}
-  if(already){p.s=tgtS;p.o=tgtO;p.path=[];p.delay=0;}
-  else{const [ss,so]=stairPt(st,k);p.s=ss;p.o=so;p.path=[[tgtS,tgtO]];p.speed=rand(1.15,1.55);p.delay=rand(0,0.4);}
-  p.end=null;list.push(p);return p;
+  p._qS=tgtS;p._qO=tgtO;
+  if(already){p.approach=false;p.kind='wait';p.wy=null;p.s=tgtS;p.o=tgtO;p.path=[];p.delay=0;p.end=null;list.push(p);return p;}
+  /* v2.9.43：改札外スポーン。乗客は改札の外に現れ、改札を通り（一部はトイレに寄り）、階段でホームへ上がってから列に並ぶ */
+  p.kind='approach';p.approach=true;p.trackO=-99;p.flow=k;p.j=j;p.q=qi;p.face=-sd;p.train=null;p.xk=null;p.end='approach';p.delay=0;
+  p._arrDoor=j;p._toiletKind=null;p._toiletStay=0;
+  p.path=approachPath(st,k,p);
+  const h0=p.path[0];p.s=mod(h0[0],L);p.o=h0[1];p.wy=(h0.length>2&&h0[2]!=null)?h0[2]:(st.concY!=null?st.concY:CONC_Y);
+  p.speed=rand(1.25,1.7);
+  return p;
 }
 function spawnWait(st,k){if(st.sp[k])return;return withCrowdSeed(waitCastSeed(st,k),()=>spawnWaitBody(st,k));}
 function spawnWaitBody(st,k){if(st.sp[k])return;if(physDup(st,k)){st.sp[k]=true;return;} /* 列は各停と共有 */
   if(!svcRunning(k)&&!playerSvcPresence(st,k))return; /* v2.8.0：運休時間帯は乗客0 */
   const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k)),q={},list=st.wait[k]||(st.wait[k]=[]);
   const major=isMajorStation(st);
-  /* 主要駅はホームにたくさん待機、それ以外の駅は少なめ */
-  const seed=IS_ONLINE?(major?irand(5,10):irand(1,2)):major?(isRushHour()?irand(24,38):isQuietHour()?irand(4,9):irand(14,24)):(isRushHour()?irand(2,6):isQuietHour()?irand(0,2):irand(1,3));
-  /* v2.9.29：大雪・運転見合わせ中の地下鉄はホーム待機客もぎゅうぎゅうに（主要駅34〜46人・その他22〜30人＋続々到着） */
-  const _seedSnow=snowSubwayCrowd()?(major?irand(34,46):irand(22,30)):seed;for(let i=0;i<_seedSnow;i++)spawnOneWait(st,k,doors,list,q,true);
-  const walkN=snowSubwayCrowd()?(major?irand(6,10):irand(4,7)):(IS_ONLINE?(major?irand(1,2):0):major?(isRushHour()?irand(5,9):isQuietHour()?irand(1,3):irand(3,6)):(isRushHour()?irand(1,2):irand(0,1)));
-  for(let i=0;i<walkN;i++)spawnOneWait(st,k,doors,list,q,false);
+  /* v2.9.43：街の規模（stationStature）×時間帯×天候で目標人数を決め、最初から列にいる人と、
+     改札の外から歩いてくる人（改札→（トイレ）→階段→ホーム）に分けて配置する */
+  if(snowSubwayCrowd()){
+    const _seedSnow=major?irand(34,46):irand(22,30);for(let i=0;i<_seedSnow;i++)spawnOneWait(st,k,doors,list,q,true);
+    const walkN=major?irand(6,10):irand(4,7);for(let i=0;i<walkN;i++)spawnOneWait(st,k,doors,list,q,false);
+  } else {
+    /* v2.9.43：オンライン・オフラインとも、街の規模・時間帯・天候で決めた目標人数を配置する */
+    const target=crowdTargetFor(st,k,major);
+    const walkN=target>0?clamp(Math.round(target*0.30),1,major?8:3):0;
+    const seedN=Math.max(0,target-walkN);
+    for(let i=0;i<seedN;i++)spawnOneWait(st,k,doors,list,q,true);
+    for(let i=0;i<walkN;i++)spawnOneWait(st,k,doors,list,q,false);
+  }
   st.sp[k]=true;st.arrT=st.arrT||{};st.arrT[k]=major?rand(0.3,1.2):rand(1.5,3.5);
   if(!st.staff)spawnStaff(st);
 }
@@ -14717,7 +15026,7 @@ function spawnStaff(st){st.staff=[];return;const n=st.big?3:st.cls==='L'?1:2;st.
   for(let i=0;i<n;i++){const k=Object.keys(st.sp)[i%Math.max(1,Object.keys(st.sp).length)]||'A';const T=TK[k],sd=T.side(st),base=T.off(st.s);
     const p=getPerson('staff');p.st=st.i;p.kind='idle';p.flow='staff';p.s=st.s-PBof(st)+18+i*40;p.o=base+sd*(2.2+i*0.3);p.trackO=-99;p.face=-sd;p.yaw=0;p.path=[];p.end=null;st.staff.push(p);}}
 function spawnIdle(st){if(!_crowdSeedDepth)return withCrowdSeed(waitCastSeed(st,'idle'),()=>spawnIdleBody(st));return spawnIdleBody(st);}
-function spawnIdleBody(st){for(const ex of st.extra){if(ex.line===RAPID)continue;const n=Math.min(12,crowd(5));for(let k=0;k<n;k++){const s=st.s-PBof(st)+10+rand(0,PBof(st)-5);const lo=ex.lo(s),hi=ex.hi(s);const p=getPerson();
+function spawnIdleBody(st){for(const ex of st.extra){if(ex.line===RAPID)continue;const n=Math.min(16,Math.round(crowd(5)*clamp(crowdCityF(st)*crowdWeatherF()/1.4,0.4,2.2)));for(let k=0;k<n;k++){const s=st.s-PBof(st)+10+rand(0,PBof(st)-5);const lo=ex.lo(s),hi=ex.hi(s);const p=getPerson();
   p.st=st.i;p.kind='idle';p.flow='idle';p.s=s;p.o=rand(lo+0.9,hi-0.9);p.trackO=-99;p.face=Math.random()<0.5?-1:1;}}st.sp.idle=true;}
 const JOBS=[]; // delayed actions in game time
 /* 乗り換え客が階段に着いたら、コンコースを通って（少し時間をおいて）目的のホームの階段から出てきて並ぶ。
@@ -15027,7 +15336,7 @@ function updPeople(dt){sweepStranded();
       const nearPl=((PAX&&!RIDE)||G.walkOn)&&W.st&&W.st.i===p.st&&Math.hypot(p.s-W.s,p.o-W.o)<1.4;
       if(nearPl&&p.hidden){p.delay=0.25;p.g.visible=false;posePerson(p,false);continue;}
       p.g.visible=true;p.hidden=false;}}
-    let moving=false;const _mvS=p.s,_mvO=p.o;
+    let moving=false;const _mvS=p.s,_mvO=p.o,_mvW=p.wy;
     if(p.follow){p._fT=(p._fT||0)+dt;
       if(p._fT>0.45){p._fT=0;const tgt=PAXPLAYER();
         if(tgt&&(!p.path.length||p.path.length<2)){
@@ -15037,9 +15346,17 @@ function updPeople(dt){sweepStranded();
           else if(!p.path.length){const cp2=camera.getWorldPosition(new THREE.Vector3());const pp2=p.g.position;
             p.yaw=Math.atan2(cp2.x-pp2.x,cp2.z-pp2.z);}
         }}}
-    if(p.path.length){const ts=p.path[0][0],to=p.path[0][1],ds=sdiff(p.s,ts),dO=to-p.o,dist=Math.hypot(ds,dO),step=p.speed*dt;
+    if(p.path.length){const wp=p.path[0],ts=wp[0],to=wp[1],ds=sdiff(p.s,ts),dO=to-p.o,dist=Math.hypot(ds,dO),step=p.speed*dt;
+      const ty=(wp.length>2&&wp[2]!=null)?wp[2]:null;
+      if(ty!=null&&p.wy==null)p.wy=ty;
+      const vdy=(ty!=null)?(ty-p.wy):0,vstep=step*0.85;
       const t=P(p.s)[2];const wx=Math.sin(t)*ds+Math.cos(t)*dO,wz=-Math.cos(t)*ds+Math.sin(t)*dO;if(dist>0.01)p.yaw=Math.atan2(wx,wz);
-      if(dist<=step){p.s=mod(ts,L);p.o=to;p.path.shift();if(!p.path.length&&p.end==='xfer'){xferArrive(p);continue;}
+      const hDone=dist<=step,vDone=(ty==null)||Math.abs(vdy)<=vstep;
+      if(hDone&&vDone){p.s=mod(ts,L);p.o=to;if(ty!=null)p.wy=ty;p.path.shift();
+        const act=wp[3]||null;
+        if(act==='toilet'){p.hidden=true;p.delay=p._toiletStay||4;p.g.visible=false;posePerson(p,false);continue;}
+        if(!p.path.length&&p.end==='xfer'){xferArrive(p);continue;}
+        if(!p.path.length&&p.end==='approach'){try{approachFinish(p);}catch(e){}}
         if(!p.path.length&&p.end==='bench'){p.end=null;p.benchSit=p.benchWait||p.benchSit;p.benchWait=null;p.kind='sit';p.face=0;p.path=[];p.speed=0;continue;}
         if(!p.path.length&&(p.end==='board'||p.end==='free')){
           if(p.end==='board'){
@@ -15056,15 +15373,19 @@ function updPeople(dt){sweepStranded();
             p.train=null;p.forceIn=false;freePerson(p);continue;}
           if(p.end==='free'){freePerson(p);continue;}}
         }
-      else{let ux=ds/dist,uy=dO/dist,spd=1;
-        const stA=p.st>=0?STATIONS[p.st]:null;
-        if(stA&&p.trackO!==-99&&!p.noAvoid){const av=paxAvoidDir(p,stA,ux,uy);ux=av.x;uy=av.y;spd=av.m;}
-        const mv=step*spd;p.s=mod(p.s+ux*mv,L);p.o+=uy*mv;
-        if(spd<1||ux!==ds/dist){const t2=P(p.s)[2];const wx2=Math.sin(t2)*ux+Math.cos(t2)*uy,wz2=-Math.cos(t2)*ux+Math.sin(t2)*uy;p.yaw=Math.atan2(wx2,wz2);}}
+      else{
+        if(!hDone){let ux=ds/dist,uy=dO/dist,spd=1;
+          const stA=p.st>=0?STATIONS[p.st]:null;
+          if(stA&&p.trackO!==-99&&!p.noAvoid){const av=paxAvoidDir(p,stA,ux,uy);ux=av.x;uy=av.y;spd=av.m;}
+          const mv=step*spd;p.s=mod(p.s+ux*mv,L);p.o+=uy*mv;
+          if(spd<1||ux!==ds/dist){const t2=P(p.s)[2];const wx2=Math.sin(t2)*ux+Math.cos(t2)*uy,wz2=-Math.cos(t2)*ux+Math.sin(t2)*uy;p.yaw=Math.atan2(wx2,wz2);}}
+        if(!vDone&&ty!=null)p.wy+=Math.sign(vdy)*vstep;
         moving=true;p.walk+=dt*p.speed*5.5;crowdPush(p,dt);}
+      if(hDone&&vDone){moving=true;p.walk+=dt*p.speed*5.5;crowdPush(p,dt);}
+    }
     else{const t=P(p.s)[2];p.yaw=p.faceYaw!=null?p.faceYaw:Math.atan2(Math.cos(t)*p.face,Math.sin(t)*p.face);crowdPush(p,dt);}
-    if(moving&&Math.hypot(sdiff(_mvS,p.s),p.o-_mvO)<0.004){moving=false;p._stuckT=(p._stuckT||0)+dt;}else p._stuckT=0; /* 前の人に詰まって進めないときは足踏みしない */
-    if(p._stuckT>1.6&&p.path&&p.path.length){ /* 詰まり時：ホームドアを越えてワープさせず、乗車待ちは列へ戻す */
+    if(moving&&Math.hypot(sdiff(_mvS,p.s),p.o-_mvO)<0.004&&Math.abs((p.wy==null?0:p.wy)-(_mvW==null?0:_mvW))<0.002){moving=false;p._stuckT=(p._stuckT||0)+dt;}else p._stuckT=0; /* 前の人に詰まって進めないときは足踏みしない */
+    if(p._stuckT>1.6&&p.path&&p.path.length&&p.kind!=='approach'){ /* 詰まり時：ホームドアを越えてワープさせず、乗車待ちは列へ戻す */
       /* ドアの目の前で前の人に詰まっているだけなら、そのまま乗せる（列へ戻しては来る繰り返しで
          ドアの前から動かない「固まり」になっていた） */
       if(p.kind==='board'&&p.doorS!=null&&Math.abs(sdiff(p.s,p.doorS))<2.4&&p.train&&boardOpen(p)){
@@ -15091,7 +15412,7 @@ function posePerson(p,moving){let onPlat=true;
   const stNow=p.st>=0?STATIONS[p.st]:null;
   const hasTrain=stNow&&p.flow&&trainOpenAt(stNow,physKey(p.flow,stNow.s));
   const yPos=(!onPlat&&hasTrain&&(p.kind==='board'||p.kind==='alight'||p.kind==='runner'||p.kind==='jam')&&Math.abs(p.o-p.trackO)<1.65)?1.15:PH;
-  if(p._worldLock){p.g.position.copy(p._worldLock);}else p.g.position.copy(offs(p.s,p.o,yPos));p.g.rotation.y=p.yaw;
+  if(p._worldLock){p.g.position.copy(p._worldLock);}else if(p.wy!=null)p.g.position.copy(offsG(p.s,p.o,p.wy));else p.g.position.copy(offs(p.s,p.o,yPos));p.g.rotation.y=p.yaw;
   const u=p.g.userData;personPose(p.g,moving?'walk':'stand');if(moving&&!u.rig&&u.legs&&u.legs.length>=2){const a=Math.sin(p.walk)*0.55;u.legs[0].rotation.x=a;u.legs[1].rotation.x=-a;}}
 function trainOpenAt(st,k){
   if(st&&!PAX&&G.atStation!==null&&stOf(G.atStation)===st&&physKey((B3&&G.trackKey)?G.trackKey:G.key,st.s)===k&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')&&G.door.frac>0.35)return 'OWN';
@@ -15145,7 +15466,13 @@ function arrive1(st,k){return withCrowdSeed(waitCastSeed(st,k)+'|arr|'+((st.arrN
     if(list.length){for(const p of list.slice())freePerson(p);list.length=0;}st.sp[k]=false;return;}
   const doors=doorList(st.s+TK[k].so,TK[k].dir<0,greenCarsFor(k),carsFor(k)),q={};
   const major=isMajorStation(st),r=Math.random();
-  const n0=major?(isRushHour()?irand(4,7):isQuietHour()?irand(1,2):irand(2,4)):(isRushHour()?irand(1,2):1);
+  let n0=major?(isRushHour()?irand(4,7):isQuietHour()?irand(1,2):irand(2,4)):(isRushHour()?irand(1,2):1);
+  if(!snowSubwayCrowd()){
+    /* v2.9.43：目標人数（街の規模・時間帯・天候）に近づくよう到着数を調整。改札外から歩いてきて列に合流する */
+    const target=crowdTargetFor(st,k,major),cur=list.length,gap=target-cur;
+    if(gap<=0&&Math.random()<0.55)n0=0;
+    else n0=clamp(Math.round(n0*(gap>2?1.25:gap<0?0.25:0.85)),0,8);
+  }
   const n=snowSubwayCrowd()?n0*4:n0; /* v2.9.29：大雪地下鉄は到着する乗客も4倍 */
   for(let i=0;i<n;i++)spawnOneWait(st,k,doors,list,q,false);
   /* 電車がいるなら列に並ばずすぐ乗車 */
@@ -15161,7 +15488,7 @@ function updArrivals(dt){const here=PAX?W.s:G.s;
       st.arrT[k]=(st.arrT[k]===undefined?rand(1.5,4):st.arrT[k])-dt;
       if(st.arrT[k]<=0){arrive1(st,k);
         const major=isMajorStation(st);
-        st.arrT[k]=snowSubwayCrowd()?rand(0.5,1.1):(major?(isRushHour()?rand(1.2,2.4):isQuietHour()?rand(6,12):rand(2.6,5.2)):(isRushHour()?rand(4.5,8.0):isQuietHour()?rand(14,24):rand(9.0,16.0))); /* v2.9.29：大雪地下鉄は乗客が続々と来る */
+        st.arrT[k]=snowSubwayCrowd()?rand(0.5,1.1):((major?(isRushHour()?rand(1.2,2.4):isQuietHour()?rand(6,12):rand(2.6,5.2)):(isRushHour()?rand(4.5,8.0):isQuietHour()?rand(14,24):rand(9.0,16.0)))/clamp(crowdCityF(st)/1.6,0.58,1.4)*(crowdWeatherF()<1?1.35:1)); /* v2.9.29：大雪地下鉄は乗客が続々と来る */ /* v2.9.43：街の規模・天候で到着間隔も変化 */
       }}}}
 /* 遠くの駅に残った人・行き場のない人を片付ける（AIの電車が降ろした人など、これまで残り続けていた） */
 let SWEEPT=0;
@@ -18179,7 +18506,7 @@ function boardOpen(p){
 function requeue(p){const st=STATIONS[p.st],k=p.flow;if(!st||!TK[k]||!serves(st,k)){freePerson(p);return;}
   const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k)),list=st.wait[k]||(st.wait[k]=[]),s0=p.s,o0=p.o;
   const sd=T.side(st),base=T.off(st.s),pr=platRange(st,k),oMin=Math.min(pr[0],pr[1])+0.45,oMax=Math.max(pr[0],pr[1])-0.45;
-  spawnOneWait(st,k,doors,list,{},false,p);p.s=s0;p.o=Math.abs(o0-base)<2.2?clamp(base+sd*2.4,oMin,oMax):clamp(o0,oMin,oMax);p.delay=0;p.hidden=false;p.g.visible=true;p.train=null;p.forceIn=false;}
+  spawnOneWait(st,k,doors,list,{},true,p);p.s=s0;p.o=Math.abs(o0-base)<2.2?clamp(base+sd*2.4,oMin,oMax):clamp(o0,oMin,oMax);p.wy=null;p.approach=false;p.path=(p._qS!=null?[[p._qS,p._qO]]:[]);p.delay=0;p.hidden=false;p.g.visible=true;p.train=null;p.forceIn=false;}
 function absorbAsBoarded(p){ /* ドア付近まですでに乗り込んでいた人は車内へ引き継いでから消す */
   if(p.train&&(p.kind==='board'||p.kind==='runner'||p.kind==='jam')&&p.trackO!==-99&&Math.abs(p.o-p.trackO)<1.65){
     boardIntoTrain(p);
@@ -23997,6 +24324,29 @@ window.__T={
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;
+/* v2.9.43 検証用（読み取りのみ）：駅構造・改札外スポーン・混雑・子ども比率・性格 */
+window.__T.structInfo=()=>STATIONS.map(s=>({i:s.i,name:s.name,cls:s.cls,struct:s.struct||null,y:+(Yat(s.s).toFixed(1)),concY:+(s.concY!=null?s.concY:0).toFixed(1),stairO:s.stairO||null,wc:s.wc?{m:+s.wc.m.s.toFixed(1),f:+s.wc.f.s.toFixed(1),k:+s.wc.k.s.toFixed(1)}:null,crossBridge:s.crossBridge||null}));
+window.__T.crowdInfo=()=>({weather:(window.__WEATHER||''),hour:+hourNow().toFixed(2),timeF:+crowdTimeF().toFixed(2),weatherF:+crowdWeatherF().toFixed(2),sample:STATIONS.slice(0,14).map(s=>({i:s.i,cls:s.cls,stature:+(stationStature(s)||0).toFixed(2),cityF:+crowdCityF(s).toFixed(2),target:crowdTargetFor(s,KEYS[0],isMajorStation(s))}))});
+window.__T.kidInfo=()=>({hour:+hourNow().toFixed(2),rate:childRate(hourNow()),rateAt:(hh)=>childRate(hh),sample:(()=>{let k=0;for(let i=0;i<400;i++){if(Math.random()<childRate(hourNow()))k++;}return k/400;})()});
+window.__T.spawnTest=(i,k)=>{const st=STATIONS[i];const listBefore=(st.wait[k]||[]).length;if(!st.sp[k]){spawnWait(st,k);}return {wait:(st.wait[k]||[]).length,listBefore,approach:active.filter(p=>p.st===i&&p.kind==='approach').length,target:crowdTargetFor(st,k,isMajorStation(st))};};
+window.__T.paxSnapshot=(i)=>active.filter(p=>p.st===i).map(p=>({kind:p.kind,flow:p.flow,s:+(p.s-(STATIONS[i]?STATIONS[i].s:0)).toFixed(1),o:+p.o.toFixed(1),wy:(p.wy!=null?+p.wy.toFixed(1):null),hidden:!!p.hidden,vis:!!(p.g&&p.g.visible),path:p.path?p.path.length:0,end:p.end||null,toilet:p._toiletKind||null,child:!!(p.g&&p.g.userData&&p.g.userData.child)}));
+window.__T.tickPeople=(dt,n)=>{for(let i=0;i<(n||1);i++){try{updPeople(dt||0.05);}catch(e){window.__SHIOMI_ERRORS.push('tickPeople: '+((e&&e.message)||e));}}return active.filter(p=>p.kind==='approach').length;};
+window.__T.structAt=(i)=>{const st=STATIONS[i],C=concourseGeom(st);return {struct:st.struct,concY:st.concY,ys:Yat(st.s),stairO:st.stairO,wc:st.wc,crossBridge:st.crossBridge||null,gateS:C.sc,gateO:C.o0-9,toiletCenters:st.wc?{m:st.wc.m.s-C.sc,f:st.wc.f.s-C.sc,k:st.wc.k.s-C.sc}:null};};
+window.__T.approachTest=(i,k,toiletKind)=>{const st=STATIONS[i];if(!st)return null;window.__FORCE_TOILET=toiletKind||null;try{const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k)),q={},list=st.wait[k]||(st.wait[k]=[]);const p=spawnOneWait(st,k,doors,list,q,false);return {s:+(p.s-st.s).toFixed(1),o:+p.o.toFixed(1),wy:p.wy!=null?+p.wy.toFixed(1):null,path:p.path.length,toilet:p._toiletKind||null,kind:p.kind,pts:p.path.map(w=>[+(w[0]-st.s).toFixed(1),+w[1].toFixed(1),w.length>2?+w[2].toFixed(1):null,w[3]||null])};}finally{window.__FORCE_TOILET=null;}};
+window.__T.approachSim=(sti,steps,dt)=>{dt=dt||0.05;
+  const out={toiletSeen:0,toiletKindSeen:{},hiddenToilet:0,maxApproach:0,minY:1e9,maxY:-1e9,sample:[],errors:[],start:{approach:active.filter(p=>p.st===sti&&p.kind==='approach').length}};
+  const snap=()=>{for(const p of active){if(p.st!==sti||p.kind!=='approach')continue;
+    if(p._toiletKind){out.toiletSeen++;out.toiletKindSeen[p._toiletKind]=1;}
+    if(p.hidden&&p.delay>0)out.hiddenToilet++;
+    if(p.wy!=null){if(p.wy<out.minY)out.minY=p.wy;if(p.wy>out.maxY)out.maxY=p.wy;}}};
+  for(let i=0;i<steps;i++){try{updPeople(dt);}catch(e){out.errors.push(String(e&&e.message||e));break;}
+    if(i%20===0)snap();
+    if(i%100===0){const a=active.filter(p=>p.st===sti);
+      out.sample.push({t:+((i*dt).toFixed(1)),n:a.length,approach:a.filter(p=>p.kind==='approach').length,hidden:a.filter(p=>p.hidden).length,wait:a.filter(p=>p.kind==='wait').length,board:a.filter(p=>p.kind==='board').length});}}
+  const a=active.filter(p=>p.st===sti);
+  out.final={total:a.length,approach:a.filter(p=>p.kind==='approach').length,wait:a.filter(p=>p.kind==='wait').length,hidden:a.filter(p=>p.hidden).length};
+  out.visApproach=a.filter(p=>p.kind==='approach'&&p.g&&p.g.visible).map(p=>({s:+(p.s-STATIONS[sti].s).toFixed(1),o:+p.o.toFixed(1),wy:p.wy!=null?+p.wy.toFixed(1):null,path:p.path.length}));
+  return out;};
 /* v2.9.37 検証用：四嶺連絡高速線 緩行（旧型4両ワンマン）運転台 */
 window.__T.b5cab=()=>({old:typeof B5OLD!=='undefined'&&B5OLD,btns:(typeof B5BTN!=='undefined')?Object.keys(B5BTN):[],monL:(typeof MON!=='undefined'&&MON.L&&MON.L.screens)?MON.L.screens.length:0,monR:(typeof MON!=='undefined'&&MON.R&&MON.R.screens)?MON.R.screens.length:0,leanBtnVisible:!(document.getElementById('btnLeanOut')||{classList:{contains:()=>true}}).classList.contains('hide'),leanPanels:(typeof LEANP!=='undefined')?Object.keys(LEANP).length:-1,leanW:document.querySelectorAll('#leanUI').length,rtL:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='L').length:0,rtR:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='R').length:0,mq:(typeof monQuads==='function')?monQuads().length:0});
 /* v2.9.33：ラッセル車の検証用（読み取りのみ） */
