@@ -1789,6 +1789,7 @@ function recordDrivingProgress(stepDistKm, dtSec) {
 }
 window.addEventListener('beforeunload', () => {
   try {
+    try { if (window.__SHARE_READY) { shareStop('unload', true); shareViewerEnd('unload', true); } } catch (_sh) {}
     saveCurrentDriverLocally();
     syncDriverToMQTT();
     if (ONLINE_CLIENT && ONLINE_CLIENT.connected) {
@@ -1798,6 +1799,7 @@ window.addEventListener('beforeunload', () => {
 });
 window.addEventListener('pagehide', () => {
   try {
+    try { if (window.__SHARE_READY) { shareStop('unload', true); shareViewerEnd('unload', true); } } catch (_sh) {}
     saveCurrentDriverLocally();
     if (ONLINE_CLIENT && ONLINE_CLIENT.connected) {
       ONLINE_CLIENT.publish('shiomi3d/v1/players/' + ONLINE_CLIENT_ID, JSON.stringify({ id: ONLINE_CLIENT_ID, offline: true }), { qos: 0 });
@@ -2194,11 +2196,14 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/snow_cleared', { qos: 0 }); /* v2.9.33：除雪による運休解除の共有（retained） */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/mic', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/pax/ann', { qos: 0 }); /* v2.9.40：乗客アナウンス反応の共有 */
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/share/state', { qos: 0 }); /* v2.9.41：画面共有ステータス */
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/share/sig', { qos: 0 }); /* v2.9.41：画面共有WebRTCシグナリング */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/dispatch/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/ai/#', { qos: 0 });
       startOnlinePublishLoop();
       kickOlderSameAccountSessions();
       publishPresence(true);
+      try { if (window.__SHARE_READY && typeof shareBroadcastState === 'function') shareBroadcastState(); } catch (_sh) {}
       syncDriverToMQTT();
       if (typeof subscribeSocialTopics === 'function') subscribeSocialTopics();
       try { if (typeof chatSharePublishSoon === 'function') chatSharePublishSoon(); } catch (_cs) {}
@@ -2242,6 +2247,10 @@ function initOnlineClient() {
           if (mic && mic.id && mic.id !== ONLINE_CLIENT_ID && mic.pcm) {
             handleIncomingMic(mic);
           }
+          return;
+        }
+        if (topic === 'shiomi3d/v1/share/state' || topic === 'shiomi3d/v1/share/sig') {
+          try { if (typeof shareNetHandle === 'function') shareNetHandle(topic, message.toString()); } catch (_sh) {}
           return;
         }
         if (topic === 'shiomi3d/v1/pax/ann') {
@@ -2403,9 +2412,11 @@ function handleRemotePlayerUpdate(data) {
       twoMan: !!data.twoMan,
       crew: data.crew || 'one',
       turnOcc: data.turnOcc || null,
-      sq: data.sq | 0
+      sq: data.sq | 0,
+      share: data.share || null
     };
     ONLINE_PLAYERS[data.id] = p;
+    try { shareNotePlayerShare(data.id, p.name, p.code, data.share); } catch (_sh) {}
     try { if (socialTouchFriendSeen(p.code, p.name, now)) socialFriendOrderMayChanged(); } catch (e) {} /* v2.9.32：フレンドの最終ログイン時刻を更新 */
     try {
       if (!p.isPax && p.state !== 'passenger') {
@@ -2440,6 +2451,7 @@ function handleRemotePlayerUpdate(data) {
     p.name = data.name || p.name;
     p.isDev = !!data.isDev;
     if (data.code !== undefined) p.code = data.code || '';
+    if (data.share !== undefined) { p.share = data.share || null; try { shareNotePlayerShare(data.id, data.name || p.name, data.code !== undefined ? (data.code || '') : p.code, data.share); } catch (_sh) {} }
     if (data.avatar !== undefined) p.avatar = data.avatar || p.avatar || null;
     if (data.prof !== undefined) p.prof = sanitizeProfile(data.prof || {});
     if (data.rank !== undefined) p.rank = data.rank || '';
@@ -2566,6 +2578,7 @@ function removeRemotePlayer(id) {
     p.paxG = null;
   }
   delete ONLINE_PLAYERS[id];
+  try { if (typeof SHARE_STATE !== 'undefined' && SHARE_STATE[id]) { delete SHARE_STATE[id]; } if (typeof SCRSH !== 'undefined' && SCRSH && SCRSH.watch && SCRSH.watch.pid === id) { if (typeof shareViewerEnd === 'function') shareViewerEnd('sender-left', true); } } catch (_sh) {}
   try {
     toast('👤 ' + pName + ' さんが乗務を終了しました', 'info');
   } catch(e) {}
@@ -4624,6 +4637,8 @@ function profileCardHtml(code, name){
   const body = rows.filter(Boolean).join('');
   const rank = info.rank ? '<div style="margin-top:4px;font-size:11.5px;font-weight:800;color:#fbbf24;">' + escapeHtml(info.rank) + '</div>' : '';
   const empty = body ? '' : '<div style="font-size:12px;color:#94a3b8;background:rgba(15,23,42,0.6);border:1px dashed rgba(148,163,184,0.3);border-radius:10px;padding:12px;line-height:1.5;">プロフィールはまだ設定されていません</div>';
+  let watchBtn = '';
+  try { const sinfo = (window.__SHARE_READY ? shareFindAny(code, name, null) : null); if (sinfo && shareCanViewInfo(sinfo)) { watchBtn = '<button type="button" id="profCardWatch" data-pid="' + escapeHtml(sinfo.id) + '" style="flex:1;background:linear-gradient(135deg,#0e7490,#1d4ed8);border:1px solid #22d3ee;color:#fff;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">📺 この人の画面を見る</button>'; } } catch (e) {}
   const photoBtn = av ? '<button type="button" id="profCardZoom" style="flex:1;background:#0f172a;border:1px solid #38bdf8;color:#7dd3fc;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">🔍 写真を拡大</button>' : '';
   const editBtn = info.isMe ? '<button type="button" id="profCardEdit" style="flex:1;background:rgba(2,132,199,0.25);border:1px solid #38bdf8;color:#bae6fd;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">✏️ プロフィール編集</button>' : '';
   return '<div class="prof-card" style="width:min(360px,92vw);max-height:88vh;overflow:auto;background:linear-gradient(160deg,rgba(15,23,42,0.98),rgba(30,41,59,0.98));border:1px solid rgba(56,189,248,0.5);border-radius:18px;padding:18px;text-align:center;box-shadow:0 18px 48px rgba(0,0,0,0.6);color:#e2e8f0;">'
@@ -4633,7 +4648,7 @@ function profileCardHtml(code, name){
     + rank
     + '<div style="display:flex;flex-direction:column;gap:7px;margin-top:12px;">' + body + '</div>'
     + empty
-    + '<div style="display:flex;gap:8px;margin-top:14px;">' + photoBtn + editBtn
+    + '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">' + watchBtn + photoBtn + editBtn
     + '<button type="button" id="profCardClose2" style="flex:1;background:#1e293b;border:1px solid #475569;color:#cbd5e1;border-radius:10px;padding:9px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">閉じる</button></div>'
     + '</div>';
 }
@@ -4659,6 +4674,8 @@ function openProfileCard(code, name){
   };
   const ed = document.getElementById('profCardEdit');
   if (ed) ed.onclick = function () { closeProfileCard(); if (typeof window.__openProfileEditor === 'function') window.__openProfileEditor(); };
+  const wb = document.getElementById('profCardWatch');
+  if (wb) wb.onclick = function () { try { const pid = wb.getAttribute('data-pid') || ''; const inf = (typeof SHARE_STATE !== 'undefined' && SHARE_STATE[pid]) ? SHARE_STATE[pid] : shareFindAny(code, name, pid || null); if (inf) shareWatchStart(inf); } catch (e) {} };
   try { window.__PROFILE_CARD_OPEN = { code: code || '', name: name || '' }; } catch (e) {}
 }
 function closeProfileCard(){
@@ -5749,6 +5766,7 @@ function renderHomeOnlineList(now) {
     struct: avatarHtml(CURRENT_DRIVER.avatar, myName, 30, CURRENT_DRIVER.inquiryCode)
       + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(myName) + ' <span style="font-size:10px;color:#38bdf8;font-weight:700;">(あなた)</span>'
       + (window.IS_DEV ? ' <span class="dev-tag">🛠️開発者</span>' : '')
+      + (window.__SHARE_READY ? shareSelfBadge() : '')
       + ' <span class="hoc-svc">' + escapeHtml(mySvc) + '</span></div>'
       + '<div class="hoc-sub" data-sub="0"></div></div>',
     subs: [mySub]
@@ -5772,6 +5790,7 @@ function renderHomeOnlineList(now) {
       struct: avatarHtml(resolveAvatar(p.code, p.name), p.name, 30, p.code)
         + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(p.name)
         + (p.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '')
+        + (window.__SHARE_READY ? shareBadgeForPlayer(p) : '')
         + ' <span class="hoc-svc">' + escapeHtml(idle ? '待機中' : onlineSvcShort(p)) + '</span>'
         + (frBtn ? ' ' + frBtn : '')
         + '</div><div class="hoc-sub" data-sub="0"></div>'
@@ -5828,6 +5847,7 @@ function updateOnlineHud(force) {
           cls: 'op-item is-me',
           struct: '<div class="op-item-top">'
             + '<span class="op-item-name" style="display:flex;align-items:center;gap:7px;">' + avatarHtml(CURRENT_DRIVER.avatar, MY_PLAYER_NAME, 32, CURRENT_DRIVER.inquiryCode) + '<span>' + escapeHtml(MY_PLAYER_NAME) + ' <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>' + (window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : '') + '</span></span>'
+            + (window.__SHARE_READY ? shareSelfBadge() : '')
             + '<span class="op-item-svc" style="color:#38bdf8;">' + svcName + '</span>'
             + '</div>'
             + '<div class="op-item-info"><span data-sub="0"></span><span data-sub="1"></span></div>',
@@ -5857,6 +5877,7 @@ function updateOnlineHud(force) {
           cls: 'op-item',
           struct: '<div class="op-item-top">'
             + '<span class="op-item-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' + avatarHtml(resolveAvatar(p.code, p.name), p.name, 32, p.code) + '<span>' + escapeHtml(p.name) + (p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : '') + '</span> ' + friendActionButton(p.code, p.name) + '</span>'
+            + (window.__SHARE_READY ? shareBadgeForPlayer(p) : '')
             + '<span class="op-item-svc">' + escapeHtml(svcLook) + '</span>'
             + '</div>'
             + '<div class="op-item-info"><span data-sub="0"></span><span data-sub="1"></span></div>'
@@ -6137,6 +6158,7 @@ function publishPresence(force) {
     paxYaw: (isPax && window.__T && window.__T.W) ? window.__T.W.yaw : ((isDriving && curG.walkOn && window.__T && window.__T.W) ? window.__T.W.yaw : 0),
     paxArea: (isPax && window.__T && window.__T.W) ? window.__T.W.area : ((isDriving && curG.walkOn) ? (curG.walkArea || 'plat') : 'plat'),
     paxWalk: (isPax && window.__T && window.__T.W) ? !!(Math.hypot(window.__T.W.mv.x, window.__T.W.mv.y) > 0.1 || window.__T.W.keys.KeyW || window.__T.W.keys.KeyS || window.__T.W.keys.KeyA || window.__T.W.keys.KeyD || window.__T.W.keys.ArrowUp || window.__T.W.keys.ArrowDown || window.__T.W.keys.ArrowLeft || window.__T.W.keys.ArrowRight) : ((isDriving && curG.walkOn && window.__T && window.__T.W) ? !!(Math.hypot(window.__T.W.mv.x, window.__T.W.mv.y) > 0.1 || window.__T.W.keys.KeyW || window.__T.W.keys.KeyS || window.__T.W.keys.KeyA || window.__T.W.keys.KeyD || window.__T.W.keys.ArrowUp || window.__T.W.keys.ArrowDown || window.__T.W.keys.ArrowLeft || window.__T.W.keys.ArrowRight) : false),
+    share: (typeof sharePresenceField === 'function' ? sharePresenceField() : undefined),
     paxRide: (isPax && window.__T && typeof window.__T.getRide === 'function' && window.__T.getRide()) ? (() => {
       const r = window.__T.getRide();
       return { pid: (r.a && r.a.p) ? r.a.p.id : null, isAi: !(r.a && r.a.p), k: r.k, lx: r.lx, lz: r.lz, fl: r.fl, seat: r.seat, s: r.a ? r.a.s : null };
@@ -28364,6 +28386,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const btr = document.getElementById('btnTitleReturn');
   if (btr) btr.addEventListener('click', () => {
     if (confirm('乗務を終了してタイトル画面に戻りますか？')) {
+      try { if (window.__SHARE_READY) { shareStop('logout', true); shareViewerEnd('logout', true); } } catch (_sh) {}
       location.href = location.pathname;
     }
   });
@@ -28371,6 +28394,418 @@ try{refreshDailyCond();}catch(e){}
 setInterval(()=>{try{refreshDailyCond();}catch(e){}},60000);
 document.getElementById('stBack').addEventListener('click',()=>{document.getElementById('stSel').classList.add('hide');document.getElementById('home').classList.remove('hide');showHomeView(currentDutyView);});
 })();
+/* ================= v2.9.41：画面共有（映像のみ・音声なし） =================
+   ・設定（ホーム設定＋プレイ中設定）の公開範囲「しない／フレンドのみ／みんな」
+   ・次回ログイン時の自動再開／確認の任意ON/OFF
+   ・getDisplayMedia({video:true,audio:false}) を使い、音声トラックは一切取得・送信しない（未対応時は canvas.captureStream にフォールバック）
+   ・WebRTC シグナリングは既存MQTT（shiomi3d/v1/share/state・share/sig）。テスト用に window.__MOCK_HUB にも対応
+   ・「フレンドのみ」は送信側・視聴側の両方でフレンド確認。ログアウト／ページ離脱で即停止・オフライン通知 */
+var SHARE_SCOPE_KEY='shiomi_share_scope_v1',SHARE_AUTO_KEY='shiomi_share_auto_v1';
+var SHARE_TOPIC_STATE='shiomi3d/v1/share/state',SHARE_TOPIC_SIG='shiomi3d/v1/share/sig';
+var SHARE_STATE={};
+var SCRSH={on:false,scope:'off',auto:false,stream:null,sid:0,peers:new Map(),watch:null,hbT:null,staleT:null,fallback:null,mock:false,_starting:false,lastErr:'',
+  stats:{requests:0,offers:0,answers:0,denied:0,viewerStarted:0,viewerEnded:0,audioTracks:0,remoteAudioTracks:0,remoteVideoTracks:0,lastOfferHasAudioMline:null,lastOfferTracks:null,lastErr:''}};
+var SHARE_SAVED_SCOPE='off',SHARE_RESUME_DONE=false;
+var SHARE_SCOPE_LABEL={off:'しない',friends:'フレンドのみ',all:'みんな'};
+try{SHARE_SAVED_SCOPE=localStorage.getItem(SHARE_SCOPE_KEY)||'off';if(!/^(off|friends|all)$/.test(SHARE_SAVED_SCOPE))SHARE_SAVED_SCOPE='off';SCRSH.scope=SHARE_SAVED_SCOPE;SCRSH.auto=(localStorage.getItem(SHARE_AUTO_KEY)==='1');}catch(e){}
+function shareMyCode(){try{return (CURRENT_DRIVER&&CURRENT_DRIVER.inquiryCode)||'';}catch(e){return '';}}
+function shareMyName(){try{return MY_PLAYER_NAME||(CURRENT_DRIVER&&CURRENT_DRIVER.name)||'運転士';}catch(e){return '運転士';}}
+function shareNormCode(c){try{return typeof socialCodeNorm==='function'?socialCodeNorm(c):String(c||'').toUpperCase();}catch(e){return '';}}
+function shareIsMyFriend(code,name){
+  try{
+    var c=shareNormCode(code),nm=String(name==null?'':name).trim();
+    if(typeof socialFriendByCodeOrName==='function'){var f=socialFriendByCodeOrName(mySocial(),c,nm);if(f)return true;}
+    if(c&&typeof s_isFriend==='function'&&s_isFriend(c))return true;
+    return false;
+  }catch(e){return false;}
+}
+function shareNetSend(topic,obj){
+  var str='';try{str=JSON.stringify(obj);}catch(e){return;}
+  try{if(window.__MOCK_HUB&&typeof window.__MOCK_HUB.publish==='function')window.__MOCK_HUB.publish(topic,str);}catch(e){}
+  try{if(typeof ONLINE_CLIENT!=='undefined'&&ONLINE_CLIENT&&ONLINE_CLIENT.connected)ONLINE_CLIENT.publish(topic,str,{qos:0});}catch(e){}
+}
+function sharePresenceField(){
+  try{if(!window.__SHARE_READY)return undefined;if(SCRSH.on&&SCRSH.stream)return {on:true,scope:SCRSH.scope,sid:SCRSH.sid,ts:Date.now()};return {on:false,scope:'off',sid:0,ts:Date.now()};}catch(e){return undefined;}
+}
+function shareBroadcastState(){
+  if(!window.__SHARE_READY)return;
+  try{
+    if(SCRSH.on&&SCRSH.stream)shareNetSend(SHARE_TOPIC_STATE,{id:ONLINE_CLIENT_ID,name:shareMyName(),code:shareMyCode(),on:true,scope:SCRSH.scope,sid:SCRSH.sid,line:(typeof CFG!=='undefined'&&CFG&&CFG.id)||'loop',ts:Date.now()});
+    else shareNetSend(SHARE_TOPIC_STATE,{id:ONLINE_CLIENT_ID,name:shareMyName(),code:shareMyCode(),on:false,scope:'off',sid:0,ts:Date.now()});
+  }catch(e){}
+}
+function shareFindAny(code,name,pid){
+  try{
+    var c=shareNormCode(code),nm=String(name==null?'':name).trim(),now=Date.now();
+    if(pid&&SHARE_STATE[pid]&&SHARE_STATE[pid].on)return SHARE_STATE[pid];
+    var best=null;
+    for(var id in SHARE_STATE){var st=SHARE_STATE[id];if(!st||!st.on)continue;if(now-(st.ts||0)>8000)continue;
+      var mc=(c&&shareNormCode(st.code)===c)||(nm&&String(st.name||'').trim()===nm);
+      if(mc&&id!==ONLINE_CLIENT_ID)return st;if(mc&&!best)best=st;}
+    if(best)return best;
+    if(typeof ONLINE_PLAYERS!=='undefined'){for(var p2id in ONLINE_PLAYERS){var p=ONLINE_PLAYERS[p2id];if(!p||!p.share||!p.share.on)continue;if(p2id===ONLINE_CLIENT_ID)continue;
+      if((pid&&p2id===pid)||(c&&shareNormCode(p.code)===c)||(nm&&String(p.name||'').trim()===nm))return {id:p2id,name:p.name,code:p.code,on:true,scope:p.share.scope==='friends'?'friends':'all',sid:p.share.sid,ts:p.share.ts||Date.now()};}}
+    return null;
+  }catch(e){return null;}
+}
+function shareCanViewInfo(inf){
+  if(!inf||!inf.on||!inf.id)return false;if(inf.id===ONLINE_CLIENT_ID)return false;
+  if(inf.scope==='friends')return shareIsMyFriend(inf.code,inf.name);
+  return inf.scope==='all';
+}
+function shareNotePlayerShare(pid,name,code,sh){
+  try{
+    if(!pid||pid===ONLINE_CLIENT_ID)return;
+    if(sh&&sh.on){SHARE_STATE[pid]={id:pid,name:name||'運転士',code:code||'',on:true,scope:sh.scope==='friends'?'friends':'all',sid:sh.sid||0,ts:Date.now()};
+      if(SCRSH.watch&&SCRSH.watch.pid===pid)SCRSH.watch.lastSeen=Date.now();
+      if(SCRSH.watch&&SCRSH.watch.pid===pid){var w=SCRSH.watch;if((w.sid&&sh.sid&&sh.sid!==w.sid)||(sh.scope==='friends'&&!shareIsMyFriend(code,name)))shareViewerEnd('sender-changed');}
+    }else if(SHARE_STATE[pid]){delete SHARE_STATE[pid];if(SCRSH.watch&&SCRSH.watch.pid===pid)shareViewerEnd('sender-off');}
+  }catch(e){}
+}
+function shareOnStateMsg(d){
+  if(!d||!d.id||d.id===ONLINE_CLIENT_ID)return;
+  if(d.on){
+    var sc=d.scope==='friends'?'friends':'all';
+    SHARE_STATE[d.id]={id:d.id,name:d.name||'運転士',code:d.code||'',on:true,scope:sc,sid:d.sid||0,line:d.line||'',ts:Date.now()};
+    if(SCRSH.watch&&SCRSH.watch.pid===d.id){var w=SCRSH.watch;w.lastSeen=Date.now();var s2=SHARE_STATE[d.id];if((w.sid&&s2.sid&&s2.sid!==w.sid)||(s2.scope==='friends'&&!shareIsMyFriend(s2.code,s2.name)))shareViewerEnd('sender-changed');}
+  }else{delete SHARE_STATE[d.id];if(SCRSH.watch&&SCRSH.watch.pid===d.id)shareViewerEnd('sender-stopped');}
+  try{updateOnlineHud(true);}catch(e){}
+}
+function shareNetHandle(topic,data){
+  try{if(typeof data==='string')data=JSON.parse(data);}catch(e){return;}
+  if(!data)return;
+  if(topic===SHARE_TOPIC_STATE){shareOnStateMsg(data);return;}
+  if(topic===SHARE_TOPIC_SIG){shareOnSig(data);return;}
+}
+/* ---- バッジ ---- */
+function shareBadgeForPlayer(p){
+  try{
+    if(!p)return '';
+    var inf=null;
+    if(p.id&&SHARE_STATE[p.id]&&SHARE_STATE[p.id].on)inf=SHARE_STATE[p.id];
+    else if(p.share&&p.share.on)inf={on:true,scope:p.share.scope==='friends'?'friends':'all',id:p.id};
+    else inf=shareFindAny(p.code,p.name,p.id||null);
+    if(!inf||!inf.on)return '';
+    var ok=shareCanViewInfo(inf);
+    return '<span class="share-badge" style="display:inline-block;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:6px;margin-left:4px;background:'+(ok?'#0e7490':'#334155')+';color:'+(ok?'#a5f3fc':'#cbd5e1')+';border:1px solid rgba(34,211,238,.55);">📺 '+(ok?'画面共有中':'フレンド限定共有')+'</span>';
+  }catch(e){return '';}
+}
+function shareSelfBadge(){try{if(!SCRSH.on)return '';return ' <span style="display:inline-block;font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:6px;margin-left:4px;background:#7f1d1d;color:#fecaca;border:1px solid #fca5a5;">📺 共有中（'+SHARE_SCOPE_LABEL[SCRSH.scope]+'）</span>';}catch(e){return '';}}
+/* ---- 画面キャプチャ ---- */
+function shareCanvasCapture(){
+  var cv=document.createElement('canvas');cv.width=640;cv.height=360;var ctx=cv.getContext('2d');var t0=Date.now();
+  function draw(){try{var t=(Date.now()-t0)/1000;var g=ctx.createLinearGradient(0,0,640,360);g.addColorStop(0,'#0b1e3a');g.addColorStop(1,'#134e4a');ctx.fillStyle=g;ctx.fillRect(0,0,640,360);
+    ctx.fillStyle='#e0f2fe';ctx.font='bold 34px sans-serif';ctx.textAlign='center';ctx.fillText('汐見環状線 3D',320,145);ctx.font='bold 20px sans-serif';ctx.fillStyle='#7dd3fc';ctx.fillText('画面共有（テスト用フォールバック映像）',320,190);
+    ctx.fillStyle='#fbbf24';ctx.font='bold 26px monospace';ctx.fillText(new Date().toLocaleTimeString('ja-JP'),320,250);
+    ctx.fillStyle='#22d3ee';var x=80+((t*60)%480);ctx.beginPath();ctx.arc(x,300,10,0,7);ctx.fill();}catch(e){}}
+  draw();var timer=setInterval(draw,100);
+  var stream=null;try{stream=cv.captureStream?cv.captureStream(10):null;}catch(e){}
+  if(!stream||!stream.getVideoTracks().length){try{clearInterval(timer);}catch(e){}throw new Error('captureStream-unsupported');}
+  try{stream.getVideoTracks()[0].contentHint='motion';}catch(e){}
+  SCRSH.fallback={cv:cv,stream:stream,timer:timer,close:function(){try{clearInterval(timer);}catch(e){}}};
+  return {stream:stream,mock:true};
+}
+function shareCapture(){
+  return new Promise(function(resolve,reject){
+    function fb(e){try{resolve(shareCanvasCapture());}catch(e2){reject(e2);}}
+    if(window.__SHARE_FORCE_CANVAS){fb();return;}
+    if(navigator.mediaDevices&&typeof navigator.mediaDevices.getDisplayMedia==='function'){
+      var pr=null;try{pr=navigator.mediaDevices.getDisplayMedia({video:true,audio:false});}catch(e){fb(e);return;}
+      Promise.resolve(pr).then(function(stream){
+        try{var at=stream.getAudioTracks?stream.getAudioTracks():[];for(var i=0;i<at.length;i++){try{at[i].stop();}catch(e){}try{stream.removeTrack(at[i]);}catch(e){}}}catch(e){}
+        resolve({stream:stream,mock:false});
+      }).catch(function(e){var n=e&&e.name;if(n==='NotAllowedError'||n==='AbortError'||n==='SecurityError')reject(e);else fb(e);});
+    }else fb();
+  });
+}
+/* ---- 送信側 ---- */
+function shareTeardown(sendStop){
+  try{if(sendStop){shareNetSend(SHARE_TOPIC_SIG,{type:'stop',from:ONLINE_CLIENT_ID,sid:SCRSH.sid,ts:Date.now()});}}catch(e){}
+  try{for(var pe of SCRSH.peers.values()){try{if(pe.pc){pe.pc.onicecandidate=null;pe.pc.ontrack=null;pe.pc.onconnectionstatechange=null;try{pe.pc.close();}catch(e){}}}catch(e){}}}catch(e){}
+  SCRSH.peers.clear();
+  try{if(SCRSH.stream)SCRSH.stream.getTracks().forEach(function(t){try{t.stop();}catch(e){}});}catch(e){}
+  SCRSH.stream=null;
+  if(SCRSH.hbT){try{clearInterval(SCRSH.hbT);}catch(e){};SCRSH.hbT=null;}
+  if(SCRSH.fallback){try{SCRSH.fallback.close();}catch(e){};SCRSH.fallback=null;}
+  SCRSH.on=false;SCRSH.sid=0;SCRSH.mock=false;
+}
+function shareRevertScopeOff(){SCRSH.scope='off';SHARE_SAVED_SCOPE='off';try{localStorage.setItem(SHARE_SCOPE_KEY,'off');}catch(e){}SCRSH.auto&&0;shareUiSync();}
+function shareStop(reason,silent){
+  if(!window.__SHARE_READY)return false;
+  var was=SCRSH.on||!!SCRSH.stream||SCRSH.peers.size>0;
+  if(was||!silent){shareTeardown(was);}
+  try{shareNetSend(SHARE_TOPIC_STATE,{id:ONLINE_CLIENT_ID,name:shareMyName(),code:shareMyCode(),on:false,scope:'off',sid:0,ts:Date.now()});}catch(e){}
+  if(reason!=='restart'&&reason!=='scope-switch'){
+    SCRSH.scope='off';
+    if(reason==='scope-off'||reason==='off'){SHARE_SAVED_SCOPE='off';try{localStorage.setItem(SHARE_SCOPE_KEY,'off');}catch(e){}}
+    /* logout / unload / track-ended では前回の公開範囲を保存したまま（次回ログイン時の自動再開・確認に使う） */
+  }
+  try{publishPresence(true);}catch(e){}
+  try{updateOnlineHud(true);}catch(e){}
+  shareUiSync();
+  if(!silent)try{toast(reason==='logout'?'📺 ログアウトのため画面共有を停止しました':'📺 画面共有を停止しました','info');}catch(e){}
+  return true;
+}
+function shareStart(scope,opts){
+  opts=opts||{};
+  var sc=(scope==='all')?'all':(scope==='friends'?'friends':'off');
+  if(sc==='off')return Promise.resolve(shareStop('scope-off',opts.silent));
+  if(SCRSH._starting)return Promise.resolve(false);
+  SCRSH._starting=true;
+  return shareCapture().then(function(cap){
+    SCRSH._starting=false;
+    if(SCRSH.on)shareTeardown(true);
+    try{var at=cap.stream.getAudioTracks?cap.stream.getAudioTracks():[];for(var i=0;i<at.length;i++){try{at[i].stop();}catch(e){}try{cap.stream.removeTrack(at[i]);}catch(e){}}SCRSH.stats.audioTracks=(cap.stream.getAudioTracks?cap.stream.getAudioTracks().length:0);}catch(e){}
+    if(!cap.stream.getVideoTracks||!cap.stream.getVideoTracks().length){try{cap.stream.getTracks().forEach(function(t){try{t.stop();}catch(e){}});}catch(e){}SCRSH.lastErr='no-video';if(!opts.auto)shareRevertScopeOff();return false;}
+    SCRSH.stream=cap.stream;SCRSH.mock=!!cap.mock;SCRSH.scope=sc;SHARE_SAVED_SCOPE=sc;try{localStorage.setItem(SHARE_SCOPE_KEY,sc);}catch(e){}
+    SCRSH.on=true;SCRSH.sid=(Date.now()%1000000000)+Math.floor(Math.random()*1000);
+    try{var vt=SCRSH.stream.getVideoTracks()[0];if(vt)vt.addEventListener('ended',function(){if(SCRSH.on)shareStop('track-ended',false);});}catch(e){}
+    shareBroadcastState();try{publishPresence(true);}catch(e){}
+    if(SCRSH.hbT){try{clearInterval(SCRSH.hbT);}catch(e){}}
+    SCRSH.hbT=setInterval(function(){if(!SCRSH.on||!SCRSH.stream)return;shareBroadcastState();try{publishPresence(true);}catch(e){}},1500);
+    try{hideShareResumeBar();}catch(e){}
+    try{updateOnlineHud(true);}catch(e){}
+    shareUiSync();
+    if(!opts.silent)try{toast('📺 画面共有を開始しました（'+SHARE_SCOPE_LABEL[sc]+'・映像のみ／音声なし）','ok');}catch(e){}
+    return true;
+  }).catch(function(e){
+    SCRSH._starting=false;
+    SCRSH.lastErr=String((e&&e.name)||(e&&e.message)||e);SCRSH.stats.lastErr=SCRSH.lastErr;
+    if(opts.auto){try{showShareResumeBar();}catch(_){}return false;}
+    if(e&&(e.name==='NotAllowedError'||e.name==='AbortError')){shareRevertScopeOff();if(!opts.silent)try{toast('画面共有を開始しませんでした（選択がキャンセルされました）','warn');}catch(_){}}
+    else{if(!opts.silent)try{toast('画面共有を開始できませんでした：'+SCRSH.lastErr,'warn');}catch(_){}}
+    shareUiSync();return false;
+  });
+}
+function shareSetScope(scope){
+  scope=(scope==='all')?'all':(scope==='friends'?'friends':'off');
+  if(scope==='off'){shareStop('scope-off',false);return Promise.resolve(true);}
+  if(SCRSH.on&&SCRSH.stream){
+    SCRSH.scope=scope;SHARE_SAVED_SCOPE=scope;try{localStorage.setItem(SHARE_SCOPE_KEY,scope);}catch(e){}
+    if(scope==='friends'){ // フレンド以外の接続を切る
+      var drop=[];
+      SCRSH.peers.forEach(function(pe,pid){if(!shareIsMyFriend(pe.code,pe.name))drop.push(pid);});
+      for(var i=0;i<drop.length;i++){try{shareNetSend(SHARE_TOPIC_SIG,{type:'denied',from:ONLINE_CLIENT_ID,to:drop[i],reason:'friends'});}catch(e){}closeSenderPeer(drop[i]);}
+    }
+    shareBroadcastState();try{publishPresence(true);}catch(e){}shareUiSync();
+    try{toast('📺 画面共有の公開範囲：'+SHARE_SCOPE_LABEL[scope],'info');}catch(e){}
+    return Promise.resolve(true);
+  }
+  return shareStart(scope,{});
+}
+function shareSetAuto(on){SCRSH.auto=!!on;try{localStorage.setItem(SHARE_AUTO_KEY,SCRSH.auto?'1':'0');}catch(e){}shareUiSync();try{toast('画面共有の次回ログイン時設定：'+(SCRSH.auto?'自動で再開':'確認する'),'info');}catch(e){}}
+function closeSenderPeer(pid){try{var pe=SCRSH.peers.get(pid);if(pe&&pe.pc){pe.pc.onicecandidate=null;pe.pc.ontrack=null;pe.pc.onconnectionstatechange=null;try{pe.pc.close();}catch(e){}}}catch(e){}SCRSH.peers.delete(pid);shareUiSync();}
+function shareMakeOffer(pid,code,name){
+  return Promise.resolve().then(function(){
+    try{
+      closeSenderPeer(pid);
+      var pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      var pe={pc:pc,pid:pid,code:code||'',name:name||'',ice:[],sid:SCRSH.sid,created:Date.now(),state:'new'};
+      SCRSH.peers.set(pid,pe);
+      pc.onicecandidate=function(ev){if(ev.candidate)shareNetSend(SHARE_TOPIC_SIG,{type:'ice',from:ONLINE_CLIENT_ID,to:pid,sid:SCRSH.sid,cand:ev.candidate.toJSON?ev.candidate.toJSON():ev.candidate});};
+      pc.onconnectionstatechange=function(){pe.state=pc.connectionState;if(pc.connectionState==='failed'||pc.connectionState==='closed')closeSenderPeer(pid);shareUiSync();};
+      pc.ontrack=function(){};
+      var vts=SCRSH.stream.getVideoTracks();if(!vts||!vts.length)throw new Error('no-video-track');
+      for(var i=0;i<vts.length;i++)pc.addTrack(vts[i],SCRSH.stream); /* 映像トラックのみ。音声トラックは一切追加しない */
+      return pc.createOffer({offerToReceiveAudio:false,offerToReceiveVideo:false}).then(function(offer){return pc.setLocalDescription(offer).then(function(){
+        SCRSH.stats.offers++;
+        SCRSH.stats.lastOfferHasAudioMline=/m=audio/.test(pc.localDescription.sdp||'');
+        SCRSH.stats.lastOfferTracks=(pc.getSenders?pc.getSenders().filter(function(s0){return s0.track;}).map(function(s0){return s0.track.kind;}):[]);
+        shareNetSend(SHARE_TOPIC_SIG,{type:'offer',from:ONLINE_CLIENT_ID,to:pid,name:shareMyName(),code:shareMyCode(),sid:SCRSH.sid,sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});
+        shareUiSync();
+      });});
+    }catch(e){SCRSH.stats.lastErr='offer:'+String(e&&e.message||e);closeSenderPeer(pid);shareNetSend(SHARE_TOPIC_SIG,{type:'denied',from:ONLINE_CLIENT_ID,to:pid,reason:'offer-error'});}
+  });
+}
+/* ---- 視聴側 ---- */
+function openShareViewerModal(info){
+  var m=document.getElementById('shareViewerModal');
+  if(!m){m=document.createElement('div');m.id='shareViewerModal';m.style.cssText='position:fixed;inset:0;z-index:145;display:flex;align-items:center;justify-content:center;background:rgba(2,6,16,0.92);padding:12px;box-sizing:border-box;';
+    m.innerHTML='<div style="width:min(960px,96vw);max-height:94vh;background:#0b1220;border:1px solid rgba(34,211,238,0.55);border-radius:16px;padding:12px;box-sizing:border-box;color:#e2e8f0;display:flex;flex-direction:column;gap:8px;">'
+      +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><div id="shareViewerTitle" style="font-weight:900;font-size:15px;color:#67e8f9;">📺 画面を見る</div><button type="button" id="shareViewerClose" style="background:#7f1d1d;border:none;color:#fff;border-radius:9px;padding:8px 12px;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer;">✕ 見るのをやめる</button></div>'
+      +'<div style="position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;width:100%;"><video id="shareViewerVideo" autoplay playsinline muted style="width:100%;height:100%;object-fit:contain;background:#000;display:block;"></video><div id="shareViewerMsg" style="position:absolute;left:0;right:0;bottom:0;padding:8px 10px;font-size:12px;background:rgba(2,6,16,0.65);color:#cbd5e1;">接続中…</div></div>'
+      +'<div id="shareViewerInfo" style="font-size:11.5px;color:#94a3b8;">映像のみ（音声は送信・受信しません）</div></div>';
+    document.body.appendChild(m);
+    var cb=document.getElementById('shareViewerClose');if(cb)cb.addEventListener('click',function(){shareViewerEnd('user-close',false);});
+  }
+  m.classList.remove('hide');
+  var tt=document.getElementById('shareViewerTitle');if(tt)tt.textContent='📺 '+((info&&info.name)?info.name:'相手')+' の画面（リアルタイム）';
+  var msg=document.getElementById('shareViewerMsg');if(msg)msg.textContent='接続中…';
+  window.__SHARE_VIEWER_OPEN={pid:(info&&info.id)||'',name:(info&&info.name)||''};
+}
+function updateShareViewerMsg(txt){try{var msg=document.getElementById('shareViewerMsg');if(msg)msg.textContent=txt;}catch(e){}}
+function attachShareVideo(stream){
+  try{var v=document.getElementById('shareViewerVideo');if(!v)return;v.muted=true;v.srcObject=stream;var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});updateShareViewerMsg('✅ ライブ映像を受信中（映像'+((stream.getVideoTracks&&stream.getVideoTracks().length)||0)+'本・音声'+(stream.getAudioTracks?stream.getAudioTracks().length:0)+'本）');}catch(e){}
+}
+function hideShareViewerModal(){var m=document.getElementById('shareViewerModal'),v=document.getElementById('shareViewerVideo');if(v){try{v.srcObject=null;}catch(e){}}if(m)m.classList.add('hide');}
+function shareViewerEnd(reason,silent){
+  var w=SCRSH.watch;if(!w){try{hideShareViewerModal();}catch(e){}return;}
+  SCRSH.watch=null;
+  try{shareNetSend(SHARE_TOPIC_SIG,{type:'bye',from:ONLINE_CLIENT_ID,to:w.pid,ts:Date.now()});}catch(e){}
+  try{if(w.pc){w.pc.onicecandidate=null;w.pc.ontrack=null;w.pc.onconnectionstatechange=null;try{w.pc.close();}catch(e){}}}catch(e){}
+  try{if(w.stream)w.stream.getTracks().forEach(function(t){try{t.stop();}catch(e){}});}catch(e){}
+  SCRSH.stats.viewerEnded++;
+  try{hideShareViewerModal();}catch(e){}
+  try{window.__SHARE_VIEWER_OPEN=null;}catch(e){}
+  if(!silent&&reason&&reason!=='user-close')try{toast('画面共有の視聴を終了しました（'+reason+'）','info');}catch(e){}
+  shareUiSync();
+}
+function shareWatchStart(target){
+  try{
+    var inf=null;
+    if(typeof target==='string'&&SHARE_STATE[target])inf=SHARE_STATE[target];
+    else if(target&&target.id)inf=SHARE_STATE[target.id]||shareFindAny(target.code,target.name,target.id);
+    if(!inf){try{toast('この人の画面共有は今はオフラインです','warn');}catch(e){}return {ok:false,reason:'offline'};}
+    if(!shareCanViewInfo(inf)){try{toast(inf.scope==='friends'?'この人は「フレンドのみ」に公開しています。フレンドになると見られます':'この人の画面は見られません','warn');}catch(e){}return {ok:false,reason:'friends'};}
+    if(SCRSH.on){try{toast('自分が画面共有中のときは、他の人の画面は見られません','warn');}catch(e){}return {ok:false,reason:'sharing-self'};}
+    if(SCRSH.watch)shareViewerEnd('switch',true);
+    try{if(typeof closeProfileCard==='function')closeProfileCard();}catch(e){}
+    SCRSH.watch={pid:inf.id,name:inf.name||'運転士',code:inf.code||'',sid:inf.sid||0,state:'requesting',pc:null,stream:null,ice:[],t0:Date.now(),lastSeen:Date.now()};
+    openShareViewerModal(inf);
+    shareNetSend(SHARE_TOPIC_SIG,{type:'request',to:inf.id,from:ONLINE_CLIENT_ID,fromName:shareMyName(),fromCode:shareMyCode(),ts:Date.now()});
+    shareUiSync();
+    return {ok:true,pid:inf.id};
+  }catch(e){SCRSH.stats.lastErr=String(e&&e.message||e);return {ok:false,reason:'error'};}
+}
+function shareOnOffer(d){
+  return Promise.resolve().then(function(){
+    try{
+      if(!d||d.to!==ONLINE_CLIENT_ID)return;
+      var w=SCRSH.watch;if(!w||w.pid!==d.from)return;
+      w.lastSeen=Date.now();
+      var st=SHARE_STATE[d.from]||shareFindAny(null,null,d.from);
+      if(st&&st.scope==='friends'&&!shareIsMyFriend(st.code,st.name)){ /* 見る側でも必ずフレンド確認 */
+        shareNetSend(SHARE_TOPIC_SIG,{type:'bye',from:ONLINE_CLIENT_ID,to:d.from});SCRSH.stats.denied++;shareViewerEnd('friends-guard');return;
+      }
+      if(w.pc){try{w.pc.close();}catch(e){}}
+      var pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+      w.pc=pc;w.ice=[];w.state='connecting';
+      pc.onicecandidate=function(ev){if(ev.candidate)shareNetSend(SHARE_TOPIC_SIG,{type:'ice',from:ONLINE_CLIENT_ID,to:d.from,cand:ev.candidate.toJSON?ev.candidate.toJSON():ev.candidate});};
+      pc.ontrack=function(ev){
+        try{
+          var stm=(ev.streams&&ev.streams[0])?ev.streams[0]:(w.stream||new MediaStream());
+          if(!ev.streams||!ev.streams[0]){try{stm.addTrack(ev.track);}catch(e){}}
+          w.stream=stm;
+          try{var ats=stm.getAudioTracks?stm.getAudioTracks():[];for(var i=0;i<ats.length;i++){try{ats[i].stop();}catch(e){}try{stm.removeTrack(ats[i]);}catch(e){}}SCRSH.stats.remoteAudioTracks=(stm.getAudioTracks?stm.getAudioTracks().length:0);}catch(e){}
+          w.remoteStream=stm;w.state='live';SCRSH.stats.viewerStarted++;SCRSH.stats.remoteVideoTracks=(stm.getVideoTracks?stm.getVideoTracks().length:0);
+          attachShareVideo(stm);shareUiSync();
+        }catch(e){SCRSH.stats.lastErr='ontrack:'+e;}
+      };
+      pc.onconnectionstatechange=function(){w.connState=pc.connectionState;if(pc.connectionState==='failed'||pc.connectionState==='closed')shareViewerEnd('pc-'+pc.connectionState,true);shareUiSync();};
+      return pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){
+        try{var trs=pc.getTransceivers?pc.getTransceivers():[];for(var j=0;j<trs.length;j++){try{if(trs[j].receiver&&trs[j].receiver.track&&trs[j].receiver.track.kind==='audio')trs[j].direction='inactive';}catch(e){}}}catch(e){}
+        return pc.createAnswer();
+      }).then(function(answer){return pc.setLocalDescription(answer);}).then(function(){
+        SCRSH.stats.answers++;
+        shareNetSend(SHARE_TOPIC_SIG,{type:'answer',from:ONLINE_CLIENT_ID,to:d.from,sid:d.sid,sdp:{type:pc.localDescription.type,sdp:pc.localDescription.sdp}});
+        var arr=w.ice.slice();w.ice=[];
+        return Promise.all(arr.map(function(c){return pc.addIceCandidate(new RTCIceCandidate(c)).catch(function(){});}));
+      }).then(function(){updateShareViewerMsg('接続を確立しています…');});
+    }catch(e){SCRSH.stats.lastErr='viewer:'+String(e&&e.message||e);}
+  });
+}
+function shareOnSig(d){
+  if(!d||!d.type)return;
+  try{
+    if(d.type==='request'){
+      if(d.to&&d.to!==ONLINE_CLIENT_ID)return;if(d.from===ONLINE_CLIENT_ID)return;
+      if(!SCRSH.on||!SCRSH.stream){shareNetSend(SHARE_TOPIC_SIG,{type:'denied',from:ONLINE_CLIENT_ID,to:d.from,reason:'off'});return;}
+      if(SCRSH.scope==='friends'&&!shareIsMyFriend(d.fromCode,d.fromName)){SCRSH.stats.denied++;shareNetSend(SHARE_TOPIC_SIG,{type:'denied',from:ONLINE_CLIENT_ID,to:d.from,reason:'friends'});return;}
+      SCRSH.stats.requests++;shareMakeOffer(d.from,d.fromCode,d.fromName);
+    }else if(d.type==='answer'){
+      if(d.to!==ONLINE_CLIENT_ID)return;var pe=SCRSH.peers.get(d.from);if(!pe||!pe.pc)return;
+      SCRSH.stats.answers++;
+      if(pe.pc.signalingState==='have-local-offer')pe.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).then(function(){var arr=pe.ice.slice();pe.ice=[];return Promise.all(arr.map(function(c){return pe.pc.addIceCandidate(new RTCIceCandidate(c)).catch(function(){});}));}).catch(function(e){SCRSH.stats.lastErr='answer:'+e;});
+    }else if(d.type==='ice'){
+      if(d.to===ONLINE_CLIENT_ID){
+        if(SCRSH.peers.has(d.from)){var pe2=SCRSH.peers.get(d.from);if(pe2&&pe2.pc){if(pe2.pc.remoteDescription&&pe2.pc.remoteDescription.type)pe2.pc.addIceCandidate(new RTCIceCandidate(d.cand)).catch(function(){});else pe2.ice.push(d.cand);}}
+        if(SCRSH.watch&&SCRSH.watch.pid===d.from){var w=SCRSH.watch;w.lastSeen=Date.now();if(w.pc){if(w.pc.remoteDescription&&w.pc.remoteDescription.type)w.pc.addIceCandidate(new RTCIceCandidate(d.cand)).catch(function(){});else w.ice.push(d.cand);}}
+      }
+    }else if(d.type==='offer'){shareOnOffer(d);}
+    else if(d.type==='stop'){
+      if(d.from&&SCRSH.watch&&SCRSH.watch.pid===d.from)shareViewerEnd('sender-stop');
+      if(d.from&&SCRSH.peers.has(d.from))closeSenderPeer(d.from);
+      if(d.from&&SHARE_STATE[d.from]){delete SHARE_STATE[d.from];try{updateOnlineHud(true);}catch(e){}}
+    }else if(d.type==='bye'){
+      if(d.to===ONLINE_CLIENT_ID){if(SCRSH.watch&&d.from===SCRSH.watch.pid)shareViewerEnd('viewer-bye');if(SCRSH.peers.has(d.from))closeSenderPeer(d.from);}
+    }else if(d.type==='denied'){
+      if(d.to===ONLINE_CLIENT_ID&&SCRSH.watch&&(d.from===SCRSH.watch.pid||!d.from)){SCRSH.stats.lastErr='denied:'+(d.reason||'');shareViewerEnd('denied');}
+    }
+  }catch(e){SCRSH.stats.lastErr=String(e&&e.message||e);}
+}
+/* ---- 設定UI ---- */
+function shareUiSync(){
+  try{
+    if(!window.__SHARE_READY)return;
+    var on=SCRSH.on,sc=SCRSH.scope;
+    var map=[['btnShareOff','qShareOff','off'],['btnShareFriends','qShareFriends','friends'],['btnShareAll','qShareAll','all']];
+    for(var i=0;i<map.length;i++){var a=document.getElementById(map[i][0]),b=document.getElementById(map[i][1]);if(a)a.classList.toggle('on',sc===map[i][2]);if(b)b.classList.toggle('on',sc===map[i][2]);if(on&&map[i][2]==='off'){if(a)a.classList.remove('on');if(b)b.classList.remove('on');}if(on&&sc===map[i][2]){if(a)a.classList.add('on');if(b)b.classList.add('on');}}
+    [['btnShareAutoOn','qShareAutoOn',true],['btnShareAutoOff','qShareAutoOff',false]].forEach(function(x){var a=document.getElementById(x[0]),b=document.getElementById(x[1]);if(a)a.classList.toggle('on',SCRSH.auto===x[2]);if(b)b.classList.toggle('on',SCRSH.auto===x[2]);});
+    var d=(on?('🔴 画面共有中：'+SHARE_SCOPE_LABEL[sc]+' に公開しています（映像のみ・音声は送信しません／視聴'+SCRSH.peers.size+'人）'):'現在は画面共有していません（「フレンドのみ」「みんな」を選ぶと開始します。映像のみ・音声は送信しません）')+' ／ 次回ログイン時：'+(SCRSH.auto?'自動で再開します':'確認してから再開します');
+    ['shareDesc','qShareDesc'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=d;});
+    var hud=document.getElementById('shareHud');
+    if(on){
+      if(!hud){hud=document.createElement('div');hud.id='shareHud';hud.style.cssText='position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:8px;background:rgba(127,29,29,0.92);border:1px solid #fca5a5;color:#fff;border-radius:999px;padding:6px 10px 6px 14px;font-size:12.5px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.5);pointer-events:auto;';
+        hud.innerHTML='<span id="shareHudText"></span><button type="button" id="shareHudStop" style="background:#fff;color:#7f1d1d;border:none;border-radius:999px;padding:4px 10px;font:inherit;font-weight:900;font-size:11.5px;cursor:pointer;">停止</button>';
+        document.body.appendChild(hud);var sb=document.getElementById('shareHudStop');if(sb)sb.addEventListener('click',function(){shareSetScope('off');});}
+      hud.style.display='flex';var ht=document.getElementById('shareHudText');if(ht)ht.textContent='📺 画面共有中（'+SHARE_SCOPE_LABEL[sc]+'・視聴'+SCRSH.peers.size+'人）';
+    }else if(hud){hud.style.display='none';}
+  }catch(e){}
+}
+function showShareResumeBar(){
+  try{
+    if(SHARE_SAVED_SCOPE==='off')return;
+    var bar=document.getElementById('shareResumeBar');
+    if(!bar){bar=document.createElement('div');bar.id='shareResumeBar';bar.style.cssText='position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:130;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:94vw;background:rgba(12,24,44,0.96);border:1px solid #38bdf8;border-radius:14px;padding:10px 12px;color:#e2e8f0;font-size:12.5px;font-weight:700;box-shadow:0 10px 28px rgba(0,0,0,.6);';
+      bar.innerHTML='<span id="shareResumeText"></span><button type="button" id="shareResumeYes" style="background:#0e7490;border:none;color:#fff;border-radius:9px;padding:8px 12px;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer;">再開する</button><button type="button" id="shareResumeNo" style="background:#334155;border:none;color:#fff;border-radius:9px;padding:8px 12px;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer;">しない</button>';
+      document.body.appendChild(bar);
+      var y=document.getElementById('shareResumeYes'),n=document.getElementById('shareResumeNo');
+      if(y)y.addEventListener('click',function(){hideShareResumeBar();shareStart(SHARE_SAVED_SCOPE,{fromPrompt:true});});
+      if(n)n.addEventListener('click',function(){hideShareResumeBar();shareRevertScopeOff();try{toast('画面共有を再開しませんでした','info');}catch(e){}});
+    }
+    var tt=document.getElementById('shareResumeText');if(tt)tt.textContent='📺 前回は画面共有（'+(SHARE_SCOPE_LABEL[SHARE_SAVED_SCOPE]||'')+'）を公開していました。再開しますか？（映像のみ・音声なし）';
+    bar.style.display='flex';
+  }catch(e){}
+}
+function hideShareResumeBar(){try{var b=document.getElementById('shareResumeBar');if(b)b.style.display='none';}catch(e){}}
+function shareLoginCheck(force){
+  if(!window.__SHARE_READY)return null;
+  if(!force&&SHARE_RESUME_DONE)return null;SHARE_RESUME_DONE=true;
+  if(SHARE_SAVED_SCOPE==='off'||SCRSH.on)return null;
+  if(SCRSH.auto){shareStart(SHARE_SAVED_SCOPE,{auto:true});return 'auto';}
+  showShareResumeBar();return 'confirm';
+}
+/* ---- 初期化 ---- */
+try{if(window.__MOCK_HUB&&typeof window.__MOCK_HUB.onMessage==='function')window.__MOCK_HUB.onMessage(function(topic,payload){shareNetHandle(topic,payload);});}catch(e){}
+(function(){
+  function bindBtn(id,fn){var e=document.getElementById(id);if(e)e.addEventListener('click',fn);}
+  bindBtn('btnShareOff',function(){shareSetScope('off');});bindBtn('qShareOff',function(){shareSetScope('off');});
+  bindBtn('btnShareFriends',function(){shareSetScope('friends');});bindBtn('qShareFriends',function(){shareSetScope('friends');});
+  bindBtn('btnShareAll',function(){shareSetScope('all');});bindBtn('qShareAll',function(){shareSetScope('all');});
+  bindBtn('btnShareAutoOn',function(){shareSetAuto(true);});bindBtn('qShareAutoOn',function(){shareSetAuto(true);});
+  bindBtn('btnShareAutoOff',function(){shareSetAuto(false);});bindBtn('qShareAutoOff',function(){shareSetAuto(false);});
+  try{SCRSH.staleT=setInterval(function(){try{var now=Date.now();for(var id in SHARE_STATE){var st=SHARE_STATE[id];if(!st||now-(st.ts||0)>6500){delete SHARE_STATE[id];if(SCRSH.watch&&SCRSH.watch.pid===id)shareViewerEnd('stale');}}if(SCRSH.watch&&now-(SCRSH.watch.lastSeen||SCRSH.watch.t0||now)>12000)shareViewerEnd('timeout');}catch(e){}},1500);}catch(e){}
+  /* 追加の離脱対策（他ハンドラと二重でも安全） */
+  window.addEventListener('beforeunload',function(){try{if(window.__SHARE_READY){shareStop('unload',true);shareViewerEnd('unload',true);}}catch(e){}});
+  window.addEventListener('pagehide',function(){try{if(window.__SHARE_READY){shareStop('unload',true);shareViewerEnd('unload',true);}}catch(e){}});
+})();
+window.__SHARE_READY=true;
+window.__shareSetScope=shareSetScope;
+window.__shareSetAuto=shareSetAuto;
+window.__shareStart=shareStart;
+window.__shareStop=shareStop;
+window.__shareWatchStart=shareWatchStart;
+window.__shareViewerEnd=shareViewerEnd;
+window.__shareLogout=function(){try{shareStop('logout',false);shareViewerEnd('logout',true);}catch(e){}};
+window.__shareLoginCheck=shareLoginCheck;
+window.__shareLogout=function(){try{shareStop('logout',false);shareViewerEnd('logout',true);}catch(e){}};
+window.__SHARE={get state(){return SCRSH;},get map(){return SHARE_STATE;},get savedScope(){return SHARE_SAVED_SCOPE;},info:shareFindAny,canView:shareCanViewInfo,setScope:shareSetScope,setAuto:shareSetAuto,start:shareStart,stop:shareStop,watchStart:shareWatchStart,watchEnd:shareViewerEnd,logout:window.__shareLogout,loginCheck:shareLoginCheck,badge:shareBadgeForPlayer,send:shareNetSend,handle:shareNetHandle,
+  addFriend:function(code,name){try{var st=loadSocialStore();var key=mySocialCode()||'__guest__';if(!st.accounts[key])st.accounts[key]={};var sc=st.accounts[key];if(!sc.friends)sc.friends={};var c=socialCodeNorm(code);sc.friends[c]={code:c,name:name||'運転士',since:Date.now(),lastSeenTs:Date.now()};sc.__friendsMerged=1;localStorage.setItem('shiomi_social_v1',JSON.stringify(st));return c;}catch(e){return '';}},
+  clearFriends:function(){try{localStorage.removeItem('shiomi_social_v1');return true;}catch(e){return false;}},
+  myCode:shareMyCode,myName:shareMyName,badgeTest:function(p){try{return shareBadgeForPlayer(p);}catch(e){return 'ERR:'+e;}}};
+try{shareUiSync();}catch(e){}
+try{setTimeout(function(){try{shareLoginCheck(false);}catch(e){}},2200);}catch(e){}
+
 window.__boot=boot;
 /* ================= v20261217o：空港連絡バス（1路線だけ運転・乗車できるバス路線） =================
    ホーム画面「バス」から入る専用モード。入り江のまわりをぐるりと回る約4km・停留所6か所の

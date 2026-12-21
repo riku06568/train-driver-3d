@@ -236,11 +236,11 @@ body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut{display:none!important}
 #qualRow .qd{width:100%;font-size:12.5px;line-height:1.5;opacity:.8}
 
 /* Tutorial Styles */
-#tutRow,#autoAnnRow,#mcInvRow,#mcSizeRow,#tascRow,#paxAiRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
-#tutRow .ql,#autoAnnRow .ql,#mcInvRow .ql,#mcSizeRow .ql,#tascRow,#paxAiRow .ql{font-weight:700;margin-right:4px}
-#tutRow button,#autoAnnRow button,#mcInvRow button,#mcSizeRow button,#tascRow,#paxAiRow button{flex:1;min-width:80px;min-height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
-#tutRow button.on,#autoAnnRow button.on,#mcInvRow button.on,#mcSizeRow button.on,#tascRow,#paxAiRow button.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
-#tutRow .qd,#autoAnnRow .qd,#mcInvRow .qd,#mcSizeRow .qd,#tascRow,#paxAiRow .qd{width:100%;font-size:12.5px;line-height:1.5;opacity:.8}
+#tutRow,#autoAnnRow,#mcInvRow,#mcSizeRow,#tascRow,#shareRow,#shareRow,#paxAiRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+#tutRow .ql,#autoAnnRow .ql,#mcInvRow .ql,#mcSizeRow .ql,#tascRow,#shareRow,#paxAiRow .ql{font-weight:700;margin-right:4px}
+#tutRow button,#autoAnnRow button,#mcInvRow button,#mcSizeRow button,#tascRow,#shareRow,#paxAiRow button{flex:1;min-width:80px;min-height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+#tutRow button.on,#autoAnnRow button.on,#mcInvRow button.on,#mcSizeRow button.on,#tascRow,#shareRow,#paxAiRow button.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
+#tutRow .qd,#autoAnnRow .qd,#mcInvRow .qd,#mcSizeRow .qd,#tascRow,#shareRow,#paxAiRow .qd{width:100%;font-size:12.5px;line-height:1.5;opacity:.8}
 
 .q-tut-btn{flex:1;height:44px;border-radius:10px;border:1px solid var(--edge);background:var(--panel);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
 .q-tut-btn.on{border-color:#38bdf8;background:#0c4a6e;color:#38bdf8}
@@ -954,6 +954,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">乗客が多関節モデルになり、服やマフラーが揺れます。乗客をタップするとテキストで会話でき、返事は無料のAIが年齢・性格・駅・天気・記憶に合わせて作ります（通信できないときも自動で切り替わり、会話は止まりません。登録・課金・APIキーは不要）。車内では乗り降り以外は動きません。音声は鳴りません（テキストのみ）。ON/OFFはすぐに切り替わり、保存されます。</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">📺 画面共有（映像のみ・音声なし）</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button id="qShareOff" class="q-tut-btn on">しない</button>
+    <button id="qShareFriends" class="q-tut-btn">フレンドのみ</button>
+    <button id="qShareAll" class="q-tut-btn">みんな</button>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+    <span style="font-size:12px;color:#cbd5e1;font-weight:700;">次回ログイン時：</span>
+    <button id="qShareAutoOn" class="q-tut-btn">自動で再開</button>
+    <button id="qShareAutoOff" class="q-tut-btn on">確認する</button>
+  </div>
+  <div id="qShareDesc" style="font-size:12px;color:#94a3b8;margin-top:6px;line-height:1.5;"></div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
 <div id="qSemiRow" style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;display:none;">
   <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🚪 半自動ドア（駅ごとの設定）</div>
   <button id="qSemiBtn" type="button" style="width:100%;padding:11px;border-radius:10px;border:1px solid rgba(34,197,94,0.55);background:rgba(22,101,52,0.45);color:#dcfce7;font:inherit;font-weight:800;font-size:14px;cursor:pointer;">🚪 駅ごとの半自動設定を開く</button>
@@ -1160,7 +1174,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.40)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.41)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1226,7 +1240,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.40 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.41 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1460,6 +1474,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
       <div id="mcSizeRow" style="margin-top:12px;"><span class="ql">🎛️ マスコンの大きさ</span><button id="btnMcSizeSmall">小</button><button id="btnMcSizeStd" class="on">標準</button><button id="btnMcSizeLarge">大</button><div class="qd" id="mcSizeDesc">右側のブレーキ・加速・速度表示（マスコン）の大きさを選べます。選ぶとすぐに画面に反映され、保存されます。</div></div>
       <div id="tascRow" style="margin-top:12px;"><span class="ql">🛑 オーバーラン防止（駅接近の自動ブレーキ）</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけ、停止位置にぴったり停めます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
       <div id="driveModeRow" style="margin-top:12px;"><span class="ql">自動運転モード</span><button id="btnDriveManual" class="on">手動</button><button id="btnDriveArrive">到着時だけ自動</button><button id="btnDriveAuto">完全オート</button><div class="qd" id="driveModeDesc"><b>到着時だけ自動</b>：発車から駅間は手動のまま、次の駅まで<b>200m</b>を切ったところから停車するまでだけ自動運転（ATO）になります。停車すると自動で解除され、ドア操作・次の発車はまた手動です。<br>設定は次の乗務から反映されます（運転中に切り替えたときも、その場で反映されます）。</div></div>
+      <div id="shareRow" style="margin-top:12px;"><span class="ql">📺 画面共有（映像のみ）</span><button id="btnShareOff" class="on">しない</button><button id="btnShareFriends">フレンドのみ</button><button id="btnShareAll">みんな</button><div style="display:flex;gap:8px;margin-top:8px;width:100%;align-items:center;flex-wrap:wrap;"><span style="font-size:13px;font-weight:700;">次回ログイン時：</span><button id="btnShareAutoOn">自動で再開</button><button id="btnShareAutoOff" class="on">確認する</button></div><div class="qd" id="shareDesc">現在は画面共有していません。公開範囲を選ぶと画面共有が始まります（映像のみ・音声は送信しません）。</div></div>
       <div id="paxAiRow" style="margin-top:12px;"><span class="ql">🤖 AI乗客</span><button id="btnPaxAiOn" class="on">ON</button><button id="btnPaxAiOff">OFF</button><div class="qd" id="paxAiDesc">乗客が多関節モデルになり、服やマフラーが揺れます。乗客をタップするとテキストで会話でき、返事は無料のAIが年齢・性格・駅・天気・記憶に合わせて作ります（通信できないときも自動で切り替わり、会話は止まりません。登録・課金・APIキーは不要）。車内では乗り降り以外は動きません。音声は鳴りません（テキストのみ）。ON/OFFはすぐに切り替わり、保存されます。</div></div>
       <div id="eventRow" style="margin-top:12px;"><span class="ql">期間限定イベント</span><div class="qd" id="eventDesc">現在開催中のイベントはありません（クリスマスイベントは毎年12月1日〜12月25日）。</div></div>
       <div class="help" style="margin-top:20px;">
@@ -1492,7 +1507,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.40)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.41)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別三複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1596,6 +1611,19 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.41</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.41 (2026.12.21)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>📺 画面共有機能を追加しました（映像のみ・音声なし）</strong>：設定（ホーム画面の「設定・操作」とプレイ中の「⚙ 画質」→「画質・設定」の両方）に「画面共有」の公開範囲「しない」「フレンドのみ」「みんな」を追加しました。「フレンドのみ」「みんな」を選ぶと画面共有が始まります。共有するのは画面の映像だけで、マイクや音声は一切取得・送信しません（<code>getDisplayMedia({video:true, audio:false})</code>、未対応の端末ではテスト用の代替映像に安全に切り替わります）。</li>
+            <li><strong>🔁 次回ログイン時の自動再開／確認を選べます</strong>：「自動で再開」にすると次回ログイン時に前回の公開範囲で自動で再開を試み、「確認する」にすると「前回は画面共有を公開していました。再開しますか？」の確認を表示します。</li>
+            <li><strong>👀 見る側の表示と視聴</strong>：乗務員一覧・ホームのオンライン一覧に「📺 画面共有中」バッジが出ます。アイコンをタップして開くプロフィールカードに「📺 この人の画面を見る」ボタンが表示され、押すとリアルタイム映像を見るモーダルが開きます。「フレンドのみ」は見る側・共有する側の両方でフレンド以外をブロックします。</li>
+            <li><strong>🛑 ログアウト・ページ離脱で即停止</strong>：タイトルに戻る／ページを閉じる・離れるときに、画面キャプチャの停止・WebRTC接続の切断・共有ステータスの即オフライン通知を自動で行います。</li>
+            <li><strong>🔗 通信</strong>：映像のやり取りはWebRTC、シグナリングは既存のオンライン通信（MQTT）を使います。共有中は画面上に「📺 画面共有中（みんな・視聴○人）」の表示と停止ボタンが出ます。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.40</span>
@@ -4535,7 +4563,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261221j', function () {});
+      loadScript('assets/js/game.js?v=20261221k', function () {});
     });
   });
 })();
