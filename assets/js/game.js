@@ -2080,7 +2080,7 @@ function initPeerClient() {
     });
   } catch (e) { peerConnecting = false; }
 }
-setInterval(function () { try { if (!window.__ONLINE_TAKEN_OVER && ONLINE_CLIENT && ONLINE_CLIENT.connected && (!PEER_CLIENT || !PEER_CLIENT.connected)) { peerConnecting = false; initPeerClient(); } } catch (e) {} }, 25000);
+setInterval(function () { try { if (!window.__ONLINE_TAKEN_OVER && ONLINE_CLIENT && ONLINE_CLIENT.connected && (!PEER_CLIENT || !PEER_CLIENT.connected)) { peerConnecting = false; initPeerClient(); } } catch (e) {} try { if (typeof initSocialBridges === 'function') initSocialBridges(); } catch (e) {} }, 25000);
 
 function initOnlineClient() {
   if (window.__ONLINE_TAKEN_OVER) return;
@@ -2219,6 +2219,11 @@ function initOnlineClient() {
           const ap = JSON.parse(message.toString());
           if (topic === 'shiomi3d/v1/ai/state' && ap && Array.isArray(ap.trains)) {
             window.__ONLINE_AI_SNAPSHOT = { ts: Date.now(), line: ap.line || 'loop', trains: ap.trains };
+            /* v2.9.36：路線図用に、他クライアントが走らせている実AI列車を路線ごとに保持 */
+            try {
+              if (!window.__ONLINE_AI_SNAPSHOTS || typeof window.__ONLINE_AI_SNAPSHOTS !== 'object') window.__ONLINE_AI_SNAPSHOTS = {};
+              if (ap.leader && ap.leader !== ONLINE_CLIENT_ID) window.__ONLINE_AI_SNAPSHOTS[ap.line || 'loop'] = { ts: Date.now(), leader: ap.leader, trains: ap.trains };
+            } catch (e) {}
             if (typeof updateStationSelectButtons === 'function') updateStationSelectButtons();
           }
           if (typeof window.handleAiPacket === 'function') window.handleAiPacket(topic, ap);
@@ -3539,20 +3544,107 @@ function appendChatLog(name, text, isMe, isDev, code, ts, id, mentions) {
 let SOCIAL_SUB_CODE = '';
 let DM_PEER = '';
 let CHAT_ACTIVE_TAB = 'all';
+/* v2.9.36：DM・フレンド通知を全ブローカー（emqx/hivemq/shiftr）へ冗長化するブリッジ。
+   実機では回線や障害でメインの接続先ブローカーが人によって分かれ、retained の DM が
+   相手のブローカーに無い／ブローカー再起動で消えることがあった。
+   自分の受信箱（dm/自分/#・fr/req・res/自分/#・social/state/自分）だけを各ブローカーで購読し、
+   送信は全ブローカーへ同じ retained を出す。他人のトピックは購読しない。 */
+let SOCIAL_BRIDGES = {};
+function isSocialBrokerTopic(topic) {
+  return typeof topic === 'string' && (topic.indexOf('shiomi3d/v1/dm/') === 0 || topic.indexOf('shiomi3d/v1/fr/') === 0 || topic.indexOf('shiomi3d/v1/social/') === 0);
+}
+function socialAnyBrokerConnected() {
+  try { if (ONLINE_CLIENT && ONLINE_CLIENT.connected) return true; for (const u in SOCIAL_BRIDGES) { const b = SOCIAL_BRIDGES[u]; if (b && b.client && b.client.connected) return true; } } catch (e) {}
+  return false;
+}
 function mqttPublishRetained(topic, payload, retain) {
-  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return false;
-  try {
-    ONLINE_CLIENT.publish(topic, typeof payload === 'string' ? payload : JSON.stringify(payload), { qos: 0, retain: !!retain });
-    return true;
-  } catch (e) { return false; }
+  const str = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  let any = false;
+  if (ONLINE_CLIENT && ONLINE_CLIENT.connected) {
+    try { ONLINE_CLIENT.publish(topic, str, { qos: 0, retain: !!retain }); any = true; } catch (e) {}
+  }
+  if (isSocialBrokerTopic(topic)) {
+    try {
+      for (const u in SOCIAL_BRIDGES) {
+        const b = SOCIAL_BRIDGES[u];
+        if (b && b.client && b.client.connected) {
+          try { b.client.publish(topic, str, { qos: 0, retain: !!retain }); any = true; } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+  return any;
 }
 function socialTopic(parts) { return 'shiomi3d/v1/' + parts.join('/'); }
+function socialInboxTopicsFor(code) {
+  const e = encodeURIComponent(code);
+  return [socialTopic(['social', 'state', e]), socialTopic(['fr', 'res', e, '#']), socialTopic(['fr', 'req', e, '#']), socialTopic(['dm', e, '#'])];
+}
+function socialBridgeSub(client, code) {
+  if (!client || !client.connected || !code) return;
+  try { for (const t of socialInboxTopicsFor(code)) client.subscribe(t, { qos: 0 }); } catch (e) {}
+}
+function socialBridgeUnsub(client, code) {
+  if (!client || !client.connected || !code) return;
+  try { for (const t of socialInboxTopicsFor(code)) client.unsubscribe(t); } catch (e) {}
+}
+function socialBridgeResubscribe() {
+  const c = mySocialCode(); if (!c) return;
+  for (const u in SOCIAL_BRIDGES) {
+    const b = SOCIAL_BRIDGES[u]; if (!b || !b.client || !b.client.connected) continue;
+    if (b.code && b.code !== c) { socialBridgeUnsub(b.client, b.code); }
+    socialBridgeSub(b.client, c);
+    b.code = c;
+  }
+}
+function initSocialBridges() {
+  if (typeof mqtt === 'undefined' || window.__ONLINE_TAKEN_OVER) return;
+  const cur = onlineCurrentBrokerUrl || '';
+  /* メインの接続先が変わったら、同じブローカーへのブリッジは重複なので閉じる */
+  try { for (const u in SOCIAL_BRIDGES) { if (u === cur) { const ob = SOCIAL_BRIDGES[u]; if (ob && ob.client) { try { ob.client.end(true); } catch (e) {} } delete SOCIAL_BRIDGES[u]; } } } catch (e) {}
+  for (let bi = 0; bi < ONLINE_BROKERS.length; bi++) {
+    const b = ONLINE_BROKERS[bi];
+    if (!b || !b.url || b.url === cur) continue;
+    let br = SOCIAL_BRIDGES[b.url];
+    if (br && br.client && br.client.connected) continue;
+    if (br && br.connecting) continue;
+    if (br && br.client) { try { br.client.end(true); } catch (e) {} }
+    br = { client: null, connecting: true, url: b.url, code: '' };
+    SOCIAL_BRIDGES[b.url] = br;
+    const opts = { clientId: ONLINE_CLIENT_ID + '_s' + bi, clean: true, connectTimeout: 9000, keepalive: 30, reconnectPeriod: 0 };
+    if (b.user) { opts.username = b.user; opts.password = b.pass; }
+    try {
+      const c = mqtt.connect(b.url, opts);
+      br.client = c;
+      const ft = setTimeout(function () { if (br.client === c && !c.connected) { br.connecting = false; try { c.end(true); } catch (e) {} } }, 9500);
+      c.on('connect', function () {
+        clearTimeout(ft); br.connecting = false;
+        const mc = mySocialCode();
+        if (mc) { socialBridgeSub(c, mc); br.code = mc; }
+        /* 接続したブローカーへ、未送信分と直近の送信済みDM・フレンド一覧を retained で流し込む */
+        try { if (typeof publishPendingSocial === 'function') publishPendingSocial(); } catch (e) {}
+        try { if (typeof socialPublishRecentDMs === 'function') socialPublishRecentDMs(false); } catch (e) {}
+        try { if (typeof socialPublishState === 'function') socialPublishState(); } catch (e) {}
+      });
+      c.on('message', function (topic, message) {
+        try {
+          if (!isSocialBrokerTopic(topic)) return;
+          const raw = (message && typeof message.toString === 'function') ? message.toString() : String(message);
+          if (typeof handleSocialMessage === 'function') handleSocialMessage(topic, raw);
+        } catch (e) {}
+      });
+      c.on('error', function () { br.connecting = false; });
+      c.on('close', function () { br.connecting = false; });
+    } catch (e) { br.connecting = false; }
+  }
+}
 function subscribeSocialTopics() {
-  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
+  if (!socialAnyBrokerConnected()) return;
   const c = mySocialCode();
   if (!c) return;
   const e = encodeURIComponent(c);
-  if (SOCIAL_SUB_CODE && SOCIAL_SUB_CODE !== c) {
+  const mainOn = !!(ONLINE_CLIENT && ONLINE_CLIENT.connected);
+  if (mainOn && SOCIAL_SUB_CODE && SOCIAL_SUB_CODE !== c) {
     const old = encodeURIComponent(SOCIAL_SUB_CODE);
     try {
       ONLINE_CLIENT.unsubscribe(socialTopic(['fr', 'req', old, '#']));
@@ -3561,22 +3653,28 @@ function subscribeSocialTopics() {
       ONLINE_CLIENT.unsubscribe(socialTopic(['social', 'state', old]));
     } catch (err) {}
   }
-  SOCIAL_SUB_CODE = c;
-  try {
-    /* v2.9.30：フレンド一覧（retained）を最初に購読し、オフライン中に届いたDM・承認が
-       「まだ友達として復元されていない」状態で捨てられないようにする */
-    ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', e]), { qos: 0 });
-    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
-    ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
-    ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
-    /* v2.9.32：フレンドの social/state（retained）を購読し、相手の最後のログイン時刻を受け取る */
-    try { const sf = mySocial(); for (const fc in sf.friends) { ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', encodeURIComponent(fc)]), { qos: 0 }); } } catch (e2) {}
-  } catch (err) {}
+  if (mainOn) {
+    SOCIAL_SUB_CODE = c;
+    try {
+      /* v2.9.30：フレンド一覧（retained）を最初に購読し、オフライン中に届いたDM・承認が
+         「まだ友達として復元されていない」状態で捨てられないようにする */
+      ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', e]), { qos: 0 });
+      ONLINE_CLIENT.subscribe(socialTopic(['fr', 'res', e, '#']), { qos: 0 });
+      ONLINE_CLIENT.subscribe(socialTopic(['fr', 'req', e, '#']), { qos: 0 });
+      ONLINE_CLIENT.subscribe(socialTopic(['dm', e, '#']), { qos: 0 });
+      /* v2.9.32：フレンドの social/state（retained）を購読し、相手の最後のログイン時刻を受け取る */
+      try { const sf = mySocial(); for (const fc in sf.friends) { ONLINE_CLIENT.subscribe(socialTopic(['social', 'state', encodeURIComponent(fc)]), { qos: 0 }); } } catch (e2) {}
+    } catch (err) {}
+  }
+  try { initSocialBridges(); } catch (e) {}
+  try { socialBridgeResubscribe(); } catch (e) {}
   publishPendingSocial();
+  try { socialPublishRecentDMs(false); } catch (e) {}
   try { socialPublishState(); } catch (e) {}
+  try { flushPendingDMs(); } catch (e) {}
 }
 function publishPendingSocial() {
-  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
+  if (!socialAnyBrokerConnected()) return;
   if (!canUseSocial()) return;
   const my = mySocialCode(); if (!my) return;
   const s = mySocial();
@@ -3607,6 +3705,66 @@ function publishPendingSocial() {
   }
   saveSocialStore();
   try { socialPublishState(); } catch (e) {}
+}
+/* v2.9.36：ログイン時にオフライン中のDMを受け取ったことを、お知らせ欄（📢 お知らせ）にも残す */
+function socialPushNotice(entry) {
+  try {
+    const s = mySocial();
+    if (!Array.isArray(s.notices)) s.notices = [];
+    const n0 = { kind: entry.kind || 'dm', code: socialCodeNorm(entry.code || ''), name: String(entry.name || '').slice(0, 24), text: String(entry.text || '').slice(0, 160), ts: Number(entry.ts) || Date.now() };
+    /* 同じ相手の同じ文面が続く場合は増やさない */
+    if (s.notices[0] && s.notices[0].kind === n0.kind && s.notices[0].code === n0.code && s.notices[0].text === n0.text) { s.notices[0].ts = n0.ts; saveSocialStore(); return; }
+    s.notices.unshift(n0);
+    if (s.notices.length > 40) s.notices.length = 40;
+    saveSocialStore();
+  } catch (e) {}
+}
+function socialClearNoticesFor(code) {
+  try {
+    const c = socialCodeNorm(code); if (!c) return;
+    const s = mySocial();
+    if (!Array.isArray(s.notices) || !s.notices.length) return;
+    const before = s.notices.length;
+    s.notices = s.notices.filter(function (n) { return !(n && n.kind === 'dm' && socialCodeNorm(n.code) === c); });
+    if (s.notices.length !== before) { saveSocialStore(); try { renderNotices(); } catch (e) {} }
+  } catch (e) {}
+}
+/* v2.9.36：直近（3日以内）の自分の送信済みDMや未送信分を、接続・再ログイン時に全ブローカーへ retained で再掲載する。
+   送信直後に送信者Aがサイトを閉じてしまった場合や、retained がブローカー再起動で消えた場合でも、
+   次にAが開いたとき・別ブローカーに接続したときに受信者Bへ届くようにする。 */
+function socialPublishRecentDMs(force) {
+  try {
+    if (!socialAnyBrokerConnected()) return 0;
+    if (!canUseSocial()) return 0;
+    const my = mySocialCode(); if (!my) return 0;
+    const s = mySocial();
+    const now = Date.now();
+    const cands = [];
+    for (const c in s.friends) {
+      const thr = s.dms && s.dms[c];
+      if (!thr || !thr.length) continue;
+      let lastMine = 0;
+      for (let i = thr.length - 1; i >= 0; i--) { if (thr[i] && thr[i].f === 'me') { lastMine = Number(thr[i].ts) || 0; break; } }
+      if (!lastMine) continue;
+      /* v2.9.36：昨日以前に送った既存DM（相手がまだ受け取っていないかもしれない分）もすべて対象に同期する。
+         受信側は重複を除外するので、すでに届いているDMが二重に表示されることはない。 */
+      cands.push({ c: c, lastMine: lastMine });
+    }
+    cands.sort(function (a, b) { return b.lastMine - a.lastMine; });
+    let n = 0;
+    for (let ci = 0; ci < cands.length && ci < 60; ci++) {
+      const c = cands[ci].c;
+      const thr = s.dms[c] || [];
+      const mine = buildDMWireBatch(thr, my, CURRENT_DRIVER.name || '運転士', cands[ci].lastMine);
+      if (!mine.length) continue;
+      mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
+        { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: cands[ci].lastMine }, true);
+      if (s.dmDirty && s.dmDirty[c]) delete s.dmDirty[c];
+      n++;
+    }
+    if (n) saveSocialStore();
+    return n;
+  } catch (e) { return 0; }
 }
 function sendFriendRequest(code, name) {
   const c = socialCodeNorm(code);
@@ -3910,6 +4068,8 @@ function handleSocialMessage(topic, raw) {
       try { refreshSocialUI(); } catch (e) {}
       try { hToast('👥 フレンド情報を復元しました（' + added + '名）', 'ok'); } catch (e) {}
     } else { saveSocialStore(); }
+    /* v2.9.36：フレンド一覧が変わらなくても、保留中のDMがあれば復元を試みる */
+    try { if (s0.pendingDms && Object.keys(s0.pendingDms).length) flushPendingDMs(); } catch (e) {}
     return;
   }
   if (kind === 'fr' && p.length >= 6) { dir = p[3]; to = socialCodeNorm(decodeURIComponent(p[4] || '')); from = socialCodeNorm(decodeURIComponent(p[5] || '')); }
@@ -4047,6 +4207,9 @@ function handleSocialMessage(topic, raw) {
       }
       saveSocialStore();
       try { if (dmIsThreadOpen(from)) publishDMRead(from); } catch (e) {}
+      const nAdded = added;
+      lastSummary = dmMsgSummary(thr[thr.length - 1]) || lastSummary;
+      try { socialPushNotice({ kind: 'dm', code: from, name: nm, text: '✉️ ' + ((/(さん|サン)$/.test(nm)) ? nm : (nm + 'さん')) + 'からDMが届きました' + (nAdded > 1 ? '（' + nAdded + '件）' : '') + '：' + lastSummary }); } catch (e) {}
       hToast('✉️ ' + nm + ' さんからDMが届きました：' + lastSummary.slice(0, 30) + (lastSummary.length > 30 ? '…' : ''), 'info');
       try { notifyIncomingDM(from, nm, lastSummary); } catch (e) {}
       refreshSocialUI();
@@ -4064,8 +4227,15 @@ function flushPendingDMs() {
     if (!my) return 0;
     let n = 0;
     for (const c in pd) {
-      if (!s.friends[c] || !pd[c]) continue;
-      const payload = { v: 1, type: 'dm', code: c, name: pd[c].name || (s.friends[c] && s.friends[c].name) || '運転士', msgs: pd[c].msgs || [], ts: pd[c].ts || 0 };
+      if (!pd[c]) continue;
+      /* v2.9.36：コードが統合済みの代表コードに変わっていても、同じ名前のフレンドがいれば反映する */
+      let fc = s.friends[c] ? c : '';
+      if (!fc) {
+        const nk = socialNameKey(pd[c].name || '');
+        if (nk && nk !== socialNameKey('運転士')) { for (const fk in s.friends) { if (socialNameKey((s.friends[fk] && s.friends[fk].name) || '') === nk) { fc = fk; break; } } }
+      }
+      if (!fc) continue;
+      const payload = { v: 1, type: 'dm', code: c, name: pd[c].name || (s.friends[fc] && s.friends[fc].name) || '運転士', msgs: pd[c].msgs || [], ts: pd[c].ts || 0 };
       delete s.pendingDms[c];
       try { handleSocialMessage(socialTopic(['dm', encodeURIComponent(my), encodeURIComponent(c)]), JSON.stringify(payload)); n++; } catch (e) {}
     }
@@ -4558,6 +4728,16 @@ function renderNotices() {
   if (!canUseSocial()) {
     html += '<div style="color:#94a3b8;line-height:1.6;">フレンド申請やDMを受け取るには、「👤 運転士設定」で名前とパスワードを登録してください。登録すると、ここにフレンド申請・DMのお知らせが表示されます。</div>';
   } else {
+    /* v2.9.36：ログイン中に届いたDM（オフライン中に届いてログイン時に反映された分も含む）を新着通知として表示 */
+    const nts = Array.isArray(s.notices) ? s.notices.filter(function (n) { return n && n.text; }).slice(0, 8) : [];
+    if (nts.length) {
+      html += '<div style="font-weight:800;color:#fbbf24;margin:2px 0 6px;">🔔 新着のお知らせ</div>';
+      html += nts.map(function (n) {
+        return '<div class="un-item"><div class="un-info"><div class="un-name" style="font-size:13px;">' + escapeHtml(n.text) + '</div>'
+          + '<div class="un-sub">' + (function(){ try { const d = new Date(Number(n.ts) || 0); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); } catch (e) { return ''; } })() + '</div></div>'
+          + (n.kind === 'dm' && n.code ? '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(n.code) + '">✉️ DMを開く</button>' : '') + '</div>';
+      }).join('');
+    }
     const inc = Object.keys(s.incoming).map(function (k) { return s.incoming[k]; });
     const out = Object.keys(s.outgoing).map(function (k) { return s.outgoing[k]; });
     if (inc.length) {
@@ -4645,6 +4825,7 @@ function openChatPanel(opts) {
       s.read[DM_PEER] = Math.max(s.read[DM_PEER] || 0, lastTs + 1); saveSocialStore();
       try { publishDMRead(DM_PEER); } catch (e) {}
       try { hideDMInPlayNotice(); setDMPulse(false); } catch (e) {}
+      try { socialClearNoticesFor(DM_PEER); } catch (e) {}   /* v2.9.36：DMを開いたらその相手の新着通知を消す */
     }
   }
   setChatTab(opts.tab || 'all', opts.peer || '');
@@ -4816,7 +4997,12 @@ function initSocialUI() {
   if (btnChatClose) btnChatClose.addEventListener('click', function () { closeChatPanel(); });
   const btnNavNews = $('btnNavNews');
   if (btnNavNews) btnNavNews.addEventListener('click', function () { setTimeout(function () { renderNotices(); updateUnreadBadges(); }, 30); });
-  setInterval(function () { refreshChatConnUI(); updateUnreadBadges(); try { socialFriendOrderMayChanged(); } catch (e) {} }, 2500);
+  setInterval(function () {
+    refreshChatConnUI(); updateUnreadBadges();
+    try { socialFriendOrderMayChanged(); } catch (e) {}
+    /* v2.9.36：フレンド復元待ちで保留したDMがあれば、2.5秒ごとにも反映を試みる */
+    try { const sP = mySocial(); if (sP.pendingDms && Object.keys(sP.pendingDms).length) flushPendingDMs(); } catch (e) {}
+  }, 2500);
   refreshSocialUI();
   renderMyAvatarUI();
   setChatTab('all');
@@ -4966,7 +5152,10 @@ window.__SOCIAL = {
   updateDMReadLabels: updateDMReadLabels, renderHomeOnlineList: renderHomeOnlineList, updateOnlineHud: updateOnlineHud,
   /* v2.9.32：フレンド一覧の並び替え（最近ログインした順） */
   sortedFriends: socialSortedFriends, touchSeen: socialTouchFriendSeen, friendOnlineInfo: socialFriendOnlineInfo,
-  orderKey: socialFriendOrderKey, orderedPlayerIds: orderedOnlinePlayerIds
+  orderKey: socialFriendOrderKey, orderedPlayerIds: orderedOnlinePlayerIds,
+  /* v2.9.36：DM全ブローカー冗長化の状態確認（検証用・読み取りのみ） */
+  canUseSocial: canUseSocial,
+  bridgeInfo: function(){ const o = { mainUrl: onlineCurrentBrokerUrl || '', bridges: {} }; try { for (const u in SOCIAL_BRIDGES) { const b = SOCIAL_BRIDGES[u] || {}; o.bridges[u] = { connected: !!(b.client && b.client.connected), code: b.code || '' }; } } catch (e) {} return o; }
 };
 window.__openChatPanel = openChatPanel;
 window.__sendQuickChat = sendQuickChat;
@@ -23738,8 +23927,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   }
   function rmSD(a, b, L){ const d = (((b - a) % L) + L) % L; return d > L / 2 ? d - L : d; }
   function rmPosOf(t, D){
-    const sts = D[t.line] ? D[t.line].sts : null;
-    if (!sts || !sts.length || t.s == null) return { txt:'—', idx:-1 };
+    let stsAll = D[t.line] ? D[t.line].sts : null;
+    if (!stsAll || !stsAll.length || t.s == null) return { txt:'—', idx:-1 };
+    /* v2.9.36：空港支線は本線（0〜13番）と臨海支線（8・14〜16番）で駅の位置が重なるため、種別で駅を絞る */
+    let sts = stsAll;
+    if (t.line === 'branch6'){
+      const marine = (t.key === 'M' || t.key === 'N');
+      sts = stsAll.filter(function (st) { return marine ? (st.i === 8 || st.i >= 14) : st.i <= 13; });
+    }
     const LL = (D[t.line] && D[t.line].cfg && D[t.line].cfg.L) || 72000;
     const s = t.s, isLoop = (t.line === 'loop');
     let bd = 1e9, bi = 0;
@@ -23767,6 +23962,149 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (A && B) return { txt: A.name + '〜' + B.name + '間', idx: pi };
     return { txt: st.name + '駅' + (ai < 0 ? '（終点側）' : '付近'), idx: bi };
   }
+  /* ===== v2.9.36：路線図用の全路線AI列車（ホーム画面・他路線でも走行中の列車をリアルタイム表示） =====
+     ・3Dワールド起動中の路線は、実際の3D世界のAI列車（T.OT）をそのまま使う
+     ・ホーム画面や運転していない路線は、路線図用の軽量運行シミュレーションを常時動かし、
+       本物と同じ駅・路線長・種別・本数で駅停車・折り返ししながら走らせる
+     ・他のプレイヤーが実3Dで走らせている路線のAI列車スナップショット（ai/state）が新しければそちらを優先 */
+  const RM_AI_DEFS = {
+    loop:     [{key:'A',n:10},{key:'B',n:10},{key:'C',n:10},{key:'D',n:10},{key:'E',n:10},{key:'F',n:10}],
+    branch:   [{key:'A',n:2},{key:'B',n:2}],
+    branch2:  [{key:'A',n:4},{key:'B',n:4}],
+    branch3:  [{key:'A',n:2},{key:'B',n:2}],
+    branch4:  [{key:'A',n:1},{key:'B',n:1}],
+    branch5:  [{key:'A',n:4},{key:'B',n:4}],
+    branch6:  [{key:'A',n:4},{key:'B',n:4},{key:'C',n:4},{key:'D',n:4},{key:'M',n:2},{key:'N',n:2}],
+    branch7:  [{key:'A',n:1}],
+    branch8:  [{key:'A',n:4},{key:'B',n:4}],
+    branch9:  [{key:'A',n:4},{key:'B',n:4}]
+  };
+  const RM_AI = { trains: [], inited: false, last: 0 };
+  function rmAiVmax(line, key){
+    if (line === 'branch5') return 55.6;
+    if (line === 'branch6') return (key === 'C' || key === 'D') ? 22 : 18;
+    if (line === 'loop') return ({A:22,B:22,C:31,D:31,E:34,F:34})[key] || 22;
+    return 18;
+  }
+  function rmAiDir(key){ return (key === 'B' || key === 'D' || key === 'F' || key === 'N') ? -1 : 1; }
+  function rmAiStops(line, key, sts, cfg){
+    const out = [];
+    if (line === 'loop'){
+      for (let i = 0; i < sts.length; i++){
+        const st = sts[i];
+        let ok = true;
+        if (key === 'C' || key === 'D') ok = (st.cls !== 'L');
+        else if (key === 'E' || key === 'F') ok = (st.cls === 'M' || st.cls === 'X');
+        if (ok) out.push(i);
+      }
+      return out;
+    }
+    if (line === 'branch6'){
+      if (key === 'M' || key === 'N') return (cfg.marineStops || [0,5,8,14,15,16]).filter(function (i) { return i >= 8; });
+      if (key === 'C' || key === 'D') return (cfg.rapidStops || []).filter(function (i) { return i <= 13; });
+      for (let i = 0; i < sts.length && i <= 13; i++) out.push(i);
+      return out;
+    }
+    for (let i = 0; i < sts.length; i++) out.push(i);
+    return out;
+  }
+  function rmAiInit(){
+    if (RM_AI.inited) return;
+    RM_AI.inited = true;
+    const D = rmData();
+    const now = Date.now() / 1000;
+    for (const l of RM_LINES){
+      const line = l.id, dd = D[line], sts = dd.sts, cfg = dd.cfg, L = cfg.L;
+      const defs = RM_AI_DEFS[line] || [];
+      for (let di = 0; di < defs.length; di++){
+        const df = defs[di];
+        const stops = rmAiStops(line, df.key, sts, cfg);
+        if (!stops.length) continue;
+        const dir = rmAiDir(df.key);
+        const vmax = rmAiVmax(line, df.key);
+        for (let i = 0; i < df.n; i++){
+          const a0 = sts[stops[0]].s, aN = sts[stops[stops.length - 1]].s;
+          const span = (line === 'loop') ? L : Math.max(1, aN - a0);
+          let frac = ((i + 1) * 0.6180339887 + (df.key.charCodeAt(0) % 17) * 0.137 + di * 0.211);
+          frac = frac - Math.floor(frac);
+          let s0;
+          if (line === 'loop') s0 = ((frac * L + dir * now * vmax * 0.55) % L + L) % L;
+          else { const f2 = (((frac + dir * now * vmax * 0.55 / span) % 1) + 1) % 1; s0 = a0 + f2 * span; }
+          RM_AI.trains.push({
+            line: line, key: df.key, name: df.key + i, dir: dir, s: s0, v: vmax * 0.7,
+            vmax: vmax, state: 'run', t: 0, stops: stops, lastSt: -1, stSt: null, _turn: false
+          });
+        }
+      }
+    }
+    RM_AI.last = Date.now();
+    try { setInterval(rmAiTick, 200); } catch (e) {}
+  }
+  function rmAiTick(){
+    try {
+      const now = Date.now();
+      let dt = (now - RM_AI.last) / 1000; RM_AI.last = now;
+      if (!(dt > 0)) return; if (dt > 2) dt = 2;
+      const D = rmData();
+      for (const a of RM_AI.trains){
+        const sts = D[a.line].sts, cfg = D[a.line].cfg, L = cfg.L;
+        const isLoop = (a.line === 'loop');
+        if (a.state === 'dwell'){
+          a.t -= dt; a.v = 0;
+          if (a.t <= 0){
+            if (a._turn){
+              a._turn = false; a.dir = -a.dir;
+              if (a.line !== 'branch7') a.key = ({A:'B',B:'A',C:'D',D:'C',M:'N',N:'M'})[a.key] || a.key;
+              a.stops = rmAiStops(a.line, a.key, sts, cfg);
+            }
+            a.state = 'run'; a.v = a.vmax * 0.25; a.stSt = null; a.lastSt = -1;
+          }
+          continue;
+        }
+        let bestD = 1e9, bestI = -1;
+        for (let k = 0; k < a.stops.length; k++){
+          const si = a.stops[k];
+          let dist;
+          if (isLoop){ dist = a.dir * rmSD(a.s, sts[si].s, L); if (dist <= 0) dist += L; }
+          else { dist = a.dir > 0 ? (sts[si].s - a.s) : (a.s - sts[si].s); if (dist < -12) continue; }
+          if (dist < bestD){ bestD = dist; bestI = si; }
+        }
+        if (bestI < 0){
+          a.v = a.vmax;
+          a.s = isLoop ? ((a.s + a.dir * a.v * dt) % L + L) % L : Math.min(Math.max(a.s + a.dir * a.v * dt, sts[0].s), sts[sts.length - 1].s);
+          continue;
+        }
+        const dStop = Math.max(0, bestD);
+        const vT = Math.min(a.vmax, Math.sqrt(2 * 0.9 * Math.max(0, dStop - 6)) + 3.0);
+        if (vT > a.v) a.v = Math.min(a.vmax, a.v + 1.1 * dt); else a.v = Math.max(0, a.v - 2.4 * dt);
+        if (dStop <= 3.5 && a.v < 4.5){
+          a.s = sts[bestI].s; a.v = 0; a.state = 'dwell'; a.stSt = sts[bestI]; a.lastSt = bestI;
+          const isMajor = (sts[bestI].cls === 'M' || sts[bestI].cls === 'X');
+          a.t = (isMajor ? 25 : 19) + (isLoop ? 0 : 2);
+          if (!isLoop){
+            const firstI = a.stops[0], lastI = a.stops[a.stops.length - 1];
+            if ((a.dir > 0 && bestI === lastI) || (a.dir < 0 && bestI === firstI)){ a._turn = true; a.t = 16; }
+          }
+        } else {
+          a.s = a.s + a.dir * a.v * dt;
+          if (isLoop) a.s = ((a.s % L) + L) % L;
+          else a.s = Math.min(Math.max(a.s, sts[0].s), sts[sts.length - 1].s);
+        }
+      }
+    } catch (e) {}
+  }
+  function rmAiVirtualTrains(line){
+    try { rmAiInit(); } catch (e) { return []; }
+    const out = [];
+    for (const a of RM_AI.trains){
+      if (a.line !== line) continue;
+      out.push({ src:'ai', line: line, key: a.key, dir: a.dir, s: a.s, v: a.v,
+        name: 'AI列車 ' + a.name + '（' + (RM_BY_ID[line] ? RM_BY_ID[line].short : line) + '）',
+        a: { test:false, charter:false, snowSusp:false, turn: !!a._turn, state: a.state, stSt: a.stSt || null },
+        veh: '' });
+    }
+    return out;
+  }
   function rmLiveCollect(){
     const out = [], D = rmData();
     const T = window.__T, op = window.ONLINE_PLAYERS || {};
@@ -23783,7 +24121,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           veh:(T.ownTrain && T.ownTrain.veh) || '' });
       }
     } catch (e) {}
-    /* AI列車（3Dワールド起動中のみ・現在の路線の全在線列車） */
+    /* AI列車：起動中の路線は3D世界の実AI列車、ほかの全路線は他クライアントの実スナップショットか路線図用シミュレーション */
     try {
       if (T && T.OT && curLine){
         const r0 = (typeof T.getRide === 'function') ? T.getRide() : null;
@@ -23794,6 +24132,27 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
             a:{ test:!!a.test, charter:!!a.charter, snowSusp:!!a.snowSusp, turn:(a.state === 'dwell' && a.stSt && a.stSt.i === 1 && (curLine === 'branch8' || curLine === 'branch9') && typeof SNOW_EVT !== 'undefined' && SNOW_EVT.phase >= 4), state:a.state, stSt:a.stSt || null, terminate:!!a.terminate, _snowStopNext:!!a._snowStopNext },
             veh:a.veh || '' });
         }
+      }
+    } catch (e) {}
+    try {
+      const snaps = window.__ONLINE_AI_SNAPSHOTS || {};
+      const nowSnap = Date.now();
+      for (const l of RM_LINES){
+        const lid = l.id;
+        if (curLine && lid === curLine && T && T.OT) continue;
+        const sn = snaps[lid];
+        if (sn && Array.isArray(sn.trains) && (nowSnap - (sn.ts || 0) < 12000)){
+          const tmp = [];
+          for (const tr of sn.trains){
+            if (!tr || tr.st === 'off' || tr.s == null || !tr.k) continue;
+            tmp.push({ src:'ai', line:lid, key:tr.k, dir:tr.d || 1, s:tr.s, v:tr.v || 0,
+              name:'AI列車 ' + (tr.n || tr.k),
+              a:{ test:false, charter:false, snowSusp:false, turn:false, state:(tr.st || 'run'), stSt:null },
+              veh:'' });
+          }
+          if (tmp.length){ for (const x of tmp) out.push(x); continue; }
+        }
+        for (const x of rmAiVirtualTrains(lid)) out.push(x);
       }
     } catch (e) {}
     /* オンラインの他プレイヤー列車（全路線） */
@@ -23817,9 +24176,23 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     }
     return out;
   }
-  function rmPointAt(line, s, P, D){
-    const sts = D[line] ? D[line].sts : null, pts = P[line];
+  function rmPointAt(line, s, P, D, key){
+    let sts = D[line] ? D[line].sts : null, pts = P[line];
     if (!sts || !pts || !pts.length) return null;
+    if (line === 'branch6'){
+      if (key === 'M' || key === 'N'){
+        const idxs = [8, 14, 15, 16];
+        const ss = idxs.map(function (i) { return D[line].sts[i].s; });
+        const pp = idxs.map(function (i) { return P[line][i]; });
+        if (s <= ss[0]) return pp[0];
+        if (s >= ss[3]) return pp[3];
+        for (let k = 0; k < 3; k++){
+          if (s >= ss[k] && s <= ss[k + 1]){ const t = (s - ss[k]) / Math.max(1e-6, ss[k + 1] - ss[k]); return [pp[k][0] + (pp[k + 1][0] - pp[k][0]) * t, pp[k][1] + (pp[k + 1][1] - pp[k][1]) * t]; }
+        }
+        return pp[3];
+      }
+      sts = sts.slice(0, 14); pts = pts.slice(0, 14);
+    }
     const N = sts.length;
     if (line === 'loop'){
       const L = (D.loop.cfg && D.loop.cfg.L) || 72000;
@@ -23855,7 +24228,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const panel = document.getElementById('rmLivePanel');
     if (panel){
       let h = '<div class="rm-live-head">🚃 在線中の列車（リアルタイム）<span class="rm-live-n">' + trains.length + '本</span><span class="rm-live-time">' + nowTxt + ' 更新</span></div>';
-      if (!trains.length) h += '<div class="rm-live-empty">いま表示できる列車はありません（3Dワールド起動中はAI列車・自分の列車もここに表示されます）</div>';
+      if (!trains.length) h += '<div class="rm-live-empty">いま表示できる列車はありません</div>';
       else {
         for (const l of RM_LINES){
           const ts = trains.filter(t => t.line === l.id); if (!ts.length) continue;
@@ -23880,7 +24253,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (layer){
       let h = '';
       for (const t of trains){
-        const pt = rmPointAt(t.line, t.s, P, D); if (!pt) continue;
+        const pt = rmPointAt(t.line, t.s, P, D, t.key); if (!pt) continue;
         const col = t.src === 'me' ? '#ffd23f' : (t.src === 'player' ? '#38bdf8' : '#e2e8f0');
         const ring = t.isRide ? '#f472b6' : (t.src === 'ai' ? '#081120' : '#0ea5e9');
         const sc = rmKindShort(t);
