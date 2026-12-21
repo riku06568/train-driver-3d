@@ -15346,14 +15346,26 @@ function buildCameraFans(heavy,posS,nearList){
   try{if(CAMFANS){scene.remove(CAMFANS);CAMFANS=null;}}catch(e){}
   if(PAX||MINI)return;
   if(!STATIONS.length)return;
-  const grp=new THREE.Group();scene.add(grp);CAMFANS=grp;
-  const add=(s,o,y,ry,kind)=>{try{const p=cameraFanMesh(kind);p.position.copy(offs(s,o,y));p.rotation.y=ry;p.layers.mask=1;grp.add(p);}catch(e){}};
+  const grp=new THREE.Group();scene.add(grp);CAMFANS=grp;grp.userData.items=[];
+  /* v2.9.38：B5Q では A/B/C/D どの線路の真上にも立たない（線路中心から1.55m以上離す） */
+  const b5RailOK=(s,o)=>{if(!B5Q)return true;for(const kk of ['A','B','C','D']){try{const t=TK[kk].off(s);if(Math.abs(t-o)<=1.55)return false;}catch(e){}}return true;};
+  const stationOfS=(s)=>{let bi=-1,bd=1e9;for(const st2 of STATIONS){const d=Math.abs(sdiff(st2.s-84.8,s));if(d<bd){bd=d;bi=st2.i;}}return bi;};
+  const add=(s,o,y,ry,kind)=>{try{if(!b5RailOK(s,o))return;const p=cameraFanMesh(kind);p.position.copy(offs(s,o,y));p.rotation.y=ry;p.layers.mask=1;grp.add(p);
+    grp.userData.items.push({s:+mod(s,L).toFixed(2),o:+o.toFixed(2),y:+y.toFixed(2),kind,st:stationOfS(s)});}catch(e){}};
   const list=(nearList&&nearList.length)?nearList.map(i=>STATIONS[i]).filter(Boolean):STATIONS;
   const baseS=(posS==null)?(G?G.s:STATIONS[0].s):posS;
   /* v2.6.7：人が実際に立つ位置（s）でのホーム端を毎回求める。
      2面4線（Q）・通過線（T）の駅は、駅の中心から離れると副本線が本線へ寄って
      島の幅が変わるため、駅中心の値で置くと端の人が線路側にはみ出していた。 */
+  /* v2.9.38：四嶺連絡高速線（B5Q）専用のホーム範囲。
+     旧式（空港支線などの [-dv+1.72,-1.72]）を当てると快速線Cの上に立ってしまうため、
+     実際の方向別複々線のオフセット（C=0 / A=b5aO / B=b5bO / D=b5dO）から「ホーム内側」を返す。
+     Q駅（快速停車駅）: C+A島 [1.72, b5aO-1.72] ／ B+D島 [b5bO+1.72, b5dO-1.72]
+     I駅（緩行のみ）  : A+B島 [b5aO+1.72, b5bO-1.72]（C・Dは通過線でホームなし） */
   const rangeAt=(st,k,s)=>{let r=null;try{r=platRange(st,k);}catch(e){return null;}
+    if(B5Q){try{const aO=b5aO(s),bO=b5bO(s),dO=b5dO(s),ord2=(a,b)=>[Math.min(a,b),Math.max(a,b)];
+      if(st.cls==='Q')return (k==='A'||k==='C')?ord2(1.72,aO-1.72):ord2(bO+1.72,dO-1.72);
+      return ord2(aO+1.72,bO-1.72);}catch(e){return null;}}
     if(BRANCH&&(st.cls==='Q'||st.cls==='T')){const dv=sidDev(s),q=(k==='A'||k==='C');
       if(st.cls==='Q')return q?[-dv+1.72,-1.72]:[sepB(s)+1.72,sepB(s)+dv-1.72];
       return q?[-dv-7.2,-dv-1.72]:[sepB(s)+dv+1.72,sepB(s)+dv+7.2];}
@@ -15394,14 +15406,44 @@ function buildCameraFans(heavy,posS,nearList){
       if(STATIONS.some(st=>Math.abs(sdiff(platMid(st),s))<platHalf(st)+20))continue;
       /* v2.6.7：一番外側の線路から十分離れた空き地へ（以前は線路と同じ位置に立っていた） */
       let o=0;try{const rs=railOffs(s);o=Math.max(...rs.filter(Number.isFinite))+8.0;}catch(e){continue;}
-      for(let g=0;g<10&&!offTrack(s,o);g++)o+=2.5;
-      if(!offTrack(s,o))continue;
+      for(let g=0;g<12&&(!offTrack(s,o)||!b5RailOK(s,o));g++)o+=2.5;
+      if(!offTrack(s,o)||!b5RailOK(s,o))continue;
       const t=P(s)[2];
       add(s,o,0,-t-Math.PI/2,i%3===0?'tripod':'stand');
       if(i%2===0)add(s-6,o+1.4,0,-t-Math.PI/2,'raise');
     }
   }
 }
+/* v2.9.38：撮り鉄の配置監査（四嶺連絡高速線の全41駅で快速線C/D・緩行線A/Bの真上にいないか座標で確認） */
+window.__CAMFANS_AUDIT=function(){
+  try{
+    if(!CAMFANS||!CAMFANS.userData||!CAMFANS.userData.items)return {n:0,items:[],bad:[]};
+    const items=CAMFANS.userData.items.slice(),bad=[];let minRailMin=1e9,maxRailMax=0;
+    for(const it of items){
+      let minRail=1e9,nearK='';
+      if(B5Q){for(const kk of ['A','B','C','D']){const t=TK[kk].off(it.s);const d=Math.abs(t-it.o);if(d<minRail){minRail=d;nearK=kk;}}}
+      /* ホームの内側にいるか（Q駅: 島2本のどちらか / I駅: A+B島） */
+      let onPlat=false;
+      if(B5Q){const st=STATIONS[it.st];if(st){const aO=b5aO(it.s),bO=b5bO(it.s),dO=b5dO(it.s);
+        if(st.cls==='Q')onPlat=(it.o>=1.72-0.05&&it.o<=aO-1.72+0.05)||(it.o>=bO+1.72-0.05&&it.o<=dO-1.72+0.05);
+        else onPlat=(it.o>=aO+1.72-0.05&&it.o<=bO-1.72+0.05);}}
+      else onPlat=true;
+      const needPlat=(it.y>=1.0); /* ホーム上の人だけホーム内判定。地上の線路沿い撮影地は線路から離れていればOK */
+      if(Number.isFinite(minRail)&&minRail<minRailMin)minRailMin=minRail;
+      if(minRail<1.55||(needPlat&&!onPlat))bad.push({s:it.s,o:it.o,y:it.y,kind:it.kind,st:it.st,minRail:+minRail.toFixed(2),nearK,onPlat});
+    }
+    return {n:items.length,bad,plat:items.filter(x=>x.y>=1.0).length,ground:items.filter(x=>x.y<1.0).length,minRailMin:+minRailMin.toFixed(2),items:items.map(x=>({s:x.s,o:x.o,y:x.y,kind:x.kind,st:x.st}))};
+  }catch(e){return {err:String(e)};}
+};
+window.__CAMFANS_TEST=function(stI,heavy){
+  try{
+    const st=STATIONS[stI|0];if(!st)return {err:'no station'};
+    buildCameraFans(!!heavy,st.s,[st.i]);
+    const r=window.__CAMFANS_AUDIT();r.st=st.i;r.name=st.name;r.cls=st.cls;r.y=+Yat(st.s).toFixed(1);
+    return r;
+  }catch(e){return {err:String(e)};}
+};
+window.__CAMFANS_RESTORE=function(){try{if(CAMFANS&&CAMFANS.userData)CAMFANS.userData.key='';refreshCameraFans();return true;}catch(e){return String(e);}};
 function refreshCameraFans(){
   const heavy=!!(DIASH==='extra'||DIASH==='change'||testCount()>0||(typeof G!=='undefined'&&G&&(G.isTest||G.isExtra||G.isCharter)));
   if(PAX||MINI)return;
