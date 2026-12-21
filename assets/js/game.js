@@ -15271,7 +15271,7 @@ function aiTurn(a,st){const ok=a.key,nk={A:'B',B:'A',C:'D',D:'C',E:'F',F:'E',G:'
     /* v1.9.7：折り返しで号車の並びが反転するので、乗っている人の号車と位置も反転させる */
     if(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a){RIDE.k=nC-1-RIDE.k;RIDE.lz=-RIDE.lz;RIDE.lx=-RIDE.lx;RIDE.fl='deck';if(RIDE.seat!=null)RIDE.seat=null;
       try{if(a.tr.cars[RIDE.k]){if(camera.parent)camera.parent.remove(camera);a.tr.cars[RIDE.k].add(camera);}}catch(e){}}}else if(a.insideSet){releaseInterior(a);}
-  try{if(a.sndF&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);}}catch(e){}a.s=st.s+TK[nk].so;a.state='dwell';a.v=0;a.t=dwellSec(a,st);a.dwellTot=a.t;a.last=st.i;a.side=TK[nk].side(st);a.flowed=false;a.sndF={};a.hold=0;a.pa={};a.sq=(a.sq|0)+1;
+  try{if(a.sndF&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);}}catch(e){}const _tdl=(a.doors!==false)?((typeof semiOn==='function'&&semiOn(st,nk))?rand(0.8,3.6):(2+Math.random()*3)):0;a.doorDelay=_tdl;a.s=st.s+TK[nk].so;a.state='dwell';a.v=0;a.t=dwellSec(a,st)+_tdl;a.dwellTot=a.t;a.last=st.i;a.side=TK[nk].side(st);a.flowed=false;a.sndF={};a.hold=0;a.pa={};a.sq=(a.sq|0)+1;
   if(POOL[ok]&&POOL[nk]){const i=POOL[ok].indexOf(a);if(i>=0){POOL[ok].splice(i,1);POOL[nk].push(a);}}}
 /* 天宮支線の快速：待避駅より手前で前の各停に追いつかないよう、待避駅に着くのが各停より少し後になる速さで走る */
 function rapidPace(a){let P=null,dP=1e9;for(const st of STATIONS){if(!isPassSt(st))continue;const D=a.dir*sdiff(a.s,st.s);if(D>30&&D<dP){dP=D;P=st;}}
@@ -15397,7 +15397,7 @@ function aiRun(a,dt){
   a._syncErr=0;
   if(a.state==='run'&&!a._final&&!svcRunningAt(a.key,nowMs()))a._final=1; /* v2.8.0：終電は次の停車駅で運転を終える */
   if(a.state==='run'){const nx=aiStop(a);let vt=a.slowMode==='next'?Math.min(a.vmax,25/3.6):a.slowMode==='prev'?Math.min(a.vmax,20/3.6):a.vmax;
-    if(nx){a._appSt=nx.st.i;vt=Math.min(vt,nx.D<=0.25?0:Math.sqrt(2*0.7*Math.max(nx.D,0)));}
+    if(nx){a._appSt=nx.st.i;vt=Math.min(vt,Math.min(Math.sqrt(2*0.7*Math.max(nx.D,0)),0.6*Math.max(nx.D,0)));} /* v2.9.42：停止の瞬間に座標をスナップしないよう、停止位置の手前は距離に比例した速度で滑らかに収束させる（0.6/s＝臨界減衰相当） */
     if(B3&&KIND[a.key]==='rapid')vt=Math.min(vt,rapidPace(a));
     const behindUs=a.follower&&G.dir*sdiff(G.s,a.s)<0;vt=Math.min(vt,behindUs?99:sigLimit(a.key,a.s,a.dir,a.v),(limitFor(a.key,a.s))/3.6);
     { // 同じ線路の前の電車（AI・自列車・他プレイヤー）に追突しないよう先行列車の全長と閉塞で制御
@@ -15453,8 +15453,10 @@ function aiRun(a,dt){
       }else{a._jamWaitT=0;}
     }
     const _isFollower=!MINI&&IS_ONLINE&&!isAiSyncLeader()&&!(a.paxConn||(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a))&&_aiLastRx&&(Date.now()-_aiLastRx)<3500; /* v20261216g：乗車中・接続待機中の列車は他所の状態で上書きされないため、同期フォロワー扱いにせず自分で運行を計算する（フォロワー扱いのままだと駅を通過してしまう） */
-    if(nx&&!_isFollower&&((nx.D<=0.35&&a.v<1.3)||(nx.D<0&&a._appSt===nx.st.i&&a.v<6.0))){
-      a.s=mod(nx.st.s+T.so,L);a.state='dwell';a.v=0;a.t=dwellSec(a,nx.st);a.dwellTot=a.t;a.stSt=nx.st;a.last=nx.st.i;a.side=T.side(nx.st);a.flowed=false;a.sndF={};a.hold=0;a.boardHold=0;a.slowMode=null;a._waitingOpp=false;a._jamWaitT=0;a.sq=(a.sq|0)+1;
+    if(nx&&!_isFollower&&nx.D<=0.03&&a.v<0.3){
+      /* v2.9.42：停車の瞬間に a.s を停止位置へスナップしない（そのままの位置で静かに止まる）。
+         ドアは停車から2〜5秒待ってから開ける（doorDelay）。停車時間は待ち時間分だけ延長し、戸開〜戸閉の流れは従来どおり。 */
+      const _dl=(a.doors!==false)?((typeof semiOn==='function'&&semiOn(nx.st,a.key))?rand(0.8,3.6):(2+Math.random()*3)):0;a.doorDelay=_dl;a.v=0;a.state='dwell';a.t=dwellSec(a,nx.st)+_dl;a.dwellTot=a.t;a.stSt=nx.st;a.last=nx.st.i;a.side=T.side(nx.st);a.flowed=false;a.sndF={};a.hold=0;a.boardHold=0;a.slowMode=null;a._waitingOpp=false;a._jamWaitT=0;a.sq=(a.sq|0)+1;
       if(!BRANCH&&nx.st.i===0&&SHIOMI_TT[a.key]){const depMs=nextShiomiDepMs(a.key,nowMs()+12000);a.shiomiDepMs=depMs;a.t=clamp((depMs-nowMs())/1000,16,32);a.dwellTot=a.t;}
       if(paxOnPlatFor(nx.st,a.key))paxHoldTrain(a,40); /* v20261213a：乗客が待つホームでは乗車できるよう停車を延ばす */
       a.terminate=(a._final||ttReduceStop(a,nx.st)||snowReduceStop(a,nx.st))?1:0; /* v2.8.0：最終電車・減便で運用終了 */}
@@ -15490,9 +15492,9 @@ function aiSounds(a,el,tot){
   const _midC=a.tr.cars[Math.min(2,a.tr.cars.length-1)],_sndC=a.tr.cars[Math.min(1,a.tr.cars.length-1)];
   const d=_midC.position.distanceTo(camera.getWorldPosition(camW));if(d>320)return;
   if(!AC)return;if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
-  if(!a.sndF.o&&el>0.1){a.sndF.o=1;playAt(_sndC.position,doorOpenSnd);}
+  if(!a.sndF.o&&el>(a.doorDelay||0)+0.1){a.sndF.o=1;playAt(_sndC.position,doorOpenSnd);} /* v2.9.42：戸開音は停車からdoorDelay秒後（戸が開く瞬間） */
   /* v1.9.8：ドアが開いてすぐ乗降促進メロディを1回鳴らし、鳴り終わり→戸締め放送→戸閉 の順で進める */
-  if(a.sndF.mStart==null)a.sndF.mStart=(a.dwellTot||dwellSec(a))-1.2;
+  if(a.sndF.mStart==null)a.sndF.mStart=(a.dwellTot||dwellSec(a))-(a.doorDelay||0)-1.2; /* v2.9.42：メロディは戸が開いてから（doorDelay分を引く） */
   if(!a.sndF.m0&&a.t<=a.sndF.mStart&&a.t>8.2)a.sndF.m0=1;
   if(a.sndF.m0&&a.t>8.2){const now=AC.currentTime;
     if((!a.sndF.mEnd||now>a.sndF.mEnd)&&(a.sndF.mLastM==null||now-a.sndF.mLastM>11)){
@@ -16107,6 +16109,7 @@ window.handleAiPacket=(topic,ap)=>{
       if(t.t!=null&&isFinite(t.t))a.t=t.t;
       if(t.q!=null)a.sq=t.q|0;
       if(t.d0!=null&&isFinite(t.d0))a.dwellTot=t.d0;
+      if(t.dd!=null&&isFinite(t.dd))a.doorDelay=t.dd; /* v2.9.42：戸開待ち（追従側も同じ時刻に戸を開ける） */
       if(t.st==='dwell'){a.stSt=stationNear(t.s);if(a.stSt)a.last=a.stSt.i;if(prevSt!=='dwell'&&!a.dwellTot)a.dwellTot=dwellSec(a,a.stSt);}else{a.stSt=null;}
     }
     if(BRANCH){
@@ -16144,7 +16147,7 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
       if(ONLINE_CLIENT&&ONLINE_CLIENT.connected&&isAiSyncLeader()){
         /* v1.9.7：数値が欠けた列車があっても同期発信が例外で止まらないように（更新が飛んでカクつく原因） */
         const N2=x=>{const v=Number(x);return isFinite(v)?v:0;};
-        const trains=OT.filter(a=>a&&a.state!=='off'&&!a.follower&&a.key&&TK[a.key]&&(ALLK.includes(a.key)||a.charter||a.test)).map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1)}));
+        const trains=OT.filter(a=>a&&a.state!=='off'&&!a.follower&&a.key&&TK[a.key]&&(ALLK.includes(a.key)||a.charter||a.test)).map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1),dd:+N2(a.doorDelay||0).toFixed(1)}));
         try{ONLINE_CLIENT.publish('shiomi3d/v1/ai/state',JSON.stringify({leader:ONLINE_CLIENT_ID,line:(CFG.id||'loop'),ts:Date.now(),trains}),{qos:0});}catch(e){}
       }
     }
@@ -16180,7 +16183,7 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
     if(_aiSyncT>=0.3){
       _aiSyncT=0;
       const N2=x=>{const v=Number(x);return isFinite(v)?v:0;};
-      const trains=OT.filter(a=>a&&a.state!=='off'&&!a.follower&&a.key&&TK[a.key]&&ALLK.includes(a.key)).map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1)}));
+      const trains=OT.filter(a=>a&&a.state!=='off'&&!a.follower&&a.key&&TK[a.key]&&ALLK.includes(a.key)).map(a=>({n:a.name,k:a.key,s:+N2(a.s).toFixed(1),v:+N2(a.v).toFixed(2),st:a.state,d:a.dir,sd:a.side,f:+N2(a.frac).toFixed(2),dh:!!a.dispHold,sm:a.slowMode||null,tb:!!a.troubleActive,t:+N2(a.t).toFixed(1),q:a.sq|0,d0:+N2(a.dwellTot||0).toFixed(1),dd:+N2(a.doorDelay||0).toFixed(1)}));
       try{ONLINE_CLIENT.publish('shiomi3d/v1/ai/state',JSON.stringify({leader:ONLINE_CLIENT_ID,line:(CFG.id||'loop'),ts:Date.now(),trains}),{qos:0});}catch(e){}
     }
   }
@@ -18638,7 +18641,7 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
     if(d>-2&&d<450){
       const reqD=(v*v)/(2*0.65);
       if((d<=reqD+3.0||(d<=0.5&&v>0.1))&&!(G.mnotch>0&&d<0)){
-        if(d<=0.35&&v<0.45&&G.mnotch<=0){if(Math.abs(d)<=1.6)G.s=stopS(G.nv);G.v=0;G.mnotch=-4;G.notch=-4;updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車）','ok');}return;}
+        if(d<=0.35&&v<0.45&&G.mnotch<=0){G.v=0;G.mnotch=-4;G.notch=-4;updMascon();if(!G._tascToast){G._tascToast=true;toast(stOf(G.nv).name+' 停止位置（自動ブレーキ停車'+(Math.abs(d)>0.12?'・'+(d>0?'手前 ':'行き過ぎ ')+Math.abs(d).toFixed(1)+'m':'')+'）','ok');}return;} /* v2.9.42：停止時にG.sをスナップせず、その位置のまま止まる */
         /* v20261219m：勾配の補正とブレーキの立ち上がり分を見込む（下り勾配でも停止位置で止まる） */
         const lagD2=Math.max(d-v*0.35,0.4);
         const areq=v*v/(2*lagD2)-9.8*trkSlope()*G.dir;
@@ -18667,7 +18670,7 @@ function toggleATO(){
   if(G.waiting){toast('待ち合わせ中です（下の「待ち合わせを終わる」で終了）','warn');return;}
   if(G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}
   G.manualOverride=false;updMascon();
-  G.ato=true;G.atoErr=BRANCH?(Math.random()<0.5?-1:1)*rand(0.3,1.3):0; /* 支線のATOは少しだけ精度が悪い */
+  G.ato=true;G.atoErr=0; /* v2.9.42：座標スナップ廃止にともない、支線ATOの±0.3〜1.3mの誤差オフセットは廃止（どの路線も停止位置に正確に止める） */
   toast('ATO 出発 → '+stOf(G.nv).name,'ok');
 }
 /* 窓から顔を出す：停車中だけ。ここで乗降の確認・戸開／戸閉（支線の旧型車はドア近くのスイッチ）・発車メロディ。
@@ -19843,16 +19846,24 @@ function atoControl(){
      停止位置の判定は「駅の停止位置までの距離 d」だけで行う（信号までの距離 sd で判定すると、
      信号で手前停車したときに微速前進を続けて駅を通過してしまうため）。 */
   const grd=9.8*trkSlope()*G.dir;
-  if(d<0.9&&d>-8&&v<0.7){
-    n=-8;
-    if(v<0.06){
-      const e=stopDist(G.nv);
-      if(Math.abs(e)<=2.0){G.s=stopS(G.nv);G.v=0;G.ato=false;
-        toast(stOf(G.nv).name+' 停止位置'+(BRANCH&&Math.abs(e)>0.2?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m 調整）':''),'ok');}
-      else if(Math.abs(e)>6){G.ato=false;toast(stOf(G.nv).name+' 停止位置（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）','warn');}
+  /* v2.9.42：停止の瞬間に G.s=stopS(...) と座標をスナップしていたため、止まった瞬間に車体とカメラが前後にずれていた。
+     停止位置の手前（1.3m）からは微速（約0.40→0.22m/s）で寄せ、停止位置の5cm手前で速度を0にする（座標は動かさない）。
+     sd（停止信号までの距離）が停止位置より手前にあるときは、従来どおり信号の手前で止まる。 */
+  const e=stopDist(G.nv);
+  if(d<1.3&&d>-8&&v<0.9&&sd>=d-0.05){
+    if(d<=0.05+Math.max(0,-grd)*0.25&&v<=0.45){
+      G.v=0;G.ato=false;G.notch=-4;
+      toast(stOf(G.nv).name+' 停止位置'+(Math.abs(e)>0.15?'（'+(e>0?'手前 ':'行き過ぎ ')+Math.abs(e).toFixed(1)+'m）':''),'ok');
+      return;
     }
+    const vc=d>0.3?0.40:0.22;
+    const hb=Math.max(0,Math.ceil((grd+0.03)/0.144-0.25));
+    const ht=Math.max(1,Math.min(4,Math.ceil((grd+0.03+0.12)/0.2-0.25)));
+    if(v>vc+0.02)n=-clamp(hb+((v>vc+0.12)?2:1),1,8);
+    else if(v<vc-0.02)n=clamp(ht+((v<vc-0.15)?1:0),1,4);
+    else n=0;
   }
-  else if(v<0.06&&d>=0.9&&d<6&&!sigStopped())n=3;   /* 停止位置の手前で止まった：微速で寄せる */
+  else if(v<0.06&&d>=1.3&&d<6&&!sigStopped())n=3;   /* 停止位置の手前で止まった：微速で寄せる */
   else if(vs<v+0.8&&tgt<Math.max(500,v*v/1.2+120)&&tgt>-20){const lagD=Math.max(tgt-v*0.35,0.4);const areq=v*v/(2*lagD)-grd;n=-clamp(Math.round(areq/(1.15/8)+0.3),1,8);}
   else if(v>vt+0.8)n=-2;
   else if(v>vt+0.2 && G.notch<0)n=G.notch;
@@ -19878,7 +19889,7 @@ function updArrivalAuto(){
   if(G.arrAutoFor===G.nv)return;                       /* 同じ駅では一度だけ（停車後に再起動しない） */
   G.arrAutoFor=G.nv;
   G.manualOverride=false;
-  G.atoErr=BRANCH?(Math.random()<0.5?-1:1)*rand(0.15,0.6):0; /* 支線のATOは少しだけ精度が悪い（v20261219m：停止位置の調整幅内に） */
+  G.atoErr=0; /* v2.9.42：座標スナップ廃止にともない、支線ATOの誤差オフセットは廃止 */
   G.ato=true;
   if(d<=200)toast('駅200m手前：到着自動運転 ON → '+stOf(G.nv).name,'ok','駅200メートル手前。到着自動運転、開始します。');
   else toast('速度が高いため早めに：到着自動運転 ON → '+stOf(G.nv).name,'ok','速度が高いため、止まれる位置から到着自動運転を開始します。');
@@ -23993,6 +24004,8 @@ window.__T.russellFx=()=>({veh:(typeof VEH!=='undefined'?VEH:''),ownVeh:(ownTrai
 /* v20261219m：検証用：フレームと同じ順で物理・自動運転を早送りする（挙動は変えない） */
 window.__T.simStep=(n,dt)=>{n=n|0;dt=dt||0.02;for(let i=0;i<n;i++){try{updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAuto(dt);updAtoStaff(dt);}catch(e){window.__SHIOMI_ERRORS.push('simStep: '+((e&&e.message)||e));break;}}return {s:+G.s.toFixed(2),v:+G.v.toFixed(3),at:G.atStation,nv:G.nv,d:+stopDist(G.nv).toFixed(2),ato:!!G.ato,door:G.door.state,bc:Math.round(G.bc)};};
 window.__T.slopeInfo=()=>({slopeAt:(s0)=>(Yat(s0+2)-Yat(s0-2))/4,stopS:(i)=>stopS(i)});
+/* v2.9.42 検証用：フレームと同じ順でAI列車（updPools）と信号（updSignals）を早送りする（挙動は変えない） */
+window.__T.aiStep=(n,dt)=>{n=n|0;dt=dt||0.02;for(let i=0;i<n;i++){try{updPools(dt);if((i%10)===9)updSignals();}catch(e){window.__SHIOMI_ERRORS.push('aiStep: '+((e&&e.message)||e));break;}}return OT.filter(a=>a&&a.state!=='off').length;};
 /* v20261219b：画質モードの状態と描画負荷（検証用・読み取りのみ） */
 window.__T.quality=()=>({mode:QMODE,loopUltra:isQLU(),pixelRatio:renderer.getPixelRatio(),qualPr:QUAL.pr,fogFar:scene.fog.far,fogNear:scene.fog.near,builtChunks:CHUNKS.filter(c=>c.built).length,visibleChunks:CHUNKS.filter(c=>c.built&&c.g&&c.g.visible).length,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:(()=>{let n=0;for(const c of CHUNKS){if(!c.built||!c.g)continue;c.g.traverse(o=>{if(o.isInstancedMesh)n+=o.count;});}return n;})(),trafficCars:(TRAF.ready?TRAF.cars.length:0),people:(typeof active!=='undefined'?active.length:0),frameN});
 window.__T.__b6={split:b6SplitAtAoba,couple:b6CoupleAtAoba,spawnHalf:b6SpawnHalf,rebuild:b6RebuildOwn,tick:b6CouplingTick,ownCars:b6OwnCars,ownSo:b6OwnSo,ot:()=>ownTrain,onClosed:onClosed};
