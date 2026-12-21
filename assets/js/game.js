@@ -1487,17 +1487,31 @@ function fmtLastSeenShort(ts) {
   const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '/' : '') + md + ' ' + hm;
 }
+/* v2.9.35：オンライン乗務員一覧の並び順を安定化。
+   これまでは lastSeen（パケットを受信するたびに更新される）を含めた値で並べていたため、
+   誰かのパケットが届くたびに順番が入れ替わっていた。
+   並び順は「フレンド → その他」の中で「このセッションを最初に受信した時刻（firstSeen）」に固定し、
+   同じ時刻なら名前 → コード → ID の順で一意に決める（更新のたびに同じ順番になる）。 */
 function orderedOnlinePlayerIds() {
   const ids = Object.keys(ONLINE_PLAYERS || {});
   let s = null; try { s = mySocial(); } catch (e) {}
-  const score = function (pid) {
-    const p = ONLINE_PLAYERS[pid]; if (!p) return -1;
+  const info = {};
+  for (const pid of ids) {
+    const p = ONLINE_PLAYERS[pid];
+    if (!p) { info[pid] = null; continue; }
     let fr = false;
     try { fr = !!(s && p.code && s.friends[socialCodeNorm(p.code)]); } catch (e) {}
-    const st = Math.max(Number(p.sessionTs) || 0, Number(p.firstSeen) || 0, Number(p.lastSeen) || 0);
-    return (fr ? 1e15 : 0) + st;
-  };
-  ids.sort(function (a, b) { return score(b) - score(a); });
+    info[pid] = { fr: fr, st: Number(p.firstSeen) || Number(p.sessionTs) || 0, name: String(p.name || ''), code: String(p.code || '') };
+  }
+  ids.sort(function (a, b) {
+    const A = info[a], B = info[b];
+    if (!A || !B) return A ? -1 : (B ? 1 : 0);
+    if (A.fr !== B.fr) return A.fr ? -1 : 1;      /* ① フレンドを上に */
+    if (A.st !== B.st) return B.st - A.st;         /* ② 乗務を始めたのが新しい順（固定値なので入れ替わらない） */
+    if (A.name !== B.name) return A.name < B.name ? -1 : 1;
+    if (A.code !== B.code) return A.code < B.code ? -1 : 1;
+    return a < b ? -1 : (a > b ? 1 : 0);
+  });
   return ids;
 }
 function socialDmLastTs(s, code) {
@@ -3697,7 +3711,7 @@ function sendDM(text) {
   const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
     { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: ts }, true);
   if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
-  renderDMView();
+  renderDMView({ forceBottom: true });
   refreshSocialUI();
 }
 /* v2.9.27：自分のLINEリンクをDMで送る（正しいLINEリンクのみ・詐欺注意つき） */
@@ -3725,7 +3739,7 @@ function sendDMLine(raw) {
   const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
     { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: ts }, true);
   if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
-  renderDMView(); refreshSocialUI();
+  renderDMView({ forceBottom: true }); refreshSocialUI();
   dmLineSetStatus('LINEのリンクを送信しました', true);
   hToast('LINEのリンクを送信しました ' + DM_LINE_WARN, 'info');
   return true;
@@ -3771,7 +3785,7 @@ function sendDMMedia(kind, payload) {
   const ok = mqttPublishRetained(socialTopic(['dm', encodeURIComponent(c), encodeURIComponent(my)]),
     { v: 1, type: 'dm', code: my, name: CURRENT_DRIVER.name || '運転士', msgs: mine, ts: ts }, true);
   if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
-  renderDMView();
+  renderDMView({ forceBottom: true });
   refreshSocialUI();
   hToast(kind === 'photo' ? '📷 写真を送信しました' : ('📎 ファイル「' + msg.name + '」を送信しました'), 'ok');
   return true;
@@ -3982,7 +3996,8 @@ function handleSocialMessage(topic, raw) {
       if (lr > prev) {
         s.dmReadBy[from] = lr;
         saveSocialStore();
-        if (CHAT_ACTIVE_TAB === 'dm' && DM_PEER === from) { try { renderDMView(); } catch (e) {} }
+        /* v2.9.35：既読はラベルだけ更新（一覧を作り直してスクロール位置が戻るのを防ぐ） */
+        if (CHAT_ACTIVE_TAB === 'dm' && DM_PEER === from) { try { updateDMReadLabels(from); } catch (e) {} }
         try { updateUnreadBadges(); } catch (e) {}
       }
       return;
@@ -4144,7 +4159,72 @@ function renderFriendPanel() {
   fp.innerHTML = html;
   try { _socialOrderLastKey = socialFriendOrderKey(); } catch (e) {}
 }
-function renderDMView() {
+/* ===== v2.9.35：DMのスクロール位置を守る =====
+   これまでは既読（dm_read）が届くたびに一覧全体を作り直して scrollTop = scrollHeight にしていたため、
+   過去ログを見ている最中だと位置が飛び、底を見ていてもレイアウト確定前にスクロールしていたため
+   少し前（上）で止まることがあった。
+   ・内容が同じなら DOM を作り直さない
+   ・描画前に「底を見ていたか」を判定し、底なら底のまま追従、過去ログを見ていたなら同じ位置を保つ
+   ・既読だけの変化は updateDMReadLabels() でラベルだけを付け替える（再描画しない） */
+let _dmRenderSeq = 0;
+function dmScrollToBottom(log) {
+  if (!log) return;
+  const seq = (++_dmRenderSeq);
+  log.__dmStick = seq;
+  const apply = function () {
+    if (log.__dmStick !== seq) return;
+    log.__dmProgUntil = Date.now() + 400;
+    try { log.scrollTop = log.scrollHeight; } catch (e) {}
+    log.__dmProgTop = log.scrollTop;
+  };
+  apply();
+  try { requestAnimationFrame(function () { requestAnimationFrame(apply); }); } catch (e) {}
+  try { setTimeout(apply, 140); } catch (e) {}
+}
+/* v2.9.35：写真サムネイルは幅・高さを先に確定させ、画像デコード後に高さが変わってスクロールがズレるのを防ぐ */
+function dmThumbSizeStyle(w, h) {
+  const ww = Number(w) || 0, hh = Number(h) || 0;
+  if (ww <= 0 || hh <= 0) return '';
+  const sc = Math.min(1, 190 / ww, 220 / hh);
+  const dw = Math.max(1, Math.round(ww * sc)), dh = Math.max(1, Math.round(hh * sc));
+  return ' width="' + dw + '" height="' + dh + '" style="width:' + dw + 'px;height:' + dh + 'px;"';
+}
+/* v2.9.35：既読通知（dm_read）受信時は一覧を作り直さず、該当メッセージの「既読」ラベルだけを更新する */
+function updateDMReadLabels(code) {
+  try {
+    const log = document.getElementById('dmLog');
+    if (!log || !code || code !== DM_PEER) return false;
+    const s = mySocial();
+    const peerReadAt = Number(s.dmReadBy && s.dmReadBy[code]) || 0;
+    if (!peerReadAt) return false;
+    const items = log.querySelectorAll('.dm-msg.me[data-ts]');
+    let changed = false;
+    for (let i = 0; i < items.length; i++) {
+      const el = items[i];
+      const ts = Number(el.getAttribute('data-ts')) || 0;
+      const should = ts > 0 && ts <= peerReadAt;
+      const cur = el.querySelector('.dm-read');
+      if (should && !cur) {
+        const tm = el.querySelector('.dm-time');
+        if (tm) {
+          const sp = document.createElement('span');
+          sp.className = 'dm-read';
+          sp.textContent = '既読';
+          tm.insertBefore(sp, tm.firstChild);
+          tm.insertBefore(document.createTextNode(' '), sp.nextSibling);
+          changed = true;
+        }
+      } else if (!should && cur) {
+        if (cur.nextSibling && cur.nextSibling.nodeType === 3 && cur.nextSibling.textContent === ' ') cur.parentNode.removeChild(cur.nextSibling);
+        cur.parentNode.removeChild(cur);
+        changed = true;
+      }
+    }
+    return changed;
+  } catch (e) { return false; }
+}
+function renderDMView(opts) {
+  opts = opts || {};
   const log = document.getElementById('dmLog');
   if (!log) return;
   try { refreshDMLineUI(); } catch (e) {}
@@ -4163,9 +4243,22 @@ function renderDMView() {
   }
   if (nmEl) nmEl.textContent = f ? f.name : 'DM';
   if (stEl) stEl.textContent = f ? (isFriendOnline(c, f.name) ? '🟢 オンライン' : '⚪ オフライン') : '';
-  if (!f) { log.innerHTML = '<div class="chat-log-empty">フレンドを選択してください</div>'; return; }
+  const peerChanged = (log.__dmPeer !== (c || ''));
+  if (!f) {
+    log.__dmPeer = c || ''; log.__dmHtml = '';
+    log.innerHTML = '<div class="chat-log-empty">フレンドを選択してください</div>';
+    return;
+  }
   const thr = (c && s.dms[c]) ? s.dms[c] : [];
-  if (!thr.length) { log.innerHTML = '<div class="chat-log-empty">' + escapeHtml(f.name) + ' さんとのDMはまだありません</div>'; return; }
+  if (!thr.length) {
+    const eh = '<div class="chat-log-empty">' + escapeHtml(f.name) + ' さんとのDMはまだありません</div>';
+    log.__dmPeer = c;
+    if (log.__dmHtml !== eh) { log.innerHTML = eh; log.__dmHtml = eh; }
+    return;
+  }
+  /* 描画前のスクロール状態を記録（底を見ていたか・過去ログのどこにいたか） */
+  const atBottom = peerChanged || (log.scrollHeight - log.scrollTop - log.clientHeight) <= 6;
+  const prevTop = log.scrollTop;
   let html = '';
   const peerReadAt = Number(s.dmReadBy && s.dmReadBy[c]) || 0;
   for (let i = Math.max(0, thr.length - 60); i < thr.length; i++) {
@@ -4175,7 +4268,7 @@ function renderDMView() {
     const k = dmKindOf(m);
     let body = '';
     if (k === 'photo' && isSafeDMPhotoDataUrl(m.data)) {
-      body = '<img class="dm-thumb" src="' + escapeHtml(m.data) + '" alt="写真" title="タップで拡大" loading="lazy">';
+      body = '<img class="dm-thumb" src="' + escapeHtml(m.data) + '" alt="写真" title="タップで拡大" loading="lazy"' + dmThumbSizeStyle(m.w, m.h) + '>';
     } else if (k === 'file' && isSafeDMFileDataUrl(m.data)) {
       const fn = dmSafeFileName(m.name);
       body = '<div class="dm-file"><span class="dm-file-ico">📎</span><div class="dm-file-info"><div class="dm-file-name">' + escapeHtml(fn) + '</div><div class="dm-file-size">' + escapeHtml(dmFmtBytes(m.size)) + '</div></div><a class="dm-dl" href="' + escapeHtml(m.data) + '" download="' + escapeHtml(fn) + '">⬇ 保存</a></div>';
@@ -4190,12 +4283,24 @@ function renderDMView() {
     }
     const isRead = me && peerReadAt > 0 && (Number(m.ts) || 0) <= peerReadAt;
     const canCopy = (k === 'text' || k === 'line');
-    html += '<div class="dm-msg ' + (me ? 'me' : 'them') + '">' + avatarHtml(av, me ? (CURRENT_DRIVER.name || 'あなた') : f.name, 22)
+    html += '<div class="dm-msg ' + (me ? 'me' : 'them') + '" data-ts="' + (Number(m.ts) || 0) + '">' + avatarHtml(av, me ? (CURRENT_DRIVER.name || 'あなた') : f.name, 22)
       + '<div class="dm-bubble">' + body + '<div class="dm-time">' + (isRead ? '<span class="dm-read">既読</span> ' : '') + fmtChatTime(m.ts)
       + (canCopy ? '<button type="button" class="dm-copy-btn" data-i="' + i + '">📋 コピー</button>' : '') + '</div></div></div>';
   }
+  if (!opts.forceBottom && !peerChanged && log.__dmHtml === html) {
+    /* 同じ内容なら DOM を作り直さない（スクロール位置もそのまま） */
+    return;
+  }
+  log.__dmPeer = c; log.__dmHtml = html;
   log.innerHTML = html;
-  log.scrollTop = log.scrollHeight;
+  if (opts.forceBottom || atBottom) {
+    dmScrollToBottom(log);
+  } else {
+    log.__dmStick = 0;
+    log.__dmProgUntil = Date.now() + 400;
+    try { log.scrollTop = prevTop; } catch (e) {}
+    log.__dmProgTop = log.scrollTop;
+  }
 }
 /* ---- v20261218i：DMの写真・ファイル送信 ---- */
 function openDMMediaModal(src, name) {
@@ -4516,10 +4621,11 @@ function setChatTab(tab, peer) {
   if (tAll) tAll.classList.toggle('on', showAll);
   if (tFr) tFr.classList.toggle('on', showFriends);
   if (title) title.textContent = showDM ? '✉️ 個別DM' : '💬 チャット・フレンド';
+  if (showDM) DM_LINE_BANNER_OPEN = true;
+  updDMLineBanner(showDM); /* v2.9.35：バナーを先に表示してレイアウトを確定させてからスクロールする */
   if (showAll) renderChatHistory();
   if (showFriends) renderFriendPanel();
-  if (showDM) { DM_LINE_BANNER_OPEN = true; renderDMView(); }
-  updDMLineBanner(showDM);
+  if (showDM) renderDMView({ forceBottom: true });
   refreshChatConnUI();
   updateUnreadBadges();
 }
@@ -4610,6 +4716,15 @@ function initSocialUI() {
   if (dmPhotoInput) dmPhotoInput.addEventListener('change', onDMPhotoPicked);
   if (dmFileInput) dmFileInput.addEventListener('change', onDMFilePicked);
   const dmLogEl = $('dmLog');
+  if (dmLogEl && !dmLogEl.__dmScrollBound) {
+    /* v2.9.35：ユーザーが自分でスクロールしたら、保留中の「一番下へ追従」をキャンセルする */
+    dmLogEl.__dmScrollBound = true;
+    dmLogEl.addEventListener('scroll', function () {
+      /* プログラムで合わせた位置と同じ位置のスクロールイベントは無視し、ユーザーが動かしたときだけ追従を止める */
+      if (dmLogEl.__dmProgUntil && Date.now() < dmLogEl.__dmProgUntil && Math.abs(dmLogEl.scrollTop - (dmLogEl.__dmProgTop || 0)) <= 2) return;
+      dmLogEl.__dmStick = 0;
+    }, false);
+  }
   if (dmLogEl) dmLogEl.addEventListener('click', function (e) {
     /* v2.9.27：DMの「📋 コピー」ボタン */
     const cp = e.target && e.target.closest ? e.target.closest('.dm-copy-btn') : null;
@@ -4847,6 +4962,8 @@ window.__SOCIAL = {
   renderNotices: renderNotices, unread: socialUnreadCounts, handleSocialMessage: handleSocialMessage,
   sendDMMedia: sendDMMedia, compressDMImageFile: compressDMImageFile,
   publishDMRead: publishDMRead, notifyIncomingDM: notifyIncomingDM, renderDMView: renderDMView,
+  /* v2.9.35：一覧の安定化・既読ラベル更新（検証用） */
+  updateDMReadLabels: updateDMReadLabels, renderHomeOnlineList: renderHomeOnlineList, updateOnlineHud: updateOnlineHud,
   /* v2.9.32：フレンド一覧の並び替え（最近ログインした順） */
   sortedFriends: socialSortedFriends, touchSeen: socialTouchFriendSeen, friendOnlineInfo: socialFriendOnlineInfo,
   orderKey: socialFriendOrderKey, orderedPlayerIds: orderedOnlinePlayerIds
@@ -5302,7 +5419,77 @@ function onlineSvcShort(p) {
   if (p && p.service && typeof SERVICES !== 'undefined' && SERVICES[p.service]) return SERVICES[p.service].short;
   return lineDisplayName((p && p.line) || 'loop');
 }
-/* v20261218i：ホーム画面のオンラインカードに乗務中の乗務員を直接表示（1.2秒ごとに更新） */
+/* ===== v2.9.35：オンライン乗務員一覧を安定して表示するための差分更新ヘルパー =====
+   ・行（div[data-key]）はキーごとに使い回し、並び順が変わらなければ動かさない
+   ・行の骨組み（名前・バッジ・フレンド申請ボタン・乗車ボタンなど）が同じなら
+     innerHTML を作り直さず、位置・速度などのテキスト（[data-sub]）だけを書き換える
+   ・行の追加・削除・並び替えがあるときだけ要素を動かし、スクロール位置を元に戻す
+   これにより1.2秒ごとの更新でリストがチカチカせず、スクロール位置も飛ばず、タップもしやすい */
+function hudSyncKeyedList(box, rows) {
+  if (!box) return false;
+  const prevScroll = box.scrollTop;
+  const existing = {};
+  for (let i = 0; i < box.children.length; i++) {
+    const ch = box.children[i];
+    const k = ch.getAttribute && ch.getAttribute('data-key');
+    if (k != null && !existing[k]) existing[k] = ch;
+  }
+  const els = new Array(rows.length);
+  let moved = false;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    let el = existing[r.key];
+    if (!el) {
+      el = document.createElement('div');
+      el.setAttribute('data-key', r.key);
+      el.__hudStruct = null;
+      el.__hudSubs = [];
+      moved = true;
+    }
+    if (el.className !== r.cls) el.className = r.cls;
+    if (el.__hudStruct !== r.struct) {
+      el.innerHTML = r.struct;
+      el.__hudStruct = r.struct;
+      el.__hudSubs = Array.prototype.slice.call(el.querySelectorAll('[data-sub]'));
+      moved = true;
+    }
+    const subs = r.subs || [];
+    if (el.__hudSubs.length < subs.length) {
+      el.innerHTML = r.struct;
+      el.__hudStruct = r.struct;
+      el.__hudSubs = Array.prototype.slice.call(el.querySelectorAll('[data-sub]'));
+      moved = true;
+    }
+    for (let j = 0; j < subs.length; j++) {
+      const sp = el.__hudSubs[j];
+      if (sp && sp.textContent !== subs[j]) sp.textContent = subs[j];
+    }
+    els[i] = el;
+  }
+  /* 並び順を整える（すでに正しい位置にある行には触らない） */
+  let cursor = box.firstChild;
+  for (let i = 0; i < els.length; i++) {
+    const el = els[i];
+    while (cursor && cursor.nodeType !== 1) cursor = cursor.nextSibling;
+    if (el === cursor) { cursor = cursor.nextSibling; continue; }
+    box.insertBefore(el, cursor || null);
+    moved = true;
+  }
+  /* 使わない古い行・初期の案内文（data-keyなし）を削除 */
+  const keep = {};
+  for (let i = 0; i < els.length; i++) { const k = els[i].getAttribute('data-key'); if (k != null) keep[k] = 1; }
+  let n = box.firstChild;
+  while (n) {
+    const nx = n.nextSibling;
+    const k = n.getAttribute && n.getAttribute('data-key');
+    if (k == null || !keep[k]) { box.removeChild(n); moved = true; }
+    n = nx;
+  }
+  if (moved) { try { box.scrollTop = prevScroll; } catch (e) {} }
+  return moved;
+}
+/* v20261218i：ホーム画面のオンラインカードに乗務中の乗務員を直接表示（1.2秒ごとに更新）
+   v2.9.35：差分更新にして、順番の入れ替わり・チカチカ・スクロール位置飛び・タップの取りこぼしを解消 */
 function renderHomeOnlineList(now) {
   const box = document.getElementById('homeOnlineList');
   if (!box) return;
@@ -5319,14 +5506,19 @@ function renderHomeOnlineList(now) {
     mySvc = (typeof SERVICES !== 'undefined' && SERVICES[G.route]) ? SERVICES[G.route].short : lineDisplayName(myLine);
     mySub = '📍 ' + myLoc + ' ・ ⚡ ' + mySpd + ' km/h';
   }
-  let html = '<div class="hoc-item is-me">'
-    + avatarHtml(CURRENT_DRIVER.avatar, myName, 30, CURRENT_DRIVER.inquiryCode)
-    + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(myName) + ' <span style="font-size:10px;color:#38bdf8;font-weight:700;">(あなた)</span>'
-    + (window.IS_DEV ? ' <span class="dev-tag">🛠️開発者</span>' : '')
-    + ' <span class="hoc-svc">' + escapeHtml(mySvc) + '</span></div>'
-    + '<div class="hoc-sub">' + escapeHtml(mySub) + '</div></div></div>';
+  const rows = [];
+  rows.push({
+    key: 'me',
+    cls: 'hoc-item is-me',
+    struct: avatarHtml(CURRENT_DRIVER.avatar, myName, 30, CURRENT_DRIVER.inquiryCode)
+      + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(myName) + ' <span style="font-size:10px;color:#38bdf8;font-weight:700;">(あなた)</span>'
+      + (window.IS_DEV ? ' <span class="dev-tag">🛠️開発者</span>' : '')
+      + ' <span class="hoc-svc">' + escapeHtml(mySvc) + '</span></div>'
+      + '<div class="hoc-sub" data-sub="0"></div></div>',
+    subs: [mySub]
+  });
   let others = 0;
-  for (const pid of orderedOnlinePlayerIds()) { /* v2.9.32：フレンドを上に、新しいセッション順 */
+  for (const pid of orderedOnlinePlayerIds()) { /* v2.9.35：フレンド優先＋初回接続順で固定（lastSeen は使わない） */
     const p = ONLINE_PLAYERS[pid];
     if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
     const spd = Math.round((p.v || 0) * 3.6);
@@ -5337,20 +5529,28 @@ function renderHomeOnlineList(now) {
     else if (pax) loc = '🚶 見学中' + (p.stName ? '（' + p.stName + '付近）' : '');
     else loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
     const frBtn = friendActionButton(p.code, p.name);
-    html += '<div class="hoc-item">'
-      + avatarHtml(resolveAvatar(p.code, p.name), p.name, 30, p.code)
-      + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(p.name)
-      + (p.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '')
-      + ' <span class="hoc-svc">' + escapeHtml(idle ? '待機中' : onlineSvcShort(p)) + '</span>'
-      + (frBtn ? ' ' + frBtn : '')
-      + '</div><div class="hoc-sub">📍 ' + escapeHtml(loc) + ((pax || idle) ? '' : ' ・ ⚡ ' + spd + ' km/h') + '</div>'
-      + (function () { const rb = rideTrainButtonHtml(p); return rb ? '<div class="hoc-ride">' + rb + '</div>' : ''; })()
-      + '</div></div>';
+    const ride = rideTrainButtonHtml(p);
+    rows.push({
+      key: 'p:' + pid,
+      cls: 'hoc-item',
+      struct: avatarHtml(resolveAvatar(p.code, p.name), p.name, 30, p.code)
+        + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(p.name)
+        + (p.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '')
+        + ' <span class="hoc-svc">' + escapeHtml(idle ? '待機中' : onlineSvcShort(p)) + '</span>'
+        + (frBtn ? ' ' + frBtn : '')
+        + '</div><div class="hoc-sub" data-sub="0"></div>'
+        + (ride ? '<div class="hoc-ride">' + ride + '</div>' : '')
+        + '</div>',
+      subs: ['📍 ' + loc + ((pax || idle) ? '' : ' ・ ⚡ ' + spd + ' km/h')]
+    });
     others++;
   }
-  box.innerHTML = html;
+  hudSyncKeyedList(box, rows);
   const allBtn = document.getElementById('btnHomeOnlineAll');
-  if (allBtn) allBtn.textContent = others > 0 ? ('一覧を見る（' + (others + 1) + '名）›') : '一覧を見る ›';
+  if (allBtn) {
+    const t = others > 0 ? ('一覧を見る（' + (others + 1) + '名）›') : '一覧を見る ›';
+    if (allBtn.textContent !== t) allBtn.textContent = t;
+  }
 }
 function updateOnlineHud(force) {
   const now = Date.now();
@@ -5379,7 +5579,7 @@ function updateOnlineHud(force) {
   if (onlinePanel && !onlinePanel.classList.contains('hide')) {
     const opList = document.getElementById('opList');
     if (opList) {
-      let html = '';
+      const rows = [];
       if (IS_ONLINE && typeof G !== 'undefined' && G && G.phase === 'play') {
         const stObj = G.atStation !== null ? stOf(G.atStation) : (G.nv != null ? stOf(G.nv) : null);
         const myLoc = G.atStation !== null ? (stObj ? stObj.name + ' 停車中' : '停車中') : (stObj ? stObj.name + 'へ走行中' : '走行中');
@@ -5387,20 +5587,18 @@ function updateOnlineHud(force) {
         const myLine = typeof CFG !== 'undefined' && CFG ? CFG.id : 'loop';
         const myLineName = myLine === 'branch' ? '白峰支線' : myLine === 'branch2' ? '紫雲地下線' : myLine === 'branch3' ? '天宮高架線' : myLine === 'branch4' ? '港見支線' : myLine === 'branch5' ? '四嶺連絡高速線' : myLine === 'branch6' ? '空港支線' : myLine === 'branch7' ? '白樺ローカル線' : myLine === 'branch8' ? '翠雲線' : myLine === 'branch9' ? '天峰線' : '汐見環状線';
         const svcName = SERVICES[G.route] ? SERVICES[G.route].name : myLineName;
-        html += `
-          <div class="op-item is-me">
-            <div class="op-item-top">
-              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;">${avatarHtml(CURRENT_DRIVER.avatar, MY_PLAYER_NAME, 32, CURRENT_DRIVER.inquiryCode)}<span>${escapeHtml(MY_PLAYER_NAME)} <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>${window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span></span>
-              <span class="op-item-svc" style="color:#38bdf8;">${svcName}</span>
-            </div>
-            <div class="op-item-info">
-              <span>📍 ${myLoc}</span>
-              <span>⚡ ${mySpd} km/h</span>
-            </div>
-          </div>
-        `;
+        rows.push({
+          key: 'me',
+          cls: 'op-item is-me',
+          struct: '<div class="op-item-top">'
+            + '<span class="op-item-name" style="display:flex;align-items:center;gap:7px;">' + avatarHtml(CURRENT_DRIVER.avatar, MY_PLAYER_NAME, 32, CURRENT_DRIVER.inquiryCode) + '<span>' + escapeHtml(MY_PLAYER_NAME) + ' <span style="font-size:11px;color:#38bdf8;font-weight:700;">(あなた)</span>' + (window.IS_DEV ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : '') + '</span></span>'
+            + '<span class="op-item-svc" style="color:#38bdf8;">' + svcName + '</span>'
+            + '</div>'
+            + '<div class="op-item-info"><span data-sub="0"></span><span data-sub="1"></span></div>',
+          subs: ['📍 ' + myLoc, '⚡ ' + mySpd + ' km/h']
+        });
       }
-      for (const pid of orderedOnlinePlayerIds()) { /* v2.9.32：フレンドを上に、新しいセッション順 */
+      for (const pid of orderedOnlinePlayerIds()) { /* v2.9.35：フレンド優先＋初回接続順で固定（lastSeen は使わない） */
         const p = ONLINE_PLAYERS[pid];
         if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
         const spd = Math.round((p.v || 0) * 3.6);
@@ -5413,28 +5611,27 @@ function updateOnlineHud(force) {
         if (typeof G !== 'undefined' && G && G.s != null && p.s != null && pLine === curLine) {
           const curL = typeof CFG !== 'undefined' && CFG ? CFG.L : 72000;
           const d = Math.round(Math.abs(mod(p.s - G.s + curL / 2, curL) - curL / 2));
-          distText = ` (距離: ${d < 1000 ? d + 'm' : (d / 1000).toFixed(1) + 'km'})`;
+          distText = ' (距離: ' + (d < 1000 ? d + 'm' : (d / 1000).toFixed(1) + 'km') + ')';
         } else if (pLine !== curLine) {
-          distText = ` (${pLineName})`;
+          distText = ' (' + pLineName + ')';
         }
-        html += `
-          <div class="op-item">
-            <div class="op-item-top">
-              <span class="op-item-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">${avatarHtml(resolveAvatar(p.code, p.name), p.name, 32, p.code)}<span>${escapeHtml(p.name)}${p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : ''}</span> ${friendActionButton(p.code, p.name)}</span>
-              <span class="op-item-svc">${svcLook}</span>
-            </div>
-            <div class="op-item-info">
-              <span>📍 ${loc}${distText}</span>
-              <span>⚡ ${spd} km/h</span>
-            </div>
-            ${rideTrainButtonHtml(p) ? '<div class="op-item-ride">' + rideTrainButtonHtml(p) + '</div>' : ''}
-          </div>
-        `;
+        const rb = rideTrainButtonHtml(p);
+        rows.push({
+          key: 'p:' + pid,
+          cls: 'op-item',
+          struct: '<div class="op-item-top">'
+            + '<span class="op-item-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' + avatarHtml(resolveAvatar(p.code, p.name), p.name, 32, p.code) + '<span>' + escapeHtml(p.name) + (p.isDev ? ' <span style="background:#d97706;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:5px;margin-left:4px;">🛠️ 開発者</span>' : '') + '</span> ' + friendActionButton(p.code, p.name) + '</span>'
+            + '<span class="op-item-svc">' + escapeHtml(svcLook) + '</span>'
+            + '</div>'
+            + '<div class="op-item-info"><span data-sub="0"></span><span data-sub="1"></span></div>'
+            + (rb ? '<div class="op-item-ride">' + rb + '</div>' : ''),
+          subs: ['📍 ' + loc + distText, '⚡ ' + spd + ' km/h']
+        });
       }
-      if (!html) {
-        html = '<div style="text-align:center;color:#64748b;padding:24px;">現在接続中の他の乗務員はいません</div>';
+      if (!rows.length) {
+        rows.push({ key: '__empty__', cls: '', struct: '<div style="text-align:center;color:#64748b;padding:24px;">現在接続中の他の乗務員はいません</div>', subs: [] });
       }
-      opList.innerHTML = html;
+      hudSyncKeyedList(opList, rows);
     }
   }
 
@@ -24491,8 +24688,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const opClose = document.getElementById('opClose');
   if (btnOnlineHud) {
     btnOnlineHud.onclick = () => {
-      updateOnlineHud();
       if (onlinePanel) onlinePanel.classList.toggle('hide');
+      updateOnlineHud(true);
     };
   }
   if (opClose) {
