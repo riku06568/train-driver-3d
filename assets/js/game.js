@@ -8445,6 +8445,24 @@ function guideBoard(c,st,C,B){const mw=2.85,mh=1.6,cy=B+1.4,s=C.sc-12.2,o=C.o0-7
   const face=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:guideBoardTex(st)})));face.scale.set(mw,mh,1);face.position.z=0.004;g.add(face);
   for(const px of [-mw/2+0.22,mw/2-0.22]){const post=new THREE.Mesh(boxGeo(0.08,0.68,0.08),cmat(c,lam(0x9aa1a9)));post.position.set(px,-1.14,-0.05);g.add(post);}}
 function concourseGeom(st){let o0=-12;if(B6Q&&st.i>=B6M0)o0=Math.round(b6Moff(st.s)-8);const len=46;return {sc:st.s-75,o0,o1:o0-26,len};}
+/* ===== v2.9.45：地上小駅（groundSmall）の跨線橋・階段の位置関係 =====
+   改札・コンコースは最も外側の線路 A の外側（o=o1..o0）にあり、ホームは地上（platY）。
+   改札と同じ地上で行けるのは最外側線路より外側のホーム（相対式のAホーム）だけで、
+   それより内側のホームへは必ず跨線橋（y=platY+3.25）で線路を渡る。
+   outsideO：地上で行ける外側ホームの階段 o（無ければ null）
+   concourseStairO：改札側の跨線橋階段 o（線路の外側 o=C.o0+6。不要なら null）
+   anchors：跨線橋がつなぐ階段の o 一覧（重複なし） */
+function groundSmallBridge(st){
+  const C=concourseGeom(st),sb=C.sc,platY=Yat(st.s)+PH,yb=platY+3.25;
+  const trO=KEYS.map(kk=>TK[kk]&&TK[kk].off?TK[kk].off(sb):NaN).filter(v=>Number.isFinite(v));
+  const minTrackO=trO.length?Math.min(...trO):0;
+  const anchors=[];for(const kk in (st.stairO||{})){const oo=st.stairO[kk];if(oo==null||!Number.isFinite(oo))continue;if(!anchors.some(v=>Math.abs(v-oo)<0.5))anchors.push(oo);}
+  anchors.sort((a,b)=>a-b);
+  const outsideO=(anchors.length&&anchors[0]<minTrackO-2.2)?anchors[0]:null;
+  const concourseStairO=(anchors.length&&outsideO==null)?+(C.o0+6.0).toFixed(2):null;
+  const all=concourseStairO!=null?[concourseStairO,...anchors]:anchors.slice();
+  return {C,sb,platY,yb,minTrackO,anchors:all,outsideO,concourseStairO,hasBridge:all.length>=2};
+}
 /* ===== v2.5.3：駅の出口（改札コンコースから地上へ下りる階段・駅前広場）=====
    ご意見箱の要望：改札を出た先にある「出口の階段」を実際に歩いて地上へ降りたり、
    地上から階段を登って改札階・ホームへ戻ったりできるようにする。
@@ -8858,11 +8876,21 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
     put(0.25,H-2.6,dGap*2,mWall,exDoorS,C.o1,B+2.6+(H-2.6)/2);                                // 扉の上の小壁
     sign(TEX_EXIT,exDoorS,C.o1+0.16,B+2.35,2.5,0.62);                                          // 出口の看板
   }
-  put(0.18,1.1,C.len,mWall,C.sc,C.o0,B+0.55);                                                 // ホーム側の手すり壁
+  /* v2.9.45：地上小駅は、ホーム側の壁に跨線橋階段・地上連絡通路へ出る開口（s=C.sc±3）を設ける */
+  const gsOpen=(st.struct==='groundSmall');
+  if(gsOpen){
+    const gw=3.0,segL=C.len/2-gw;
+    for(const sg of [-1,1])put(0.18,1.1,segL,mWall,C.sc+sg*(gw+segL/2),C.o0,B+0.55);
+    for(const sg of [-1,1])put(0.16,1.1,0.16,mWall,C.sc+sg*gw,C.o0,B+0.55);
+  } else put(0.18,1.1,C.len,mWall,C.sc,C.o0,B+0.55);                                           // ホーム側の手すり壁
   /* ホーム側はガラス板で仕切り、下のホームを見渡せるようにする */
   {const gm=cmat(c,new THREE.MeshLambertMaterial({color:0xbcd6e8,transparent:true,opacity:0.22,side:DS}));
-    put(0.08,1.35,C.len,gm,C.sc,C.o0,B+1.78);
-    for(const ds of [-14,0,14])put(0.16,1.35,0.16,lam(0x7b8794),C.sc+ds,C.o0,B+1.78);}
+    if(gsOpen){const gw=3.0,segL=C.len/2-gw;
+      for(const sg of [-1,1])put(0.08,1.35,segL,gm,C.sc+sg*(gw+segL/2),C.o0,B+1.78);
+      for(const ds of [-14,14])put(0.16,1.35,0.16,lam(0x7b8794),C.sc+ds,C.o0,B+1.78);
+    }else{
+      put(0.08,1.35,C.len,gm,C.sc,C.o0,B+1.78);
+      for(const ds of [-14,0,14])put(0.16,1.35,0.16,lam(0x7b8794),C.sc+ds,C.o0,B+1.78);}}
   for(let i2=0;i2<4;i2++){const ss=C.sc-7.5+i2*2.1;                                            // 自動改札（4通路）
     put(2.6,0.95,0.62,mSt,ss,C.o0-9,B+0.48);                                                  // 改札機の本体（金属）
     put(2.66,0.10,0.68,lam(0x2b3038),ss,C.o0-9,B+0.98);                                       // 天板
@@ -8907,8 +8935,8 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
    try{buildStationExit(c,st);}catch(e){console.warn(e);}}
   for(const ds of [-14,0,14])for(const oo of [C.o0-4,C.o0-16]){const lp=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({color:0xfdfcf4})));
     lp.scale.set(2.6,2.6,1);lp.position.copy(offsG(C.sc+ds,oo,B+H-0.07));lp.rotation.set(Math.PI/2,0,-P(C.sc+ds)[2]);addTo(c,lp);}
-  /* ホームの階段の上から改札口（コンコース）へ渡る連絡通路 */
-  {const bo=(C.o0+C.o0+8)/2;
+  /* ホームの階段の上から改札口（コンコース）へ渡る連絡通路（v2.9.45：地上小駅は線路を横断しないよう地上通路を別に作るので、ここでは作らない） */
+  if(st.struct!=='groundSmall'){const bo=(C.o0+C.o0+8)/2;
     put(9.0,0.3,3.6,mFloor,C.sc+0.6,bo,B-0.15);
     for(const sg of [-1,1])put(9.0,1.05,0.12,mWall,C.sc+0.6+sg*1.8,bo,B+0.5);}
 }
@@ -9048,20 +9076,26 @@ function buildStation(st,c){
     const boxMesh=(w,h,d,mat,s,o,y,ry)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.copy(offsG(s,o,y));m.rotation.y=ry!=null?ry:-P(s)[2];addTo(c,m);return m;};
     const slabMat=cmat(c,new THREE.MeshBasicMaterial({color:0xc9ccc6,side:BS})),railMat=cmat(c,new THREE.MeshBasicMaterial({color:0x6b7480,side:BS}));
     if(st.struct==='groundSmall'){
-      /* ① 地上小駅：1番ホーム端に改札・トイレ併設＋反対ホームとつながる跨線橋 */
-      const oa=(st.stairO.A!=null?st.stairO.A:null),ob=(st.stairO.B!=null?st.stairO.B:null);
-      if(oa!=null&&ob!=null&&Math.abs(ob-oa)>2.5){
-        const yb=platY+3.25,oM=(oa+ob)/2,span=Math.abs(ob-oa)+3.2;
+      /* ① 地上小駅：改札・トイレは線路の外側。ホームは地上（platY）。
+         v2.9.45：最外側線路より内側のホームへは必ず跨線橋（y=platY+3.25）で渡る。
+         改札と階段・外側ホームを結ぶ地上の連絡通路は線路より外側（o<minTrackO-2.2）だけに作り、
+         線路を横断する地上スラブは絶対に作らない（列車が通路上の乗客を轢く・線路上を歩くバグの修正）。 */
+      const G=groundSmallBridge(st),yb=G.yb;
+      if(G.hasBridge){
+        const oMin=Math.min(...G.anchors),oMax=Math.max(...G.anchors),oM=(oMin+oMax)/2,span=(oMax-oMin)+3.2;
         boxMesh(span,0.28,3.4,slabMat,sb,oM,yb);
         for(const sg of [-1,1])boxMesh(span,0.95,0.09,railMat,sb+sg*1.66,oM,yb+0.6);
-        boxMesh(4.8,0.26,2.8,slabMat,sb+3.4,oa,yb-0.5);boxMesh(4.8,0.26,2.8,slabMat,sb+3.4,ob,yb-0.5);
-        for(const oo of [oa,ob])inst(c,'stair',sb+3.4,oo,PH+1.6,2.6,3.2,4.6);
+        for(const oo of G.anchors){boxMesh(4.8,0.26,2.8,slabMat,sb+3.4,oo,yb-0.5);inst(c,'stair',sb+3.4,oo,PH+1.6,2.6,3.2,4.6);}
         const tx=canvasTex(384,96,(x,w,h)=>{x.fillStyle='#2f6b3a';x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='700 44px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText('跨線橋 Footbridge',w/2,h/2);});
         for(const sg of [-1,1]){const m=new THREE.Mesh(UNIT_PLANE,cmat(c,new THREE.MeshBasicMaterial({map:tx,side:DS})));m.scale.set(3.6,0.9,1);m.position.copy(offsG(sb+sg*1.76,oM,yb+1.55));m.rotation.y=-P(sb)[2]+(sg<0?Math.PI:0);addTo(c,m);}
-        st.crossBridge={a:oa,b:ob,y:yb};
+        st.crossBridge={a:oMin,b:oMax,y:yb,stairO:G.concourseStairO,anchors:G.anchors.slice()};
+      } else st.crossBridge=null;
+      /* 改札と地上でつながる通路：線路の外側だけ（改札側の跨線橋階段 or 外側ホームの階段まで） */
+      const gO=(G.concourseStairO!=null)?G.concourseStairO:G.outsideO;
+      if(gO!=null&&gO<G.minTrackO-2.2){
+        if(G.concourseStairO!=null)boxMesh(Math.abs(gO-C.o0)+1.4,0.26,8.0,slabMat,sb+1.8,(gO+C.o0)/2,platY-0.14);
+        else boxMesh(Math.abs(gO-C.o0)+1.4,0.26,5.2,slabMat,sb,(gO+C.o0)/2,platY-0.14);
       }
-      const oo=(oa!=null?oa:(st.stairO[KEYS.find(k=>st.stairO[k]!=null)]));
-      if(oo!=null){boxMesh(Math.abs(oo-C.o0)+1.4,0.26,5.2,slabMat,sb,(oo+C.o0)/2,platY-0.14);}
     } else if(st.struct==='bridge'||st.struct==='under'){
       /* ②橋上駅舎・④地下駅：階段の上とコンコース（改札・トイレ）を連絡通路（跨線橋）でつなぐ */
       const seen=[];for(const kk in st.stairO){const oo=st.stairO[kk];if(seen.some(v=>Math.abs(v-oo)<1))continue;seen.push(oo);
@@ -14963,6 +14997,28 @@ function approachPath(st,k,p){
     p._toiletKind=kind;p._toiletStay=rand(2.5,5.5);
   }
   const so=stairOOf(st,k);
+  if(st.struct==='groundSmall'){
+    /* v2.9.45：地上小駅。改札と同じ地上で行ける外側ホーム（A側）以外は必ず跨線橋（y=yb）を渡る。
+       以前は地上のまま全線路を横切って歩いていた（線路上を歩く・列車に轢かれるバグ）。 */
+    const G=groundSmallBridge(st),yb=G.yb;
+    const direct=(G.outsideO!=null&&so<G.minTrackO-2.2);
+    if(direct){
+      pts.push([sb,C.o0-1.5,B]);
+      if(Math.abs(so-(C.o0-1.5))>0.6)pts.push([sb,so,B]);
+      return pts;
+    }
+    const entryO=(G.concourseStairO!=null)?G.concourseStairO:G.outsideO;
+    const yb0=(B!=null&&Number.isFinite(B))?B:platY;
+    const yw=yb+0.15;                       /* 跨線橋デッキ上面（厚0.28の中心がyb） */
+    pts.push([sb,C.o0-1.5,yb0]);            /* ホーム側の壁の開口 */
+    pts.push([sb,entryO,yb0]);              /* 地上の連絡通路（線路の外側） */
+    pts.push([sb+5.6,entryO,yb0]);          /* 改札側の階段の下 */
+    pts.push([sb+1.1,entryO,yw]);           /* 階段を上りきる（跨線橋の高さ） */
+    pts.push([sb,so,yw]);                   /* 跨線橋を渡る（y=yw で線路の上） */
+    pts.push([sb+1.1,so,yw]);               /* 目的ホームの階段の上 */
+    pts.push([sb+5.6,so,platY]);            /* 階段を降りてホームへ */
+    return pts;
+  }
   pts.push([sb,C.o0-1.5,B]);
   if(Math.abs(so-(C.o0-1.5))>0.6)pts.push([sb,so,B]);
   if(Math.abs(platY-B)>0.35)pts.push([sb,so,platY]);
@@ -15774,7 +15830,11 @@ function aiRun(a,dt){
         }
         const ds=sdiff(a.s,targetS);
         const fwd=ds*a.dir;
-        if(Math.abs(ds)>80){a.s=targetS;}
+        /* v2.9.45：オンライン追従時、カメラの近くで列車がワープ（突然出現・点滅）しないよう、
+           画面外はそのまま合わせ、画面内は最大速度で滑らかに追いつかせる */
+        const _nearS=(typeof PAX!=='undefined'&&PAX)?((typeof RIDE!=='undefined'&&RIDE&&RIDE.a)?RIDE.a.s:a.s):((typeof G!=='undefined'&&G&&G.s!=null)?G.s:a.s);
+        const _nearCam=Math.abs(sdiff(_nearS,a.s))<2400;
+        if(Math.abs(ds)>80){if(!_nearCam||Math.abs(ds)>320){a.s=targetS;}else{const _mc=(Math.max(a.v||0,8)+25)*4*dt;a.s=mod(a.s+a.dir*clamp(ds,-_mc,_mc),L);}}
         else if(fwd<-0.05){
           /* 目標が後ろにある時は絶対にバックさせず、その場で待つか速度を緩めて合流する */
           if(fwd<-3)a.v=0;
@@ -16424,26 +16484,40 @@ function initSyncedAiTrains(){
     const pool=POOL[k];if(!pool||!pool.length)continue;
     if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine()))continue; /* v2.9.28：大雪で地上・高架線は運転見合わせ（v2.9.33：除雪完了した路線は再開） */
     if(!svcRunningAt(k,nowL)){TT_ENDED[k]=0;continue;}   /* v2.8.0：運休時間帯はAI列車を置かない */
-    if(!PAX&&G.phase==='play'&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir))continue; /* プレイヤーと同じ線はAIを出さず、反対線をAI専用にする */
+    /* v2.9.45：始発時（G.phase='play'になる前）でもプレイヤーの線にはAIを置かない（v2.9.44までは起動直後に同じ線へ10本置かれ、プレイヤーの列車に詰まって突然消える原因になっていた） */
+    if(!PAX&&!window.__DISP_MONITOR&&G.key&&TK[k]&&sameTrack({key:k,dir:TK[k].dir},G.key,G.s,G.dir))continue;
     if(hourNow()<23&&SNOW_EVT.phase<3)TT_ENDED[k]=0;
     const list=vpsL.filter(v=>v.key===k);
     /* 23時台の減便：運用を終えた電車（減便・終電）は補充しない */
     const target=Math.max(0,list.length-(TT_ENDED[k]||0));
-    let vi=pool.filter(x=>x.state!=='off').length;
-    if(vi>=target)continue;
+    const act=pool.filter(x=>x.state!=='off');
+    if(act.length>=target)continue;
+    /* v2.9.45：補充（オフ→再配置）はプレイヤーの視界外・他のAIと重ならない仮想位置に限る。
+       置ける場所がなければ次のフレームに回す（駅間や目の前で急に現れない）。 */
+    const _viewSep=PAX?1300:(window.__DISP_MONITOR?1500:Math.max(2200,Math.min(3600,((typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600)+300)));
+    const used=[];const minSep=carsFor(k)*CARL+400;
     for(const a of pool){
       if(a.state!=='off')continue;
-      const v=list[vi];if(!v)break;
-      vi++;
+      if(act.length>=target)break;
+      let v=null;
+      for(const cand of list){
+        if(used.some(u=>u===cand))continue;
+        const p2=mod(cand.s,L);
+        if(Math.abs(sdiff((PAX?(typeof W!=='undefined'&&W&&W.s!=null?W.s:0):G.s),p2))<_viewSep)continue;
+        if(act.some(o=>o!==a&&o.state!=='off'&&Math.abs(sdiff(o.s,p2))<minSep))continue;
+        v=cand;break;
+      }
+      if(!v)break;
+      used.push(v);
       let pos=mod(v.s,L);
-      if(PAX&&typeof W!=='undefined'&&W&&W.st&&Math.abs(sdiff(pos,W.s))<1300)continue; /* v2.9.28：乗客モードで駅の目の前に突然出現させない */
       a.key=k;a.dir=TK[k].dir;
-      if(isNearPlayerSpawn(a,pos))pos=mod(pos+L*0.45,L);
-      if(isNearPlayerSpawn(a,pos))pos=mod(pos+L*0.25,L);
+      if(isNearPlayerSpawn(a,pos))continue; /* プレイヤーの真近は避ける */
       const st=stationNear(pos+TK[k].so);
       const atSt=!!(st&&Math.abs(sdiff(pos+TK[k].so,st.s+TK[k].so))<90&&ttMajorStations(k).some(m=>m.i===st.i));
+      if(atSt&&ttFirstWave(k,nowL)&&!PAX&&G.phase==='play'&&Math.abs(sdiff(G.s,pos))<_viewSep)continue;
       if(atSt&&ttFirstWave(k,nowL))aiSpawnAtStation(a,k,st,true);   /* 始発：主要駅に乗客0で一斉出現 */
       else aiSpawn(a,pos);
+      act.push(a);
     }
   }
 }
@@ -16540,19 +16614,29 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
     if(!_aiInitCleared&&G.phase==='play'&&!PAX){_aiInitCleared=true;clearAiAroundPlayerSpawn();}
     const camS=PAX?(RIDE?RIDE.a.s:W.s):(window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null?window.__DISP.focusS:G.s);
     const dispSel=(window.__DISP&&window.__DISP.on)?window.__DISP.sel:null;
+    /* v2.9.45：表示距離(show)と非表示距離(hide)を分けたヒステリシス方式。
+       以前は 1800m の1点で a.vis を切り替えていたため、境界付近（同速で並走・駅間で減速中など）で
+       毎フレームON/OFFして車両ごと点滅し、霧の手前で突然現れた/消えた。
+       表示は霧で完全に見えなくなる距離の手前、非表示はその先にすることで境界の点滅をなくす。
+       またプレイヤーと同じ線路のAI列車は置かない（始発時に取りこぼした分もここで片付ける）。 */
+    const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
+    const _qlu=isQLU();
+    const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(1900,Math.min(3600,_fogFar-60));
+    const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
+    const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
     for(const k of KEYS)for(const a of POOL[k]){
+      if(ownKey&&physKey(k)===ownKey){if(a.state!=='off')aiHide(a,0);if(a.tr&&!(RIDE&&RIDE.a===a))releaseAiTr(a);continue;} /* プレイヤーの線路にはAIを出さない */
       if(a.state==='off'){if(a.tr&&!(RIDE&&RIDE.a===a))releaseAiTr(a);continue;}   /* v1.9.7：乗っている列車は戻さない */
       const dist=Math.abs(sdiff(camS,a.s));
       const isRide=!!(RIDE&&RIDE.a===a);
       const isSel=dispSel===('ai:'+a.name);
-      /* 画面に出る距離（2.6km）に入ってから車両モデルを作り、遠ざかったら片付ける。
-         以前は走っている全列車ぶん（環状線で最大60本）の車両をまとめて作っていて、
-         iPhone Safari ではメモリ不足でタブが読み込み直されてしまっていた。
+      /* 画面に出る距離に入ってから車両モデルを作り、遠ざかったら片付ける。
          1フレームに作るのは2本までにして、作るときの引っかかりも抑える。 */
-      const aiShowDist=(!BRANCH&&!MINI)?1800:2600,aiRelDist=(!BRANCH&&!MINI)?2400:3400;
-      if((dist<aiShowDist||isRide||isSel)&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
-      a.vis=!!a.tr&&(dist<aiShowDist||isRide||isSel);
-      if(a.tr&&!a.vis&&dist>aiRelDist)releaseAiTr(a);
+      if(isRide||isSel||dist<aiShowDist)a._visIn=true;
+      else if(dist>aiHideDist)a._visIn=false;
+      if(a._visIn&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
+      a.vis=!!a.tr&&!!a._visIn;
+      if(a.tr&&!a._visIn&&dist>aiRelDist)releaseAiTr(a);
       aiRun(a,dt);
     }
     _aiSyncT+=dt;
@@ -21072,7 +21156,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.autoAnn = (typeof window !== 'undefined' && typeof window.__AUTO_ANN !== 'undefined') ? !!window.__AUTO_ANN : (()=>{try{return localStorage.getItem('td_auto_ann')!=='0';}catch(e){return true;}})();
   ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;setLook(ownTrain,G.key);if(G.depotRun||G.list||G.isTest||G.isExtra||G.isCharter||G.rsManual)drawOwnDest();
   updChunks(G.s,'near');
-  if(!BRANCH&&!MINI)initSyncedAiTrains(); /* 他列車の車両モデルは、見える距離に入った列車だけ updPools が作る（起動時のメモリ対策） */
+  /* v2.9.45：ここでの initSyncedAiTrains() 呼び出しは廃止。G.phase='play' になる前だったため、プレイヤーの線にもAI列車が置かれていた。最初の updPools（G.phase='play' 後）が初期配置する。 */
   try{if(typeof buildCabModel==='function')buildCabModel();}catch(e){}
   for(const p of active.slice())freePerson(p);for(const s2 of STATIONS){s2.sp={};s2.staff=null;for(const k in s2.wait)s2.wait[k].length=0;}
   if(!G.depotRun)spawnWait(st,G.key);updSpawns();
@@ -23589,7 +23673,13 @@ function cullFor(cam){if(QMODE==='normal')return;cam.updateWorldMatrix(true,fals
   for(const t of cityTrains) if (t) _trsList.push(t);
   for(const t of depotTrains) if (t) _trsList.push(t);
   if(IS_ONLINE && window.ONLINE_PLAYERS){for(const pid in ONLINE_PLAYERS){if(ONLINE_PLAYERS[pid].tr)_trsList.push(ONLINE_PLAYERS[pid].tr);}}
-  for(const tr of _trsList){if(!tr||!tr.cars)continue;for(const car of tr.cars)car.visible=tr.isRemotePlayer?(car.position.distanceTo(cp)<3200):(car.position.distanceTo(cp)<((isQLU()&&tr!==ownTrain)?Math.min(far+14,340):far+14));}} /* v2.9.27：loopxは自分の列車以外を340m以内に限定 */
+  /* v2.9.45：車ごとの距離カリングは「霧で完全に見えなくなる距離（fogFar）」までにする。
+     以前は loopx で自分の列車以外を340m以内に限定していたため、霧(fog.far=520)の手前で
+     隣の線路のAI列車が車ごと突然消えたり現れたり（点滅）した。AI列車のグループ表示は
+     updPools がヒステリシス付きの a.vis で管理するので、ここは霧の向こう側だけで切る。 */
+  for(const tr of _trsList){if(!tr||!tr.cars)continue;
+    const lim=tr.isRemotePlayer?3200:(((typeof monCam!=='undefined'&&cam===monCam)||tr===ownTrain)?(far+14):((QMODE==='loopx'&&!isQLU())?(far+14):(fogFar+8)));
+    for(const car of tr.cars)car.visible=car.position.distanceTo(cp)<lim;}}
 /* ===== 総合指令所：選択列車の近くの「定点カメラ」リアルタイム背景映像 ===== */
 window.__DISP = window.__DISP || { on:false, sel:null, camOn:true, pos:null, focusS:null };
 const DISPCAM = {cam:null,cv:null,last:0,anchor:null,side:1,ready:false,lastAnchor:null,lastLbl:'',aim:new THREE.Vector3(),pos:new THREE.Vector3(),target:new THREE.Vector3(),asp:0,ST:260};
@@ -24419,6 +24509,8 @@ window.__T={
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;window.__T.vap=(line,ms)=>virtualAiPositions(line||'loop',ms);window.__T.keys=KEYS;window.__T.PLATNO=PLATNO;
 /* v2.9.43 検証用（読み取りのみ）：駅構造・改札外スポーン・混雑・子ども比率・性格 */
 window.__T.structInfo=()=>STATIONS.map(s=>({i:s.i,name:s.name,cls:s.cls,struct:s.struct||null,y:+(Yat(s.s).toFixed(1)),concY:+(s.concY!=null?s.concY:0).toFixed(1),stairO:s.stairO||null,wc:s.wc?{m:+s.wc.m.s.toFixed(1),f:+s.wc.f.s.toFixed(1),k:+s.wc.k.s.toFixed(1)}:null,crossBridge:s.crossBridge||null}));
+window.__T.groundSmallBridge=(i)=>groundSmallBridge(STATIONS[i]); /* v2.9.45 検証用：地上小駅の跨線橋・階段の位置関係 */
+window.__T.PH=PH; /* v2.9.45 検証用：ホーム高さ */
 window.__T.crowdInfo=()=>({weather:(window.__WEATHER||''),hour:+hourNow().toFixed(2),timeF:+crowdTimeF().toFixed(2),weatherF:+crowdWeatherF().toFixed(2),sample:STATIONS.slice(0,14).map(s=>({i:s.i,cls:s.cls,stature:+(stationStature(s)||0).toFixed(2),cityF:+crowdCityF(s).toFixed(2),target:crowdTargetFor(s,KEYS[0],isMajorStation(s))}))});
 window.__T.kidInfo=()=>({hour:+hourNow().toFixed(2),rate:childRate(hourNow()),rateAt:(hh)=>childRate(hh),sample:(()=>{let k=0;for(let i=0;i<400;i++){if(Math.random()<childRate(hourNow()))k++;}return k/400;})()});
 window.__T.spawnTest=(i,k)=>{const st=STATIONS[i];const listBefore=(st.wait[k]||[]).length;if(!st.sp[k]){spawnWait(st,k);}return {wait:(st.wait[k]||[]).length,listBefore,approach:active.filter(p=>p.st===i&&p.kind==='approach').length,target:crowdTargetFor(st,k,isMajorStation(st))};};
