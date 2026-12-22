@@ -556,14 +556,14 @@ body.disp-monitor #xmasBadge{display:none!important}
   #btnMobileMenu.on{border-color:#ffd23f;color:#ffe9a8;background:rgba(58,47,14,.95)}
   body.crew-panel-open #btnMobileMenu,body.disp-monitor #btnMobileMenu{display:none!important}
   /* 運転中は右上のボタン列を隠しておく（☰の中に同じボタンを出す） */
-  #btnTitleReturn,#btnChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnExtraStopToggle{display:none!important}
+  #btnTitleReturn,#btnChatFab,#btnCrewChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnExtraStopToggle{display:none!important}
   body.mm-open #mmBack{display:block;top:calc(96px + env(safe-area-inset-top,0px));right:calc(4px + env(safe-area-inset-right,0px));
-    width:min(322px,calc(100vw - 8px));height:250px;border-radius:16px;background:rgba(8,14,24,.96);
+    width:min(322px,calc(100vw - 8px));height:298px;border-radius:16px;background:rgba(8,14,24,.96);
     border:1px solid rgba(148,163,184,.45);box-shadow:0 12px 30px rgba(0,0,0,.6)}
-  body.mm-open #mmClose{display:flex;position:fixed;top:calc(302px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:44;
+  body.mm-open #mmClose{display:flex;position:fixed;top:calc(350px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:44;
     width:min(310px,calc(100vw - 16px));height:34px;align-items:center;justify-content:center;border-radius:11px;
     border:1px solid rgba(148,163,184,.45);background:#334155;color:#e2e8f0;font:inherit;font-weight:700;font-size:12px;cursor:pointer;touch-action:manipulation}
-  body.mm-open #btnTitleReturn:not(.hide),body.mm-open #btnChatFab:not(.hide),body.mm-open #btnDriverTablet:not(.hide),body.mm-open #btnCrewMicFab:not(.hide),
+  body.mm-open #btnTitleReturn:not(.hide),body.mm-open #btnChatFab:not(.hide),body.mm-open #btnCrewChatFab:not(.hide),body.mm-open #btnDriverTablet:not(.hide),body.mm-open #btnCrewMicFab:not(.hide),
   body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide){
     display:flex!important;position:fixed;z-index:44;width:146px;min-width:0;height:44px;padding:0 6px;border-radius:11px;
     font-size:11.5px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
@@ -575,6 +575,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   body.mm-open #btnCrewMicFab{top:calc(150px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
   body.mm-open #btnCabRouteMap{top:calc(198px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
   body.mm-open #btnExtraStopToggle{top:calc(246px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnCrewChatFab{top:calc(294px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
 }
 /* 横向きスマホ：イベントの帯が左下の運転台ボタンに重ならないよう上中央へ */
 @media (max-height:500px){
@@ -788,6 +789,49 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #sendConfirmModal .scm-btn:active{transform:translateY(1px);}
 @media (max-width:420px){#sendConfirmModal .scm-box{padding:14px 12px 12px;}#sendConfirmModal .scm-title{font-size:14.5px;}#sendConfirmModal .scm-btn{font-size:13.5px;padding:8px 10px;}}
 
+/* ===== v2.9.48：2人乗務（乗務員チャット・申請・承認） ===== */
+#btnCrewChatFab{position:fixed;top:calc(142px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(94,234,212,0.55);background:rgba(8,30,38,0.94);color:#5eead4;font:inherit;font-weight:800;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);touch-action:manipulation;}
+#btnCrewChatFab.hide{display:none!important;}
+#btnCrewChatFab.crew-pulse{border-color:#f59e0b!important;color:#fde68a!important;animation:crewPulse 1.1s ease-out infinite;}
+@keyframes crewPulse{0%{box-shadow:0 0 0 0 rgba(245,158,11,0.6);}100%{box-shadow:0 0 0 12px rgba(245,158,11,0);}}
+#crewChatPanel{position:fixed;top:calc(142px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:74;width:min(310px,calc(100vw - 16px));background:rgba(8,18,32,0.97);border:2px solid #14b8a6;border-radius:14px;padding:10px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#e2f7f4;display:flex;flex-direction:column;gap:7px;}
+#crewChatPanel.hide{display:none!important;}
+#crewChatPanel .ccp-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;color:#5eead4;}
+#crewChatPanel #crewChatClose{background:#334155;color:#fff;border:none;border-radius:8px;padding:5px 10px;font:inherit;font-weight:700;cursor:pointer;}
+#crewChatPanel .ccp-partner{font-size:11px;color:#99f6e4;background:rgba(20,184,166,0.12);border:1px solid rgba(94,234,212,0.3);border-radius:8px;padding:5px 8px;line-height:1.45;}
+#crewChatPanel .ccp-log{height:170px;overflow-y:auto;background:rgba(2,6,16,0.7);border:1px solid rgba(148,163,184,0.25);border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:6px;}
+#crewChatPanel .ccp-empty{font-size:11.5px;color:#94a3b8;text-align:center;margin:auto 0;}
+#crewChatPanel .ccp-msg{background:rgba(30,41,59,0.92);border-radius:9px;padding:5px 8px;font-size:12.5px;line-height:1.45;}
+#crewChatPanel .ccp-msg.me{background:rgba(13,148,136,0.32);align-self:flex-end;}
+#crewChatPanel .ccp-hd{display:flex;align-items:center;gap:5px;font-size:10.5px;color:#93c5fd;margin-bottom:2px;}
+#crewChatPanel .ccp-role{background:rgba(59,130,246,0.3);border-radius:5px;padding:0 5px;font-weight:800;}
+#crewChatPanel .ccp-nm{font-weight:800;color:#e2e8f0;}
+#crewChatPanel .ccp-t{margin-left:auto;color:#94a3b8;}
+#crewChatPanel .ccp-tx{color:#fff;font-weight:600;word-break:break-word;}
+#crewChatPanel .ccp-form{display:flex;gap:5px;}
+#crewChatPanel #crewChatInput{flex:1;min-width:0;background:rgba(30,41,59,0.95);border:1px solid rgba(148,163,184,0.35);border-radius:8px;color:#fff;font:inherit;font-size:12.5px;padding:7px 9px;outline:none;}
+#crewChatPanel #crewChatSend{background:#0d9488;border:none;border-radius:8px;color:#fff;font:inherit;font-weight:800;font-size:12.5px;padding:7px 11px;cursor:pointer;}
+#crewChatPanel .ccp-presets{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+#crewChatPanel .ccp-presets button{background:#1e3a4a;border:1px solid rgba(94,234,212,0.3);border-radius:8px;color:#ccfbf1;font:inherit;font-size:11px;font-weight:700;padding:6px 4px;cursor:pointer;}
+#crewReqModal{position:fixed;inset:0;z-index:120;background:rgba(2,6,16,0.82);display:flex;align-items:center;justify-content:center;padding:16px;}
+#crewReqModal.hide{display:none!important;}
+#crewReqModal .crm-box{width:min(440px,100%);background:linear-gradient(160deg,#0b1e2e,#0a1526);border:2px solid #5eead4;border-radius:16px;padding:16px;color:#e2f7f4;box-shadow:0 16px 44px rgba(0,0,0,0.7);}
+#crewReqModal h3{margin:0 0 6px;font-size:16.5px;color:#5eead4;}
+#crewReqModal .crm-sub{font-size:11.5px;color:#94a3b8;margin-bottom:9px;}
+#crewReqModal .crm-text{font-size:14px;line-height:1.65;background:rgba(2,6,16,0.55);border:1px solid rgba(148,163,184,0.3);border-radius:10px;padding:10px 12px;margin-bottom:12px;}
+#crewReqModal .crm-actions{display:flex;gap:8px;}
+#crewReqModal .crm-actions button{flex:1;min-height:44px;border-radius:11px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;border:none;}
+#crewReqModal #crewReqNo{background:#334155;color:#e2e8f0;}
+#crewReqModal #crewReqOk{background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;border:1px solid #5eead4;}
+#crewApplyBar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:10px;background:rgba(8,30,38,0.96);border:1.5px solid #5eead4;border-radius:12px;padding:9px 14px;color:#ccfbf1;font-size:13px;font-weight:800;box-shadow:0 8px 22px rgba(0,0,0,0.55);max-width:calc(100vw - 20px);}
+#crewApplyBar.hide{display:none!important;}
+#crewApplyBar button{background:#334155;color:#fff;border:none;border-radius:8px;padding:7px 12px;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer;}
+.crew-req-btn{background:linear-gradient(135deg,#0d9488,#0f766e);border:1px solid #5eead4;color:#fff;border-radius:9px;padding:6px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;margin-left:6px;touch-action:manipulation;}
+.crew-req-btn:active{transform:translateY(1px);}
+.crew-tag{display:inline-block;font-size:11px;font-weight:800;border-radius:7px;padding:2px 7px;margin-left:6px;}
+.crew-tag.on{background:rgba(13,148,136,0.35);color:#5eead4;border:1px solid rgba(94,234,212,0.5);}
+.crew-tag.pending{background:rgba(180,83,9,0.35);color:#fde68a;border:1px solid rgba(245,158,11,0.5);}
+
 </style>
 </head>
 <body>
@@ -799,6 +843,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <button id="btnTransfer" class="hide" title="タイトルに戻らず、オンラインのまま別の列車・路線に乗り換え／方向幕・ダイヤの設定">🚉 乗り換え・方向幕</button>
 <button id="btnCabRouteMap" class="hide" title="運転中の路線・全駅路線図を表示">🗺️ 路線図</button>
 <button id="btnLeanOut" class="hide" title="運転席の窓から顔を出してホームや前後の線路を確認する">🪟 窓から顔を出す</button>
+<button id="btnCrewChatFab" class="hide" type="button" title="乗務員チャット（運転士と車掌だけの専用チャット）">👥 乗務員チャット <span id="crewChatBadge" class="unread-badge hide">0</span></button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
@@ -1174,7 +1219,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.47)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.48)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1240,7 +1285,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.47 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.48 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1507,7 +1552,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.47)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.48)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1611,6 +1656,22 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.48</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.48 (2026.12.22)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>👥 環状線の各駅停車①・②の役割を分けました</strong>：各駅停車①（外回り・内回り）は<b>ワンマン専用</b>、各駅停車②（外回り・内回り）は<b>運転士・車掌の2人乗務専用</b>になりました。各停①ではツーマンの選択肢は出ず（ワンマン固定）、各停②ではワンマンを選べません（運転士・車掌のみ）。快速・快速特急や支線の選択はこれまでどおりです。</li>
+            <li><strong>👥 2人乗務（申請→承認→同じ電車に2人で乗務）</strong>：オンライン乗務員一覧・ホームの乗務中カードから、運転士モードで乗務中の電車に「<b>👥 車掌をやりたい</b>」、車掌モードで乗務中の電車に「<b>👥 運転士をやりたい</b>」と申請でき、相手が承認すると同じ1本の電車に2人で乗務できます。運転士は運転・速度・ブレーキ・位置、車掌はドア開閉・発車メロディ・乗降促進・放送・合図を分担し、位置・速度・ドア・次駅・停車状態・合図などをリアルタイムに共有します。</li>
+            <li><strong>🚉 走行中に「運転士をやりたい」が承認されたとき</strong>：次の駅までは自動運転（ATO）で走り、次の駅に停車してから手動で運転できます。停車中に承認されたときは、すぐに手動で運転できます。</li>
+            <li><strong>🪟 運転士モードでも「窓から顔を出す」</strong>：運転士モード中にも「🪟 窓から顔を出す」ボタンを表示し、運転席の窓からホーム・前後の線路・後方を確認できるようにしました（旧型運転台・四嶺緩行の専用運転台・新型運転台のすべてに対応）。</li>
+            <li><strong>💬 乗務員チャット（運転士 ↔ 車掌）</strong>：2人乗務中だけ使える専用チャットパネルを追加しました。運転士と車掌の間だけにシンプルに届き、相方からメッセージが来るとバッジと通知で知らせます。定型文（了解です／ドア閉めます／発車どうぞ／ありがとう）もワンタップで送れます。</li>
+            <li><strong>🔄 引き継ぎ</strong>：先に乗務していた相方がログアウト・離脱・接続切れになったときは、残った相方がそのまま同じ電車に単独乗務（いつもの運転士モード／車掌モード）で引き継ぎます。</li>
+            <li><strong>🚚 貨物列車で後ろを振り返ったときに貨車・コンテナが表示されない不具合を修正しました</strong>：貨物列車（電気機関車＋コンテナ貨車）で運転台から後ろを見たときや「窓から顔を出す」で後方を確認したときに、後続の貨車・コンテナが正しく表示されるようにしました。</li>
+            <li><strong>🔊 音が聞こえないことがある不具合を改善しました</strong>：再入室時やバックグラウンドからの復帰時、端末の音声出力が一時停止（suspended）になったとき、初回タップの解錠漏れなどでも音（走行音・環境音・発車メロディ・放送など）が確実に戻るようにしました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.47</span>
@@ -4148,7 +4209,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <div id="avSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="avSelTitle">アバターのカスタム</div></div><div class="sub" id="avSelSub">あなた（乗客・乗務員）の見た目を選んでください。ゲーム中は「視点」ボタンで三人称にすると自分の姿が見えます</div>
   <div id="avBox"><canvas id="avPrev" width="240" height="380"></canvas><div id="avCtl"></div></div>
   <button id="avGo" class="backbtn" style="background:#1f7a4a;color:#fff;border-color:#1f7a4a">決定して駅を選ぶ →</button> <button id="avBack" class="backbtn">← もどる</button></div></div>
-<div id="crewSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="crewSelTitle">乗務</div></div><div class="sub">乗務形態を選んでください（快速特急・各駅停車・天宮高架線・空港支線で選択できます）</div>
+<div id="crewSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="crewSelTitle">乗務</div></div><div class="sub" id="crewSelSub">乗務形態を選んでください（快速特急・各駅停車・天宮高架線・空港支線で選択できます）</div>
   <div id="crewGrid"><button data-c="one"><b>ワンマン</b><small>運転士ひとりで、運転・ドア・乗降促進・放送をすべて扱います</small></button><button data-c="twoD"><b>ツーマン（運転士）</b><small>ドア・乗降促進・放送は車掌（自動）。車掌の合図（ブザー）が出るまで発車できません</small></button><button data-c="twoC"><b>ツーマン（車掌）</b><small>最後尾の乗務員室に立って乗務。服装・身長を選べ、車内巡回・ホーム上のITVモニタ・ドアやメロディ操作を行えます</small></button></div>
   <button id="crewBack" class="backbtn">← 路線選択に戻る</button></div></div>
 <div id="stSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="stSelTitle">開始駅</div></div><div class="sub" id="stSelSub">開始する駅を選んでください</div>
@@ -4209,6 +4270,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
     <button id="cItv" style="background:#1d4ed8;color:#fff">📺 ITVモニタ</button>
     <button id="cStaf" style="background:#b45309;color:#fff">📋 行路表</button>
     <button id="cView" style="background:#475569;color:#fff">👁️ 視点</button>
+    <button id="cCrewChat" style="background:#0e7490;color:#fff">💬 乗務員チャット</button>
     <button id="cSemi" style="background:#0f766e;color:#fff">🚪 半自動</button>
     <button id="cCross" style="background:#1d4ed8;color:#fff">🔄 クロスシート転換</button>
     <button id="cPanelClose">✕ 閉じる</button>
@@ -4297,6 +4359,33 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
     <div style="grid-column:1 / 3;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(30,64,175,0.35);border-radius:10px;padding:8px 10px;">
       <div style="text-align:left;"><div style="font-weight:800;font-size:12.5px;">🤖 自動車外放送</div><div style="font-size:10.5px;opacity:0.8;line-height:1.4;">ドアを開けたとき・戸閉の前・発車前に自動で流します</div></div>
       <button id="annOutAuto" style="min-width:70px;padding:8px 10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:800;font-size:13px;cursor:pointer;">ON</button>
+    </div>
+  </div>
+</div>
+<div id="crewApplyBar" class="hide"><span id="crewApplyText">⏳ 申請中…</span><button type="button" id="crewApplyCancel">取り消す</button></div>
+<div id="crewChatPanel" class="hide" role="dialog" aria-label="乗務員チャット">
+  <div class="ccp-head"><span>👥 乗務員チャット（運転士 ↔ 車掌）</span><button type="button" id="crewChatClose" aria-label="閉じる">✕</button></div>
+  <div id="crewChatPartner" class="ccp-partner">相方：未接続（乗務員一覧の「👥 車掌をやりたい／運転士をやりたい」から申請できます）</div>
+  <div id="crewChatLog" class="ccp-log"><div class="ccp-empty">まだメッセージはありません（2人乗務中は運転士と車掌だけに届きます）</div></div>
+  <form id="crewChatForm" class="ccp-form" autocomplete="off">
+    <input id="crewChatInput" type="text" maxlength="80" placeholder="乗務員だけに届くメッセージ..." autocomplete="off">
+    <button type="submit" id="crewChatSend">送信</button>
+  </form>
+  <div id="crewChatPresets" class="ccp-presets">
+    <button type="button" data-msg="了解です">👍 了解</button>
+    <button type="button" data-msg="ドア閉めます">🚪 ドア閉めます</button>
+    <button type="button" data-msg="発車どうぞ">🟢 発車どうぞ</button>
+    <button type="button" data-msg="ありがとう">✨ ありがとう</button>
+  </div>
+</div>
+<div id="crewReqModal" class="hide" role="dialog" aria-modal="true" aria-labelledby="crewReqTitle">
+  <div class="crm-box">
+    <h3 id="crewReqTitle">👥 2人乗務の申請が届きました</h3>
+    <div id="crewReqSub" class="crm-sub"></div>
+    <div id="crewReqText" class="crm-text"></div>
+    <div class="crm-actions">
+      <button type="button" id="crewReqNo">✖ ことわる</button>
+      <button type="button" id="crewReqOk">✅ 承認する</button>
     </div>
   </div>
 </div>
@@ -4640,7 +4729,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261222f', function () {});
+      loadScript('assets/js/game.js?v=20261222g', function () {});
     });
   });
 })();
@@ -5194,7 +5283,7 @@ if ('serviceWorker' in navigator) {
 (function(){
   var btn=document.getElementById('btnMobileMenu'), back=document.getElementById('mmBack'), cls=document.getElementById('mmClose');
   if(!btn) return;
-  var ids=['btnTitleReturn','btnChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnExtraStopToggle'];
+  var ids=['btnTitleReturn','btnChatFab','btnCrewChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnExtraStopToggle'];
   var chips=[];
   for(var i=0;i<ids.length;i++){var e=document.getElementById(ids[i]);if(e)chips.push(e);}
   function isOpen(){return document.body.classList.contains('mm-open');}
