@@ -8395,21 +8395,6 @@ function stationStructOf(st){
   if(st.cls==='I'||st.cls==='J'||st.cls==='M'||st.cls==='X'||st.cls==='Q')return 'bridge';
   return 'groundSmall';
 }
-function wcSignTex(kind){
-  const COL={m:['#1d4f91','#2e6fc0','男子トイレ','Men'],f:['#b23a5e','#d4547b','女子トイレ','Women'],k:['#a8760a','#e0a81a','こどもトイレ','Kids']}[kind]||['#1d4f91','#2e6fc0','トイレ','Toilets'];
-  return canvasTex(384,128,(x,w,h)=>{
-    x.fillStyle=COL[0];x.fillRect(0,0,w,h);
-    x.fillStyle='rgba(255,255,255,0.18)';x.fillRect(0,h-10,w,10);
-    x.fillStyle='#ffffff';const cx=62,cy=h/2;
-    if(kind==='m'){x.beginPath();x.arc(cx,cy-34,13,0,Math.PI*2);x.fill();x.fillRect(cx-15,cy-18,30,30);x.fillRect(cx-17,cy+8,14,28);x.fillRect(cx+3,cy+8,14,28);}
-    else if(kind==='f'){x.beginPath();x.arc(cx,cy-34,13,0,Math.PI*2);x.fill();x.beginPath();x.moveTo(cx,cy-20);x.lineTo(cx+24,cy+24);x.lineTo(cx-24,cy+24);x.closePath();x.fill();x.fillRect(cx-9,cy+24,8,12);x.fillRect(cx+1,cy+24,8,12);}
-    else{x.beginPath();x.arc(cx-6,cy-24,11,0,Math.PI*2);x.fill();x.fillRect(cx-19,cy-10,26,24);x.fillRect(cx-20,cy+14,11,16);x.fillRect(cx-3,cy+14,11,16);
-      x.fillStyle=COL[1];x.fillRect(cx+22,cy-30,34,8);x.fillRect(cx+22,cy-30,8,30);x.fillStyle='#ffffff';x.fillRect(cx+22,cy+2,16,6);}
-    x.textAlign='left';x.textBaseline='middle';
-    x.fillStyle='#ffffff';x.font='700 33px '+FONT;x.fillText(COL[2],110,h/2-16);
-    x.fillStyle='rgba(255,255,255,0.88)';x.font='500 21px '+FONT;x.fillText(COL[3],118,h/2+30);
-  });
-}
 /* ===== v2.5.1：改札まわりの案内板（のりば・方面・駅構内案内）=====
    改札の手前に立つ案内板。駅名・のりば（番線／方面／種別）・出口やトイレなどの構内案内を
    1枚のキャンバスに描き、既存の駅名サインと同じ書式で3D看板にする。 */
@@ -8864,6 +8849,451 @@ function buildStationExit(c,st){
   try{buildBusStop(c,st,G);}catch(e){console.warn(e);}
 }
 
+function wcSignTex(kind){
+  const COL={m:['#1d4f91','#2e6fc0','男子トイレ','Men'],f:['#b23a5e','#d4547b','女子トイレ','Women'],k:['#a8760a','#e0a81a','こどもトイレ','Kids']}[kind]||['#1d4f91','#2e6fc0','トイレ','Toilets'];
+  return wcTex('wcsign_'+kind,384,128,(x,w,h)=>{
+    const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,COL[1]);g.addColorStop(1,COL[0]);
+    x.fillStyle=g;x.fillRect(0,0,w,h);
+    x.fillStyle='rgba(255,255,255,0.22)';x.fillRect(0,h-12,w,12);
+    x.fillStyle='rgba(0,0,0,0.18)';x.fillRect(0,0,w,4);
+    /* ピクトグラム（白い角丸パネルに、種別の色で描く） */
+    x.fillStyle='#ffffff';rrect(x,10,16,96,96,16);x.fill();
+    x.fillStyle=COL[0];x.strokeStyle=COL[0];
+    const cx=58,cy=64;
+    if(kind==='m'){x.beginPath();x.arc(cx,cy-28,11,0,Math.PI*2);x.fill();rrect(x,cx-13,cy-16,26,30,7);x.fill();x.fillRect(cx-13,cy+10,11,26);x.fillRect(cx+2,cy+10,11,26);}
+    else if(kind==='f'){x.beginPath();x.arc(cx,cy-28,11,0,Math.PI*2);x.fill();x.beginPath();x.moveTo(cx,cy-17);x.lineTo(cx+19,cy+20);x.lineTo(cx-19,cy+20);x.closePath();x.fill();x.fillRect(cx-8,cy+20,6,16);x.fillRect(cx+2,cy+20,6,16);}
+    else{x.beginPath();x.arc(cx-4,cy-22,10,0,Math.PI*2);x.fill();rrect(x,cx-16,cy-11,24,22,6);x.fill();x.fillRect(cx-16,cy+9,9,20);x.fillRect(cx-1,cy+9,9,20);
+      x.fillStyle=COL[1];x.beginPath();x.arc(cx+22,cy-16,6,0,Math.PI*2);x.fill();x.fillRect(cx+17,cy-10,10,14);x.fillRect(cx+18,cy+7,3,12);x.fillRect(cx+23,cy+7,3,12);}
+    x.textAlign='left';x.textBaseline='middle';
+    x.fillStyle='#ffffff';x.font='700 '+(kind==='k'?34:40)+'px '+FONT;x.fillText(COL[2],122,h/2-16);
+    x.fillStyle='rgba(255,255,255,0.9)';x.font='600 24px '+FONT;x.fillText(COL[3],128,h/2+30);
+  });
+}
+/* ===== v2.9.47：駅トイレ3種（男子・女子・こども）のリアル化で使う共有テクスチャ・共有ジオメトリ =====
+   canvasTex は駅（チャンク）をまたいで1枚だけ作り、SHARED に入れて disposeChunk で破棄されないようにする。 */
+const WCT={},WCGEO={};
+function wcTex(key,w,h,draw){if(!WCT[key]){const t=canvasTex(w,h,draw);SHARED.add(t);WCT[key]=t;}return WCT[key];}
+function wcGeo(key,make){if(!WCGEO[key]){const g=make();SHARED.add(g);WCGEO[key]=g;}return WCGEO[key];}
+function wcRep(tex,rx,ry){tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(rx,ry);return tex;}
+try{for(const t of [TEX_TOILET,TEX_KIDS,TEX_GATE,TEX_SHOP,TEX_EXIT,gateTex])SHARED.add(t);}catch(e){}
+const WCPAL={
+  m:{floorA:'#daddE1',floorB:'#c9ced3',grout:'#a6acb3',upper:'#eef2f6',tile:'#f5f8fa',tile2:'#e9eff3',accent:0x2e6fc0,dark:0x1d4f91,pan:0xd6dce2,door:0xc7d1da,part:0xc6d5e4,cab:0xecf0f3},
+  f:{floorA:'#f2e8e5',floorB:'#e7d8d4',grout:'#cdb8b3',upper:'#fbf1f3',tile:'#fdf7f7',tile2:'#f5e7ea',accent:0xd4547b,dark:0xb23a5e,pan:0xf0dfe3,door:0xe7cfd5,part:0xf0d8de,cab:0xf8eef0},
+  k:{floorA:'#ebf3e7',floorB:'#dbecdf',grout:'#accab6',upper:'#f8f7ea',tile:'#fcfdf4',tile2:'#eaf5e6',accent:0x3f9e6e,dark:0xa8760a,pan:0xe7f1e1,door:0xdfeccf,part:0xd7ecd8,cab:0xf3f7e8}
+};
+function wcFloorTex(kind){
+  const p=WCPAL[kind];
+  return wcRep(wcTex('wcfloor_'+kind,256,256,(x,w,h)=>{
+    x.fillStyle=p.grout;x.fillRect(0,0,w,h);
+    const n=4,t=w/n;
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+      x.fillStyle=((i+j)&1)?p.floorA:p.floorB;
+      x.fillRect(i*t+2,j*t+2,t-4,t-4);
+      x.fillStyle='rgba(255,255,255,0.35)';x.fillRect(i*t+2,j*t+2,t-4,3);
+      x.fillStyle='rgba(0,0,0,0.05)';x.fillRect(i*t+2,(j+1)*t-5,t-4,3);
+    }
+    x.fillStyle='rgba(255,255,255,0.06)';x.beginPath();x.moveTo(0,0);x.lineTo(w*0.55,0);x.lineTo(0,h*0.55);x.closePath();x.fill();
+  }),8,4);
+}
+function wcTileTex(kind,wide){
+  const p=WCPAL[kind];
+  return wcTex('wctile_'+kind+(wide?'_w':''),wide?1024:512,128,(x,w,h)=>{
+    x.fillStyle='#c3c9ce';x.fillRect(0,0,w,h);
+    const cols=wide?28:12,rows=4,tw=w/cols,th=h/rows;
+    for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+      x.fillStyle=((i*3+j*5)%4===0)?p.tile2:p.tile;
+      x.fillRect(i*tw+1.2,j*th+1.2,tw-2.4,th-2.4);
+      x.fillStyle='rgba(255,255,255,0.55)';x.fillRect(i*tw+1.2,j*th+1.2,tw-2.4,2);
+    }
+    x.fillStyle='rgba(0,0,0,0.04)';x.fillRect(0,0,w,4);
+  });
+}
+function wcMarbleTex(){return wcTex('wcmarble',256,128,(x,w,h)=>{x.fillStyle='#f8f8f5';x.fillRect(0,0,w,h);
+  for(let i=0;i<10;i++){x.strokeStyle='rgba(140,152,164,'+(0.10+(i%4)*0.04)+')';x.lineWidth=1+(i%3);x.beginPath();const y0=(i*23)%h;x.moveTo(-8,y0);x.bezierCurveTo(w*0.3,y0+15,w*0.62,y0-14,w+8,y0+6);x.stroke();}
+  x.fillStyle='rgba(255,255,255,0.35)';x.fillRect(0,0,w,5);});}
+function wcMirrorTex(warm){return wcTex('wcmirror'+(warm?'_w':''),128,160,(x,w,h)=>{
+  const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,warm?'#eef5fb':'#dbeaf4');g.addColorStop(0.5,'#c5d9e8');g.addColorStop(1,'#eef7fc');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle='rgba(255,255,255,0.7)';x.beginPath();x.moveTo(w*0.10,0);x.lineTo(w*0.38,0);x.lineTo(w*0.06,h);x.lineTo(-w*0.12,h);x.closePath();x.fill();
+  x.fillStyle='rgba(255,255,255,0.38)';x.beginPath();x.moveTo(w*0.56,0);x.lineTo(w*0.69,0);x.lineTo(w*0.37,h);x.lineTo(w*0.24,h);x.closePath();x.fill();
+  x.fillStyle='rgba(170,205,228,0.35)';x.fillRect(0,h*0.72,w,2);
+});}
+function wcIndTex(busy){return wcTex('wcind_'+(busy?'busy':'free'),128,48,(x,w,h)=>{
+  x.fillStyle=busy?'#c62828':'#15803d';x.fillRect(0,0,w,h);
+  x.fillStyle='rgba(255,255,255,0.20)';x.fillRect(0,0,w,10);
+  x.fillStyle='#ffffff';x.font='700 '+(busy?28:32)+'px '+FONT;x.textAlign='center';x.textBaseline='middle';
+  x.fillText(busy?'使用中':'空',w/2,h/2+2);
+});}
+function wcGuideTex(kind){
+  const p=WCPAL[kind],ac='#'+p.accent.toString(16).padStart(6,'0'),dk='#'+p.dark.toString(16).padStart(6,'0');
+  const T={m:['ご利用案内','きれいに使っていただきありがとうございます','忘れ物にご注意ください　／　手洗い・うがいを忘れずに'],
+           f:['ご利用案内','パウダースペースもご利用いただけます','きれいに使っていただきありがとうございます　／　忘れ物にご注意ください'],
+           k:['こどもトイレのやくそく','おうちの人といっしょに つかいましょう','てあらい・うがいを わすれずにね']}[kind];
+  return wcTex('wcguide_'+kind,384,112,(x,w,h)=>{
+    x.fillStyle='#fbfbf7';x.fillRect(0,0,w,h);
+    x.fillStyle=dk;x.fillRect(0,0,w,34);x.fillStyle=ac;x.fillRect(0,34,w,4);
+    x.fillStyle='#ffffff';x.font='700 20px '+FONT;x.textAlign='left';x.textBaseline='middle';x.fillText(T[0],14,18);
+    x.fillStyle='#1f2933';x.font='700 16px '+FONT;x.fillText(T[1],14,59);
+    x.fillStyle='#4a5560';x.font='500 12px '+FONT;x.fillText(T[2],14,87);
+  });
+}
+function wcPowderTex(){return wcTex('wcpowder',384,96,(x,w,h)=>{
+  x.fillStyle='#fdf4f6';x.fillRect(0,0,w,h);
+  x.fillStyle='#b23a5e';x.fillRect(0,0,58,h);
+  /* 小さな鏡とくしのピクト */
+  x.fillStyle='#ffffff';x.beginPath();x.ellipse(29,36,14,18,0,0,7);x.fill();x.fillRect(27,54,4,24);
+  x.fillStyle='#b23a5e';x.font='700 24px '+FONT;x.textAlign='left';x.textBaseline='middle';x.fillText('パウダースペース',72,34);
+  x.fillStyle='#7a4658';x.font='600 17px '+FONT;x.fillText('Powder Space',74,66);
+});}
+function wcKidsArtTex(){return wcTex('wckidsart',512,256,(x,w,h)=>{
+  x.fillStyle='#f3f9e9';x.fillRect(0,0,w,h);
+  /* 丘 */
+  x.fillStyle='#c9e8c2';x.beginPath();x.ellipse(w*0.5,h*1.12,w*0.62,h*0.36,0,0,Math.PI*2);x.fill();
+  /* にじ */
+  const rb=['#f28b82','#fbbc04','#34a853','#4fc3f7','#8e7cc3'];
+  rb.forEach((c,i)=>{x.strokeStyle=c;x.lineWidth=9;x.beginPath();x.arc(w*0.5,h*0.95,142-i*11,Math.PI*1.05,Math.PI*1.95);x.stroke();});
+  /* お日さま */
+  x.fillStyle='#ffd54f';x.beginPath();x.arc(70,58,28,0,Math.PI*2);x.fill();
+  x.strokeStyle='#ffb300';x.lineWidth=5;for(let q=0;q<10;q++){const a=q*Math.PI/5;x.beginPath();x.moveTo(70+Math.cos(a)*35,58+Math.sin(a)*35);x.lineTo(70+Math.cos(a)*45,58+Math.sin(a)*45);x.stroke();}
+  x.fillStyle='#37474f';x.beginPath();x.arc(60,55,3,0,7);x.arc(80,55,3,0,7);x.fill();x.strokeStyle='#37474f';x.lineWidth=3;x.beginPath();x.arc(70,60,9,0.15*Math.PI,0.85*Math.PI);x.stroke();
+  /* くも */
+  const cloud=(cx,cy,sc)=>{x.fillStyle='#ffffff';x.beginPath();x.arc(cx-26*sc,cy,20*sc,0,7);x.arc(cx,cy-12*sc,26*sc,0,7);x.arc(cx+28*sc,cy,20*sc,0,7);x.fillRect(cx-30*sc,cy,60*sc,18*sc);};
+  cloud(420,50,1);cloud(300,34,0.65);
+  /* どうぶつのかお */
+  const eyes=(cx,cy,r)=>{x.fillStyle='#3e2723';x.beginPath();x.arc(cx-r*0.32,cy-r*0.08,r*0.11,0,7);x.arc(cx+r*0.32,cy-r*0.08,r*0.11,0,7);x.fill();};
+  const smile=(cx,cy,r)=>{x.strokeStyle='#3e2723';x.lineWidth=3;x.beginPath();x.arc(cx,cy+r*0.18,r*0.28,0.12*Math.PI,0.88*Math.PI);x.stroke();};
+  /* クマ */
+  x.fillStyle='#c89b6a';x.beginPath();x.arc(120,168,30,0,7);x.arc(95,142,12,0,7);x.arc(145,142,12,0,7);x.fill();
+  x.fillStyle='#f6e6cf';x.beginPath();x.arc(120,176,14,0,7);x.fill();eyes(120,164,30);x.fillStyle='#3e2723';x.beginPath();x.arc(120,172,5,0,7);x.fill();smile(120,170,30);
+  /* ウサギ */
+  x.fillStyle='#ffffff';x.beginPath();x.ellipse(238,122,9,24,0.12,0,7);x.ellipse(268,122,9,24,-0.12,0,7);x.arc(252,168,28,0,7);x.fill();
+  x.strokeStyle='#f4b6c2';x.lineWidth=4;x.beginPath();x.ellipse(238,124,4,15,0.12,0,7);x.ellipse(268,124,4,15,-0.12,0,7);x.stroke();
+  eyes(252,164,28);x.fillStyle='#f08a9b';x.beginPath();x.arc(252,172,4.5,0,7);x.fill();smile(252,170,28);
+  /* ネコ */
+  x.fillStyle='#f4a259';x.beginPath();x.moveTo(368,152);x.lineTo(360,126);x.lineTo(384,142);x.closePath();x.moveTo(412,152);x.lineTo(420,126);x.lineTo(396,142);x.closePath();x.arc(390,168,28,0,7);x.fill();
+  eyes(390,164,28);x.fillStyle='#3e2723';x.beginPath();x.arc(390,172,4,0,7);x.fill();smile(390,171,28);
+  x.strokeStyle='#3e2723';x.lineWidth=2.5;for(const dy of [-2,4,10]){x.beginPath();x.moveTo(414,170+dy);x.lineTo(438,166+dy*1.4);x.stroke();x.beginPath();x.moveTo(366,170+dy);x.lineTo(342,166+dy*1.4);x.stroke();}
+  /* ほし・おはな */
+  const star=(cx,cy,r,col)=>{x.fillStyle=col;x.beginPath();for(let q=0;q<10;q++){const a=-Math.PI/2+q*Math.PI/5;const rr=q%2?r*0.45:r;x.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr);}x.closePath();x.fill();};
+  star(320,210,11,'#f6c343');star(170,222,9,'#f6c343');star(460,200,10,'#f6c343');
+  const flower=(cx,cy,col)=>{x.fillStyle=col;for(let q=0;q<5;q++){const a=q*Math.PI*2/5;x.beginPath();x.arc(cx+Math.cos(a)*9,cy+Math.sin(a)*9,7,0,7);x.fill();}x.fillStyle='#fff3b0';x.beginPath();x.arc(cx,cy,5,0,7);x.fill();};
+  flower(60,226,'#f78fa7');flower(300,234,'#7cc8f0');flower(478,230,'#f78fa7');
+});}
+function wcTenjiTex(key,rows){return wcTex('wctenji_'+key,64,rows*20,(x,w,h)=>{
+  x.fillStyle='#f0c012';x.fillRect(0,0,w,h);
+  const cols=2;
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const cx=(c+0.5)*w/cols,cy=(r+0.5)*h/rows;
+    x.fillStyle='#c89906';x.beginPath();x.arc(cx,cy+1.6,5.2,0,7);x.fill();
+    x.fillStyle='#ffd93b';x.beginPath();x.arc(cx,cy,5.2,0,7);x.fill();
+  }
+});}
+function wcGrateTex(){return wcTex('wcgrate',128,128,(x,w,h)=>{
+  x.fillStyle='#828a92';x.fillRect(0,0,w,h);
+  x.fillStyle='#454c54';
+  for(let i=0;i<8;i++)for(let j=0;j<8;j++)x.fillRect(10+i*14,12+j*14,7,7);
+  x.strokeStyle='#a3abb3';x.lineWidth=5;x.strokeRect(2.5,2.5,w-5,h-5);
+});}
+
+/* ===== v2.9.47：駅トイレ3種（男子・女子・こども）のリアル化 =====
+   日本の実際の駅トイレを基準に、入口袖壁・立体フレーム付きピクト看板・目隠し衝立・
+   上部天井照明・点字ブロック／案内ライン、セラミックタイル床・腰壁タイル・巾木・アクセントライン、
+   天井の埋め込みダウンライト／ベース照明、洗面カウンター＆鏡（人工大理石天板・陶器ボウル・
+   ステンレス水栓・青い液体ソープ・ハンドドライヤー・ペーパータオル・ゴミ箱・案内プレート）を設置。
+   男子：小便器3基＋仕切りパネル＋排水目皿、洋式個室2室（ドア・取っ手・空/使用中表示・タンク・便座・
+   ペーパーホルダー）。女子：パウダースペース風の明るい鏡まわり、洋式個室3室（1室にベビーチェア）。
+   こども：低い子ども用便器2基＋角の丸い低い仕切りパネル、低い手洗いボウル＋補助手すり、壁イラスト。
+   st.wc[kind] の s / oFront / oIn は乗客のトイレ利用動線用に従来どおり保持する。 */
+function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
+  const oF=C.o0-6,oB=C.o0-14,depth=oF-oB,ts0=C.sc+7.2;
+  const RM={m:{a:ts0,b:ts0+3.8,lam:0xb9d4f2,name:'男子トイレ',tex:wcSignTex('m')},
+            f:{a:ts0+4.0,b:ts0+7.6,lam:0xf3c3d4,name:'女子トイレ',tex:wcSignTex('f')},
+            k:{a:ts0+7.8,b:ts0+11.2,lam:0xf3e0a6,name:'こどもトイレ',tex:wcSignTex('k')}};
+  const oFi=oF-0.07,oBi=oB+0.125,oMid=(oFi+oBi)/2,depthIn=oFi-oBi;
+  st.wc={};
+  /* 1チャンク（1駅）内でマテリアル・テクスチャを使い回す（cmat でチャンク破棄時に一緒に破棄） */
+  const MC={};
+  const MB=(key,hex,opt)=>{if(!MC[key])MC[key]=cmat(c,new THREE.MeshBasicMaterial(Object.assign({color:hex},opt||{})));return MC[key];};
+  const MT=(key,tex,opt)=>{if(!MC[key])MC[key]=cmat(c,new THREE.MeshBasicMaterial(Object.assign({map:tex},opt||{})));return MC[key];};
+  const CYL=wcGeo('cyl',()=>new THREE.CylinderGeometry(1,1,1,14));
+  const CYLT=wcGeo('cylT',()=>new THREE.CylinderGeometry(1,0.62,1,14));
+  const DISC=wcGeo('disc',()=>new THREE.CircleGeometry(1,18));
+  const addM=(m)=>{addTo(c,m);return m;};
+  /* 箱：put(w=o方向の厚み, h, d=s方向の長さ, mat, s, o, y) を使用 */
+  /* 縦向きの円柱（ローカルY=上）: ro=o方向半径, rs=s方向半径, h=高さ */
+  const cyl=(mat,ro,rs,h,s,o,y,taper)=>{const m=new THREE.Mesh(taper?CYLT:CYL,mat);m.position.copy(offsG(s,o,y));m.rotation.y=-P(s)[2];m.scale.set(ro,h,rs);return addM(m);};
+  /* 横向き（o方向に寝かせる）円柱: 手すり・丸パイプ・紙巻器 */
+  const cylO=(mat,r,len,s,o,y)=>{const m=new THREE.Mesh(CYL,mat);m.position.copy(offsG(s,o,y));m.rotation.order='YXZ';m.rotation.y=-P(s)[2];m.rotation.z=Math.PI/2;m.scale.set(r,len,r);return addM(m);};
+  /* 上/下向きの円盤 */
+  const disc=(mat,ro,rs,s,o,y,up)=>{const m=new THREE.Mesh(DISC,mat);m.position.copy(offsG(s,o,y));m.rotation.order='YXZ';m.rotation.y=-P(s)[2];m.rotation.x=up?-Math.PI/2:Math.PI/2;m.scale.set(ro,rs,1);return addM(m);};
+  /* ±s向きの円盤 */
+  const sDisc=(mat,ro,hv,s,o,y,dirS)=>{const m=new THREE.Mesh(DISC,mat);m.position.copy(offsG(s,o,y));m.rotation.y=(dirS<0?-P(s)[2]:Math.PI-P(s)[2]);m.scale.set(ro,hv,1);return addM(m);};
+  /* 床（上向き）／天井（下向き）の平面: wo=o方向の幅, ws=s方向の長さ */
+  const floorPlane=(mat,s,o,y,wo,ws)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.position.copy(offsG(s,o,y));m.rotation.order='YXZ';m.rotation.y=-P(s)[2];m.rotation.x=-Math.PI/2;m.scale.set(wo,ws,1);return addM(m);};
+  const ceilPlane=(mat,s,o,y,wo,ws)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.position.copy(offsG(s,o,y));m.rotation.order='YXZ';m.rotation.y=-P(s)[2];m.rotation.x=Math.PI/2;m.scale.set(wo,ws,1);return addM(m);};
+  /* ±s向きの看板・パネル: wo=o方向の幅, hv=高さ */
+  const sPlane=(mat,s,o,y,wo,hv,dirS)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.position.copy(offsG(s,o,y));m.rotation.y=(dirS<0?-P(s)[2]:Math.PI-P(s)[2]);m.scale.set(wo,hv,1);return addM(m);};
+  /* ±o向きの看板（faceSide の絶対角をそのまま使う＝線形が曲がっていても壁に正対する） */
+  const oSgn=(mat,s,o,y,w,h,dirO)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.position.copy(offsG(s,o,y));m.rotation.y=faceSide(s,dirO);m.scale.set(w,h,1);return addM(m);};
+  /* 共通マテリアル（3室で共有） */
+  const mConc=MB('g_conc',0xe8e5dd),mFrameBig=MB('g_frb',0x334155),mTenji12=MT('g_t12',wcTenjiTex('12',40)),mTenji3=MT('g_t3',wcTenjiTex('3',10)),mTenjiPad=MT('g_tp',wcTenjiTex('pad',3));
+  const mToiletSign=MT('g_tsign',TEX_TOILET);
+  const cMidS=ts0+5.6;
+  /* トイレ棟の上部を天井（B+3.4）までふさぐ垂れ壁（看板もここに付く） */
+  put(0.20,0.60,11.55,mConc,cMidS,oF,B+3.10);
+  put(0.25,0.60,11.55,mConc,cMidS,oB,B+3.10);
+  put(8.00,0.60,0.16,mConc,ts0,oMid,B+3.10);
+  put(8.00,0.60,0.16,mConc,ts0+11.2,oMid,B+3.10);
+  for(const kk of ['m','f','k']){
+    const R=RM[kk],pal=WCPAL[kk],cS=(R.a+R.b)/2,wS=R.b-R.a,halfW=wS/2,inner=halfW-0.07;
+    const mCol=cmat(c,lam(R.lam));
+    const mb=(k,hex,opt)=>MB(kk+'_'+k,hex,opt),mt=(k,tex,opt)=>MT(kk+'_'+k,tex,opt);
+    /* 部屋の壁・入口まわり（v2.9.43の寸法を維持） */
+    put(depth,2.8,0.14,mCol,R.a,(oF+oB)/2,B+1.4);put(depth,2.8,0.14,mCol,R.b,(oF+oB)/2,B+1.4);
+    {const halfWp=(wS-1.3)/2;put(0.14,2.8,halfWp,mCol,R.a+halfWp/2,oF,B+1.4);put(0.14,2.8,halfWp,mCol,R.b-halfWp/2,oF,B+1.4);put(0.14,0.75,1.3,mCol,cS,oF,B+2.42);}
+    put(0.16,2.05,0.16,mCol,cS-0.72,oF,B+1.02);put(0.16,2.05,0.16,mCol,cS+0.72,oF,B+1.02);
+    /* マテリアル（部屋ごと・チャンク内キャッシュ） */
+    const mUpper=mb('upper',parseInt(pal.upper.slice(1),16)),mAccent=mb('accent',pal.accent),mDarkAcc=mb('darkac',pal.dark),
+      mBase=mb('base',0x8b939b),mTileN=mt('tilen',wcTileTex(kk,false)),mTileW=mt('tilew',wcTileTex(kk,true)),
+      mCeil=mb('ceil',0xf4f6f8),mLamp=mb('lamp',0xfff6e0),mBezel=mb('bez',0xaeb6be),
+      mPorcelain=mb('porc',0xfbfcfd),mSteel=mb('steel',0xc7cdd3),mSteelD=mb('steeld',0x9aa3ab),
+      mDarkFrame=mb('dframe',0x3b434c),mScreen=mb('screen',pal.pan),mDoor=mb('door',pal.door),
+      mPart=mb('part',pal.part),mCab=mb('cab',pal.cab),mFloor=mt('floor',wcFloorTex(kk)),mMarble=mt('marble',wcMarbleTex()),
+      mMirror=mt('mirror',wcMirrorTex(kk==='f')),mBlue=mb('blue',0x2f8fe0),mGreen=mb('green',0x37c46a),mPaperWhite=mb('paperw',0xf5f5f2),
+      mBin=mb('bin',0xb7bfc6),mIndFree=mt('indf',wcIndTex(false)),mIndBusy=mt('indb',wcIndTex(true)),
+      mGuide=mt('guide',wcGuideTex(kk)),mExt=mb('ext',0xe7e4dc),mPdr=mt('pdr',wcPowderTex()),mGrate=mt('grate',wcGrateTex()),
+      mKidsArt=mt('kidsart',wcKidsArtTex()),mKidsSeat=mb('kseat',0x7fd0b6),mStool=mb('stool',0xffd95a),mChair=mb('chair',0xf7edd8),
+      mUrinIn=mb('urinin',0xd7dee5),mBowlIn=mb('bowlin',0xdde3e8),mExtLight=mb('extl',0xfff3d2),
+      mSteelB=mb('steelb',0xa7b3be),mToweb=mb('toweb',0xfafaf6);
+    /* ---- 床：セラミックタイル ---- */
+    floorPlane(mFloor,cS,oMid,B+0.026,depthIn+0.05,wS-0.16);
+    /* ---- 天井と照明（埋め込みダウンライト＋入口ベース照明、暗くても見えるよう基本色） ---- */
+    put(7.9,0.06,wS-0.08,mCeil,cS,oMid,B+2.80);
+    for(const [ds,doo] of [[cS,oF-1.15],[cS,oF-2.55],[cS,oF-3.95],[cS,oF-5.35],[cS-inner+0.55,oF-1.35],[cS+inner-0.55,oF-1.35]]){
+      disc(mBezel,0.20,0.20,ds,doo,B+2.768,false);disc(mLamp,0.15,0.15,ds,doo,B+2.765,false);
+    }
+    put(0.30,0.02,1.32,mLamp,cS,oF-0.74,B+2.766);
+    /* ---- 内装：巾木・腰壁タイル・アクセントライン・上部壁 ---- */
+    /* 奥の内壁（+o向き） */
+    put(0.05,0.12,wS-0.14,mBase,cS,oBi+0.025,B+0.08);
+    put(0.035,0.94,wS-0.14,mTileN,cS,oBi+0.0175,B+0.61);
+    put(0.05,0.07,wS-0.14,mAccent,cS,oBi+0.025,B+1.115);
+    put(0.025,1.63,wS-0.14,mUpper,cS,oBi+0.0125,B+1.965);
+    /* 左右の内壁（±s向き） */
+    const sideBands=(sFace,inward)=>{
+      const q=(th,y,h,mat)=>put(depth-0.34,h,th,mat,sFace+inward*th/2,oMid,y);
+      q(0.05,B+0.08,0.12,mBase);q(0.035,B+0.61,0.94,mTileW);q(0.05,B+1.115,0.07,mAccent);q(0.025,B+1.965,1.63,mUpper);
+    };
+    sideBands(R.a+0.07,1);sideBands(R.b-0.07,-1);
+    /* 入口まわりの内側の前壁（-o向き）とまぐさ */
+    const segLen=halfW-0.72;
+    for(const sg of [-1,1]){
+      const sc2=cS+sg*(0.65+segLen/2);
+      put(0.05,0.12,segLen,mBase,sc2,oFi-0.025,B+0.08);
+      put(0.035,0.94,segLen,mTileN,sc2,oFi-0.0175,B+0.61);
+      put(0.05,0.07,segLen,mAccent,sc2,oFi-0.025,B+1.115);
+      put(0.025,1.63,segLen,mUpper,sc2,oFi-0.0125,B+1.965);
+    }
+    put(0.025,0.72,1.30,mUpper,cS,oFi-0.0125,B+2.41);
+    /* 外装：入口まわり（改札コンコース側）の腰壁タイル＋アクセントライン */
+    for(const sg of [-1,1]){
+      const sc2=cS+sg*(0.65+segLen/2);
+      put(0.05,0.14,segLen,mBase,sc2,oF+0.095,B+0.07);
+      put(0.035,1.00,segLen,mTileN,sc2,oF+0.0875,B+0.64);
+      put(0.05,0.07,segLen,mAccent,sc2,oF+0.095,B+1.175);
+    }
+    /* 外装：背面（出口・改札外から見える壁） */
+    put(0.05,0.14,wS-0.02,mBase,cS,oB-0.15,B+0.07);
+    put(0.035,1.00,wS-0.02,mTileN,cS,oB-0.1425,B+0.64);
+    put(0.05,0.07,wS-0.02,mAccent,cS,oB-0.15,B+1.175);
+    put(0.025,1.57,wS-0.02,mExt,cS,oB-0.1375,B+1.995);
+    /* 外装：トイレ棟の両端面 */
+    if(kk==='m'||kk==='k'){
+      const sgE=(kk==='m')?-1:1,sFace=(kk==='m')?ts0-0.07:ts0+11.27,oEc=oMid-0.07;
+      put(8.16,0.14,0.05,mBase,sFace+sgE*0.025,oEc,B+0.07);
+      put(8.16,1.00,0.035,mTileW,sFace+sgE*0.0175,oEc,B+0.64);
+      put(8.16,0.07,0.05,mAccent,sFace+sgE*0.025,oEc,B+1.175);
+      put(8.16,1.57,0.025,mExt,sFace+sgE*0.0125,oEc,B+1.995);
+    }
+    /* ---- 入口：立体フレーム付きピクト看板・敷居・上部天井照明 ---- */
+    put(0.16,0.022,1.30,mSteel,cS,oF,B+0.011);                       /* 敷居（ステンレス） */
+    for(const sg of [-1,1]){put(0.05,2.05,0.24,mAccent,cS+sg*0.74,oF+0.101,B+1.02);put(0.055,0.05,0.26,mDarkAcc,cS+sg*0.74,oF+0.103,B+2.07);} /* 色分けした入口袖壁（柱巻き） */
+    put(0.022,0.47,1.25,mDarkAcc,cS,oF+0.081,B+1.80);                /* 看板の下地 */
+    oSgn(mt('sign_in',R.tex),cS,oF+0.096,B+1.80,1.18,0.40,1);        /* 入口の看板（正面に正対） */
+    put(0.04,0.04,1.27,mDarkAcc,cS,oF+0.102,B+2.015);
+    put(0.04,0.04,1.27,mDarkAcc,cS,oF+0.102,B+1.585);
+    put(0.04,0.43,0.04,mDarkAcc,cS-0.615,oF+0.102,B+1.80);
+    put(0.04,0.43,0.04,mDarkAcc,cS+0.615,oF+0.102,B+1.80);
+    /* 入口の上（コンコース天井）の照明 */
+    put(0.62,0.05,1.46,mBezel,cS,oF+0.60,B+3.362);
+    ceilPlane(mExtLight,cS,oF+0.60,B+3.333,0.52,1.34);
+    /* 出口側（背面）の看板（立体フレーム付き） */
+    put(0.022,0.81,2.27,mDarkAcc,cS,oB-0.165,B+2.30);
+    oSgn(mt('sign_out',R.tex),cS,oB-0.180,B+2.30,2.20,0.74,-1);
+    put(0.04,0.04,2.29,mDarkAcc,cS,oB-0.186,B+2.69);
+    put(0.04,0.04,2.29,mDarkAcc,cS,oB-0.186,B+1.91);
+    put(0.04,0.76,0.04,mDarkAcc,cS-1.135,oB-0.186,B+2.30);
+    put(0.04,0.76,0.04,mDarkAcc,cS+1.135,oB-0.186,B+2.30);
+    /* ---- 目隠し衝立（入口の内側・中央の乗客動線 s=cS は空けておく） ---- */
+    for(const sg of [-1,1]){
+      put(1.46,1.99,0.055,mScreen,cS+sg*0.42,oF-0.81,B+1.03);
+      put(1.50,0.06,0.085,mAccent,cS+sg*0.42,oF-0.81,B+2.055);
+      put(1.46,0.12,0.065,mBase,cS+sg*0.42,oF-0.81,B+0.085);
+      put(0.06,1.99,0.08,mDarkFrame,cS+sg*0.42,oF-0.11,B+1.02);
+    }
+    /* ---- 点字ブロック／案内ライン（コンコース床） ---- */
+    floorPlane(mTenji12,cMidS,oF+0.74,B+0.013,0.30,12.0);
+    floorPlane(mTenji3,RM.f.a+(RM.f.b-RM.f.a)/2,oF+0.74+1.55,B+0.013,3.10,0.30);
+    floorPlane(mTenjiPad,cS,oF+0.42,B+0.013,0.30,0.90);
+    /* ---- 洗面カウンター＆鏡（入口の左右） ---- */
+    const low=(kk==='k');
+    const yTop=B+(low?0.58:0.84);
+    const wainIn=0.70,wu=halfW-0.12-wainIn;
+    const oCtr=oFi-0.27;
+    for(const sg of [-1,1]){
+      const sC=cS+sg*(wainIn+wu/2);
+      put(0.48,0.055,wu,mMarble,sC,oCtr,yTop-0.0275);                   /* 人工大理石風天板 */
+      const cabH=(yTop-0.055)-(B+0.10);
+      put(0.42,cabH,wu-0.05,mCab,sC,oCtr-0.01,B+0.10+cabH/2);            /* キャビネット */
+      put(0.40,0.10,wu-0.07,mSteelD,sC,oCtr-0.01,B+0.05);                /* 足元の巾木 */
+      const nb=low?1:(wu>=0.95?2:1);
+      for(let q=0;q<nb;q++){
+        const sb=cS+sg*(wainIn+wu*(q+0.5)/nb),bO=oFi-0.30;
+        cyl(mPorcelain,0.17,0.17,0.13,sb,bO,yTop+0.02,true);            /* 陶器ボウル */
+        disc(mBowlIn,0.125,0.125,sb,bO,yTop+0.087,true);
+        disc(mSteelD,0.022,0.022,sb,bO,yTop+0.089,true);
+        cyl(mSteel,0.018,0.018,0.17,sb,oFi-0.15,yTop+0.085);            /* 水栓（ステンレス） */
+        put(0.14,0.028,0.035,mSteel,sb,oFi-0.205,yTop+0.166);
+        put(0.05,0.03,0.04,mSteel,sb,oFi-0.15,yTop+0.186);
+      }
+      /* 青い液体ソープディスペンサー（壁掛け） */
+      const soapS=cS+sg*(wainIn+wu-0.10),soapY=B+(low?1.00:1.27);
+      put(0.10,0.22,0.13,mPaperWhite,soapS,oFi-0.095,soapY);
+      put(0.012,0.10,0.085,mBlue,soapS,oFi-0.148,soapY-0.03);
+      put(0.05,0.03,0.06,mSteelD,soapS,oFi-0.095,soapY+0.125);
+      /* 鏡（薄いフレーム付き・反射風テクスチャ） */
+      const mw=Math.min(wu-0.16,0.86),mh=low?0.52:0.78,my=B+(low?1.06:1.62);
+      oSgn(mMirror,sC,oFi-0.046,my,mw,mh,-1);
+      put(0.03,0.035,mw+0.08,mSteel,sC,oFi-0.055,my+mh/2+0.018);
+      put(0.03,0.035,mw+0.08,mSteel,sC,oFi-0.055,my-mh/2-0.018);
+      put(0.03,mh+0.07,0.035,mSteel,sC-mw/2-0.018,oFi-0.055,my);
+      put(0.03,mh+0.07,0.035,mSteel,sC+mw/2+0.018,oFi-0.055,my);
+      if(kk==='f')put(0.035,0.05,mw+0.10,mLamp,sC,oFi-0.06,my+mh/2+0.075); /* パウダーコーナーの鏡上ライト */
+      if(low){
+        /* こどもトイレ：補助手すり（横手すり） */
+        const sHand=(sg<0?R.a+0.07+0.035:R.b-0.07-0.035);
+        cylO(mSteel,0.022,1.0,sHand-(sg<0?-1:1)*0.09,oF-0.85,B+0.72);
+        put(0.05,0.035,0.04,mSteelD,sHand-(sg<0?-1:1)*0.045,oF-0.45,B+0.72);
+        put(0.05,0.035,0.04,mSteelD,sHand-(sg<0?-1:1)*0.045,oF-1.25,B+0.72);
+      }
+    }
+    /* ---- 壁掛け：ハンドドライヤー／ペーパータオル箱／ゴミ箱／案内プレート ---- */
+    const accSide=(kk==='m')?-1:1;
+    const sSurf=cS+accSide*inner-accSide*0.035;     /* 内装クラディングの表面 */
+    const onWall=(lenO,hv,th,mat,oPos,yPos)=>put(lenO,hv,th,mat,sSurf-accSide*th/2,oPos,yPos);
+    const hdyY=B+(low?1.10:1.30);
+    onWall(0.30,0.34,0.15,mSteelB,oF-2.35,hdyY);
+    onWall(0.17,0.09,0.012,mDarkFrame,oF-2.35,hdyY-0.11);
+    onWall(0.05,0.025,0.014,mGreen,oF-2.35+0.11,hdyY+0.11);
+    onWall(0.08,0.03,0.014,mAccent,oF-2.35-0.08,hdyY+0.12);
+    const ptY=B+(low?0.96:1.30);
+    onWall(0.26,0.30,0.11,mToweb,oF-3.15,ptY);
+    onWall(0.14,0.15,0.012,mDarkFrame,oF-3.15,ptY-0.07);
+    onWall(0.20,0.035,0.014,mAccent,oF-3.15,ptY+0.115);
+    const binH=low?0.44:0.56;
+    onWall(0.38,binH,0.30,mBin,oF-3.85,B+0.04+binH/2);
+    onWall(0.40,0.04,0.32,mSteelD,oF-3.85,B+0.04+binH+0.02);
+    disc(mDarkFrame,0.11,0.14,sSurf-accSide*0.16,oF-3.85,B+0.043+binH+0.02,true);
+    /* ---- 案内プレート／壁イラスト ---- */
+    if(kk!=='k'){
+      put(0.02,0.46,1.46,mSteelD,cS,oBi+0.036,B+2.52);
+      oSgn(mGuide,cS,oBi+0.050,B+2.52,1.40,0.40,1);
+      if(kk==='f')sPlane(mPdr,R.a+0.07+0.040,oF-2.55,B+1.62,0.85,0.34,1);
+    }else{
+      put(0.02,1.02,2.66,mAccent,cS,oBi+0.036,B+2.16);
+      oSgn(mKidsArt,cS,oBi+0.050,B+2.16,2.60,0.96,1);
+      sPlane(mGuide,sSurf-0.005,oF-2.80,B+1.82,0.95,0.30,-1);
+    }
+    /* ---- 個室 ---- */
+    const isKids=low;
+    const boothList=(kk==='m')?[-0.58,0.58]:(kk==='f')?[-1.08,0,1.08]:[-0.62,0.62];
+    const bw=(kk==='m')?1.07:(kk==='f')?1.03:1.18;
+    const oBk=oB+0.16,oFr=oBk+(isKids?1.52:1.82),hPan=isKids?1.36:2.06,hDoor=1.90,yPan0=B+0.06,pLen=oFr-oBk;
+    const bounds=[boothList[0]-bw/2];for(let q=0;q<boothList.length-1;q++)bounds.push((boothList[q]+boothList[q+1])/2);bounds.push(boothList[boothList.length-1]+bw/2);
+    for(const bd of bounds){
+      put(pLen,hPan,0.05,mPart,cS+bd,oBk+pLen/2,yPan0+hPan/2);
+      if(isKids){cylO(mAccent,0.045,pLen+0.06,cS+bd,oBk+pLen/2,yPan0+hPan+0.03);cyl(mAccent,0.045,0.045,hPan,cS+bd,oFr,yPan0+hPan/2);}
+      else put(pLen+0.02,0.04,0.075,mSteel,cS+bd,oBk+pLen/2,yPan0+hPan+0.02);
+    }
+    boothList.forEach((u,i)=>{
+      const bs=cS+u,bOo=oBk+0.55;
+      if(!isKids){
+        const dw=bw-0.14,hHd=(yPan0+hPan)-(B+0.07+hDoor),yHd=B+0.07+hDoor+hHd/2;
+        put(0.045,hDoor,dw,mDoor,bs,oFr-0.01,B+0.07+hDoor/2);          /* ドア */
+        put(0.05,0.16,dw-0.02,mSteelD,bs,oFr-0.006,B+0.18);            /* キックプレート */
+        put(0.055,0.24,0.035,mSteel,bs+dw/2-0.09,oFr+0.02,B+1.02);     /* 取っ手 */
+        put(0.03,0.30,0.02,mSteelD,bs+dw/2-0.09,oFr+0.012,B+1.02);
+        put(0.05,hHd,bw,mPart,bs,oFr,yHd);                             /* まぐさ */
+        const busy=(kk==='f'&&i===1);                                  /* 女子中央は「使用中」 */
+        put(0.04,0.15,0.34,mDarkFrame,bs,oFr+0.03,yHd);
+        oSgn(busy?mIndBusy:mIndFree,bs,oFr+0.052,yHd,0.30,0.115,1);
+      }
+      /* 便器（洋式） */
+      const pedC=B+(isKids?0.13:0.175),bowlC=B+(isKids?0.27:0.30),seatC=B+(isKids?0.37:0.42),tkC=B+(isKids?0.58:0.85);
+      put(0.18,isKids?0.30:0.38,0.40,mPorcelain,bs,oBk+0.12,tkC);      /* タンク */
+      put(0.22,0.04,0.44,mPorcelain,bs,oBk+0.12,tkC+(isKids?0.17:0.21));
+      put(0.06,0.035,0.10,mSteel,bs+0.13,oBk+0.12,tkC+(isKids?0.20:0.24)); /* 洗浄レバー */
+      cyl(mPorcelain,isKids?0.11:0.14,isKids?0.10:0.13,isKids?0.18:0.25,bs,bOo,pedC,true); /* 台座 */
+      cyl(mPorcelain,isKids?0.17:0.20,isKids?0.145:0.17,isKids?0.16:0.20,bs,bOo,bowlC,true); /* ボウル */
+      cyl(isKids?mKidsSeat:mPorcelain,isKids?0.185:0.215,isKids?0.16:0.185,0.045,bs,bOo,seatC); /* 便座 */
+      disc(mBowlIn,isKids?0.10:0.125,isKids?0.085:0.10,bs,bOo,seatC+0.025,true);
+      put(0.05,0.06,0.28,mSteel,bs,oBk+0.36,seatC+0.01);               /* ヒンジ */
+      if(isKids){put(0.26,0.07,0.34,mStool,bs,oBk+1.15,B+0.07);}       /* 足台 */
+      else{
+        /* トイレットペーパーホルダー（右仕切り内側） */
+        const sPartIn=bs+bw/2-0.025;
+        put(0.13,0.10,0.025,mSteel,sPartIn-0.012,oBk+0.82,B+0.72);
+        cylO(mPaperWhite,0.055,0.12,sPartIn-0.075,oBk+0.82,B+0.72);
+        if(kk==='f'&&i===1){ /* 中央個室にベビーチェア風パーツ */
+          const sL=bs-bw/2+0.025;
+          put(0.34,0.42,0.06,mChair,sL+0.035,oBk+0.80,B+1.02);
+          put(0.03,0.36,0.075,mDarkFrame,sL+0.039,oBk+0.72,B+1.00);
+          put(0.03,0.36,0.075,mDarkFrame,sL+0.039,oBk+0.88,B+1.00);
+          put(0.30,0.05,0.075,mAccent,sL+0.039,oBk+0.80,B+0.85);
+        }
+      }
+    });
+    /* ---- 男子トイレ：小便器3基＋プライバシー仕切り＋床の排水目皿 ---- */
+    if(kk==='m'){
+      const sW=cS+inner-0.035;
+      for(const uo of [oF-2.85,oF-3.65,oF-4.45]){
+        put(0.42,0.80,0.05,mPorcelain,sW-0.025,uo,B+0.86);              /* 背板 */
+        cyl(mPorcelain,0.17,0.20,0.50,sW-0.19,uo,B+0.72,true);          /* 小便器（上広がり） */
+        cyl(mPorcelain,0.185,0.215,0.055,sW-0.19,uo,B+0.975);           /* 小便器の縁 */
+        sDisc(mUrinIn,0.115,0.17,sW-0.378,uo,B+0.78,-1);
+        put(0.14,0.05,0.02,mSteelD,sW-0.055,uo,B+1.12);                 /* 自動洗浄センサー */
+        sDisc(mGreen,0.02,0.02,sW-0.068,uo,B+1.12,-1);
+      }
+      for(const oDiv of [oF-2.45,oF-3.25,oF-4.05,oF-4.85]){
+        put(0.04,0.75,0.58,mPart,sW-0.29,oDiv,B+1.42);                  /* 仕切りパネル */
+        put(0.06,0.035,0.62,mSteel,sW-0.29,oDiv,B+1.81);
+      }
+      floorPlane(mGrate,cS+inner-0.75,oF-3.65,B+0.030,0.42,0.78);       /* 排水目皿 */
+    }
+    st.wc[kk]={s:cS,oFront:oF,oIn:oF-2.8,name:R.name};
+  }
+  /* ---- 背面：部屋の間の目地柱（壁の切れ目を化粧板でふさぐ） ---- */
+  {const mGap=MB('g_gap',0xe2dfd6);
+   for(const sGap of [RM.m.b+0.10,RM.f.b+0.10])put(0.025,2.78,0.22,mGap,sGap,oB-0.146,B+1.39);}
+  /* ---- 背面の大きい「トイレ Toilets」看板（立体フレーム付き） ---- */
+  {const sB=C.sc+9.2;
+   put(0.022,0.70,2.90,mFrameBig,sB,oB-0.142,B+3.05);
+   oSgn(mToiletSign,sB,oB-0.156,B+3.05,2.8,0.6,-1);
+   put(0.04,0.045,2.92,mFrameBig,sB,oB-0.160,B+3.37);
+   put(0.04,0.045,2.92,mFrameBig,sB,oB-0.160,B+2.73);
+   put(0.04,0.72,0.045,mFrameBig,sB-1.43,oB-0.160,B+3.05);
+   put(0.04,0.72,0.045,mFrameBig,sB+1.43,oB-0.160,B+3.05);}
+}
+
 function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.concY:CONC_Y),H=3.4,om=(C.o0+C.o1)/2;
   const mWall=cmat(c,lam(0xe6e2d8)),mFloor=cmat(c,lam(0xbdb7a8)),mDark=cmat(c,lam(0x2b3038)),mTile=cmat(c,lam(0xdfe6e8)),
     mGate=cmat(c,new THREE.MeshBasicMaterial({map:gateTex})),mSt=cmat(c,lam(0xc9ccc9)),
@@ -8907,29 +9337,7 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
   sign(TEX_GATE,C.sc-3,C.o0-8.4,B+2.9,3.4,0.85);
   guideBoard(c,st,C,B); /* v2.5.1：改札の手前の案内板（のりば・方面・構内案内） */
   try{addGateBoard(c,st,C,B);}catch(e){} /* 改札口の電光掲示板（発車案内） */
-  { /* v2.9.43：改札の横に3部屋（男子トイレ・女子トイレ・こどもトイレ）を色分け＋ピクト看板つきで設置 */
-    const oF=C.o0-6,oB=C.o0-14,depth=Math.abs(oF-oB),ts0=C.sc+7.2;
-    const RM={m:{a:ts0,b:ts0+3.8,col:'#1d4f91',lam:0xb9d4f2,tex:wcSignTex('m'),name:'男子トイレ'},
-              f:{a:ts0+4.0,b:ts0+7.6,col:'#b23a5e',lam:0xf3c3d4,tex:wcSignTex('f'),name:'女子トイレ'},
-              k:{a:ts0+7.8,b:ts0+11.2,col:'#a8760a',lam:0xf3e0a6,tex:wcSignTex('k'),name:'こどもトイレ'}};
-    st.wc={};
-    put(0.25,2.8,(ts0+11.2)-ts0+0.5,mWall,(ts0+ts0+11.2)/2,oB,B+1.4);                           // 奥の壁（共通）
-    for(const kk of ['m','f','k']){
-      const R=RM[kk],cS=(R.a+R.b)/2,wS=R.b-R.a,mCol=cmat(c,lam(R.lam));
-      put(depth,2.8,0.14,mCol,R.a,(oF+oB)/2,B+1.4);put(depth,2.8,0.14,mCol,R.b,(oF+oB)/2,B+1.4); // 仕切り壁（奥行き方向）
-      {const halfW=(wS-1.3)/2;put(0.14,2.8,halfW,mCol,R.a+halfW/2,oF,B+1.4);put(0.14,2.8,halfW,mCol,R.b-halfW/2,oF,B+1.4);put(0.14,0.75,1.3,mCol,cS,oF,B+2.42);} // 前の壁（入口1.3m＋上のまぐさ）
-      put(0.16,2.05,0.16,mCol,cS-0.72,oF,B+1.02);put(0.16,2.05,0.16,mCol,cS+0.72,oF,B+1.02);    // 入口の柱
-      put(depth-0.6,0.12,wS-0.5,cmat(c,lam(0xe9e4d8)),cS,(oF+oB)/2,B+0.06);                      // 室内の床
-      /* v2.9.44：入口の看板が壁の角（入口幅1.3m）にめり込んで切れていたため、入口の内寸に収まる大きさ・高さにして壁と干渉しない位置へ */
-      sign(R.tex,cS,oF+0.085,B+1.80,1.18,0.40,faceSide(cS,1));                                                  // 入口の看板（内側向き・入口開口内に収める）
-      sign(R.tex,cS,oB-0.16,B+2.3,2.2,0.74,faceSide(cS,-1));                                             // 外側（改札外）からも見える看板
-      put(0.45,0.2,0.8,mTile,cS-(wS/2-0.78),oF-0.85,B+0.82);put(0.45,0.2,0.8,mTile,cS+(wS/2-0.78),oF-0.85,B+0.82); // 洗面台
-      for(let q=0;q<2;q++){const ss=cS-(wS/2-0.95)+q*(wS-1.9);                                   // 個室
-        put(1.3,1.9,0.1,mTile,ss,oB+1.0,B+0.95);put(0.1,1.9,1.3,mTile,ss-0.62,oB+1.55,B+0.95);put(0.1,1.9,1.3,mTile,ss+0.62,oB+1.55,B+0.95);}
-      st.wc[kk]={s:cS,oFront:oF,oIn:oF-2.8,name:R.name};
-    }
-    sign(TEX_TOILET,C.sc+9.2,oB-0.16,B+3.05,2.8,0.6,faceSide(C.sc+9.2,-1));
-  }
+  try{buildToiletBlock(c,st,C,B,mWall,mTile,put,sign);}catch(e){console.warn(e);} /* v2.9.47：トイレ3種のリアル化 */
   if(st.big)for(let i2=0;i2<3;i2++){const ss=C.sc-16+i2*8;                                     // 売店
     put(6.0,2.6,0.3,mWall,ss,C.o1+0.5,B+1.3);
     put(5.4,1.0,1.2,cmat(c,lam(0xd8c9a8)),ss,C.o1+1.6,B+0.5);
@@ -24522,6 +24930,8 @@ window.__T.kidInfo=()=>({hour:+hourNow().toFixed(2),rate:childRate(hourNow()),ra
 window.__T.spawnTest=(i,k)=>{const st=STATIONS[i];const listBefore=(st.wait[k]||[]).length;if(!st.sp[k]){spawnWait(st,k);}return {wait:(st.wait[k]||[]).length,listBefore,approach:active.filter(p=>p.st===i&&p.kind==='approach').length,target:crowdTargetFor(st,k,isMajorStation(st))};};
 window.__T.paxSnapshot=(i)=>active.filter(p=>p.st===i).map(p=>({kind:p.kind,flow:p.flow,s:+(p.s-(STATIONS[i]?STATIONS[i].s:0)).toFixed(1),o:+p.o.toFixed(1),wy:(p.wy!=null?+p.wy.toFixed(1):null),hidden:!!p.hidden,vis:!!(p.g&&p.g.visible),path:p.path?p.path.length:0,end:p.end||null,toilet:p._toiletKind||null,child:!!(p.g&&p.g.userData&&p.g.userData.child)}));
 window.__T.tickPeople=(dt,n)=>{for(let i=0;i<(n||1);i++){try{updPeople(dt||0.05);}catch(e){window.__SHIOMI_ERRORS.push('tickPeople: '+((e&&e.message)||e));}}return active.filter(p=>p.kind==='approach').length;};
+window.__T.sceneObj=()=>scene; /* v2.9.47 検証用：シーン参照（読み取り専用） */
+window.__T.wcDiag=()=>{const T={};for(const k in WCT){const t=WCT[k];T[k]={w:t.image&&t.image.width,v:t.version,sh:SHARED.has(t)};}const gl=renderer.getContext();return {tex:T,built:CHUNKS.map((c,i)=>c.built?i:-1).filter(i=>i>=0),pr:+renderer.getPixelRatio().toFixed(2),mem:JSON.parse(JSON.stringify(renderer.info.memory)),lost:gl.isContextLost(),glErr:gl.getError(),frameN};}; /* v2.9.47 検証用：トイレ共有テクスチャ診断（読み取り専用） */
 window.__T.structAt=(i)=>{const st=STATIONS[i],C=concourseGeom(st);return {struct:st.struct,concY:st.concY,ys:Yat(st.s),stairO:st.stairO,wc:st.wc,crossBridge:st.crossBridge||null,gateS:C.sc,gateO:C.o0-9,toiletCenters:st.wc?{m:st.wc.m.s-C.sc,f:st.wc.f.s-C.sc,k:st.wc.k.s-C.sc}:null};};
 window.__T.approachTest=(i,k,toiletKind)=>{const st=STATIONS[i];if(!st)return null;window.__FORCE_TOILET=toiletKind||null;try{const T=TK[k],doors=doorList(st.s+T.so,T.dir<0,greenCarsFor(k),carsFor(k)),q={},list=st.wait[k]||(st.wait[k]=[]);const p=spawnOneWait(st,k,doors,list,q,false);return {s:+(p.s-st.s).toFixed(1),o:+p.o.toFixed(1),wy:p.wy!=null?+p.wy.toFixed(1):null,path:p.path.length,toilet:p._toiletKind||null,kind:p.kind,pts:p.path.map(w=>[+(w[0]-st.s).toFixed(1),+w[1].toFixed(1),w.length>2?+w[2].toFixed(1):null,w[3]||null])};}finally{window.__FORCE_TOILET=null;}};
 window.__T.approachSim=(sti,steps,dt)=>{dt=dt||0.05;
