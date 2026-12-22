@@ -6528,6 +6528,12 @@ const VEH_SEL=(VEH_SEL0==='russell' && (SNOW_EVT.phase<2 || snowIsSubwayLine(LIN
 const VEH_DEF=(LINE_ID==='branch6')?'airport':(OWNOLD?'old':'modern');
 const VEH=(VEH_SEL==='auto')?VEH_DEF:VEH_SEL;
 window.__VEH=VEH;
+/* v2.9.46：運転台の形式も選択した使用車両（VEH）に追従させる。
+   旧型運転台（アナログ計器・行路表・乗降モニターなし・押しボタン）＝ old / diesel / steam / freight / russell。
+   新型運転台（5面モニター・タッチパネル・TIMS）＝ modern / airport。
+   四嶺連絡高速線 緩行の専用4画面運転台（B5OLD）は、路線標準の旧型車（おまかせ／旧形車両）を選んだときだけ残す。 */
+const CABOLD=!(VEH==='modern'||VEH==='airport');
+const CABB5=B5OLD&&(VEH_SEL==='auto'||VEH_SEL==='old');
 const offC=offCv;
 function yardOff(j){return s=>{const lead=1-smooth(DEPOT.b,DEPOT.b+160,s),fan=1-smooth(DEPOT.b-80,DEPOT.b+40,s);return -(DEPOT.base*lead+j*DEPOT.gap*fan);};}
 /* v2.5.3：入庫作業（汐見駅 → 汐見車両基地）用の線路。
@@ -14234,7 +14240,7 @@ function updSalDoors(){const D=G.door,f=(D.state==='open'||D.state==='opening'||
   for(const d of SALDOOR){const open=(D.local*SIDEINV)===d.sg?f:0;d.m.position.z=d.base+d.k*(0.35+open*0.62);}}
 const OWNCREW=(SERVICES[SVC]&&(SERVICES[SVC].kind==='ltd'||SERVICES[SVC].kind==='local'||SERVICES[SVC].line==='branch3'||SERVICES[SVC].line==='branch6'||(SERVICES[SVC].line==='branch5'&&SERVICES[SVC].rapid)))?CREWSEL:'one',CONDV=OWNCREW==='twoC',SIDEINV=CONDV?-1:1; /* 車掌：後ろ向きなので左右が逆 */
 /* passenger saloon behind the cab: identical structure to carTemplate */
-const SM=OWNOLD?OLDI:TM;
+const SM=CABOLD?OLDI:TM;
 {const OFF=CARHALF,isRearCab=CONDV,LY=salLayout(!isRearCab,isRearCab); /* 運転台ローカル z = 車両ローカル z + 9.75 */
   CPAR=salG; /* v2.9.25：この後の客室は salG に入れる（貨物列車・SLでは隠す） */
   const CEIL=3.41,Z0=2.63,Z1=19.4,LEN=Z1-Z0,ZC=(Z0+Z1)/2;
@@ -14285,7 +14291,7 @@ const SM=OWNOLD?OLDI:TM;
         const ring=new THREE.Mesh(boxGeo(0.02,0.1,0.1),stm2);ring.position.y=-0.24;
         pv.add(band);pv.add(ring);salG.add(pv);
         CABSTRAPS.push({g:pv,oi:(CABSTRAPS.length*3)%6,k:0.88+((CABSTRAPS.length*37)%17)/17*0.26,sg});}
-      if(OWNOLD)DOORC.forEach((dz,j)=>{const lcdSide=j%2===0?1:-1;
+      if(CABOLD)DOORC.forEach((dz,j)=>{const lcdSide=j%2===0?1:-1;
         if(MINI&&sg!==lcdSide)return;if(MINI){const a=cplane(0.86,0.14,TM.ioled,x-sg*0.045,3.30,dz);a.rotation.y=iry;const l=cplane(0.44,0.05,sg>0?TM.ilampR:TM.ilampL,x-sg*0.045,3.14,dz);l.rotation.y=iry;return;}
         if(sg===lcdSide){const a=cplane(0.58,0.33,TM.iled,x-sg*0.045,3.23,dz);a.rotation.y=iry;}
         else{const a=cplane(0.86,0.14,TM.ioled,x-sg*0.045,3.30,dz);a.rotation.y=iry;const l=cplane(0.44,0.05,sg>0?TM.ilampR:TM.ilampL,x-sg*0.045,3.14,dz);l.rotation.y=iry;}});
@@ -14305,7 +14311,7 @@ const SM=OWNOLD?OLDI:TM;
   if(isFlatGr){for(let z=-5.9;z<=5.95;z+=1.05){const gz=z+OFF;if(gz<Z0+0.5||gz>Z1-0.5)continue;
     const gp3=(gz-OFF)>5.5?TM.pseat:TM.gseat;
     for(const sx of [-1.00,-0.52,0.52,1.00]){cbox(0.42,0.40,0.50,gp3,sx,1.38,gz);cbox(0.40,0.66,0.11,gp3,sx,2.00,gz+0.27);cbox(0.38,0.16,0.13,gp3,sx,2.38,gz+0.32);}}}
-  if(!OWNOLD){
+  if(!CABOLD){
     const eG=cplane(0.76,0.28,TM.iledW,0,3.20,Z1-0.04);eG.rotation.y=Math.PI;
     for(const sx of [-1,1]){const eA=cplane(0.56,0.30,TM.iad,sx*0.86,2.60,Z1-0.04);eA.rotation.y=Math.PI;}
   }
@@ -14345,10 +14351,10 @@ function mkGauge(k,g){const Rg=0.092,ring=new THREE.Mesh(new THREE.CylinderGeome
   const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.009,0.009,0.01,16),CM.frame);cap.rotation.x=Math.PI/2;cap.position.z=0.014;g.add(cap);
   const hp=cplane(Rg*2.2,Rg*2.2,CM.hit,0,0,0.02,g);hp.userData.act='mon'+k;INTER.push(hp);GAUGE[k]={needles,cur:[0,0]};}
 const PAPER=mkCanvas(512,384);
-function updGauges(dt){if(!OWNOLD||!GAUGE.S)return;const t=performance.now()/1000,f=(v,mx)=>(-135+270*clamp(v/mx,0,1.02))*Math.PI/180,k=1-Math.exp(-dt*7);
+function updGauges(dt){if(!CABOLD||!GAUGE.S)return;const t=performance.now()/1000,f=(v,mx)=>(-135+270*clamp(v/mx,0,1.02))*Math.PI/180,k=1-Math.exp(-dt*7);
   const tg=[[GAUGE.S,0,f(G.v*3.6,120)],[GAUGE.I,0,f(830+Math.sin(t*0.07)*38,1000)],[GAUGE.I,1,f(G.bc,1000)]];
   for(const [gg,i,a] of tg){gg.cur[i]+=(a-gg.cur[i])*k;gg.needles[i].rotation.z=-gg.cur[i]+Math.sin(t*23+i)*0.004*Math.min(1,G.v);}}
-function drawPaper(){if(!OWNOLD)return;const x=PAPER.x,W=512,H=384;if(emergStopInfo()){drawEmergScreen(x,512,384,true);PAPER.tex.needsUpdate=true;return;} /* v2.9.27：旧型車の運転台モニタも緊急停車表示 */x.fillStyle='#f2ecdc';x.fillRect(0,0,W,H);x.fillStyle='#e6ddc4';x.fillRect(0,0,W,40);
+function drawPaper(){if(!CABOLD)return;const x=PAPER.x,W=512,H=384;if(emergStopInfo()){drawEmergScreen(x,512,384,true);PAPER.tex.needsUpdate=true;return;} /* v2.9.27：旧型車の運転台モニタも緊急停車表示 */x.fillStyle='#f2ecdc';x.fillRect(0,0,W,H);x.fillStyle='#e6ddc4';x.fillRect(0,0,W,40);
   x.fillStyle='#2a2a2a';x.font='700 22px '+FONT;x.textAlign='left';x.textBaseline='middle';const rn=(typeof ROUTES!=='undefined'&&ROUTES[G.route])?ROUTES[G.route].name:'支線';const dn=G.list?STATIONS[G.list[G.list.length-1]].name:'';x.fillText('行路表　'+rn+'　普通　'+dn+'行',14,21);
   x.font='500 15px '+FONT;x.fillStyle='#555';x.fillText('駅名',30,56);x.fillText('着',300,56);x.fillText('発',400,56);x.strokeStyle='#8a806a';x.lineWidth=1;
   const v0=G.atStation!==null?G.atStation:G.nv;for(let k=0;k<10;k++){const v=v0+k;if(G.list&&v>lastStop())break;const st=stOf(v),y=86+k*29;
@@ -14357,7 +14363,7 @@ function drawPaper(){if(!OWNOLD)return;const x=PAPER.x,W=512,H=384;if(emergStopI
     if(k===0){x.fillStyle='#c8322b';x.fillText('▶',8,y);}}
   PAPER.tex.needsUpdate=true;}
 for(const [k,deg] of MONDEF){
-  if(B5OLD&&(k==='L'||k==='R')){
+  if(CABB5&&(k==='L'||k==='R')){
     /* v2.9.39：四嶺連絡高速線 緩行（旧型4両ワンマン）。左右2つずつ計4画面のモニターを中央寄りにまとめ、
        通常視点でも4つとも見渡せる位置・角度に調整（右2つ目が見切れない）。 */
     const xs=(k==='L')?[-0.80,-0.66]:[0.01,0.15],ry=(k==='L')?0.46:-0.46,m0={g:null,screens:[],w:0.125,h:0.085};
@@ -14369,8 +14375,8 @@ for(const [k,deg] of MONDEF){
       if(!m0.g)m0.g=gg;});
     MON[k]=m0;continue;
   }
-  if(OWNOLD&&(k==='L'||k==='R'))continue; /* 支線：乗降モニターなし */
-  if(OWNOLD){const a=deg*Math.PI/180,g=new THREE.Group();g.position.set(XE+MR*Math.sin(a),MY,ZE-MR*Math.cos(a));g.rotation.set(-0.27,-a,0,'YXZ');cab.add(g);
+  if(CABOLD&&(k==='L'||k==='R'))continue; /* 支線：乗降モニターなし */
+  if(CABOLD){const a=deg*Math.PI/180,g=new THREE.Group();g.position.set(XE+MR*Math.sin(a),MY,ZE-MR*Math.cos(a));g.rotation.set(-0.27,-a,0,'YXZ');cab.add(g);
     if(k==='M'){cbox(MW+0.03,MH+0.03,0.012,CM.desk,0,0,-0.008,g);const p=cplane(MW,MH,basic(PAPER.tex),0,0,0.001,g);p.userData.act='monM';INTER.push(p);cbox(0.06,0.02,0.01,CM.frame,0,MH/2+0.004,0.004,g);}
     else mkGauge(k,g);MON[k]={g,screens:[],w:MW,h:MH};continue;}
   const big=k==='L'||k==='R',mw=big?MW*MONBIG:MW,mh=big?MH*MONBIG:MH,a=deg*Math.PI/180,g=new THREE.Group();
@@ -14388,7 +14394,7 @@ const BR=0.74,BY=YE-0.42;
 const BTNDEF=[['lo','左 戸開','#f2efe6','#111',-36],['lc','左 戸閉','#c22f28','#fff',-26],['ato','ATO','#1f7a4a','#fff',-17.5],
   ['auto','完全オート','#6a3fa0','#fff',17.5],['ro','右 戸開','#f2efe6','#111',26],['rc','右 戸閉','#c22f28','#fff',36]];
 const BTN={};
-BTNDEF.filter(b=>MINI?false:OWNOLD?b[0]==='ato':!(BRANCH&&b[0]==='auto')).forEach(([act,txt,bg,fg,deg])=>{const a=deg*Math.PI/180,g=new THREE.Group();g.position.set(XE+BR*Math.sin(a),BY,ZE-BR*Math.cos(a));g.rotation.set(-0.62,-a,0,'YXZ');cab.add(g);
+BTNDEF.filter(b=>MINI?false:CABOLD?b[0]==='ato':!(BRANCH&&b[0]==='auto')).forEach(([act,txt,bg,fg,deg])=>{const a=deg*Math.PI/180,g=new THREE.Group();g.position.set(XE+BR*Math.sin(a),BY,ZE-BR*Math.cos(a));g.rotation.set(-0.62,-a,0,'YXZ');cab.add(g);
   cbox(0.13,0.1,0.05,CM.desk,0,0,-0.035,g);cbox(0.13,0.2,0.08,CM.desk,0,-0.1,-0.06,g);
   const cap=new THREE.Group();g.add(cap);
   cbox(0.126,0.088,0.012,CM.metal,0,0,-0.006,g); // メタリック保護枠リング
@@ -14402,7 +14408,7 @@ const TP={w:0.27,h:0.15};
 {const g=new THREE.Group();g.position.set(XE,BY+0.005,ZE-BR);g.rotation.set(-0.62,0,0,'YXZ');cab.add(g);
   cbox(TP.w+0.02,TP.h+0.02,0.03,CM.frame,0,0,-0.016,g);cbox(TP.w+0.02,0.2,0.08,CM.desk,0,-0.1,-0.06,g);
   CANV.T=mkCanvas(512,284);
-  if(!OWNOLD){const p=cplane(TP.w,TP.h,basic(CANV.T.tex),0,0,0.001,g);p.userData.act='panel';INTER.push(p);MON.T={g,screens:[{p}]};}
+  if(!CABOLD){const p=cplane(TP.w,TP.h,basic(CANV.T.tex),0,0,0.001,g);p.userData.act='panel';INTER.push(p);MON.T={g,screens:[{p}]};}
   else{cbox(TP.w,TP.h,0.004,CM.top,0,0,0.001,g); /* 押しボタンの並び */
     const PB=[['hornA','空気笛','#d9d4c4','#111'],['hornE','電気笛','#d9d4c4','#111'],['ann0','案内','#2c5aa0','#fff'],['ann1','お詫び','#2c5aa0','#fff'],['ann2','停車','#2c5aa0','#fff'],['ann3','発車','#2c5aa0','#fff']];
     PB.forEach(([act,txt,bg,fg],i)=>{const cx=-TP.w/2+0.024+(i%3)*0.111,cy=i<3?0.035:-0.035,bg2=new THREE.Group();bg2.position.set(cx+0.02,cy,0.004);g.add(bg2);
@@ -14416,12 +14422,12 @@ for(const [k,x,ry] of [['L',-1.335,Math.PI/2],['R',1.335,-Math.PI/2]]){const kc=
   const p=cplane(0.28,0.175,mat,0,0,0.001,g);p.userData.act='exit'+k;INTER.push(p);EXITB[k]={kc,mat,last:-1};}
 /* ===== 新形車両（v1.9.0）：側面のデジタル表示パネル（左＝駅・時刻案内／右＝車両情報TIMS） ===== */
 const CANV2={WL:mkCanvas(640,384),WR:mkCanvas(640,384)};
-if(!OWNOLD)for(const [k,sx] of [['WL',-1],['WR',1]]){const g=new THREE.Group();g.position.set(sx*1.30,2.47,0.55);g.rotation.y=(sx>0?-1:1)*(Math.PI/2-0.30);cab.add(g);
+if(!CABOLD)for(const [k,sx] of [['WL',-1],['WR',1]]){const g=new THREE.Group();g.position.set(sx*1.30,2.47,0.55);g.rotation.y=(sx>0?-1:1)*(Math.PI/2-0.30);cab.add(g);
   cbox(0.42,0.26,0.026,CM.frame,0,0,-0.016,g);cbox(0.42,0.02,0.09,CM.metal,0,-0.14,-0.05,g);cbox(0.06,0.06,0.10,CM.frame,sx*0.19,0,-0.06,g);
   cbox(0.40,0.016,0.03,CM.accentDim,0,-0.145,-0.004,g);
   const p=cplane(0.38,0.222,basic(CANV2[k].tex),0,0,0.001,g);p.userData.act='mon'+k;INTER.push(p);MON[k]={g,w:0.38,h:0.222,screens:[{p}]};}
 const LEANB={};
-if((OWNOLD&&!B5OLD)||CONDV)for(const [k,x,ry] of [['L',-1.335,Math.PI/2],['R',1.335,-Math.PI/2]]){const g=new THREE.Group();g.position.set(x,2.08,1.5);g.rotation.y=ry;cab.add(g);cbox(0.3,0.2,0.02,CM.frame,0,0,-0.012,g);
+if((CABOLD&&!CABB5)||CONDV)for(const [k,x,ry] of [['L',-1.335,Math.PI/2],['R',1.335,-Math.PI/2]]){const g=new THREE.Group();g.position.set(x,2.08,1.5);g.rotation.y=ry;cab.add(g);cbox(0.3,0.2,0.02,CM.frame,0,0,-0.012,g);
   const tex=canvasTex(256,160,(c,w,h)=>{c.fillStyle='#7a4a12';c.fillRect(0,0,w,h);c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.font='700 32px '+FONT;c.fillText('窓から顔を出す',w/2,58);c.font='500 19px '+FONT;c.fillStyle='#ffe2b0';c.fillText('乗降確認・戸閉・発車メロディ',w/2,104);});
   const p=cplane(0.28,0.175,new THREE.MeshBasicMaterial({map:tex}),0,0,0.001,g);p.userData.act='lean'+k;INTER.push(p);LEANB[k]=g;}
 function drawExitBtn(k,f,ok){const E=EXITB[k];const key=Math.round(f*40)+(ok?100:0);if(E.last===key)return;E.last=key;const x=E.kc.x;
@@ -14515,7 +14521,7 @@ INTER.push(mcHit);
 /* ===== v2.9.37：四嶺連絡高速線 緩行線（旧型4両ワンマン）専用 運転台 =====
    マスコンの横に丸いボタンを3つ（ドア開・メロディ・ドア閉）。タップで実際に操作できる。 */
 const B5BTN={};
-if(B5OLD){
+if(CABB5){
   /* v2.9.39：運転台右側の傾斜パネルに丸ボタン3つ（ドア開・メロディ・ドア閉）。文字は運転士から正立で読める向き。
      以前は左のマスコン横に平置きで、逆転器レバーが白いドア開ボタンに刺さっていた。 */
   const bg=new THREE.Group();bg.position.set(0.02,2.195,0.445);bg.rotation.set(-0.55,0,0,'YXZ');cab.add(bg);
@@ -14588,7 +14594,7 @@ const stafGroup = new THREE.Group();
 stafGroup.position.set(-0.80, 2.22, 0.58);
 stafGroup.rotation.set(-0.35, 0.38, 0, 'YXZ');
 cab.add(stafGroup);
-if(B5OLD){ /* v2.9.39：旧型ワンマンは運転台右側（モニターの下）へ。モニターに一切重ならない位置 */
+if(CABB5){ /* v2.9.39：旧型ワンマンは運転台右側（モニターの下）へ。モニターに一切重ならない位置 */
   stafGroup.position.set(-0.72, 2.14, 0.425);
   stafGroup.rotation.set(-0.30, 0.45, 0, 'YXZ');
   stafGroup.scale.setScalar(0.86);
@@ -14816,7 +14822,7 @@ if(VEH==='steam'||VEH==='freight'||VEH==='russell'){
 cab.traverse(o=>o.layers.set(2));
 /* 支線：窓のすぐ後ろの車体側面にある操作箱（戸開・戸閉・発車メロディ）。顔を出したときに押す物理ボタン */
 const LEANP={};
-if(OWNOLD&&!B5OLD)for(const side of [-1,1]){ /* v2.9.37：四嶺連絡高速線の緩行（旧型ワンマン）は窓出しボタンを使わない */const g=new THREE.Group();g.position.set(side*1.46,2.52,1.9-CARHALF);g.rotation.y=Math.atan2(side*0.866,-0.5);ownTrain.cars[0].add(g); /* 電車（1号車）に取り付け：電車がいないときは出ない */
+if(CABOLD&&!CABB5)for(const side of [-1,1]){ /* v2.9.46：旧型運転台は窓出しボタンを使う（四嶺緩行の専用運転台は除く） */const g=new THREE.Group();g.position.set(side*1.46,2.52,1.9-CARHALF);g.rotation.y=Math.atan2(side*0.866,-0.5);ownTrain.cars[0].add(g); /* 電車（1号車）に取り付け：電車がいないときは出ない */
   cbox(0.37,0.16,0.05,CM.frame,0,0,-0.026,g);cbox(0.39,0.03,0.07,CM.desk,0,0.095,-0.02,g);
   [['lnOpen','戸開','#efece2','#111'],['lnClose','戸閉','#c22f28','#fff'],['lnMelo','メロディ','#e0a21a','#111']].forEach(([act,txt,bg,fg],i)=>{
     const bx=(i-1)*0.115,bg2=new THREE.Group();bg2.position.set(bx,-0.005,0);g.add(bg2);const cap=new THREE.Group();bg2.add(cap);
@@ -14840,7 +14846,7 @@ setTimeout(()=>{
 
 /* platform cameras (two per side: cars 1-3 and 4-6) */
 const monCam=OLDMON?new THREE.PerspectiveCamera(26,384/144,0.1,500):new THREE.PerspectiveCamera(40,4/3,0.1,500);monCam.layers.enable(1);
-function monQuads(){const NC=ownTrain.cars.length;if(B5OLD)return [{i0:0,n:Math.min(2,NC)},NC>2?{i0:2,n:NC-2}:null]; /* v2.9.37：緩行旧型は左右2画面ずつ */
+function monQuads(){const NC=ownTrain.cars.length;if(CABB5)return [{i0:0,n:Math.min(2,NC)},NC>2?{i0:2,n:NC-2}:null]; /* v2.9.37：緩行旧型は左右2画面ずつ */
   if(OLDMON)return [{i0:0,n:Math.min(3,NC)},NC>3?{i0:3,n:NC-3}:null];const c=Math.max(2,Math.ceil(NC/4)),out=[];
   for(let q=0;q<4;q++)out.push(q*c<NC?{i0:q*c,n:Math.min(c,NC-q*c)}:null);return out;}
 function aimCamQ(st,Q){const TK0=TK[(B3&&G.trackKey)?G.trackKey:G.key],T=TK[G.key],isLtd=!BRANCH&&(G.key==='G'||G.key==='H'),isSh=!BRANCH&&!isLtd&&st.i===0,sd=isSh?-T.side(st):TK0.side(st),F=st.s+((B3&&G.trackKey)?(G.dir>0?0:soFor(G.key)):T.so),dr=G.dir,base=isSh?ownTrackOff(G.key,st.s):TK0.off(st.s);
@@ -17439,13 +17445,13 @@ function updAudio(){
   }}catch(e){}
   const k=Math.min(1,v/25);
   R.rg.gain.setTargetAtTime((0.35+1.4*k)*(v>0.2?1:0)*(tun?1.7:1),t,0.25);R.rl.frequency.setTargetAtTime(160+v*14,t,0.3);R.hol.gain.setTargetAtTime(via?12:0,t,0.5);
-  R.rbg.gain.setTargetAtTime(v>3?(OWNOLD?0.6*k:0.35*k*k)*(tun?2:1):0,t,0.3);R.rb.frequency.setTargetAtTime(600+v*30,t,0.3);
+  R.rbg.gain.setTargetAtTime(v>3?(CABOLD?0.6*k:0.35*k*k)*(tun?2:1):0,t,0.3);R.rb.frequency.setTargetAtTime(600+v*30,t,0.3);
   // VVVF inverter: asynchronous carrier at low speed, rising sweep, then fades once synchronous
   const pow=G.phase==='play'&&closed&&G.notch>0,regen=G.notch<0&&v>2&&G.bc<330,drive=pow||regen;
   const isAir=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&!!R.v6); /* 空港支線は専用の本格VVVFを使う */
   const cf=v<3?750+Math.sin(t*9)*40:v<16?750+(v-3)*95:1990;R.car.frequency.setTargetAtTime(cf,t,0.08);R.cf.frequency.setTargetAtTime(cf,t,0.08);
-  R.cg.gain.setTargetAtTime(drive&&!OWNOLD&&!isAir?(v<16?0.22:Math.max(0,0.22-(v-16)*0.02)):0,t,0.15);
-  if(OWNOLD){ /* 古い電車：インバーター音なし。モーターと歯車が大きな音でうなる（惰行中もうるさい） */
+  R.cg.gain.setTargetAtTime(drive&&!CABOLD&&!isAir?(v<16?0.22:Math.max(0,0.22-(v-16)*0.02)):0,t,0.15);
+  if(CABOLD){ /* 古い電車：インバーター音なし。モーターと歯車が大きな音でうなる（惰行中もうるさい） */
     const pw=G.phase==='play'&&closed&&G.notch>0;
     R.mot.frequency.setTargetAtTime(28+v*17,t,0.1);R.mf.frequency.setTargetAtTime(380+v*55,t,0.2);R.mg.gain.setTargetAtTime(v>0.3?(pw?0.55+0.45*k:0.18+0.3*k):(pw?0.25:0),t,0.18);
     R.gw.frequency.setTargetAtTime(20+v*62,t,0.1);R.gwf.frequency.setTargetAtTime(40+v*62,t,0.1);R.gwg.gain.setTargetAtTime(v>0.5?(pw?0.42:0.26)*Math.min(1,v/8):0,t,0.2);
@@ -18487,7 +18493,7 @@ function b3Update(dt){
   if((b.state==='depart'||b.state==='at')&&Math.abs(sdiff(G.s,st.s))>720){b.state='done';G.trackKey=null;G.b3=null;G.b3Asked=null;}
 }
 
-function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(OWNOLD&&!B5OLD&&!G.lean){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
+function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&!G.lean){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
   if(G.phase!=='play')return;const D=G.door;
   if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
   if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
@@ -18501,7 +18507,7 @@ function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まって
   const end=v>=lastStop();if(!G.said['arr_'+v]){G.said['arr_'+v]=true;setTimeout(()=>sayJE(arriveAnn(st,end),arriveAnnEn(st,end)),400);}
   if(!G.list&&(st.cls==='M'||st.i===0)&&G.nv>0)askStation(st,false);
 }
-function closeDoor(local,sys){if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(OWNOLD&&!B5OLD&&G.crew!=='twoC'&&!G.lean){toast('戸閉は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
+function closeDoor(local,sys){if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!G.lean){toast('戸閉は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
   if(G.phase!=='play')return;const D=G.door;
   if(D.state==='closed'||D.state==='closing')return;
   if(D.local!==local){toast('そちら側の扉は開いていません','warn');return;}
@@ -18568,7 +18574,7 @@ function promote(n,sys){ // n: 0 classic melody+voice, 1 voice only, 2/3 new mel
   if(G.phase!=='play')return;n=n||0;
   if(G.autoMelOn&&!G.autoMelFired){G.autoMelFired=true;clearAutoMelTimers();} /* 手動で鳴らしたら自動再生は行わない */
   if(G.crew==='twoD'&&!sys){toast('ツーマン運転：乗降促進は車掌が扱います','warn');return;}
-  if(OWNOLD&&!B5OLD&&G.crew!=='twoC'&&!G.lean&&!nearMeloBox()){toast('発車メロディのボタンはホームにあります（外に出るか、窓から顔を出して押す）','warn');return;}
+  if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!G.lean&&!nearMeloBox()){toast('発車メロディのボタンはホームにあります（外に出るか、窓から顔を出して押す）','warn');return;}
   if(!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')){toast('乗降促進は扉が開いているときに使います','warn');return;}
   if(G.promoLoop){stopPromoLoop(true);return;} /* もう一度押すと止まる */
   if(G.promoOn){toast('放送中です','info');return;}
@@ -18634,7 +18640,7 @@ function startAutoDepartMelody(st){
       if(typeof broadcastEvent==='function')broadcastEvent('promoVoice',{file:GUIDE_URI.tab_doors});
       const tm2=setTimeout(()=>{
         if(G.phase!=='play'||PAX)return;
-        if(G.auto&&(G.door.state==='open'||G.door.state==='semi')&&G.atStation!==null&&!(OWNOLD&&!G.lean))closeDoor(G.door.local,true);
+        if(G.auto&&(G.door.state==='open'||G.door.state==='semi')&&G.atStation!==null&&!(CABOLD&&!CABB5&&!G.lean))closeDoor(G.door.local,true);
         G.autoMelBusy=false;
       },3600);
       G.autoMelTimers.push(tm2);
@@ -19174,7 +19180,7 @@ function toggleATO(){
 /* 窓から顔を出す：停車中だけ。ここで乗降の確認・戸開／戸閉（支線の旧型車はドア近くのスイッチ）・発車メロディ。
    v2.5.3：本線の新形車（運転席）でも、ご意見箱（鉄道大好き君さん）の要望で顔を出せるようにした */
 function toggleLean(side){if(G.lean){leanBack();return;}
-  if(B5OLD){toast('この車両は運転台の左右モニターと丸ボタン（ドア開・メロディ・ドア閉）で乗降確認・ドア操作を行います','info');return;} /* v2.9.37：四嶺連絡高速線の緩行（旧型ワンマン）は窓出しなし */
+  if(CABB5){toast('この車両は運転台の左右モニターと丸ボタン（ドア開・メロディ・ドア閉）で乗降確認・ドア操作を行います','info');return;} /* v2.9.37：四嶺連絡高速線の緩行（旧型ワンマン）は窓出しなし */
   if(G.phase!=='play'||(G.v>0.05&&G.crew!=='twoC')||G.walkOn){toast(G.crew==='twoC'?'乗務員室で顔を出せます':'停車中に顔を出せます','warn');return;}
   G.lean=side;G.zoom=null;G.lookY=0;G.lookP=0;camera.layers.enable(1);camera.layers.disable(2);
   /* 外から見える複製の運転台（レイヤー1）が視界を塞ぐので、顔を出している間は隠す */
@@ -19183,7 +19189,7 @@ function toggleLean(side){if(G.lean){leanBack();return;}
   if(lui){
     const lt=lui.querySelector('.lt'),lb=document.getElementById('leanBackB');
     if(G.crew==='twoC'){if(lt)lt.textContent='窓から顔を出しています：ドラッグで見回し／上のボタンで操作';if(lb)lb.textContent='乗務員室に戻る';}
-    else if(OWNOLD){if(lt)lt.textContent='窓から顔を出しています：すぐ横の操作箱のボタン（戸開・戸閉・メロディ）を押します／ドラッグで見回し';if(lb)lb.textContent='運転席に戻る';}
+    else if(CABOLD){if(lt)lt.textContent='窓から顔を出しています：すぐ横の操作箱のボタン（戸開・戸閉・メロディ）を押します／ドラッグで見回し';if(lb)lb.textContent='運転席に戻る';}
     else{if(lt)lt.textContent='窓から顔を出しています：ドラッグで見回し／ホームの乗降と前方の信号を確認できます';if(lb)lb.textContent='運転席に戻る';}
     lui.classList.remove('hide');
   }
@@ -19192,7 +19198,7 @@ function leanBack(){if(!G.lean)return;G.lean=0;G.lookY=0;G.lookP=0;camera.layers
 function updLeanUI(){const D=G.door,open=(D.state==='open'||D.state==='opening')&&D.local===G.lean,blink=Math.floor(nowMs()/400)%2===0;
   const set=(act,lvl)=>{for(const sd of [-1,1]){const B=BTN[act+sd];if(B)B.mat.color.setHex(sd!==G.lean?0x9a9a9a:lvl===2?(blink?0xffffff:0xb0b0b0):lvl===1?0xffffff:0x777777);}};
   set('lnOpen',D.state==='closed'?1:0);set('lnClose',open&&!G.promoOn?1:open?1:0);set('lnMelo',G.promoOn?2:open?1:0);}
-function nearMeloBox(){return OWNOLD&&G.walkOn&&!PAX&&W.st&&Math.abs(sdiff(W.s,G.s-G.dir*2))<9;}
+function nearMeloBox(){return CABOLD&&G.walkOn&&!PAX&&W.st&&Math.abs(sdiff(W.s,G.s-G.dir*2))<9;}
 /* ツーマン運転：車掌の仕事（運転士でプレイするときは自動の車掌） */
 function buzzer(){if(!AC)return;const t=AC.currentTime;for(const [a,d] of [[0,0.55],[0.75,0.3]]){const o=AC.createOscillator();o.type='square';o.frequency.value=440;const g=AC.createGain();g.gain.setValueAtTime(0,t+a);g.gain.linearRampToValueAtTime(0.18,t+a+0.01);g.gain.setValueAtTime(0.18,t+a+d);g.gain.linearRampToValueAtTime(0,t+a+d+0.02);const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=1600;o.connect(f);f.connect(g);g.connect(master);o.start(t+a);o.stop(t+a+d+0.05);}}
 function giveSignal(){if(G.condOK)return;G.condOK=true;buzzer();toast(G.crew==='twoC'?'運転士へ発車合図を送りました（ブー）':'車掌から発車合図（ブー）','ok');}
@@ -21017,7 +21023,7 @@ function updButtons(t){
   set('ato',G.ato?1:(G.phase==='play'&&D.state==='closed'&&G.v===0&&!canOpen&&!G.lean)?2:0);set('auto',G.auto?1:0);
   /* v2.5.3：運転席でも窓から顔を出せるボタン（停車中のみ表示） */
   const lbo=document.getElementById('btnLeanOut');
-  if(lbo){const show=G.phase==='play'&&!PAX&&!G.walkOn&&G.v<=0.05&&!B5OLD;lbo.classList.toggle('hide',!show);if(show)lbo.textContent=G.lean?'🪟 室内に戻る':'🪟 窓から顔を出す';}
+  if(lbo){const show=G.phase==='play'&&!PAX&&!G.walkOn&&G.v<=0.05&&!CABB5;lbo.classList.toggle('hide',!show);if(show)lbo.textContent=G.lean?'🪟 室内に戻る':'🪟 窓から顔を出す';}
 }
 /* ================= view ================= */
 const wrapA=a=>{a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI;};
@@ -21293,7 +21299,7 @@ window.__setRollSign=function(v){
 /* v2.5.3：ご意見箱（鉄道大好き君さん）運転席から窓に顔を出す（HUDボタン用） */
 window.__toggleLeanOut=function(){
   if(G.lean){leanBack();return;}
-  if(B5OLD){try{toast('この車両は運転台の左右モニターと丸ボタン（ドア開・メロディ・ドア閉）で乗降確認・ドア操作を行います','info');}catch(e){}return;}
+  if(CABB5){try{toast('この車両は運転台の左右モニターと丸ボタン（ドア開・メロディ・ドア閉）で乗降確認・ドア操作を行います','info');}catch(e){}return;}
   if(G.phase!=='play'||PAX||G.walkOn)return;
   if(G.v>0.05){toast('停車中に顔を出せます','warn');return;}
   const st=stOf(G.atStation!==null?G.atStation:(G.depCheck!==null?G.depCheck:G.nv));
@@ -23435,7 +23441,7 @@ function update(dt,now){
   panT+=dt;if(panT>(semiLcdWait()?((!BRANCH&&!MINI)?0.07:0.05):((!BRANCH&&!MINI)?(_emg?0.3:(isQLU()?1.6:0.38)):0.25))){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
   adT+=dt;if(adT>((!BRANCH&&!MINI)?(_emg?0.3:(isQLU()?1.0:0.13)):0.09)){adT=0;drawAds();}
   const _emgNow=_emg?_emg.why:'';
-  if(_emgNow!==(window.__emgPrev||'')){window.__emgPrev=_emgNow;try{drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();drawAds();if(!PAX&&!G.walkOn&&!OWNOLD){drawSpeed();drawInfo();drawMap();drawPanel();try{drawIndicatorLamps();}catch(e){}}if(typeof updLEDs==='function')updLEDs();if(typeof updGateLEDs==='function')updGateLEDs();}catch(e){}}}
+  if(_emgNow!==(window.__emgPrev||'')){window.__emgPrev=_emgNow;try{drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();drawAds();if(!PAX&&!G.walkOn&&!CABOLD){drawSpeed();drawInfo();drawMap();drawPanel();try{drawIndicatorLamps();}catch(e){}}if(typeof updLEDs==='function')updLEDs();if(typeof updGateLEDs==='function')updGateLEDs();}catch(e){}}}
   if(G.promoLoop&&!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi'))stopPromoLoop(false);
   try{updLive();}catch(e){}
   try{updAtoStaffUI();}catch(e){}
@@ -23531,10 +23537,10 @@ function update(dt,now){
   const ex=canExit();if(G.hold&&ex){G.hold.t+=dt;if(G.hold.t>=HOLD_T){G.hold=null;enterWalk();}}
   for(const k of ['L','R'])drawExitBtn(k,G.hold&&G.hold.k===k?Math.min(1,G.hold.t/HOLD_T):0,ex);
   updMascon3D(dt);
-  monT+=dt;if(monT>(emergStopInfo()?0.25:(isQLU()?0.62:0.28))&&!G.walkOn&&!PAX){monT=0;if(OWNOLD){if(!G.paperT||nowMs()-G.paperT>2000){G.paperT=nowMs();drawPaper();}}else{drawSpeed();drawInfo();drawMap();drawPanel();if(typeof drawCabSide==='function')drawCabSide();if(typeof drawIndicatorLamps==='function')drawIndicatorLamps();if(!G.stafT||nowMs()-G.stafT>3000){G.stafT=nowMs();if(typeof drawStaf==='function')drawStaf();}const ms=monStation();
+  monT+=dt;if(monT>(emergStopInfo()?0.25:(isQLU()?0.62:0.28))&&!G.walkOn&&!PAX){monT=0;if(CABOLD){if(!G.paperT||nowMs()-G.paperT>2000){G.paperT=nowMs();drawPaper();}}else{drawSpeed();drawInfo();drawMap();drawPanel();if(typeof drawCabSide==='function')drawCabSide();if(typeof drawIndicatorLamps==='function')drawIndicatorLamps();if(!G.stafT||nowMs()-G.stafT>3000){G.stafT=nowMs();if(typeof drawStaf==='function')drawStaf();}const ms=monStation();
     drawSideOverlay('L',ms,ms&&localSide(ms)*SIDEINV<0);drawSideOverlay('R',ms,ms&&localSide(ms)*SIDEINV>0);}}
   if(G.lean&&G.v>0.05&&G.crew!=='twoC')leanBack();
-  if(OWNOLD){updGauges(dt);if(G.lean)updLeanUI();
+  if(CABOLD){updGauges(dt);if(G.lean)updLeanUI();
     const mb=document.getElementById('meloBtn');if(mb){const on=nearMeloBox()&&(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi');mb.classList.toggle('hide',!on);mb.textContent=G.promoOn?'再生中…':'発車メロディ';}}
   /* 終点のホーム：反対側の先頭車両の横では「反対の運転室へ」 */
   {const hb=document.getElementById('holdBack');
@@ -24008,7 +24014,7 @@ const ms=monStation(),side=ms?localSide(ms):0;
     for(const k of ['L','R']){if(!MON[k])continue;const sd=(k==='L'?-1:1)*SIDEINV;MON[k].screens.forEach((sc,h)=>{const want=side===sd&&MQ[h]?RT[k+h].texture:CANV.NS.tex;if(sc.mat.map!==want){sc.mat.map=want;sc.mat.needsUpdate=true;}});}
     const itvPanelEl=document.getElementById('crewItvPanel');
     const itvOpen=!!(itvPanelEl&&!itvPanelEl.classList.contains('hide'));
-    if(ms&&(!G.walkOn||itvOpen)&&!PAX&&(!OWNOLD||B5OLD)){const k=side*SIDEINV<0?'L':'R',zoomed=G.zoom==='L'||G.zoom==='R'||itvOpen;let n=0;
+    if(ms&&(!G.walkOn||itvOpen)&&!PAX&&(!CABOLD||CABB5)){const k=side*SIDEINV<0?'L':'R',zoomed=G.zoom==='L'||G.zoom==='R'||itvOpen;let n=0;
       /* v2.5.1：ホームカメラ（側面モニター／ITV）の実写更新を間引く。
          駅の手前260m〜停車中は、全景をもう1〜4回描いていたため、汐見環状線の駅接近時だけ
          フレーム時間が跳ね上がっていた（支線の旧型車はモニター自体がないので発生しない）。
@@ -24243,8 +24249,8 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('qSemiBtn',()=>{const q=document.getElementById('qualSheet');if(q)q.classList.add('hide');toggleSemiPanel();});
   updSemiUI();
   if(!semiLineOK()){['cSemi','leanSemi','paxSemi'].forEach(_id=>{const _sb=document.getElementById(_id);if(_sb)_sb.classList.add('hide');});const _qr=document.getElementById('qSemiRow');if(_qr)_qr.style.display='none';}
-  if(B5OLD)setTimeout(()=>toast('四嶺連絡高速線（緩行・旧型4両ワンマン）：乗降確認は運転台の左右2つずつ（計4つ）のモニター、ドア開・メロディ・ドア閉はマスコン横の丸いボタン3つで操作します','info'),4200);
-  else if(OWNOLD&&G.crew!=='twoC')setTimeout(()=>toast('支線の古い電車：乗降確認・戸開閉・発車メロディは、運転室の左右の壁「窓から顔を出す」から（メロディはホームのボタンでも）','info'),4200);}
+  if(CABB5)setTimeout(()=>toast('四嶺連絡高速線（緩行・旧型4両ワンマン）：乗降確認は運転台の左右2つずつ（計4つ）のモニター、ドア開・メロディ・ドア閉はマスコン横の丸いボタン3つで操作します','info'),4200);
+  else if(CABOLD&&G.crew!=='twoC')setTimeout(()=>toast('古い形式の電車：乗降確認・戸開閉・発車メロディは、運転室の左右の壁「窓から顔を出す」から（メロディはホームのボタンでも）','info'),4200);}
 /* 画質・動作の設定を反映（ゲーム中に変えても、その場で切り替わる） */
 let QLULast=isQLU(); /* v20261219b：環状線超軽量の入/切で区画を作り直すための記録 */
 window.__applyQ=()=>{const dpr=window.devicePixelRatio||1;
@@ -24533,7 +24539,9 @@ window.__T.approachSim=(sti,steps,dt)=>{dt=dt||0.05;
   out.visApproach=a.filter(p=>p.kind==='approach'&&p.g&&p.g.visible).map(p=>({s:+(p.s-STATIONS[sti].s).toFixed(1),o:+p.o.toFixed(1),wy:p.wy!=null?+p.wy.toFixed(1):null,path:p.path.length}));
   return out;};
 /* v2.9.37 検証用：四嶺連絡高速線 緩行（旧型4両ワンマン）運転台 */
-window.__T.b5cab=()=>({old:typeof B5OLD!=='undefined'&&B5OLD,btns:(typeof B5BTN!=='undefined')?Object.keys(B5BTN):[],monL:(typeof MON!=='undefined'&&MON.L&&MON.L.screens)?MON.L.screens.length:0,monR:(typeof MON!=='undefined'&&MON.R&&MON.R.screens)?MON.R.screens.length:0,leanBtnVisible:!(document.getElementById('btnLeanOut')||{classList:{contains:()=>true}}).classList.contains('hide'),leanPanels:(typeof LEANP!=='undefined')?Object.keys(LEANP).length:-1,leanW:document.querySelectorAll('#leanUI').length,rtL:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='L').length:0,rtR:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='R').length:0,mq:(typeof monQuads==='function')?monQuads().length:0});
+window.__T.b5cab=()=>({old:typeof CABB5!=='undefined'&&CABB5,btns:(typeof B5BTN!=='undefined')?Object.keys(B5BTN):[],monL:(typeof MON!=='undefined'&&MON.L&&MON.L.screens)?MON.L.screens.length:0,monR:(typeof MON!=='undefined'&&MON.R&&MON.R.screens)?MON.R.screens.length:0,leanBtnVisible:!(document.getElementById('btnLeanOut')||{classList:{contains:()=>true}}).classList.contains('hide'),leanPanels:(typeof LEANP!=='undefined')?Object.keys(LEANP).length:-1,leanW:document.querySelectorAll('#leanUI').length,rtL:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='L').length:0,rtR:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='R').length:0,mq:(typeof monQuads==='function')?monQuads().length:0});
+/* v2.9.46 検証用：使用車両と運転台の形式（読み取りのみ） */
+window.__T.cabInfo=()=>({veh:(typeof VEH!=='undefined'?VEH:''),vehSel:(typeof VEH_SEL!=='undefined'?VEH_SEL:''),routeOwnOld:!!(typeof OWNOLD!=='undefined'&&OWNOLD),routeB5Old:!!(typeof B5OLD!=='undefined'&&B5OLD),cabOld:!!(typeof CABOLD!=='undefined'&&CABOLD),cabB5:!!(typeof CABB5!=='undefined'&&CABB5),ownVeh:(ownTrain&&ownTrain.veh)||'',cars:(ownTrain&&ownTrain.cars)?ownTrain.cars.length:0,mons:Object.keys(typeof MON!=='undefined'?MON:{}),gauges:Object.keys(typeof GAUGE!=='undefined'?GAUGE:{}),btns:Object.keys(typeof BTN!=='undefined'?BTN:{}),salGVisible:(typeof salG!=='undefined'&&salG)?salG.visible:null,leanBtn:!!(typeof LEANB!=='undefined'&&LEANB&&(LEANB.L||LEANB.R)),leanP:Object.keys(typeof LEANP!=='undefined'?LEANP:{}).length,paper:typeof PAPER!=='undefined'&&!!PAPER,inter:(typeof INTER!=='undefined'?INTER.length:0),monT:!!(typeof MON!=='undefined'&&MON.T)});
 /* v2.9.33：ラッセル車の検証用（読み取りのみ） */
 window.__T.russellFx=()=>({veh:(typeof VEH!=='undefined'?VEH:''),ownVeh:(ownTrain&&ownTrain.veh)||'',cars:(ownTrain&&ownTrain.cars)?ownTrain.cars.length:0,parts:RUSSELL_FX.parts.length,visible:RUSSELL_FX.parts.filter(p=>p.sp&&p.sp.visible).length,beacon:!!RUSSELL_FX.beacon,light:!!RUSSELL_FX.light,sndGain:RUSSELL_FX.snd?Math.round(RUSSELL_FX.snd.g.gain.value*1000)/1000:null});
 /* v20261219m：検証用：フレームと同じ順で物理・自動運転を早送りする（挙動は変えない） */
@@ -28046,6 +28054,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 93,
+        date: '2026/12/22',
+        sender: '名無し運転士さん',
+        q: '車両変更で車両を変更しても運転台は、変わらないです（バグ）',
+        a: 'ご報告ありがとうございます！車両変更（🚆 使用車両）で車両を変えても運転台が変わらない不具合を、v2.9.46 で修正しました。\n選んだ車両に合わせて、旧形車両・1両ディーゼル気動車・貨物列車・蒸気機関車（SL）・ラッセル車は旧型運転台（アナログ速度計・圧力計・行路表・押しボタン、乗降モニターなし）、新形通勤車・空港線専用車は新型運転台（5面モニター・タッチパネル・車両情報パネル）に切り替わります。\n環状線で旧形車両を選んだとき、支線で新形車両を選んだときも、車両の見た目・運転台・走行音がそろって切り替わります。このたびはご不便をおかけして申し訳ありませんでした。これからも気づいたことがあればお知らせください！'
+      },
       {
         id: 92,
         date: '2026/12/21',
