@@ -702,7 +702,8 @@ function genPath(L,R0){const px=new Float64Array(L+1),pz=new Float64Array(L+1),t
   for(let i=0;i<L;i++){let t=Math.atan2(px[i+1]-px[i],-(pz[i+1]-pz[i]));if(i>0){while(t-prev>Math.PI)t-=2*Math.PI;while(t-prev<-Math.PI)t+=2*Math.PI;}th[i]=t;prev=t;}
   let t0=th[0];while(t0-th[L-1]>Math.PI)t0-=2*Math.PI;while(t0-th[L-1]<-Math.PI)t0+=2*Math.PI;th[L]=t0;return {px,pz,th};}
 /* services */
-const SERVICES={lo:{key:'A',name:'各駅停車　外回り',short:'各停 外回り',en:'Local, Outer Circle',col:'#14935f',kind:'local'},li:{key:'B',name:'各駅停車　内回り',short:'各停 内回り',en:'Local, Inner Circle',col:'#14935f',kind:'local'},
+const SERVICES={lo:{key:'A',name:'各駅停車①　外回り',short:'各停① 外回り',en:'Local 1, Outer Circle',col:'#14935f',kind:'local'},li:{key:'B',name:'各駅停車①　内回り',short:'各停① 内回り',en:'Local 1, Inner Circle',col:'#14935f',kind:'local'},
+  lo2:{key:'A2',name:'各駅停車②　外回り',short:'各停② 外回り',en:'Local 2, Outer Circle',col:'#0f7a4e',kind:'local'},li2:{key:'B2',name:'各駅停車②　内回り',short:'各停② 内回り',en:'Local 2, Inner Circle',col:'#0f7a4e',kind:'local'},
   ro:{key:'C',name:'快速　外回り',short:'快速 外回り',en:'Rapid, Outer Circle',col:'#e8731e',kind:'rapid'},ri:{key:'D',name:'快速　内回り',short:'快速 内回り',en:'Rapid, Inner Circle',col:'#e8731e',kind:'rapid'},
   eo:{key:'E',name:'快速特急　外回り',short:'快特 外回り',en:'Limited Rapid Express, Outer Circle',col:'#c8322b',kind:'ltd'},ei:{key:'F',name:'快速特急　内回り',short:'快特 内回り',en:'Limited Rapid Express, Inner Circle',col:'#c8322b',kind:'ltd'},
   test:{key:'A',name:'試運転　外回り',short:'試運転',en:'Test Run, Outer Circle',col:'#8a939f',kind:'test',dir:1},testi:{key:'B',name:'試運転　内回り',short:'試運転',en:'Test Run, Inner Circle',col:'#8a939f',kind:'test',dir:-1},
@@ -5921,7 +5922,7 @@ function branchAiSeeds(lineId,sts,trk0,trk1){
    ・支線（branch〜branch5）＝05:00始発〜23:30終電
    ・23時台は時間が進むほど運転間隔を広げて減便する */
 function ttHourOf(ms){const d=new Date(ms==null?nowMs():ms);return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600+d.getMilliseconds()/3600000;}
-function ttKindOfKey(k){return ({A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local'})[k]||'local';}
+function ttKindOfKey(k){return ({A:'local',B:'local',A2:'local',B2:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local'})[k]||'local';}
 function svcWindowOf(kd){return kd==='branch'?[5,23.5]:kd==='ltd'?[4+50/60,23.5]:kd==='rapid'?[4.5,24]:[0,24];}
 function svcOpenAt(kd,h){const w=svcWindowOf(kd);return h>=w[0]&&h<w[1];}
 function ttSpeedOf(kd){if(kd==='branch')return 11;if(kd==='ltd')return 20;if(kd==='rapid')return 15.5;if(kd==='exp')return 24;return 13;}
@@ -5962,17 +5963,25 @@ function virtualAiPositions(lineId,msArg){
       });
     }
   }else if(cfg){
-    const Lc=cfg.L||72000,sts=layoutStations(cfg);
+    const sts=layoutStations(cfg); /* v2.9.44：layoutStations が cfg.L を確定させてから Lc を読む（72000固定で折り返していたのを修正） */
+    const Lc=cfg.L||72000;
     const majors=sts.filter(st=>MAINS.indexOf(st.i)>=0);
     const h=ttHourOf(ms);
-    for(const k of ['A','B','C','D','E','F']){
+    /* v2.9.44：各停①(A/B)と各停②(A2/B2)を1/2周期（隣り合う主要駅の中間点）ずらして交互運行 */
+    for(const k of ['A','B','A2','B2','C','D','E','F']){
       const kd=ttKindOfKey(k);if(!svcOpenAt(kd,h))continue;
       const cnt=10; /* 主要駅10駅ぶん */
-      const dir=(k==='A'||k==='C'||k==='E')?1:-1;
+      const dir=(k==='A'||k==='A2'||k==='C'||k==='E')?1:-1;
       const v=ttSpeedOf(kd);
       let el=(h-svcWindowOf(kd)[0])*3600;if(el<0)el+=86400;
+      const half=(k==='A2'||k==='B2');
       for(let i=0;i<cnt;i++){
-        const anchor=(majors[i]?majors[i].s:((majors[0]?majors[0].s:0)+i*(Lc/cnt)));
+        const mj=majors[i]?majors[i].s:((majors[0]?majors[0].s:0)+i*(Lc/cnt));
+        let anchor=mj;
+        if(half){ /* 進行方向で次の主要駅との中間点＝①の列車の中間＝1/2周期ズレ */
+          const nxt=majors.length?majors[(i+(dir>0?1:majors.length-1))%majors.length]:null;
+          anchor=mod(mj+(nxt?0.5*(mod(nxt.s-mj+Lc/2,Lc)-Lc/2):dir*(Lc/cnt)*0.5),Lc);
+        }
         out.push({key:k,s:mod(anchor+dir*v*el,Lc),dir});
       }
     }
@@ -6375,14 +6384,14 @@ function P(s){s=mod(s,L);const i=Math.floor(s),f=s-i;return [px[i]+(px[i+1]-px[i
 function sdiff(a,b){return mod(b-a+L/2,L)-L/2;}
 const ov=(o,s)=>typeof o==='function'?o(s):o;
 const NCAR=CFG.ncar||6,CARL=20.2,CARHALF=9.75,PB=135,PF=10,PH=1.1,DOORZ=[-6.3,0,6.3];
-const NCARS={A:6,B:6,C:8,D:8,E:12,F:12,G:8,H:8};            // 各停6両・快速8両・特急8両・快速特急12両
+const NCARS={A:6,B:6,A2:6,B2:6,C:8,D:8,E:12,F:12,G:8,H:8};            // 各停6両・快速8両・特急8両・快速特急12両
 const carsFor=k=>{if(BRANCH){if(B6Q||B5Q)return (k==='C'||k==='D')?8:4;return NCAR;}return NCARS[k]||NCAR;};
 const PB12=12*CARL+22,PB8=8*CARL+18,PB4=4*CARL+22;    // ホームは停まる最長の列車に合わせる（v2.9.37：四嶺連絡高速線の緩行は4両）
 const PBof=st=>MINI?72:BRANCH?(B5Q?(st.cls==='Q'?PB8:PB4):(B6Q?PB8:PB)):(st.cls==='M'||st.cls==='X')?PB12:st.cls==='R'?PB8:PB;
 const platCars=st=>BRANCH?(B5Q?(st.cls==='Q'?8:4):(B6Q?8:NCAR)):(st.cls==='M'||st.cls==='X')?12:st.cls==='R'?8:6;
 const STATIONS=ST0.map(st=>Object.assign(st,{type:st.cls==='L'||st.cls==='T'?'side':st.cls==='J'?'junction':'island',big:st.cls==='M',
   lines:BRANCH?(st.i===0?[['汐見環状線','しおみかんじょうせん',0x14935f],['汐見環状線 快速','しおみかんじょうせんかいそく',0xe8731e],['汐見環状線 快速特急','しおみかんじょうせんかいそくとっきゅう',0xc8322b]]:null):(CITYLINES_ALL[st.i]||null),
-  sp:{},wait:{A:[],B:[],C:[],D:[],E:[],F:[],M:[],N:[]}}));
+  sp:{},wait:{A:[],A2:[],B:[],B2:[],C:[],D:[],E:[],F:[],M:[],N:[]}}));
 const NST=STATIONS.length;
 const startStObj = STATIONS[START_I] || ST0[START_I] || null;
 const startStName = startStObj ? startStObj.name : '';
@@ -6444,17 +6453,22 @@ const hourNow=()=>{const d=new Date(nowMs());return d.getHours()+d.getMinutes()/
 /* ================= directional triple track: A C E | F D B ================= */
 // gaps between A-C, C-E, E-F, F-D, D-B; widened for island platforms
 const GAP=[0,1,2,3,4].map(()=>new Float32Array(L+1));
+/* v2.9.44：環状線4複線（8線）の7つの線間。0=A-A2, 1=A2-C, 2=C-E, 3=E-F, 4=F-D, 5=D-B2, 6=B2-B */
+const LG=[0,1,2,3,4,5,6].map(()=>new Float32Array(L+1));
 // the widened part of the alignment has to cover the whole platform, which is longer where long trains stop
 const platMid=st=>st.s+(PF-PBof(st))/2,platHalf=st=>(PBof(st)+PF)/2;
 const bump=(st,i)=>{const a=Math.abs(sdiff(platMid(st),i)),h=platHalf(st);return 1-smooth(h+6,h+135,a);};
 const bumpWide=(st,i)=>{const a=Math.abs(sdiff(platMid(st),i)),h=platHalf(st);return 1-smooth(h+12,h+460,a);};
-for(let i=0;i<=L;i++){let wR=0,wX=0,wJ=0,wM=0;
-  for(const st of STATIONS){if(st.cls==='L')continue;const w=bump(st,i);if(w<=0)continue;
-    if(st.cls==='R')wR=Math.max(wR,w);else if(st.cls==='J'||st.cls==='I')wJ=Math.max(wJ,w);else if(st.cls==='M')wM=Math.max(wM,w);else wX=Math.max(wX,w);}
-  const isl=Math.max(wR,wX);
+for(let i=0;i<=L;i++){let wL=0,wR=0,wX=0,wJ=0,wM=0;
+  for(const st of STATIONS){const w=bump(st,i);if(w<=0)continue;
+    if(st.cls==='L')wL=Math.max(wL,w);else if(st.cls==='R')wR=Math.max(wR,w);else if(st.cls==='J'||st.cls==='I')wJ=Math.max(wJ,w);else if(st.cls==='M')wM=Math.max(wM,w);else wX=Math.max(wX,w);}
   if(BRANCH){GAP[0][i]=0;GAP[1][i]=0;GAP[2][i]=0;GAP[3][i]=0;GAP[4][i]=MINI?11*wJ:(B6Q?0:4.2+6.8*wJ);continue;} /* 港見支線は単線（行き違いの駅だけ2線）。空港支線は下の B6W/B6MW で方向別複々線の幅を作る */
-  const w0b=bumpWide(STATIONS[0],i); /* 汐見駅は6面12線化（450mかけて緩やかに分岐） */
-  GAP[0][i]=Math.max(4.2+6.8*isl,4.2+15.8*w0b);GAP[1][i]=Math.max(4.2+6.8*wM,4.2+15.8*w0b);GAP[2][i]=Math.max(4.6+6.4*wX,4.6+15.4*w0b);GAP[3][i]=Math.max(4.2+6.8*wM,4.2+15.8*w0b);GAP[4][i]=Math.max(4.2+6.8*isl,4.2+15.8*w0b);}
+  const w0b=bumpWide(STATIONS[0],i); /* 汐見駅：8線＋各線の退避線（450mかけて緩やかに分岐）。各線間12.8m */
+  const gm=(w,extra)=>Math.max(4.2+6.8*w,4.2+((extra==null)?8.6:extra)*w0b);
+  /* 4タイプ：①L(各停のみ)はA-A2・B2-Bが島式／②R(快速停車)はA2-C・D-B2が島式／③X(快特停車)は+E-Fが島式／④M(主要駅)はA1-A2・C-E・F-D・B2-B1の4面8線すべて島式 */
+  LG[0][i]=gm(Math.max(wL,wM)); LG[1][i]=gm(Math.max(wR,wX)); LG[2][i]=gm(wM);
+  LG[3][i]=gm(wX);             LG[4][i]=gm(wM);             LG[5][i]=gm(Math.max(wR,wX));
+  LG[6][i]=gm(Math.max(wL,wM));}
 const shiomiBump=s=>BRANCH?0:bumpWide(STATIONS[0],s);
 /* v20261219a：空港支線 方向別複々線の駅ホーム分の広がり。B6W=空港線の各駅、B6MW=臨海支線の各駅 */
 const B6W=(()=>{const a=new Float32Array(L+1);if(!B6Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.i>=B6M0)continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
@@ -6470,9 +6484,15 @@ const look=(arr,s)=>{s=mod(s,L);const i=Math.floor(s);return arr[i]+(arr[i+1]-ar
 const B5W_R=(()=>{const a=new Float32Array(L+1);if(!B5Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.cls!=='Q')continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
 const B5W_L=(()=>{const a=new Float32Array(L+1);if(!B5Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.cls==='Q')continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
 const b5cO=s=>0,b5aO=s=>4.2+6.8*look(B5W_R,s),b5bO=s=>b5aO(s)+4.2+6.8*look(B5W_L,s),b5dO=s=>b5bO(s)+4.2+6.8*look(B5W_R,s);
-const offCv=s=>look(GAP[0],s),offE=s=>offCv(s)+look(GAP[1],s),offF=s=>offE(s)+look(GAP[2],s),offD=s=>offF(s)+look(GAP[3],s);
+/* 環状線（!BRANCH）はLGからA(0)・A2・C・E・F・D・B2・B(sepB)のオフセットを求める。支線は従来どおりGAP[0..4] */
+const offA2=s=>BRANCH?0:look(LG[0],s);
+const offCv=s=>BRANCH?look(GAP[0],s):look(LG[0],s)+look(LG[1],s);
+const offE=s=>offCv(s)+(BRANCH?look(GAP[1],s):look(LG[2],s));
+const offF=s=>offE(s)+(BRANCH?look(GAP[2],s):look(LG[3],s));
+const offD=s=>offF(s)+(BRANCH?look(GAP[3],s):look(LG[4],s));
+const offB2=s=>BRANCH?0:offD(s)+look(LG[5],s);
 const b6Wv=s=>look(B6W,s),b6AC=s=>4.2+6.8*b6Wv(s),b6DO=s=>b6AC(s)+4.2;
-const sepB=s=>!BRANCH?offD(s)+look(GAP[4],s):(B6Q?12.6+13.6*b6Wv(s):(B5Q?b5dO(s):look(GAP[4],s)));
+const sepB=s=>!BRANCH?offD(s)+look(LG[5],s)+look(LG[6],s):(B6Q?12.6+13.6*b6Wv(s):(B5Q?b5dO(s):look(GAP[4],s)));
 const b6MGapOf=s=>4.2+6.8*look(B6MW,s);
 const b6Moff=s=>{const s2=mod(s,L),t=smooth(B6XJ0(),B6XJ1(),s2);return (1-t)*b6AC(s2)+t*B6MO_;};
 const b6Noff=s=>{const s2=mod(s,L),t=smooth(B6XJ0(),B6XJ1(),s2);return (1-t)*b6DO(s2)+t*(B6MO_+b6MGapOf(s2));};
@@ -6530,7 +6550,8 @@ for(const ci of BIG){const st=STATIONS[ci];let n=0;const sides=BRANCH?[1]:[-1,1]
   if(!BRANCH&&JUNC_PARTNER_NAME[ci]===ln[0])continue;
   if(BRANCH&&ci===0)continue;
   CITYPAIRS.push({ci,side,j,line:ln,t1:cityOff(ci,side,j,0),t2:cityOff(ci,side,j,1)});}}
-const KEYS=B6Q?['A','B','C','D','M','N']:(B5Q?['A','B','C','D']:(BRANCH?['A','B']:['A','B','C','D','E','F']));
+/* v2.9.44：環状線を4複線化（全8線）。A=各停①外 / A2=各停②外 / C=快速外 / E=快特外 | F=快特内 / D=快速内 / B2=各停②内 / B=各停①内 */
+const KEYS=B6Q?['A','B','C','D','M','N']:(B5Q?['A','B','C','D']:(BRANCH?['A','B']:['A','A2','C','E','F','D','B2','B']));
 const EXK=[];                                     // 特急は廃止
 const ALLK=(B6Q?['A','B','C','D','M','N']:(B5Q?['A','B','C','D']:(B3?['A','B']:KEYS))); /* v20261219a：空港支線は各停(A/B)・空港快速(C/D)・臨海支線(M/N)のAI列車が走る */
 const TRACKS=[];
@@ -6538,7 +6559,7 @@ if(B5Q){for(const k of ['A','B','C','D'])TRACKS.push({k,off:s=>TK[k].off(s),a:0,
 else if(B6Q){const MS=STATIONS[8].s-PBof(STATIONS[8])-4;
   for(const k of ['A','B','C','D'])TRACKS.push({k,off:s=>TK[k].off(s),a:TRK0,b:B6APEND});
   for(const k of ['M','N'])TRACKS.push({k,off:s=>TK[k].off(s),a:B6XJ1(),b:TRK1}); /* v20261219l：高架ランプ（b6Ramp）と重複しないよう分岐終端から */
-}else for(const k of (MINI?['A']:BRANCH?['A','B']:KEYS))TRACKS.push({k,off:{A:()=>0,B:sepB,C:offC,D:offD,E:offE,F:offF}[k],a:BRANCH?TRK0:null,b:TRK1});
+}else for(const k of (MINI?['A']:BRANCH?['A','B']:KEYS))TRACKS.push({k,off:{A:()=>0,B:sepB,C:offC,D:offD,E:offE,F:offF,A2:offA2,B2:offB2}[k],a:BRANCH?TRK0:null,b:TRK1});
 if(!BRANCH){const s0=STATIONS[0],sa=s0.s-PBof(s0)-460,sb=s0.s+PF+460;for(const k of KEYS)TRACKS.push({k:'S'+k,off:s=>TK[k].off(s)-TK[k].dir*8.6*shiomiBump(s),a:sa,b:sb});} /* 汐見駅：各線路にプレイヤー退避線（左側）を追加し12線化 */
 if(!BRANCH)for(const k of ['I','J'])TRACKS.push({k,off:s2=>TK[k].off(s2),a:STATIONS[0].s-PBof(STATIONS[0])-430,b:STATIONS[0].s+PF+430}); /* 汐見駅 13・14番線 */
 if(MINI){const st=STATIONS[CFG.mini.loop];TRACKS.push({k:'B',off:sepB,a:st.s-PBof(st)-170,b:st.s+PF+170});} /* 行き違い用の線路 */
@@ -6574,17 +6595,32 @@ const brSide=(k,st)=>{if(B5Q){if(k==='C')return 1;if(k==='D')return -1;const rap
   if(MINI)return st.cls==='I'?(k==='A'?1:-1):-1;
   if(B6Q){if(st.i>=B6M0)return k==='M'?1:-1;return (k==='A'||k==='D')?1:-1;}if(st.i===NST-1&&(k==='A'||k==='C'))k=k==='A'?'B':'D';if(st.i===0&&(k==='B'||k==='D'))k=k==='B'?'A':'C';const c=st.cls,isl=c==='J'||c==='I';if(k==='A')return isl||c==='Q'?1:-1;if(k==='B')return isl||c==='Q'?-1:1;if(k==='C')return isl?1:-1;return isl?-1:1;};
 const isM=st=>st.cls==='M';
+/* v2.9.44：環状線8線のホームが線路のどちら側か（+1＝オフセットの大きい側）。駅クラスごとに4タイプ。汐見駅(i===0)は退避線とホームの関係で外側= -dir のまま */
+const loopSide=(k,st)=>{if(!st)return 1;if(st.i===0){return (TKdirOf(k)>0)?-1:1;}
+  const c=st.cls;
+  if(k==='A')return (c==='R'||c==='X')?-1:1;
+  if(k==='A2')return (c==='R'||c==='X')?1:-1;
+  if(k==='C')return c==='M'?1:-1;
+  if(k==='E')return c==='M'?-1:1;
+  if(k==='F')return c==='M'?1:-1;
+  if(k==='D')return c==='M'?-1:1;
+  if(k==='B2')return (c==='R'||c==='X')?-1:1;
+  if(k==='B')return (c==='R'||c==='X')?1:-1;
+  return 1;};
+function TKdirOf(k){return (k==='B'||k==='B2'||k==='D'||k==='F'||k==='H'||k==='N'||k==='DA')?-1:1;}
 /* ===== 特急（G/H）：環状線の地下を全線走る専用線 =====
    地下の深さと線路の位置。ホームは線路の外側（±7.4m のさらに外側）に置く。 */
 const LTD_DEPTH=-21, LTD_OFF=7.4, LTD_HALF=15.6;
 function ltdY(s){return LTD_DEPTH;}
 const TK={
-  A:{off:s=>B6Q?0:(B5Q?b5aO(s):(()=>{const b=-sidDev(s),r=XA(s);return b+(sepB(s)-b)*r;})()),dir:1,so:0,side:st=>BRANCH?brSide('A',st):(!BRANCH&&st.i===0)?-1:isIsl(st)?1:-1,main:'A'},
-  B:{off:s=>B6Q?sepB(s):(B5Q?b5bO(s):(sepB(s)+sidDev(s))*(1-XB(s))),dir:-1,so:soFor('B'),side:st=>BRANCH?brSide('B',st):(!BRANCH&&st.i===0)?1:isIsl(st)?-1:1,main:'B'},
-  C:{off:s=>B6Q?b6AC(s):(B5Q?b5cO(s):(BRANCH?sepB(s)*XA(s):offC(s))),dir:1,so:0,side:st=>BRANCH?brSide('C',st):(!BRANCH&&st.i===0)?-1:isM(st)?1:-1,main:'C'},D:{off:s=>B6Q?b6DO(s):(B5Q?b5dO(s):(BRANCH?sepB(s)*(1-XB(s)):offD(s))),dir:-1,so:soFor('D'),side:st=>BRANCH?brSide('D',st):(!BRANCH&&st.i===0)?1:isM(st)?-1:1,main:'D'},
+  A:{off:s=>B6Q?0:(B5Q?b5aO(s):(BRANCH?(()=>{const b=-sidDev(s),r=XA(s);return b+(sepB(s)-b)*r;})():0)),dir:1,so:0,side:st=>BRANCH?brSide('A',st):loopSide('A',st),main:'A'},
+  A2:{off:s=>(!BRANCH&&!B6Q&&!B5Q)?offA2(s):0,dir:1,so:0,side:st=>BRANCH?brSide('A2',st):loopSide('A2',st),main:'A2'},
+  B:{off:s=>B6Q?sepB(s):(B5Q?b5bO(s):(BRANCH?(sepB(s)+sidDev(s))*(1-XB(s)):sepB(s))),dir:-1,so:soFor('B'),side:st=>BRANCH?brSide('B',st):loopSide('B',st),main:'B'},
+  B2:{off:s=>(!BRANCH&&!B6Q&&!B5Q)?offB2(s):0,dir:-1,so:soFor('B2'),side:st=>BRANCH?brSide('B2',st):loopSide('B2',st),main:'B2'},
+  C:{off:s=>B6Q?b6AC(s):(B5Q?b5cO(s):(BRANCH?sepB(s)*XA(s):offC(s))),dir:1,so:0,side:st=>BRANCH?brSide('C',st):loopSide('C',st),main:'C'},D:{off:s=>B6Q?b6DO(s):(B5Q?b5dO(s):(BRANCH?sepB(s)*(1-XB(s)):offD(s))),dir:-1,so:soFor('D'),side:st=>BRANCH?brSide('D',st):loopSide('D',st),main:'D'},
   /* v20261219a：空港支線 臨海支線（青葉新都で立体交差に分岐）。M=下り(汐見マリーナ行)、N=上り(青葉新都行) */
   M:{off:s=>B6Q?b6Moff(s):0,dir:1,so:0,side:st=>brSide('M',st),main:'A'},N:{off:s=>B6Q?b6Noff(s):0,dir:-1,so:B6Q?-8*CARL:soFor('N'),side:st=>brSide('N',st),main:'B'},
-  E:{off:s=>offE(s),dir:1,so:0,side:st=>(!BRANCH&&st.i===0)?-1:isM(st)?-1:1,main:'E'},F:{off:s=>offF(s),dir:-1,so:soFor('F'),side:st=>(!BRANCH&&st.i===0)?1:isM(st)?1:-1,main:'F'},
+  E:{off:s=>offE(s),dir:1,so:0,side:st=>BRANCH?brSide('E',st):loopSide('E',st),main:'E'},F:{off:s=>offF(s),dir:-1,so:soFor('F'),side:st=>BRANCH?brSide('F',st):loopSide('F',st),main:'F'},
   /* 特急：環状線の地下（LTD_DEPTH=-21m）を全線走る専用複線。G=外回り(-7.4m、左ホーム-1)、H=内回り(+7.4m、右ホーム+1) */
   G:{off:s=>-LTD_OFF,dir:1,so:0,side:()=>-1,main:'G'},H:{off:s=>LTD_OFF,dir:-1,so:soFor('H'),side:()=>1,main:'H'},
   /* 汐見駅 13・14番線（島式ホーム）。駅の前後で本線へ合流 */
@@ -6597,6 +6633,7 @@ const b6term=(k,dir)=>{if(dir<0)return STATIONS[0];if(B6Q&&(k==='M'||k==='N'))re
 const termIdxOf=k=>{if(B5Q)return -1;const d=(TK[k]&&TK[k].dir)||1;if(d<0)return 0;if(B6Q&&(k==='M'||k==='N'))return 16;return B6Q?13:NST-1;};
 const B6MSTOPS=new Set(CFG.marineStops||[0,5,8,14,15,16]);
 const serves=(st,k)=>{if(B6Q){if(k==='M'||k==='N')return B6MSTOPS.has(st.i);if(st.i>=B6M0)return false;return (k==='C'||k==='D')?RSTOPS_B6.has(st.i):(k==='A'||k==='B');}
+  if(!BRANCH&&(k==='A2'||k==='B2'))return true;
   if(B5Q){if(k==='C'||k==='D')return B5RAPIDS.has(st.i);return k==='A'||k==='B';}
   if(DIASH==='change'&&!BRANCH){
   /* 変更ダイヤ：快速が特急並みの停車駅になる。特急は常に汐見駅と主要駅のみ */
@@ -6605,13 +6642,18 @@ const serves=(st,k)=>{if(B6Q){if(k==='M'||k==='N')return B6MSTOPS.has(st.i);if(s
   /* v2.6.4：天宮高架線の2面4線駅では中線（C・D）にもホームがあるので、そこにも乗客を並べる */
   if(B3&&st&&st.cls==='Q'&&(k==='C'||k==='D'))return true;
   return k==='A'||k==='B'?true:(k==='C'||k==='D')?(BRANCH?(RSTOPS_B6?RSTOPS_B6.has(st.i):false):st.cls!=='L'):(k==='E'||k==='F')?(st.cls==='M'||st.cls==='X'):(k==='G'||k==='H')?(!BRANCH&&(st.i===0||st.cls==='M')):(k==='I'||k==='J')?(!BRANCH&&st.i===0):false;};
-const KIND={A:'local',B:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local',M:'rapid',N:'rapid'};
+const KIND={A:'local',B:'local',A2:'local',B2:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local',M:'rapid',N:'rapid'};
 /* v2.6.7：天宮高架線は快速を廃止して各駅停車のみ。2面4線駅の中線（C・D）も「普通」として扱い、
    発車標・案内板・乗客モードののりば表示に「快速」が残らないようにする（快速の乗り場があったというご報告）。 */
 if(B3){KIND.C='local';KIND.D='local';}
 const PARTNER={A:'C',C:'A',B:'D',D:'B'};
-const partnerAt=(st,k)=>isM(st)?({C:'E',E:'C',D:'F',F:'D'})[k]:PARTNER[k]; // who arrives across the island
-const PLATNO={A:1,C:2,E:3,F:4,D:5,B:6,I:13,J:14};
+const loopPartner=(st,k)=>{const c=st?st.cls:'L';if(st&&st.i===0)return (TKdirOf(k)>0)?null:null;
+  if(c==='M'||c==='L')return ({A:'A2',A2:'A',B:'B2',B2:'B'})[k]||null;
+  if(c==='R')return ({A2:'C',C:'A2',D:'B2',B2:'D'})[k]||null;
+  if(c==='X')return ({A2:'C',C:'A2',E:'F',F:'E',D:'B2',B2:'D'})[k]||null;return null;};
+const partnerAt=(st,k)=>!BRANCH?loopPartner(st,k):(isM(st)?({C:'E',E:'C',D:'F',F:'D'})[k]:PARTNER[k]); // who arrives across the island
+/* v2.9.44：環状線8線 1=各停①外 2=各停②外 3=快速外 4=快特外 5=快特内 6=快速内 7=各停②内 8=各停①内 */
+const PLATNO={A:1,A2:2,C:3,E:4,F:5,D:6,B2:7,B:8,I:13,J:14};
 const mainAt=(k)=>TK[k].main,physKey=(k,s)=>{if(BRANCH)return (s!=null)?platKey(stationNear(s),k):k;return k;},inConn=()=>false;
 const onRapid=k=>!BRANCH&&(k==='C'||k==='D'||k==='E'||k==='F'||k==='G'||k==='H');
 const RAPID_LIMIT=120;
@@ -6628,15 +6670,40 @@ function platRange(st,k){const s=st.s-62;const ord=(a,b)=>[Math.min(a,b),Math.ma
   if(BRANCH&&st.i===NST-1&&(k==='A'||k==='C'))k=k==='A'?'B':'D';if(BRANCH&&st.i===0&&(k==='B'||k==='D'))k=k==='B'?'A':'C';
   if(BRANCH&&st.cls==='Q'){const dv=sidDev(s);return (k==='A'||k==='C')?ord(-dv+1.72,-1.72):ord(sepB(s)+1.72,sepB(s)+dv-1.72);}
   if(BRANCH&&st.cls==='T'){const dv=sidDev(s);return (k==='A'||k==='C')?ord(-dv-7.2,-dv-1.72):ord(sepB(s)+dv+1.72,sepB(s)+dv+7.2);}
-  if(st.cls==='L'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'))return k==='A'?ord(-7.2,-1.72):ord(sepB(s)+1.72,sepB(s)+7.2);
+  /* ===== v2.9.44：環状線4複線（8線）ホーム構造4パターン ===== */
+  if(!BRANCH){
+    const c=st.cls;
+    if(c==='L'){ /* ①各停のみ：各停①と各停②の間が島式、内側の快速・快特は通過 */
+      if(k==='A'||k==='A2')return ord(1.72,offA2(s)-1.72);
+      if(k==='B2'||k==='B')return ord(offB2(s)+1.72,sepB(s)-1.72);
+      return null;}
+    if(c==='M'){ /* ④主要駅：4面8線すべて島式（各停①+②／快速+快特 外／快特+快速 内／各停②+①） */
+      if(k==='A'||k==='A2')return ord(1.72,offA2(s)-1.72);
+      if(k==='C'||k==='E')return ord(offC(s)+1.72,offE(s)-1.72);
+      if(k==='F'||k==='D')return ord(offF(s)+1.72,offD(s)-1.72);
+      if(k==='B2'||k==='B')return ord(offB2(s)+1.72,sepB(s)-1.72);
+      return null;}
+    if(c==='R'){ /* ②快速停車：各停①は相対式、各停②と快速が島式、快特は通過 */
+      if(k==='A')return ord(-7.2,-1.72);
+      if(k==='A2'||k==='C')return ord(offA2(s)+1.72,offC(s)-1.72);
+      if(k==='D'||k==='B2')return ord(offD(s)+1.72,offB2(s)-1.72);
+      if(k==='B')return ord(sepB(s)+1.72,sepB(s)+7.2);
+      return null;}
+    /* ③快特停車（非主要）：各停①相対式＋各停②/快速島式＋中央快特島式 */
+    if(k==='A')return ord(-7.2,-1.72);
+    if(k==='A2'||k==='C')return ord(offA2(s)+1.72,offC(s)-1.72);
+    if(k==='E'||k==='F')return ord(offE(s)+1.72,offF(s)-1.72);
+    if(k==='D'||k==='B2')return ord(offD(s)+1.72,offB2(s)-1.72);
+    if(k==='B')return ord(sepB(s)+1.72,sepB(s)+7.2);
+    return null;}
+  if(st.cls==='L'||st.cls!=='J'&&st.cls!=='I')return k==='A'?ord(-7.2,-1.72):ord(sepB(s)+1.72,sepB(s)+7.2);
   if(BRANCH)return ord(1.72,sepB(s)-1.72);
-  if(isM(st)){if(k==='A')return ord(-7.2,-1.72);if(k==='B')return ord(sepB(s)+1.72,sepB(s)+7.2);if(k==='C'||k==='E')return ord(offC(s)+1.72,offE(s)-1.72);return ord(offF(s)+1.72,offD(s)-1.72);}
-  if(k==='A'||k==='C')return ord(1.72,offC(s)-1.72);if(k==='E'||k==='F')return ord(offE(s)+1.72,offF(s)-1.72);return ord(offD(s)+1.72,sepB(s)-1.72);}
+  return ord(offD(s)+1.72,sepB(s)-1.72);}
 for(const st of STATIONS){st.exitO={};for(const k of KEYS){if(!serves(st,k))continue;const r=platRange(st,k);const m=(r[0]+r[1])/2;st.exitO[k]=m;}
   if(B3&&st.cls==='Q')for(const k of ['A','B','C','D']){const r=platRange(st,k);if(r)st.exitO[k]=(r[0]+r[1])/2;}
   if(!BRANCH&&st.i===0)for(const k of ['I','J']){const r=platRange(st,k);st.exitO[k]=(r[0]+r[1])/2;}}
 function occAt(s){s=mod(s,L);const r=[];if(!hasTrack(s)&&!BRANCH)return r;const st=stationNear(s),u=sdiff(st.s-62,s),sb=sepB(s),near=Math.abs(u)<95;
-  if(hasTrack(s)){const lp=B5Q?0:(near&&(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0),dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;r.push([-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0]);}
+  if(hasTrack(s)){const lp=B5Q?0:(near&&(!BRANCH||st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2:0),dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;r.push([-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0]);}
   if(s>DEPOT.a-40&&s<DEPOT.b+330)r.push([-(DEPOT.base+DEPOT.n*DEPOT.gap+14),-2]);
   for(const cp of CITYPAIRS){const cs=STATIONS[cp.ci];const uu=sdiff(cs.s-62,s);if(uu<-600||uu>600)continue;const a=cp.t1(s),b=cp.t2(s);r.push([Math.min(a,b)-3.2,Math.max(a,b)+3.2]);}
   /* v2.5.3：駅の出口階段塔と駅前広場のまわりには建物・道路を建てない（出口が埋まらないように） */
@@ -7728,7 +7795,8 @@ function ourSpan0(s){   /* 相手路線を入れる前の、この路線だけ�
   if(B5Q)return [-3.2,b5dO(s)+3.2];
   /* v20261219l：臨海支線（海上高架）の幅で本線の橋桁・トラス・斜張橋が上書きされていたため、ここでは本線の幅だけを返す（臨海支線の桁はbuildChunkで別に描画） */
   const st=stationNear(s),u=Math.abs(sdiff(st.s-62,s)),sb=sepB(s),lpK=u<130?(1-smooth(85,130,u)):0;
-  const lp=(st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2*lpK:0;
+  /* v2.9.44：環状線は全タイプで最も外側の各停①が外側ホーム（相対式）または島式端を持つため、両端の余白を7.2m確保 */
+  const lp=(!BRANCH||st.cls==='L'||st.cls==='M'||(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'))?7.2*lpK:0;
   const dv=sidDev(s),w0=shiomiBump(s)*8.6,w7=p7(s)*17.2;
   return [-3.2-lp-dv-w0-w7,sb+3.2+lp+dv+w0];
 }
@@ -8349,7 +8417,7 @@ function guideBoardRows(st){
     const r=byNo.get(no),kj=(B6Q&&(k==='A')&&(RSTOPS_B6&&RSTOPS_B6.has(st.i)))?'各停・快速':(KNJ[KIND[k]]||'各停');if(!r.kinds.includes(kj))r.kinds.push(kj);}
   return [...byNo.values()].sort((a,b)=>a.no-b.no);
 }
-function guideBoardTex(st){const rows=guideBoardRows(st).slice(0,6),step=30,top=104;
+function guideBoardTex(st){const rows=guideBoardRows(st).slice(0,8),step=((rows.length>6)?23:30),top=((rows.length>6)?98:104);
   return canvasTex(512,288,(x,w,h)=>{x.textBaseline='middle';
     x.fillStyle='#f7f6f1';x.fillRect(0,0,w,h);
     x.fillStyle='#12365e';x.fillRect(0,0,w,56);x.fillStyle='#14935f';x.fillRect(0,52,w,4);
@@ -8360,11 +8428,11 @@ function guideBoardTex(st){const rows=guideBoardRows(st).slice(0,6),step=30,top=
     x.fillStyle='#12365e';x.font='700 17px '+FONT;x.fillText('のりば　Platforms',30,78);
     rows.forEach((r,i)=>{const y=top+i*step;
       rrect(x,18,y-12,36,24,5);x.fillStyle='#12365e';x.fill();
-      x.fillStyle='#ffffff';x.font='700 16px '+FONT;x.textAlign='center';x.fillText(String(r.no),36,y);
-      x.textAlign='left';x.fillStyle='#17202b';x.font='700 16px '+FONT;x.fillText(r.dir,64,y-8);
-      x.fillStyle='#5d6b78';x.font='500 13px '+FONT;x.fillText((r.dest?r.dest+'　':'')+r.kinds.join('・'),64,y+9);});
+      x.fillStyle='#ffffff';x.font='700 '+(step<26?14:16)+'px '+FONT;x.textAlign='center';x.fillText(String(r.no),36,y);
+      x.textAlign='left';x.fillStyle='#17202b';x.font='700 '+(step<26?14:16)+'px '+FONT;x.fillText(r.dir,64,y-(step<26?7:8));
+      x.fillStyle='#5d6b78';x.font='500 '+(step<26?11:13)+'px '+FONT;x.fillText((r.dest?r.dest+'　':'')+r.kinds.join('・'),64,y+(step<26?8:9));});
     rrect(x,336,64,158,208,10);x.fillStyle='#e9eef5';x.fill();x.strokeStyle='#c7d4e4';x.lineWidth=2;x.stroke();
-    x.fillStyle='#12365e';x.font='700 16px '+FONT;x.fillText('駅構内',350,83);
+    x.fillStyle='#12365e';x.font='700 15px '+FONT;x.fillText('駅構内',350,83);
     x.strokeStyle='#c7d4e4';x.lineWidth=1;x.beginPath();x.moveTo(348,96);x.lineTo(482,96);x.stroke();
     const FAC=[['出口 Exit','→'],['トイレ Toilets','←']];if(st.big)FAC.push(['売店 Shop','↑']);FAC.push(['のりば Platforms','←']);
     FAC.forEach(([t,a],i)=>{const y=120+i*38;
@@ -8818,7 +8886,8 @@ function buildConcourse(c,st){const C=concourseGeom(st),B=(st.concY!=null?st.con
       {const halfW=(wS-1.3)/2;put(0.14,2.8,halfW,mCol,R.a+halfW/2,oF,B+1.4);put(0.14,2.8,halfW,mCol,R.b-halfW/2,oF,B+1.4);put(0.14,0.75,1.3,mCol,cS,oF,B+2.42);} // 前の壁（入口1.3m＋上のまぐさ）
       put(0.16,2.05,0.16,mCol,cS-0.72,oF,B+1.02);put(0.16,2.05,0.16,mCol,cS+0.72,oF,B+1.02);    // 入口の柱
       put(depth-0.6,0.12,wS-0.5,cmat(c,lam(0xe9e4d8)),cS,(oF+oB)/2,B+0.06);                      // 室内の床
-      sign(R.tex,cS,oF+0.16,B+2.3,2.55,0.85,faceSide(cS,1));                                                   // 入口の看板（内側向き）
+      /* v2.9.44：入口の看板が壁の角（入口幅1.3m）にめり込んで切れていたため、入口の内寸に収まる大きさ・高さにして壁と干渉しない位置へ */
+      sign(R.tex,cS,oF+0.085,B+1.80,1.18,0.40,faceSide(cS,1));                                                  // 入口の看板（内側向き・入口開口内に収める）
       sign(R.tex,cS,oB-0.16,B+2.3,2.2,0.74,faceSide(cS,-1));                                             // 外側（改札外）からも見える看板
       put(0.45,0.2,0.8,mTile,cS-(wS/2-0.78),oF-0.85,B+0.82);put(0.45,0.2,0.8,mTile,cS+(wS/2-0.78),oF-0.85,B+0.82); // 洗面台
       for(let q=0;q<2;q++){const ss=cS-(wS/2-0.95)+q*(wS-1.9);                                   // 個室
@@ -8861,7 +8930,7 @@ function addLED(c,st,s,o,dir,keys,kind){const t=P(s)[2],g=new THREE.Group();g.po
 for(const st of STATIONS){st.extra=[];if(!st.lines)continue;
   for(const cp of CITYPAIRS.filter(p=>p.ci===st.i))st.extra.push(cp.side<0?{lo:s=>cp.t2(s)+1.72,hi:s=>cp.t1(s)-1.72,line:cp.line}:{lo:s=>cp.t1(s)+1.72,hi:s=>cp.t2(s)-1.72,line:cp.line});
   for(const ex of st.extra)ex.mid=d=>s=>(ex.lo(s)+ex.hi(s))/2+d;}
-const KINDNAME={A:'普通',B:'普通',C:'快速',D:'快速',E:'快特',F:'快特',G:'特急',H:'特急'};
+const KINDNAME={A:'普通',B:'普通',A2:'普通',B2:'普通',C:'快速',D:'快速',E:'快特',F:'快特',G:'特急',H:'特急'};
 /* v20261217i：種別の表示名（空港支線の快速は「空港快速」） */
 const svcKindLabel=k=>BRANCH?((typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&KIND[k]==='rapid')?'空港快速':'普通'):(KINDNAME[k]||'各停');
 function buildStation(st,c){
@@ -8907,21 +8976,38 @@ function buildStation(st,c){
     const eA=platform(c,s0,s1,-1.72,-1,4.6,{roof:false});boards(c,st,s0,s1,eA(4.4),1,pv,nx);
     regStair(['A','B'],eA(3.4));
     plane(c,clockMat,0.8,0.8,st.s-30,eA(1.8),3.4,faceSide(st.s-30,1));addLEDs(c,st,-3.6,1,['A','B'],'local');}
-  else if(st.cls==='L'||(BRANCH&&st.cls!=='J'&&st.cls!=='I')){
+  else if(BRANCH&&(st.cls==='L'||(st.cls!=='J'&&st.cls!=='I'))){
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
     boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
     regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
   }else if(BRANCH){island(1.72,s=>sepB(s)-1.72,'A','B');}
-  else if(st.cls==='M'){ // main station: locals on side platforms, rapid and limited express across the same islands
+  /* ===== v2.9.44：環状線4複線（8線）ホーム構造4パターン ===== */
+  else if(st.cls==='L'){ /* ①各停のみ：各停①|島式|各停② ... 通過線 ... 各停②|島式|各停① */
+    island(s=>1.72,s=>offA2(s)-1.72,'A','A2');island(s=>offB2(s)+1.72,s=>sepB(s)-1.72,'B2','B');}
+  else if(st.cls==='M'){ /* ④主要駅：4面8線すべて島式（各停①②／快速・快特 外／快特・快速 内／各停②①） */
+    island(s=>1.72,s=>offA2(s)-1.72,'A','A2');
+    island(s=>offC(s)+1.72,s=>offE(s)-1.72,'C','E');
+    island(s=>offF(s)+1.72,s=>offD(s)-1.72,'F','D');
+    island(s=>offB2(s)+1.72,s=>sepB(s)-1.72,'B2','B');}
+  else if(st.cls==='R'){ /* ②快速停車：各停①=相対式、各停②+快速=島式、快特は通過、快速+各停②=島式、各停①=相対式 */
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
     boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
     regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
+    plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
-    island(s=>offC(s)+1.72,s=>offE(s)-1.72,'C','E');island(s=>offF(s)+1.72,s=>offD(s)-1.72,'F','D');}
-  else{island(1.72,s=>offC(s)-1.72,'A','C');island(s=>offD(s)+1.72,s=>sepB(s)-1.72,'D','B');
-    if(st.cls!=='R'){island(s=>offE(s)+1.72,s=>offF(s)-1.72,'E','F');}}
+    island(s=>offA2(s)+1.72,s=>offC(s)-1.72,'A2','C');
+    island(s=>offD(s)+1.72,s=>offB2(s)-1.72,'D','B2');}
+  else{ /* ③快特停車（非主要）：各停①=相対式、各停②+快速=島式、中央に快特上下の島式、快速+各停②=島式、各停①=相対式 */
+    const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
+    boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
+    regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
+    plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
+    addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
+    island(s=>offA2(s)+1.72,s=>offC(s)-1.72,'A2','C');
+    island(s=>offE(s)+1.72,s=>offF(s)-1.72,'E','F');
+    island(s=>offD(s)+1.72,s=>offB2(s)-1.72,'D','B2');}
   for(const ex of st.extra){const mid=islandPlat(c,s0,s1,ex.lo,ex.hi,true);
     boards(c,st,s0+5,s1,mid(-0.06),-1,'','',ex.line[0]);boards(c,st,s0+5,s1,mid(0.06),1,'','',ex.line[0]);if(stairLen>0.25)inst(c,'stair',sb,mid(0),stairCy,2.6,stairLen,9);}
   /* v1.9.8：全ホームに乗車位置案内（号車・グリーン車）を設置 */
@@ -11691,7 +11777,7 @@ function setDoors(tr,worldSide,frac,per){
         d.g.position.z=d.base+d.k*(0.35+f*0.62);d.f=f;}}} 
   semiLampRefresh(tr);
 }
-const SVCLOOK={A:[0x14935f,'普通'],B:[0x14935f,'普通'],C:[0xe8731e,'快速'],D:[0xe8731e,'快速'],E:[0xc8322b,'快速特急'],F:[0xc8322b,'快速特急'],G:[0x1f5fbf,'特急'],H:[0x1f5fbf,'特急'],I:[0x14935f,'臨時'],J:[0x14935f,'臨時'],DA:[0x14935f,'回送'],M:[0xf47b20,'空港快速'],N:[0xf47b20,'空港快速']};
+const SVCLOOK={A:[0x14935f,'普通'],B:[0x14935f,'普通'],A2:[0x14935f,'普通'],B2:[0x14935f,'普通'],C:[0xe8731e,'快速'],D:[0xe8731e,'快速'],E:[0xc8322b,'快速特急'],F:[0xc8322b,'快速特急'],G:[0x1f5fbf,'特急'],H:[0x1f5fbf,'特急'],I:[0x14935f,'臨時'],J:[0x14935f,'臨時'],DA:[0x14935f,'回送'],M:[0xf47b20,'空港快速'],N:[0xf47b20,'空港快速']};
 const OWNK=(SERVICES[SVC]&&SERVICES[SVC].key)||'A',OWNCARS=BRANCH?NCAR:(NCARS[OWNK]||NCAR);
 const GREENCARS=(SERVICES[SVC]&&SERVICES[SVC].kind==='ltd')?[3,4]:(SERVICES[SVC]&&SERVICES[SVC].kind==='exp')?Array.from({length:OWNCARS},(_,i)=>i):[];
 const GREENFLAT=!!(SERVICES[SVC]&&SERVICES[SVC].kind==='exp');
@@ -14805,8 +14891,7 @@ function greenCarsFor(kk){if(BRANCH)return [];
 function transferKey(st,k){ // 同じホームの反対側の線路
   if(BRANCH){if(st.cls==='Q'){const t=({A:'C',C:'A',B:'D',D:'B'})[k];return t&&serves(st,t)?t:null;} /* 2面4線：同じ島の各停⇔快速 */
     return (st.cls==='J'||st.cls==='I')?({A:'B',B:'A'})[k]||null:null;} /* 支線の島式ホームは向かい側の番線へ */
-  const isl={A:'C',C:'A',B:'D',D:'B',E:'F',F:'E'},M={C:'E',E:'C',D:'F',F:'D'};
-  const t=st.cls==='M'?M[k]:isl[k];return t&&serves(st,t)?t:null;}
+  const t=loopPartner(st,k);return t&&serves(st,t)?t:null;} /* v2.9.44：環状線8線の島式の向かい側 */
 function pickDoorIdx(doors,st){const sb=st.s-75;let tot=0;const w=doors.map(d=>{const v=1+1.4*Math.exp(-Math.abs(sdiff(d,sb))/95);tot+=v;return v;});
   let r=Math.random()*tot;for(let i=0;i<w.length;i++){r-=w[i];if(r<=0)return i;}return doors.length-1;}
 function doorList(frontS,flip,gc,nc){const r=[];const G2=gc||[],NC=nc||NCAR;if(LINE_ID==='branch6'){for(let k=0;k<NC;k++)for(const dz of (G2.indexOf(k)>=0?GDOORZ:DOORZ))r.push(stopDoorS(frontS,flip,k,dz));return r;}
@@ -15568,7 +15653,7 @@ function sigLimit(k,s,dir,v){const ns=nextSignal(k,s,dir);if(!ns)return 99;
 const OT=[];
 function headwaySec(){return 150/Math.max(0.05,freqF(hourNow()));}
 function mkAI(name,tr,opts){const a=Object.assign({name,tr,key:'A',dir:1,s:0,v:0,state:'off',t:0,timer:0,frac:0,side:1,vis:false,last:-1,doors:true,vmax:22,flowed:false,snd:null,sndF:{}},opts);OT.push(a);return a;}
-const VMAX={A:22,B:22,C:31,D:31,E:34,F:34,G:58.33,H:58.33}; /* 特急は最高210km/h */
+const VMAX={A:22,B:22,A2:22,B2:22,C:31,D:31,E:34,F:34,G:58.33,H:58.33}; /* 特急は最高210km/h */
 function setLook(tr,key){let [col,nm]=SVCLOOK[key];
   if(tr.veh==='freight'||tr.veh==='steam'||tr.veh==='russell')return; /* v2.9.25：貨物列車・SLは専用塗装のまま（v2.9.33：ラッセル車も） */
   if(B5Q){const kd5=KIND[key]==='rapid';const nm5=(kd5?'快速 ':'普通 ')+(TK[key].dir>0?'外回り':'内回り');tr.mats.liv1.color.setHex(col);tr.mats.liv2.color.setHex(col).lerp(new THREE.Color(0xffffff),0.45);if(tr.old)drawDestRoll(tr.dk,nm5);else drawDest(tr.dk,nm5);return;} /* v2.9.39：環状なので行先は「外回り/内回り」 */
@@ -15635,10 +15720,12 @@ function aiBusy(a){for(const p of active){if(p.train===a&&(p.kind==='board'||p.k
 /* 汐見駅の分単位ダイヤ（外回り/内回り 各停・快速・快特） */
 const SHIOMI_TT={
   A:[0,6,12,18,24,30,36,42,48,54],
+  A2:[3,9,15,21,27,33,39,45,51,57],
   C:[0,7,14,21,28,35,42,49,56],
   E:[0,15,30,45],
   G:[0,8,16,24,32,40,48,56],
   B:[3,9,15,21,27,33,39,45,51,57],
+  B2:[0,6,12,18,24,30,36,42,48,54],
   D:[3,10,17,24,31,38,45,52,59],
   F:[5,20,35,50],
   H:[4,12,20,28,36,44,52]
@@ -15893,7 +15980,7 @@ function addCustomCrew(tr,two,avatar,crewMode){if(!tr||!tr.cars||tr.crew)return;
   const drv=new THREE.Mesh(drvGeo,upperMat);drv.position.set(XE,1.83-0.84,ZE+0.3-CARHALF);drv.rotation.y=Math.PI;c0.add(drv);tr.crew.push(drv);
   if(two){const cd=new THREE.Mesh(condGeo,upperMat);cd.position.set(0.35,1.16,CARHALF-1.35);cd.rotation.y=-0.6;if(condScale!==1)cd.scale.set(condScale,condScale,condScale);cL.add(cd);tr.crew.push(cd);}
   for(const m of tr.crew)m.layers.mask=c0.layers.mask;}
-const POOL_CNT_MAP={A:10,B:10,C:10,D:10,E:10,F:10}; /* v2.8.0：始発に主要駅10駅へ一斉に出せるよう全種別10本に */
+const POOL_CNT_MAP={A:10,B:10,A2:10,B2:10,C:10,D:10,E:10,F:10}; /* v2.8.0：始発に主要駅10駅へ一斉に出せるよう全種別10本に */
 const POOL_CNT=BRANCH?(LINE_ID==='branch4'||LINE_ID==='branch7'?1:LINE_ID==='branch'?2:LINE_ID==='branch2'?4:LINE_ID==='branch3'?2:4):16; /* v2.5.3：紫雲地下線はご意見箱（運転手30番さん）の増便要望で3→4（+2本） */
 const TR_POOL={};
 for(const k of ALLK){POOL[k]=[];TR_POOL[k]=[];const nP=B6Q?((k==='M'||k==='N')?2:4):(BRANCH?POOL_CNT:(POOL_CNT_MAP[k]||4));
@@ -16578,7 +16665,7 @@ function endWaiting(){if(!G.waiting)return;G.waiting=null;document.getElementByI
 function autoWaitCheck(){return; /* v2.4.0：天宮高架線の快速を廃止したため、快速待避は行わない */
   if(!B3||PAX||G.phase!=='play')return;if(G.v>3)G.autoWaitSt=null;
   if(G.atStation===null||KIND[G.key]==='rapid'||G.waiting)return;const st=stOf(G.atStation);if(!isPassSt(st)||G.autoWaitSt===st.i)return;
-  G.autoWaitSt=st.i;G.waiting={st,n:0,mine:G.key,other:G.key==='A'?'C':'D',auto:true};aiHide(FT,rand(3,7));document.getElementById('waitEnd').classList.remove('hide');
+  G.autoWaitSt=st.i;G.waiting={st,n:0,mine:G.key,other:(G.key==='A'||G.key==='A2')?'C':(G.key==='B'||G.key==='B2')?'D':partnerAt(st,G.key),auto:true};aiHide(FT,rand(3,7));document.getElementById('waitEnd').classList.remove('hide');
   toast('待避：後続の快速が'+(st.cls==='T'?'通過':'到着して先に発車')+'するまで待ちます','info');}
 function updFT(dt){autoWaitCheck();try{updCrew(dt);}catch(e){console.error(e);}
   /* v2.6.3：待避していないときのフォロワー列車（FT）を完全に隠す。司令所に出ないゴースト列車の原因 */
@@ -16774,8 +16861,8 @@ function guideKindFor(key, leftSt) {
   }
   if (!BRANCH) {
     if (!leftSt.big && leftSt.i !== 0) return null;
-    if (key === 'A') return 'lo';
-    if (key === 'B') return 'li';
+    if (key === 'A' || key === 'A2') return 'lo';
+    if (key === 'B' || key === 'B2') return 'li';
     if (key === 'C') return 'ro';
     if (key === 'D') return 'ri';
     if (key === 'E') return 'eo';
@@ -21160,7 +21247,7 @@ function openTransferPanel(){
     const ok=(S.kind==='pax'||S.kind==='staff')?ST2:(S.marina&&CFG2.marineStops?ST2.filter(st=>CFG2.marineStops.includes(st.i)):(S.rapid&&CFG2.rapidStops?ST2.filter(st=>CFG2.rapidStops.includes(st.i)):stopsOf(ST2,S.kind)));
     return ok.some(st=>st.name===curName);
   };
-  const dirs=[['lo','各停 外回り'],['li','各停 内回り'],['ro','快速 外回り'],['ri','快速 内回り'],['eo','快特 外回り'],['ei','快特 内回り'],['exo','臨時 外回り'],['exi','臨時 内回り'],['cho','団体 外回り'],['chi','団体 内回り'],['test','試運転 外回り'],['testi','試運転 内回り']].filter(([id])=>canBoardNow&&matchSvc(id));
+  const dirs=[['lo','各停① 外回り'],['li','各停① 内回り'],['lo2','各停② 外回り'],['li2','各停② 内回り'],['ro','快速 外回り'],['ri','快速 内回り'],['eo','快特 外回り'],['ei','快特 内回り'],['exo','臨時 外回り'],['exi','臨時 内回り'],['cho','団体 外回り'],['chi','団体 内回り'],['test','試運転 外回り'],['testi','試運転 内回り']].filter(([id])=>canBoardNow&&matchSvc(id));
   const brs=[['bu','白峰支線 奥峰行'],['bd','白峰支線 白峰行'],['b2u','紫雲地下線 深雪行'],['b2d','紫雲地下線 紫雲新都行'],['b3u','天宮高架線 峰月行'],['b3d','天宮高架線 天宮行'],['b4u','港見支線 奥港行'],['c5u','四嶺連絡線 奥港行'],['b6u','空港支線 第2ターミナル行'],['b6d','空港支線 波止場口行'],['b6ru','空港快速 第2ターミナル行'],['b6rd','空港快速 波止場口行'],['b6mu','空港快速 汐見マリーナ行'],['b6md','空港快速 波止場口行（汐見マリーナ発）'],['b8u','翠雲線 翠湖行'],['b8d','翠雲線 紫雲新都行'],['b9u','天峰線 白峰行'],['b9d','天峰線 天宮行']].filter(([id])=>canBoardNow&&matchSvc(id));
   /* v20261213a：乗客モードのまま、接続駅で相手路線へ乗り換え（白峰駅なら白峰支線） */
   const paxline=[['pax','環状線'],['paxb','白峰支線'],['pax2','紫雲地下線'],['pax3','天宮高架線'],['pax4','港見支線'],['pax5','四嶺連絡高速線'],['pax6','空港支線'],['pax7','白樺ローカル線'],['pax8','翠雲線'],['pax9','天峰線']] /* v2.9.29：翠雲線・天峰線への乗客モード乗り換えが抜けていたのを追加 */
@@ -21484,7 +21571,7 @@ let PX={plats:[],pi:0,inStair:false,skipStair:false};
 function platformsOf(st){const out=[],s=st.s-62;
   const add=(label,keys,rng,stairO)=>{const a=Math.min(rng[0],rng[1]),b=Math.max(rng[0],rng[1]);
     if(b-a<0.6)return;const mid=(a+b)/2;out.push({label,keys,rng:[a,b],mid,stairO:stairO!=null?stairO:mid});};
-  const nm=k=>BRANCH?(TK[k].dir>0?b6term(k,1).name+'方面':STATIONS[0].name+'方面'):({A:'各停',B:'各停',C:'快速',D:'快速',E:'快速特急',F:'快速特急',G:'特急',H:'特急'})[k]+' '+(TK[k].dir>0?'外回り':'内回り');
+  const nm=k=>BRANCH?(TK[k].dir>0?b6term(k,1).name+'方面':STATIONS[0].name+'方面'):({A:'各停①',A2:'各停②',B:'各停①',B2:'各停②',C:'快速',D:'快速',E:'快速特急',F:'快速特急',G:'特急',H:'特急'})[k]+' '+(TK[k].dir>0?'外回り':'内回り');
   /* 側方ホームの階段は縁から3.4m内側（建設コードと同じ） */
   const sideStair=(lo,hi,towardNeg)=>towardNeg?Math.max(lo,hi)-3.4:Math.min(lo,hi)+3.4;
   if(MINI&&st.cls==='L'){add('のりば　'+nm('A')+'／'+nm('B'),['A','B'],platRange(st,'A'));}
@@ -21492,30 +21579,36 @@ function platformsOf(st){const out=[],s=st.s-62;
   else if(B6Q){if(st.i>=B6M0){add('1番線　'+nm('M'),['M','N'],platRange(st,'M'));}else{add('1番線　'+nm('A'),['A','C'],platRange(st,'A'));add('2番線　'+nm('B'),['D','B'],platRange(st,'D'));}}
   else if(BRANCH&&st.cls==='Q'){const kA=serves(st,'C')?['A','C']:['A'],kB=serves(st,'D')?['D','B']:['B'];const kdTxt=B3?'各停':'各停・快速';
     add('1・2番線　'+nm('A')+'（'+kdTxt+'）',kA,platRange(st,'A'));add('3・4番線　'+nm('B')+'（'+kdTxt+'）',kB,platRange(st,'B'));}
-  else if(st.cls==='L'||st.cls==='T'&&BRANCH||(BRANCH&&st.cls!=='J'&&st.cls!=='I')){
+  else if(BRANCH&&(st.cls==='L'||st.cls==='T'||(st.cls!=='J'&&st.cls!=='I'))){
     const rA=platRange(st,'A'),rB=platRange(st,'B');
-    add((BRANCH?'1':PLATNO.A)+'番線　'+nm('A'),BRANCH&&serves(st,'C')?['A','C']:['A'],rA,sideStair(rA[0],rA[1],true));
-    add((BRANCH?'2':PLATNO.B)+'番線　'+nm('B'),BRANCH&&serves(st,'D')?['B','D']:['B'],rB,sideStair(rB[0],rB[1],false));
+    add('1番線　'+nm('A'),serves(st,'C')?['A','C']:['A'],rA,sideStair(rA[0],rA[1],true));
+    add('2番線　'+nm('B'),serves(st,'D')?['B','D']:['B'],rB,sideStair(rB[0],rB[1],false));
   }else if(BRANCH){add('1・2番線　'+nm('A')+'／'+nm('B'),KEYS.filter(k=>serves(st,k)),platRange(st,'A'));}
-  else if(!BRANCH&&st.i===0){
+  else if(st.i===0){ /* 汐見駅：各線退避線つき8面＋13・14番線 */
     const sr=(k)=>{const sd=-TK[k].dir,o0=TK[k].off(s);return [o0+(sd<0?-8.6:0)+1.72,o0+(sd<0?0:8.6)-1.72];};
     add('13・14番線　臨時・汐見始発',['J','I'],platRange(st,'I'));
-    add('1・2番線　各停 外回り（左:退避 / 右:AI）',['A'],sr('A'));
-    add('3・4番線　快速 外回り（左:退避 / 右:AI）',['C'],sr('C'));
-    add('5・6番線　快速特急 外回り（左:退避 / 右:AI）',['E'],sr('E'));
-    add('7・8番線　快速特急 内回り（左:退避 / 右:AI）',['F'],sr('F'));
-    add('9・10番線　快速 内回り（左:退避 / 右:AI）',['D'],sr('D'));
-    add('11・12番線　各停 内回り（左:退避 / 右:AI）',['B'],sr('B'));
-  }else if(st.cls==='M'){
-    const rA=platRange(st,'A'),rB=platRange(st,'B'),rC=platRange(st,'C'),rD=platRange(st,'D');
-    add('1番線　各停 外回り',['A'],rA,sideStair(rA[0],rA[1],true));
-    add('2・3番線　快速・快速特急 外回り',['C','E'],rC); /* 島式：中央に階段 */
-    add('4・5番線　快速特急・快速 内回り',['F','D'],rD);
-    add('6番線　各停 内回り',['B'],rB,sideStair(rB[0],rB[1],false));
-  }else{
-    add('1・2番線　各停・快速 外回り',['A','C'],platRange(st,'A'));
-    if(st.cls==='X')add('3・4番線　快速特急 外回り・内回り',['E','F'],platRange(st,'E'));
-    add('5・6番線　快速・各停 内回り',['D','B'],platRange(st,'B'));
+    for(const k of KEYS)add(PLATNO[k]+'番線　'+nm(k)+'（左:退避 / 右:AI）',[k],sr(k));
+  }else if(st.cls==='L'){ /* 各停のみ：各停①②の島式×2 */
+    add(PLATNO.A+'・'+PLATNO.A2+'番線　'+nm('A')+'／'+nm('A2'),['A','A2'],platRange(st,'A'));
+    add(PLATNO.B2+'・'+PLATNO.B+'番線　'+nm('B2')+'／'+nm('B'),['B2','B'],platRange(st,'B'));
+  }else if(st.cls==='M'){ /* 主要駅：4面8線すべて島式 */
+    add(PLATNO.A+'・'+PLATNO.A2+'番線　'+nm('A')+'／'+nm('A2'),['A','A2'],platRange(st,'A'));
+    add(PLATNO.C+'・'+PLATNO.E+'番線　'+nm('C')+'／'+nm('E'),['C','E'],platRange(st,'C'));
+    add(PLATNO.F+'・'+PLATNO.D+'番線　'+nm('F')+'／'+nm('D'),['F','D'],platRange(st,'F'));
+    add(PLATNO.B2+'・'+PLATNO.B+'番線　'+nm('B2')+'／'+nm('B'),['B2','B'],platRange(st,'B'));
+  }else if(st.cls==='R'){ /* 快速停車：各停①相対＋各停②・快速島＋快速・各停②島＋各停①相対 */
+    const rA=platRange(st,'A'),rB=platRange(st,'B');
+    add(PLATNO.A+'番線　'+nm('A'),['A'],rA,sideStair(rA[0],rA[1],true));
+    add(PLATNO.A2+'・'+PLATNO.C+'番線　'+nm('A2')+'／'+nm('C'),['A2','C'],platRange(st,'A2'));
+    add(PLATNO.D+'・'+PLATNO.B2+'番線　'+nm('D')+'／'+nm('B2'),['D','B2'],platRange(st,'D'));
+    add(PLATNO.B+'番線　'+nm('B'),['B'],rB,sideStair(rB[0],rB[1],false));
+  }else{ /* 快特停車（非主要）：＋中央に快特上下の島式 */
+    const rA=platRange(st,'A'),rB=platRange(st,'B');
+    add(PLATNO.A+'番線　'+nm('A'),['A'],rA,sideStair(rA[0],rA[1],true));
+    add(PLATNO.A2+'・'+PLATNO.C+'番線　'+nm('A2')+'／'+nm('C'),['A2','C'],platRange(st,'A2'));
+    add(PLATNO.E+'・'+PLATNO.F+'番線　'+nm('E')+'／'+nm('F'),['E','F'],platRange(st,'E'));
+    add(PLATNO.D+'・'+PLATNO.B2+'番線　'+nm('D')+'／'+nm('B2'),['D','B2'],platRange(st,'D'));
+    add(PLATNO.B+'番線　'+nm('B'),['B'],rB,sideStair(rB[0],rB[1],false));
   }
   for(const ex of st.extra){const lo=ex.lo(s),hi=ex.hi(s);add(ex.line[0]+' のりば',[],[lo,hi]);}
   return out;}
@@ -24323,7 +24416,7 @@ window.__T={
   AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
-window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;
+window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;window.__T.vap=(line,ms)=>virtualAiPositions(line||'loop',ms);window.__T.keys=KEYS;window.__T.PLATNO=PLATNO;
 /* v2.9.43 検証用（読み取りのみ）：駅構造・改札外スポーン・混雑・子ども比率・性格 */
 window.__T.structInfo=()=>STATIONS.map(s=>({i:s.i,name:s.name,cls:s.cls,struct:s.struct||null,y:+(Yat(s.s).toFixed(1)),concY:+(s.concY!=null?s.concY:0).toFixed(1),stairO:s.stairO||null,wc:s.wc?{m:+s.wc.m.s.toFixed(1),f:+s.wc.f.s.toFixed(1),k:+s.wc.k.s.toFixed(1)}:null,crossBridge:s.crossBridge||null}));
 window.__T.crowdInfo=()=>({weather:(window.__WEATHER||''),hour:+hourNow().toFixed(2),timeF:+crowdTimeF().toFixed(2),weatherF:+crowdWeatherF().toFixed(2),sample:STATIONS.slice(0,14).map(s=>({i:s.i,cls:s.cls,stature:+(stationStature(s)||0).toFixed(2),cityF:+crowdCityF(s).toFixed(2),target:crowdTargetFor(s,KEYS[0],isMajorStation(s))}))});
@@ -24496,7 +24589,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 (function(){
   const RM_LINES = [
     { id:'loop',    name:'汐見環状線',         short:'環状線',   color:'#2ec27e',
-      route:'汐見（環状）', services:'各駅停車・快速・快速特急・特急', note:'三複線・全85駅' },
+      route:'汐見（環状）', services:'各駅停車・快速・快速特急・特急', note:'四複線・全85駅' },
     { id:'branch',  name:'白峰支線',           short:'白峰',     color:'#7bc043',
       route:'白峰 → 奥峰', services:'各駅停車', note:'全6駅・環状線 白峰駅から分岐' },
     { id:'branch2', name:'紫雲地下線',         short:'紫雲地下', color:'#b06cf2',
@@ -24801,7 +24894,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     /* --- 環状線の中央タイトル --- */
     g += '<text x="640" y="548" text-anchor="middle" font-size="28" font-weight="800" fill="#dcfce7">汐見環状線</text>';
-    g += '<text x="640" y="576" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・方向別三複線</text>';
+    g += '<text x="640" y="576" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・方向別四複線</text>';
     g += '<text x="640" y="600" text-anchor="middle" font-size="12.5" fill="#8aa0b8">各駅停車／快速／快速特急／特急</text>';
 
     /* --- 凡例 --- */
@@ -24835,13 +24928,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (a.rsManual === '普通') return '各駅停車';
     if (a.rsManual === '快速') return '快速';
     if (a.rsManual === '快特') return '快速特急';
-    if (l === 'loop') return ({A:'各駅停車',B:'各駅停車',C:'快速',D:'快速',E:'快速特急',F:'快速特急',G:'特急',H:'特急',I:'臨時',J:'臨時'})[k] || '各駅停車';
+    if (l === 'loop') return ({A:'各停①',B:'各停①',A2:'各停②',B2:'各停②',C:'快速',D:'快速',E:'快速特急',F:'快速特急',G:'特急',H:'特急',I:'臨時',J:'臨時'})[k] || '各駅停車';
     if (l === 'branch6') return (k === 'C' || k === 'D') ? '空港快速' : '各駅停車';
     if (l === 'branch5') return (k === 'C' || k === 'D') ? '快速' : '各駅停車';
     return '各駅停車';
   }
   function rmKindShort(t){
     const k = rmKindOf(t);
+    if (k === '各停①') return '各①';
+    if (k === '各停②') return '各②';
     if (k === '各駅停車') return '各';
     if (k === '快速') return '快';
     if (k === '快速特急') return '快特';
@@ -24909,7 +25004,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
        本物と同じ駅・路線長・種別・本数で駅停車・折り返ししながら走らせる
      ・他のプレイヤーが実3Dで走らせている路線のAI列車スナップショット（ai/state）が新しければそちらを優先 */
   const RM_AI_DEFS = {
-    loop:     [{key:'A',n:10},{key:'B',n:10},{key:'C',n:10},{key:'D',n:10},{key:'E',n:10},{key:'F',n:10}],
+    loop:     [{key:'A',n:5},{key:'A2',n:5},{key:'B',n:5},{key:'B2',n:5},{key:'C',n:10},{key:'D',n:10},{key:'E',n:10},{key:'F',n:10}],
     branch:   [{key:'A',n:2},{key:'B',n:2}],
     branch2:  [{key:'A',n:4},{key:'B',n:4}],
     branch3:  [{key:'A',n:2},{key:'B',n:2}],
@@ -24924,10 +25019,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   function rmAiVmax(line, key){
     if (line === 'branch5') return (key === 'C' || key === 'D') ? 55.6 : 33;
     if (line === 'branch6') return (key === 'C' || key === 'D') ? 22 : 18;
-    if (line === 'loop') return ({A:22,B:22,C:31,D:31,E:34,F:34})[key] || 22;
+    if (line === 'loop') return ({A:22,B:22,A2:22,B2:22,C:31,D:31,E:34,F:34})[key] || 22;
     return 18;
   }
-  function rmAiDir(key){ return (key === 'B' || key === 'D' || key === 'F' || key === 'N') ? -1 : 1; }
+  function rmAiDir(key){ return (key === 'B' || key === 'B2' || key === 'D' || key === 'F' || key === 'N') ? -1 : 1; }
   function rmAiStops(line, key, sts, cfg){
     const out = [];
     if (line === 'loop'){
@@ -24973,6 +25068,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           const isLp = (line === 'loop' || line === 'branch5');
           const span = isLp ? L : Math.max(1, aN - a0);
           let frac = ((i + 1) * 0.6180339887 + (df.key.charCodeAt(0) % 17) * 0.137 + di * 0.211);
+          if (line === 'loop' && (df.key === 'A2' || df.key === 'B2')) frac += 0.5 / Math.max(1, df.n);
           frac = frac - Math.floor(frac);
           let s0;
           if (isLp) s0 = ((frac * L + dir * now * vmax * 0.55) % L + L) % L;
@@ -26504,7 +26600,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       : '<span style="border-color:#38bdf8;color:#38bdf8;background:rgba(56,189,248,0.12);">🌐 常時オンライン</span>';
     b.innerHTML = '<div class="no">' + S.short + '</div><h2>' + S.name.replace(/　/g, ' ') + '</h2><p>' + (S.ato ? (S.line==='branch8'
       ? '紫雲新都（汐見環状線）から汐見中央・湖畔公園を経て翠湖（汐見環状線）まで10駅・全長約11kmを結ぶ都心の地下鉄。<b style="color:#5eead4;">🤖 係員付き自動運転（ATO）</b>で、走行は自動。添乗係員として戸開・戸閉・発車メロディ・発車指示・非常停止・車内巡回を受け持ちます。全駅ホームドア・駅ナンバリング付き。汐見中央で天峰線に乗り換えできます。'
-      : '天宮（汐見環状線）から汐見中央・都心公園を経て白峰（汐見環状線）まで10駅・全長約11kmを結ぶ都心の地下鉄。<b style="color:#5eead4;">🤖 係員付き自動運転（ATO）</b>で、走行は自動。添乗係員として戸開・戸閉・発車メロディ・発車指示・非常停止・車内巡回を受け持ちます。全駅ホームドア・駅ナンバリング付き。汐見中央で翠雲線に乗り換えできます。') : S.line === 'branch4' ? '港見から奥港まで4駅の単線ローカル線。港前で必ず行き違い。軍港の軍艦や海岸線を眺めて走る、3両の古い電車（路線長16kmのためオフライン専用）。' : S.line === 'branch5' ? (S.rapid ? '四嶺連絡高速線の速達列車「快速」（新型8両・最高200km/h）。外側の快速線を走り、奥峰・白嶺・深雪・紫嶺・峰月・天嶺・奥港・四嶺などの主要駅に停車します。快速停車駅では同じ方向の緩行線と対面乗り換えができます。ワンマン・ツーマン（運転士・車掌）の3モードに対応。' : '奥峰・深雪・峰月・奥港と4つの支線の終点を四嶺を経て一周する環状の連絡高速線（41駅・全長約87km・最高200km/h・方向別複々線）。内側の緩行線を旧型4両で全駅に停車して走ります（ワンマン）。外側は快速線で、奥港〜峰月は高架、深雪〜奥峰は地下、そのほかは地上を走ります。') : S.line === 'branch6' ? (S.marina ? '青葉新都から分かれる臨海支線（汐見臨海公園・潮風橋・汐見マリーナ）へ向かう4両の「空港快速」。全区間・方向別複々線の急行線（緩行線と対面乗り換え）を走り、青葉新都で立体交差の分岐線へ。' : S.coupled ? '空港支線の速達列車「空港快速」を8両編成（4両＋4両）で運転します。波止場口から青葉新都までは8両で併結運転し、青葉新都で解結（切り離し）。前4両は汐見空港第2ターミナル方面へ、後ろ4両は立体交差で分かれる汐見マリーナ方面へ向かいます。上りは空港方面の4両と汐見マリーナ方面の4両が青葉新都で増結して8両になります。各駅停車と対面乗り換えのできる方向別複々線の急行線を走ります。' : S.rapid ? '空港支線の速達列車「空港快速」。波止場口・見浜空港・青葉新都・汐見空港第1ターミナル・汐見空港第2ターミナルの5駅に停車し、途中の9駅は通過します。' : '波止場口（汐見環状線）から汐見空港第2ターミナルまで14駅・全長約22kmの空港アクセス支線。全区間・方向別複々線（各駅停車用の緩行線と空港快速用の急行線が同じホームの両側に並ぶ2面4線）・最高110km/h。各駅停車は4両編成。都市部の地下区間→川の鉄橋→高架→約2.5kmの海上連絡橋（汐見大橋）→空港島の汐見空港第1・第2ターミナルを走ります。') : S.line === 'branch2' ? '紫雲新都から深雪まで15駅。駅間距離1kmで地下を走る複線。' : S.line === 'branch3' ? '天宮から峰月まで40駅。快速は廃止し、各駅停車のみで運転します。' : S.branch ? '白峰〜奥峰の支線（複線・各駅停車）。' : S.kind === 'local' ? '全駅に停車。方向別三複線のいちばん外側を走ります。' : S.kind === 'rapid' ? '主要駅と快速停車駅に停車。外側から2番目の線路を最高120km/hで。' : S.kind === 'exp' ? '汐見駅と主要駅だけに停車。環状線の地下を専用線で走る、全車グリーン車の最速210km/h列車です。' : S.kind === 'test' ? '表示器・信号・閉塞・ホームドアを確認しながら走る試運転列車。各駅停車と同じ駅に停車し、前面・側面の方向幕に「試運転」を掲出します（乗客は乗車しません）。' : S.kind === 'extra' ? 'イベント開催時に運転される臨時列車。快速停車駅に停車し、イベント臨時列車増発・撮り鉄増加の演出で走ります。' : S.kind === 'charter' ? 'イベント時に運転される貸切の団体列車。方向幕に「団体」を掲出し、イベント臨時・団体ダイヤ演出の中で運転します。' : '主要駅と6駅だけに停車。真ん中の線路を最高150km/hで。') + '</p><div class="meta"><span>' + n + '駅</span><span>' + ((S.branch && S.line !== 'branch5') ? '片道' : '一周') + ' 約' + fmtDur(timeOf(S)) + '</span>' + modeBadge + '</div>';
+      : '天宮（汐見環状線）から汐見中央・都心公園を経て白峰（汐見環状線）まで10駅・全長約11kmを結ぶ都心の地下鉄。<b style="color:#5eead4;">🤖 係員付き自動運転（ATO）</b>で、走行は自動。添乗係員として戸開・戸閉・発車メロディ・発車指示・非常停止・車内巡回を受け持ちます。全駅ホームドア・駅ナンバリング付き。汐見中央で翠雲線に乗り換えできます。') : S.line === 'branch4' ? '港見から奥港まで4駅の単線ローカル線。港前で必ず行き違い。軍港の軍艦や海岸線を眺めて走る、3両の古い電車（路線長16kmのためオフライン専用）。' : S.line === 'branch5' ? (S.rapid ? '四嶺連絡高速線の速達列車「快速」（新型8両・最高200km/h）。外側の快速線を走り、奥峰・白嶺・深雪・紫嶺・峰月・天嶺・奥港・四嶺などの主要駅に停車します。快速停車駅では同じ方向の緩行線と対面乗り換えができます。ワンマン・ツーマン（運転士・車掌）の3モードに対応。' : '奥峰・深雪・峰月・奥港と4つの支線の終点を四嶺を経て一周する環状の連絡高速線（41駅・全長約87km・最高200km/h・方向別複々線）。内側の緩行線を旧型4両で全駅に停車して走ります（ワンマン）。外側は快速線で、奥港〜峰月は高架、深雪〜奥峰は地下、そのほかは地上を走ります。') : S.line === 'branch6' ? (S.marina ? '青葉新都から分かれる臨海支線（汐見臨海公園・潮風橋・汐見マリーナ）へ向かう4両の「空港快速」。全区間・方向別複々線の急行線（緩行線と対面乗り換え）を走り、青葉新都で立体交差の分岐線へ。' : S.coupled ? '空港支線の速達列車「空港快速」を8両編成（4両＋4両）で運転します。波止場口から青葉新都までは8両で併結運転し、青葉新都で解結（切り離し）。前4両は汐見空港第2ターミナル方面へ、後ろ4両は立体交差で分かれる汐見マリーナ方面へ向かいます。上りは空港方面の4両と汐見マリーナ方面の4両が青葉新都で増結して8両になります。各駅停車と対面乗り換えのできる方向別複々線の急行線を走ります。' : S.rapid ? '空港支線の速達列車「空港快速」。波止場口・見浜空港・青葉新都・汐見空港第1ターミナル・汐見空港第2ターミナルの5駅に停車し、途中の9駅は通過します。' : '波止場口（汐見環状線）から汐見空港第2ターミナルまで14駅・全長約22kmの空港アクセス支線。全区間・方向別複々線（各駅停車用の緩行線と空港快速用の急行線が同じホームの両側に並ぶ2面4線）・最高110km/h。各駅停車は4両編成。都市部の地下区間→川の鉄橋→高架→約2.5kmの海上連絡橋（汐見大橋）→空港島の汐見空港第1・第2ターミナルを走ります。') : S.line === 'branch2' ? '紫雲新都から深雪まで15駅。駅間距離1kmで地下を走る複線。' : S.line === 'branch3' ? '天宮から峰月まで40駅。快速は廃止し、各駅停車のみで運転します。' : S.branch ? '白峰〜奥峰の支線（複線・各駅停車）。' : S.kind === 'local' ? '全駅に停車。各駅停車①・②の線路を走ります（2線が交互に運転）。' : S.kind === 'rapid' ? '主要駅と快速停車駅に停車。各停線の内側の快速線を最高120km/hで。' : S.kind === 'exp' ? '汐見駅と主要駅だけに停車。環状線の地下を専用線で走る、全車グリーン車の最速210km/h列車です。' : S.kind === 'test' ? '表示器・信号・閉塞・ホームドアを確認しながら走る試運転列車。各駅停車と同じ駅に停車し、前面・側面の方向幕に「試運転」を掲出します（乗客は乗車しません）。' : S.kind === 'extra' ? 'イベント開催時に運転される臨時列車。快速停車駅に停車し、イベント臨時列車増発・撮り鉄増加の演出で走ります。' : S.kind === 'charter' ? 'イベント時に運転される貸切の団体列車。方向幕に「団体」を掲出し、イベント臨時・団体ダイヤ演出の中で運転します。' : '主要駅と6駅だけに停車。真ん中の線路を最高150km/hで。') + '</p><div class="meta"><span>' + n + '駅</span><span>' + ((S.branch && S.line !== 'branch5') ? '片道' : '一周') + ' 約' + fmtDur(timeOf(S)) + '</span>' + modeBadge + '</div>';
     b.addEventListener('click', () => {
       currentDutyView = isBranch ? 'viewBranch' : 'viewLoop';
       pickStation(id);
@@ -28741,7 +28837,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       km = Number(s.km || 0);
     } catch(e) {}
     const distStr = km > 0 ? `（累計走行距離: ${km.toFixed(1)} km）` : '';
-    const text = `『汐見環状線 3Dトレインシミュレーター』をプレイ中！${distStr}\n全85駅・三複線を走る無料ブラウザ3D電車ゲーム！\n#汐見環状線3D #電車ゲーム #ブラウザゲーム`;
+    const text = `『汐見環状線 3Dトレインシミュレーター』をプレイ中！${distStr}\n全85駅・四複線を走る無料ブラウザ3D電車ゲーム！\n#汐見環状線3D #電車ゲーム #ブラウザゲーム`;
     const url = 'https://riku06568.github.io/train-driver-3d/';
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
   });
