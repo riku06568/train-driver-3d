@@ -572,7 +572,7 @@ function b5Anchors(cfg){
 }
 /* v2.9.37：b5Anchors 用のホーム長（ブランチ共通の PB と同じ値。boot 外でも計算できるように） */
 function PBofStation(cfg,st){
-  if(cfg&&cfg.b5)return st.cls==='Q'?(8*20.2+18):(4*20.2+22);
+  if(cfg&&cfg.b5)return (st.cls==='Q'||st.cls==='M')?(8*20.2+18):(4*20.2+22);
   return 135;
 }
 /* v20261216a：白樺ローカル線は天宮高架線の遠峰（38）から分岐する。起点駅の高さを遠峰駅（高架10m）にそろえ、
@@ -625,7 +625,7 @@ function _lineConfig(id){
                2150,2150,2100,2100,2150,2150,2150,2100,2250,
                2100,2100,2050,2050,2100,2100,2050,2100,2100,2050,2200,
                2250,2250,2250,2250,2250,2250,2250,2250],
-      extra:{},mains:[],junction:0,ncar:4,rapidStops:[0,2,5,8,10,13,15,18,20,22,24,27,29,31,33,35,37,39],
+      extra:{},mains:[35],junction:0,ncar:4,rapidStops:[0,2,5,8,10,13,15,18,20,22,24,27,29,31,33,35,37,39], /* v2.9.50：四嶺駅(35)を主要駅に */
       sections:[],cross:[],limits:[],trackRange:true};}
   if(id==='branch6'){ /* v20261216f：空港支線（空港アクセス）：波止場口〜汐見空港第2ターミナル 14駅・約22km（駅間短縮版）。
        序盤＝都市部の地下区間→川を渡る鉄橋→高架、中盤＝青葉新都〜汐見島の海上連絡橋（約2.5km・高さ22m）、
@@ -687,7 +687,7 @@ function layoutStations(cfg){
   if(!cfg.L)cfg.L=Math.round(sum/1000)*1000;
   const scale=cfg.branch?1:cfg.L/sum;let s=cfg.s0;const st=[];
   for(let k=0;k<n;k++){const [name,yomi,kana]=cfg.names[k];
-    const cls=cfg.mini?(k===cfg.mini.loop?'I':'L'):cfg.b5?(cfg.rapidStops.indexOf(k)>=0?'Q':'I'):cfg.branch?(k===cfg.junction?'J':(cfg.q&&cfg.q.includes(k))?'Q':(cfg.t&&cfg.t.includes(k))?'T':((cfg.islSet?cfg.islSet.indexOf(k)>=0:(cfg.isl!==false&&k===Math.floor(n/2))))?'I':'L'): /* I＝島式の途中駅 Q＝2面4線 T＝通過線あり */cfg.mains.includes(k)?'M':cfg.X.includes(k)?'X':cfg.R2.includes(k)?'R':'L';
+    const cls=cfg.mini?(k===cfg.mini.loop?'I':'L'):cfg.b5?((cfg.mains&&cfg.mains.indexOf(k)>=0)?'M':(cfg.rapidStops.indexOf(k)>=0?'Q':'I')):cfg.branch?(k===cfg.junction?'J':(cfg.q&&cfg.q.includes(k))?'Q':(cfg.t&&cfg.t.includes(k))?'T':((cfg.islSet?cfg.islSet.indexOf(k)>=0:(cfg.isl!==false&&k===Math.floor(n/2))))?'I':'L'): /* I＝島式の途中駅 Q＝2面4線 T＝通過線あり */cfg.mains.includes(k)?'M':cfg.X.includes(k)?'X':cfg.R2.includes(k)?'R':'L';
     st.push({i:k,name,yomi,kana,s:mod(s,cfg.L),cls});s+=gaps[k]*scale;}
   return st;
 }
@@ -709,6 +709,9 @@ const SERVICES={lo:{key:'A',name:'各駅停車①　外回り',short:'各停① 
   test:{key:'A',name:'試運転　外回り',short:'試運転',en:'Test Run, Outer Circle',col:'#8a939f',kind:'test',dir:1},testi:{key:'B',name:'試運転　内回り',short:'試運転',en:'Test Run, Inner Circle',col:'#8a939f',kind:'test',dir:-1},
   exo:{key:'C',name:'臨時列車　外回り',short:'臨時 外回り',en:'Extra Event Train, Outer Circle',col:'#0ea5e9',kind:'extra',dir:1},exi:{key:'D',name:'臨時列車　内回り',short:'臨時 内回り',en:'Extra Event Train, Inner Circle',col:'#0ea5e9',kind:'extra',dir:-1},
   cho:{key:'A',name:'団体列車　外回り',short:'団体 外回り',en:'Charter Event Train, Outer Circle',col:'#a855f7',kind:'charter',dir:1},chi:{key:'B',name:'団体列車　内回り',short:'団体 内回り',en:'Charter Event Train, Inner Circle',col:'#a855f7',kind:'charter',dir:-1},
+  /* v2.9.50：貨物列車の運用（環状線・電気機関車＋コンテナ貨車・旅客なし・主要駅と快速停車駅に停車） */
+  fro:{key:'A',name:'貨物列車　外回り',short:'貨物 外回り',en:'Freight Train, Outer Circle',col:'#b45309',kind:'freight',dir:1},
+  fri:{key:'B',name:'貨物列車　内回り',short:'貨物 内回り',en:'Freight Train, Inner Circle',col:'#b45309',kind:'freight',dir:-1},
   /* v2.5.3：ご意見箱（肉っちさん）「車庫に入庫作業だけの仕事を作ってほしい」
      汐見駅を出て汐見車両基地の留置線へ入る「入庫回送」だけの仕事。乗客なし・手動運転。 */
   depo:{key:'A',name:'入庫作業　汐見車両基地',short:'入庫作業',en:'Depot Entry',col:'#8a939f',kind:'depot',dir:-1},
@@ -747,6 +750,29 @@ const SERVICES={lo:{key:'A',name:'各駅停車①　外回り',short:'各停① 
   b9d:{key:'B',name:'天峰線　天宮行き',short:'天峰 天宮行',en:'Tenpo Line',col:'#d4a017',kind:'branch',branch:true,line:'branch9',dir:-1,ato:true},
   pax8:{key:'A',name:'乗客モード　翠雲線',short:'乗客モード',en:'',col:'#8fd6ff',kind:'pax',branch:true,line:'branch8'},
   pax9:{key:'A',name:'乗客モード　天峰線',short:'乗客モード',en:'',col:'#8fd6ff',kind:'pax',branch:true,line:'branch9'}}; /* v2.4.0：天宮高架線の快速は廃止（各駅停車のみ） */
+/* ===== v2.9.50：音ON/OFF（全音ミュート／復帰・localStorage保存） ===== */
+const AUDIO_MUTE_KEY='td_audio_mute';
+function audioMuted(){return window.__AUDIO_MUTED===true;}
+try{window.__AUDIO_MUTED=(localStorage.getItem(AUDIO_MUTE_KEY)==='1');}catch(e){window.__AUDIO_MUTED=false;}
+function syncAudioMuteUI(){
+  try{
+    const muted=audioMuted(),on=!muted;
+    for(const [id,isOn] of [['btnMuteOff',muted],['btnMuteOn',on],['qMuteOff',muted],['qMuteOn',on]]){const b=document.getElementById(id);if(b)b.classList.toggle('on',isOn);}
+    const fb=document.getElementById('btnMuteFab');
+    if(fb){fb.textContent=on?'🔊 音 ON':'🔇 ミュート中';fb.classList.toggle('muted',muted);fb.title=on?'いま音が出ています（タップですべての音をミュート）':'すべての音をミュート中（タップで音を戻す）';}
+  }catch(e){}
+}
+function setAudioMute(mute,silent){
+  window.__AUDIO_MUTED=!!mute;
+  try{localStorage.setItem(AUDIO_MUTE_KEY,mute?'1':'0');}catch(e){}
+  try{syncAudioMuteUI();}catch(e){}
+  try{if(typeof window.__applyMuteWorld==='function')window.__applyMuteWorld();}catch(e){}
+  if(!silent){
+    const msg=mute?'🔇 すべての音をミュートしました（「🔊 音 ON」で戻せます）':'🔊 音をONにしました';
+    try{if(typeof window.toast==='function')window.toast(msg,'info');else if(typeof hToast==='function')hToast(msg,'info');}catch(e){}
+  }
+}
+window.setAudioMute=setAudioMute;window.audioMuted=audioMuted;window.__syncAudioMuteUI=syncAudioMuteUI;
 /* ===== v2.5.3：ご意見箱（鉄道君さん）駅接近時の自動ブレーキ（TASC）のあり／なし =====
    設定・操作画面で切り替え、localStorage（td_tasc）に保存する。 */
 let TASC_ENABLED=(()=>{try{return localStorage.getItem('td_tasc')!=='0';}catch(e){return true;}})();
@@ -779,12 +805,12 @@ window.__setDriveMode=setDriveMode;window.__syncDriveModeUI=syncDriveModeUI;wind
    いまは boot() のたびに applyConditionState() で読み直す。 */
 let WX=null,DIASH='normal',DEPOT_START=false,WXF=1,WXPTS=null,WXPOS=null;
 function stopsOf(stations,kind){const chg=(DIASH==='change');
-  return stations.filter(st=>kind==='rapid'||kind==='extra'?(chg?(st.cls==='M'||st.cls==='X'||(st.cls==='R'&&st.i%2===0)):st.cls!=='L')
+  return stations.filter(st=>kind==='freight'?(st.cls!=='L'):(kind==='rapid'||kind==='extra'?(chg?(st.cls==='M'||st.cls==='X'||(st.cls==='R'&&st.i%2===0)):st.cls!=='L')
     :kind==='ltd'?(st.cls==='M'||st.cls==='X')
     :kind==='exp'?(chg?(st.i===0||st.cls==='M'||st.cls==='X'):(st.i===0||st.cls==='M')) /* 特急は汐見と主要駅だけ（快速特急より少ない） */
-    :true);}
+    :true));}
 function lapTime(cfg,stations,kind){ // rough timetable estimate for one lap / one way
-  const stops=stopsOf(stations,kind),vc={local:21,rapid:29,extra:29,ltd:40,exp:48,branch:18,test:21,charter:24}[kind]||21,dw={local:30,rapid:35,extra:35,ltd:40,exp:35,branch:30,test:30,charter:35}[kind]||30;let t=0;
+  const stops=stopsOf(stations,kind),vc={local:21,rapid:29,extra:29,ltd:40,exp:48,branch:18,test:21,charter:24,freight:18}[kind]||21,dw={local:30,rapid:35,extra:35,ltd:40,exp:35,branch:30,test:30,charter:35,freight:30}[kind]||30;let t=0;
   for(let i=0;i<stops.length;i++){const a=stops[i],b=stops[(i+1)%stops.length];if(kind==='branch'&&i===stops.length-1&&!cfg.b5)break;const d=mod(b.s-a.s,cfg.L);t+=d/vc+28+(b.cls==='M'?dw+10:dw);}return t;}
 function fmtDur(sec){const m=Math.round(sec/60);return m>=60?Math.floor(m/60)+'時間'+(m%60)+'分':m+'分';}
 
@@ -6670,8 +6696,8 @@ const NCAR=CFG.ncar||6,CARL=20.2,CARHALF=9.75,PB=135,PF=10,PH=1.1,DOORZ=[-6.3,0,
 const NCARS={A:6,B:6,A2:6,B2:6,C:8,D:8,E:12,F:12,G:8,H:8};            // 各停6両・快速8両・特急8両・快速特急12両
 const carsFor=k=>{if(BRANCH){if(B6Q||B5Q)return (k==='C'||k==='D')?8:4;return NCAR;}return NCARS[k]||NCAR;};
 const PB12=12*CARL+22,PB8=8*CARL+18,PB4=4*CARL+22;    // ホームは停まる最長の列車に合わせる（v2.9.37：四嶺連絡高速線の緩行は4両）
-const PBof=st=>MINI?72:BRANCH?(B5Q?(st.cls==='Q'?PB8:PB4):(B6Q?PB8:PB)):(st.cls==='M'||st.cls==='X')?PB12:st.cls==='R'?PB8:PB;
-const platCars=st=>BRANCH?(B5Q?(st.cls==='Q'?8:4):(B6Q?8:NCAR)):(st.cls==='M'||st.cls==='X')?12:st.cls==='R'?8:6;
+const PBof=st=>MINI?72:BRANCH?(B5Q?((st.cls==='Q'||st.cls==='M')?PB8:PB4):(B6Q?PB8:PB)):(st.cls==='M'||st.cls==='X')?PB12:st.cls==='R'?PB8:PB;
+const platCars=st=>BRANCH?(B5Q?((st.cls==='Q'||st.cls==='M')?8:4):(B6Q?8:NCAR)):(st.cls==='M'||st.cls==='X')?12:st.cls==='R'?8:6;
 const STATIONS=ST0.map(st=>Object.assign(st,{type:st.cls==='L'||st.cls==='T'?'side':st.cls==='J'?'junction':'island',big:st.cls==='M',
   lines:BRANCH?(st.i===0?[['汐見環状線','しおみかんじょうせん',0x14935f],['汐見環状線 快速','しおみかんじょうせんかいそく',0xe8731e],['汐見環状線 快速特急','しおみかんじょうせんかいそくとっきゅう',0xc8322b]]:null):(CITYLINES_ALL[st.i]||null),
   sp:{},wait:{A:[],A2:[],B:[],B2:[],C:[],D:[],E:[],F:[],M:[],N:[]}}));
@@ -6764,8 +6790,8 @@ const ownTrackOff=(k,s)=>{const T=TK[k];if(!T)return 0;if(k==='DA')return T.off(
 const look=(arr,s)=>{s=mod(s,L);const i=Math.floor(s);return arr[i]+(arr[i+1]-arr[i])*(s-i);};
 /* v2.9.37：四嶺連絡高速線 方向別複々線。左から 快速下りC(0)｜下り島｜緩行下りA(11)｜緩行上りB｜上り島｜快速上りD。
    快速停車駅（Q）は方向別の島式（C+A／B+D）で対面乗り換え、緩行のみの駅（I）は内側A・Bの間に島式ホーム、外側のC・Dは通過。 */
-const B5W_R=(()=>{const a=new Float32Array(L+1);if(!B5Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.cls!=='Q')continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
-const B5W_L=(()=>{const a=new Float32Array(L+1);if(!B5Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.cls==='Q')continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
+const B5W_R=(()=>{const a=new Float32Array(L+1);if(!B5Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.cls!=='Q'&&st.cls!=='M')continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
+const B5W_L=(()=>{const a=new Float32Array(L+1);if(!B5Q)return a;for(let i=0;i<=L;i++){let w=0;for(const st of STATIONS){if(st.cls==='Q'||st.cls==='M')continue;const x=bump(st,i);if(x>w)w=x;}a[i]=w;}return a;})();
 const b5cO=s=>0,b5aO=s=>4.2+6.8*look(B5W_R,s),b5bO=s=>b5aO(s)+4.2+6.8*look(B5W_L,s),b5dO=s=>b5bO(s)+4.2+6.8*look(B5W_R,s);
 /* 環状線（!BRANCH）はLGからA(0)・A2・C・E・F・D・B2・B(sepB)のオフセットを求める。支線は従来どおりGAP[0..4] */
 const offA2=s=>BRANCH?0:look(LG[0],s);
@@ -6809,7 +6835,7 @@ const VEH_SEL0=vehSelGet();
 /* v2.9.33：地下鉄線（雪運休しない）ではラッセル車を使わず、路線標準の車両で運転する */
 const VEH_SEL=(VEH_SEL0==='russell' && (SNOW_EVT.phase<2 || snowIsSubwayLine(LINE_ID||'loop')))?'auto':VEH_SEL0;
 const VEH_DEF=(LINE_ID==='branch6')?'airport':(OWNOLD?'old':'modern');
-const VEH=(VEH_SEL==='auto')?VEH_DEF:VEH_SEL;
+const VEH=(SERVICES[SVC]&&SERVICES[SVC].kind==='freight')?'freight':((VEH_SEL==='auto')?VEH_DEF:VEH_SEL); /* v2.9.50：貨物列車の運用では貨物列車（電気機関車＋コンテナ貨車）で走る */
 window.__VEH=VEH;
 /* v2.9.46：運転台の形式も選択した使用車両（VEH）に追従させる。
    旧型運転台（アナログ計器・行路表・乗降モニターなし・押しボタン）＝ old / diesel / steam / freight / russell。
@@ -6880,7 +6906,7 @@ for(let j=0;j<DEPOT.n;j++)TRACKS.push({k:'Y',off:yardOff(j),a:DEPOT.a,b:j===0?DE
 const soFor=k=>-(carsFor(k)*CARL); // 逆方向の列車も正方向と同じ範囲に停め、始点・終点のホームドアとドア位置を一致させる
 const isIsl=st=>st.cls!=='L'&&st.cls!=='M';
 /* 支線：ホームが線路のどちら側か（+1＝オフセットの大きい側） A/B＝各駅停車（Q・Tでは副本線） C/D＝快速（本線） */
-const brSide=(k,st)=>{if(B5Q){if(k==='C')return 1;if(k==='D')return -1;const rap=st&&st.cls==='Q';if(k==='A')return rap?-1:1;if(k==='B')return rap?1:-1;return 1;}
+const brSide=(k,st)=>{if(B5Q){if(k==='C')return 1;if(k==='D')return -1;const rap=st&&(st.cls==='Q'||st.cls==='M');if(k==='A')return rap?-1:1;if(k==='B')return rap?1:-1;return 1;}
   if(MINI)return st.cls==='I'?(k==='A'?1:-1):-1;
   if(B6Q){if(st.i>=B6M0)return k==='M'?1:-1;return (k==='A'||k==='D')?1:-1;}if(st.i===NST-1&&(k==='A'||k==='C'))k=k==='A'?'B':'D';if(st.i===0&&(k==='B'||k==='D'))k=k==='B'?'A':'C';const c=st.cls,isl=c==='J'||c==='I';if(k==='A')return isl||c==='Q'?1:-1;if(k==='B')return isl||c==='Q'?-1:1;if(k==='C')return isl?1:-1;return isl?-1:1;};
 const isM=st=>st.cls==='M';
@@ -6950,7 +6976,7 @@ const limitFor=(k,s)=>{const base=BRANCH?limitAt(s):k==='E'||k==='F'?150:(k==='G
 const inQuad=()=>!BRANCH,inC=()=>true,inD=()=>true,QA=0,QB=L,TWINS=[];
 // platform extents / exits per track at a station (lateral offsets at the platform centre)
 function platRange(st,k){const s=st.s-62;const ord=(a,b)=>[Math.min(a,b),Math.max(a,b)];
-  if(B5Q){const aO=b5aO(s),bO=b5bO(s);if(st.cls==='Q'){if(k==='C'||k==='A')return ord(1.72,aO-1.72);return ord(bO+1.72,b5dO(s)-1.72);}return ord(aO+1.72,bO-1.72);}
+  if(B5Q){const aO=b5aO(s),bO=b5bO(s);if(st.cls==='Q'||st.cls==='M'){if(k==='C'||k==='A')return ord(1.72,aO-1.72);return ord(bO+1.72,b5dO(s)-1.72);}return ord(aO+1.72,bO-1.72);}
   if(B6Q){if(st.i>=B6M0)return (k==='M'||k==='N')?ord(b6Moff(s)+1.72,b6Noff(s)-1.72):null;const kk=(k==='M')?'C':(k==='N')?'D':k;return (kk==='A'||kk==='C')?ord(1.72,b6AC(s)-1.72):ord(b6DO(s)+1.72,sepB(s)-1.72);}
   if(!BRANCH&&(k==='G'||k==='H')){const o=LTD_OFF;return k==='G'?ord(-o-6.4,-o-1.72):ord(o+1.72,o+6.4);} /* 特急の地下ホーム */
   if(!BRANCH&&st.i===0&&(k==='I'||k==='J')){const o0=TK[k].off(s);return k==='I'?ord(o0-6.88,o0-1.72):ord(o0+1.72,o0+6.88);}
@@ -7139,7 +7165,7 @@ function trainInteriorLightsOff(tr) {
     if (!tr || !tr.grp) return;
     if (!tr.__intMap) tr.__intMap = new Map();
     var darkOn = function (m) {
-      return !!(m && (m === TM.iwall || m === TM.iseat || m === TM.ifloor || m === TM.doorway || m === TM.pseat || m === TM.pstrap || m === TM.ilight || m === TM.gseat || m === TM.gfloor || m === TM.grack || m === TM.iled || m === TM.iledR || m === TM.iad || m === TM.iledF ||
+      return !!(m && (m === TM.iwall || m === TM.iseat || m === TM.ifloor || m === TM.doorway || m === TM.pseat || m === TM.pstrap || m === TM.ilight || m === TM.gseat || m === TM.gfloor || m === TM.grack || m === TM.iled || m === TM.iledR || m === TM.iad || m === TM.iledF || (typeof OLDI!=='undefined' && (m === OLDI.iwall || m === OLDI.iseat || m === OLDI.ifloor)) ||
         (m.emissive && m.emissiveIntensity > 0.2 && m.isMeshLambertMaterial)));
     };
     tr.grp.traverse(function (o) {
@@ -7159,6 +7185,21 @@ function trainInteriorLightsOff(tr) {
     });
     if (tr.lights) for (var i = 0; i < tr.lights.length; i++) { if (tr.lights[i]) tr.lights[i].visible = false; }
     tr.__lightsOff = true;
+  } catch (e) {}
+}
+/* v2.9.50：主電源ONで室内灯を元に戻す */
+function trainInteriorLightsOn(tr) {
+  try {
+    if (!tr || !tr.grp) return;
+    if (tr.__intMap) {
+      tr.__intMap.forEach(function (orig, dark) {
+        if (!dark) return;
+        tr.grp.traverse(function (o) { if (o.material === dark) o.material = orig; });
+      });
+      tr.__intMap = new Map();
+    }
+    if (tr.lights) for (var i = 0; i < tr.lights.length; i++) { if (tr.lights[i]) tr.lights[i].visible = true; }
+    tr.__lightsOff = false;
   } catch (e) {}
 }
 function aiSnowSuspend(a) {
@@ -8303,7 +8344,7 @@ function platform(c,s0,s1,edge,dir,wd,opts){
     const sm=(s0+s1)/2,ym=Yat(sm);addRoofBox(CUR_ROOFS_TARGET,s0+12,s1-2,ov(edge,sm)+dir*0.6,ov(edge,sm)+dir*(wd+0.4),ym-0.5,ym+5.4);}
   else strip(c,s0+4,s1-2,3,[[e(2.0),6.9],[e(2.3),6.9]],'lampU');
   fenceRun(c,s0+0.3,s1-0.3,e(wd-0.12));                                  // 向かいにホームがない側（ホームの裏）
-  const st=CUR_ST,qEnd=(st&&BRANCH&&st.cls==='Q')?1.0:0.25,qFo=(st&&BRANCH&&st.cls==='Q')?0.62:0.15;
+  const st=CUR_ST,qEnd=(st&&BRANCH&&(st.cls==='Q'||st.cls==='M'))?1.0:0.25,qFo=(st&&BRANCH&&(st.cls==='Q'||st.cls==='M'))?0.62:0.15;
   fenceAcross(c,s0+qEnd,e(qFo),e(wd-qFo));fenceAcross(c,s1-qEnd,e(qFo),e(wd-qFo)); // ホームの端（Qは曲線で線路に突き出さないよう内側）
   platFurniture(c,st,e,wd,s0,s1,dir);
   return e;
@@ -8581,7 +8622,7 @@ const SIGLAMP={G:[lam(0x0f2a1a),new THREE.MeshBasicMaterial({color:0x3dff8a})],Y
 const lampGeo=new THREE.CircleGeometry(0.1,14),sigHeadGeo=boxGeo(0.46,1.3,0.22),sigPoleGeo=new THREE.CylinderGeometry(0.07,0.07,4.4,8),sigHeadMat=lam(0x1a1c1f);
 SHARED.add(lampGeo);SHARED.add(sigPoleGeo);
 const BLK=420,BND={},SIGNALS=[],SIGBY={};
-const sigLat=(k,x)=>{if(B5Q){const st=stationNear(x),rap=!!(st&&st.cls==='Q');if(k==='C')return -2.7;if(k==='A')return rap?b5aO(x)+2.7:b5aO(x)-2.7;if(k==='B')return rap?b5bO(x)-2.7:b5bO(x)+2.7;return b5dO(x)+2.7;}
+const sigLat=(k,x)=>{if(B5Q){const st=stationNear(x),rap=!!(st&&(st.cls==='Q'||st.cls==='M'));if(k==='C')return -2.7;if(k==='A')return rap?b5aO(x)+2.7:b5aO(x)-2.7;if(k==='B')return rap?b5bO(x)-2.7:b5bO(x)+2.7;return b5dO(x)+2.7;}
   if(!BRANCH&&(k==='G'||k==='H'))return k==='G'?-LTD_OFF-2.3:LTD_OFF+2.3;if(!BRANCH&&k){const o=ownTrackOff(k,x);return o+(TK[k].dir>0?-2.7:2.7);}if(B6Q){if(k==='A')return -2.7;if(k==='B')return sepB(x)+2.7;if(k==='C')return b6AC(x)+1.2;if(k==='D')return b6DO(x)-1.2;if(k==='M')return b6Moff(x)-2.7;return b6Noff(x)+2.7;}return ({A:-2.7-sidDev(x),B:sepB(x)+2.7+sidDev(x),C:offC(x)-2.1,D:offD(x)+2.1,E:offE(x)-2.1,F:offF(x)+2.1})[k];};
 /* 支線は下り線（A・C）と上り線（B・D）で信号を共有する */
 const sigKey=k=>B6Q?k:(B5Q?k:(BRANCH?({A:'A',C:'A',B:'B',D:'B'})[k]||k:(physKey(k)||k))),trCls=k=>KIND[k]==='rapid'?'r':'l';
@@ -8685,7 +8726,7 @@ const KNJ={local:'各停',rapid:'快速',ltd:'快特',exp:'特急'};
 function guideBoardRows(st){
   const byNo=new Map();
   for(const k of KEYS){if(!serves(st,k))continue;if(B6Q&&physDup(st,k))continue;
-    const no=B5Q?({C:1,A:2,B:3,D:4}[k]||1):(B6Q?((k==='A'||k==='C')?1:2):(BRANCH?(MINI?1:(st.cls==='Q'?({B:1,D:2,C:3,A:4}[k]||1):(TK[k].dir<0?2:({A:1,C:1,B:2,D:2}[k]||1)))):(PLATNO[k]||1)));
+    const no=B5Q?({C:1,A:2,B:3,D:4}[k]||1):(B6Q?((k==='A'||k==='C')?1:2):(BRANCH?(MINI?1:((st.cls==='Q'||st.cls==='M')?({B:1,D:2,C:3,A:4}[k]||1):(TK[k].dir<0?2:({A:1,C:1,B:2,D:2}[k]||1)))):(PLATNO[k]||1)));
     if(!byNo.has(no)){const d=TK[k].dir;byNo.set(no,{no,dir:B5Q?(d>0?'外回り':'内回り'):(BRANCH?(b6term(k,d).name+'方面'):(d>0?'外回り':'内回り')),dest:BRANCH?'':destLoop(st,d),kinds:[]});}
     else{const r0=byNo.get(no),dd=B5Q?(TK[k].dir>0?'外回り':'内回り'):(BRANCH?(b6term(k,TK[k].dir).name+'方面'):(TK[k].dir>0?'外回り':'内回り'));if(!r0.dir.split('／').includes(dd))r0.dir+='／'+dd;} /* 単線・共用ホームは両方向を1行に */
     const r=byNo.get(no),kj=(B6Q&&(k==='A')&&(RSTOPS_B6&&RSTOPS_B6.has(st.i)))?'各停・快速':(KNJ[KIND[k]]||'各停');if(!r.kinds.includes(kj))r.kinds.push(kj);}
@@ -9657,7 +9698,7 @@ for(const st of STATIONS){st.extra=[];if(!st.lines)continue;
   for(const ex of st.extra)ex.mid=d=>s=>(ex.lo(s)+ex.hi(s))/2+d;}
 const KINDNAME={A:'普通',B:'普通',A2:'普通',B2:'普通',C:'快速',D:'快速',E:'快特',F:'快特',G:'特急',H:'特急'};
 /* v20261217i：種別の表示名（空港支線の快速は「空港快速」） */
-const svcKindLabel=k=>BRANCH?((typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&KIND[k]==='rapid')?'空港快速':'普通'):(KINDNAME[k]||'各停');
+const svcKindLabel=k=>BRANCH?((typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&KIND[k]==='rapid')?'空港快速':'普通'):((typeof G!=='undefined'&&G&&G.isFreight&&k===G.key)?'貨物':(KINDNAME[k]||'各停'));
 function buildStation(st,c){
   CUR_ST=st;platTex();
   st.roofs=[];st.benches=[];CUR_ROOFS_TARGET=st.roofs;
@@ -9680,7 +9721,7 @@ function buildStation(st,c){
     plane(c,clockMat,0.8,0.8,st.s-45,mid(-0.1),3.9,faceSide(st.s-45,-1));
     addLEDs(c,st,mid(-1.0),TK[keyL].dir,[keyL],KIND[keyL]);addLEDs(c,st,mid(1.0),TK[keyR].dir,[keyR],KIND[keyR]);return mid;};
   if(B5Q){ /* v2.9.37：四嶺連絡高速線 方向別複々線。快速停車駅＝方向別島式（C+A／B+D）、緩行のみの駅＝内側A・Bの間に島式 */
-    if(st.cls==='Q'){island(s=>1.72,s=>b5aO(s)-1.72,'C','A');island(s=>b5bO(s)+1.72,s=>b5dO(s)-1.72,'B','D');}
+    if(st.cls==='Q'||st.cls==='M'){island(s=>1.72,s=>b5aO(s)-1.72,'C','A');island(s=>b5bO(s)+1.72,s=>b5dO(s)-1.72,'B','D');}
     else{island(s=>b5aO(s)+1.72,s=>b5bO(s)-1.72,'A','B');}}
   else if(B6Q){ /* v20261219a：方向別複々線 2面4線（下り島：A・C｜上り島：D・B）。臨海支線はM・Nの島式ホーム */
     if(i>=B6M0){island(s=>b6Moff(s)+1.72,s=>b6Noff(s)-1.72,'M','N');}
@@ -9829,7 +9870,7 @@ function buildStation(st,c){
     plane(c,tt1,0.96,1.2,st.s-23.9,lo-0.8,4.3,faceSide(st.s-23.9,1));
     plane(c,sgn,2.4,0.8,st.s-26,hi+0.8,4.4,faceSide(st.s-26,-1));
     plane(c,tt2,0.96,1.2,st.s-23.9,hi+0.8,4.3,faceSide(st.s-23.9,-1));}
-  else if(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'){const t=P(st.s-45)[2],hs=new THREE.Mesh(boxGeo(1,1,1),cmat(c,lam(0xe8e0cf)));hs.scale.set(9,4.2,7);const hx=-12.5-sidDev(st.s-45);hs.position.copy(offsG(st.s-45,hx,2.1));hs.rotation.y=-t;addTo(c,hs);
+  else if(BRANCH&&st.cls!=='J'&&st.cls!=='I'&&st.cls!=='Q'&&st.cls!=='M'){const t=P(st.s-45)[2],hs=new THREE.Mesh(boxGeo(1,1,1),cmat(c,lam(0xe8e0cf)));hs.scale.set(9,4.2,7);const hx=-12.5-sidDev(st.s-45);hs.position.copy(offsG(st.s-45,hx,2.1));hs.rotation.y=-t;addTo(c,hs);
     const rf=new THREE.Mesh(roofGeo,cmat(c,lam(0x6b3a2a)));rf.scale.set(10,2.4,8);rf.position.copy(offsG(st.s-45,hx,4.2));rf.rotation.y=-t+Math.PI/2;addTo(c,rf);
     addRoofBox(st.roofs,st.s-49,st.s-41,hx-5,hx+5,0,6.7);}
   else if(st.struct==='groundSmall'){
@@ -11740,6 +11781,7 @@ function drawOwnDest(){const nm=B5Q?(G.dir>0?'外回り':'内回り'):(G.list?ST
   if(G.isTest){const t=(BRANCH?'試運転　'+nm+'行':'試運転');if(ownTrain.old)drawDestRoll(ownTrain.dk,t);else drawDest(ownTrain.dk,t);return;}
   if(G.isCharter){const t='団体';if(ownTrain.old)drawDestRoll(ownTrain.dk,t);else drawDest(ownTrain.dk,t);return;}
   if(G.isExtra){const t='臨時 '+(TK[G.key]&&TK[G.key].dir>0?'外回り':'内回り');if(ownTrain.old)drawDestRoll(ownTrain.dk,t);else drawDest(ownTrain.dk,t);return;}
+  if(G.isFreight){const t='貨物 '+(TK[G.key]&&TK[G.key].dir>0?'外回り':'内回り');if(ownTrain.old)drawDestRoll(ownTrain.dk,t);else drawDest(ownTrain.dk,t);return;}
   /* v2.5.3：ご意見箱（すじこさん）行先設定（方向幕・車内LCD・案内に反映） */
   const dm=(G.destManual!=null&&STATIONS[G.destManual])?STATIONS[G.destManual]:null;
   const kindLab=BRANCH?((LINE_ID==='branch6'&&rp)?'空港快速':(rp?'快速':'普通')):(['ltd'].includes(kk)?'快特':kk==='exp'?'特急':rp?'快速':'普通');
@@ -13311,7 +13353,7 @@ try{window.__PAXDBG={
   demoAt:(vi,pose,coat,child,dist)=>{const cp=camera.getWorldPosition(new THREE.Vector3());
     const q=camera.getWorldQuaternion(new THREE.Quaternion());
     const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(q);
-    const pos=cp.clone().add(fwd.multiplyScalar(dist||2.6));pos.y=cp.y-1.60;
+    const pos=cp.clone().add(fwd.multiplyScalar(dist||2.6));pos.y=(typeof Yat==='function'&&typeof W!=='undefined'&&W&&isFinite(W.s))?(Yat(W.s)+PH):(cp.y-1.60); /* v2.9.50：デモ撮影フックの足元を実際のホーム床（PH）に合わせる */
     const p=getPerson(child?'child':'adult');setPersonLook(p.g,vi|0,!!child,1.0);
     p.st=(W.st?W.st.i:0);p.kind='demo';p.flow='';p.trackO=-99;p.path=[];p.end=null;p.speed=0;p.demo=true;
     p.s=W.s;p.o=W.o;p.face=0;p.idleV=0;p.sitV=0;p.phone=(pose==='phone');p.coatMode=coat||'off';
@@ -15665,7 +15707,9 @@ function mkGauge(k,g){const Rg=0.092,ring=new THREE.Mesh(new THREE.CylinderGeome
 const PAPER=mkCanvas(512,384);
 function updGauges(dt){if(!CABOLD||!GAUGE.S)return;const t=performance.now()/1000,f=(v,mx)=>(-135+270*clamp(v/mx,0,1.02))*Math.PI/180,k=1-Math.exp(-dt*7);
   const tg=[[GAUGE.S,0,f(G.v*3.6,120)],[GAUGE.I,0,f(830+Math.sin(t*0.07)*38,1000)],[GAUGE.I,1,f(G.bc,1000)]];
-  for(const [gg,i,a] of tg){gg.cur[i]+=(a-gg.cur[i])*k;gg.needles[i].rotation.z=-gg.cur[i]+Math.sin(t*23+i)*0.004*Math.min(1,G.v);}}
+  for(const [gg,i,a] of tg){gg.cur[i]+=(a-gg.cur[i])*k;gg.needles[i].rotation.z=-gg.cur[i]+Math.sin(t*23+i)*0.004*Math.min(1,G.v);}
+  try{if(typeof RETRO_NEEDLES!=='undefined'&&RETRO_NEEDLES.length){const off=!!(G&&G.powerOff);for(const r of RETRO_NEEDLES){let frac=0;if(!off){if(r.kind==='speed')frac=clamp(G.v*3.6/120,0,1.02);else frac=clamp((4.5+((G.bc||0)/400)*4.5)/10,0,1.02);}const ang=-(((-225+270*frac)*Math.PI/180)+Math.PI/2);r.piv.rotation.z+=(ang-r.piv.rotation.z)*k+Math.sin(t*17+r.ph)*0.004*Math.min(1,G.v);}}}catch(e){}
+}
 function drawPaper(){if(!CABOLD)return;const x=PAPER.x,W=512,H=384;if(emergStopInfo()){drawEmergScreen(x,512,384,true);PAPER.tex.needsUpdate=true;return;} /* v2.9.27：旧型車の運転台モニタも緊急停車表示 */x.fillStyle='#f2ecdc';x.fillRect(0,0,W,H);x.fillStyle='#e6ddc4';x.fillRect(0,0,W,40);
   x.fillStyle='#2a2a2a';x.font='700 22px '+FONT;x.textAlign='left';x.textBaseline='middle';const rn=(typeof ROUTES!=='undefined'&&ROUTES[G.route])?ROUTES[G.route].name:'支線';const dn=G.list?STATIONS[G.list[G.list.length-1]].name:'';x.fillText('行路表　'+rn+'　普通　'+dn+'行',14,21);
   x.font='500 15px '+FONT;x.fillStyle='#555';x.fillText('駅名',30,56);x.fillText('着',300,56);x.fillText('発',400,56);x.strokeStyle='#8a806a';x.lineWidth=1;
@@ -16098,6 +16142,8 @@ cplane(0.428, 0.038, IND_MAT, 0, 0, 0.002, indRig);
 
 /* ===== v2.9.25：貨物列車（電気機関車）・蒸気機関車（SL）の運転台ビュー =====
    客室の無い車両は後ろの客室を隠し、前面窓の外に見えるボイラー／ショートフードと専用の計器盤を付ける。 */
+/* v2.9.50：主電源OFF用カバー・レトロ電球・レトロ計器の針 */
+const POWER_COVERS=[],POWER_BULBS=[],RETRO_NEEDLES=[];
 if(VEH==='steam'||VEH==='freight'||VEH==='russell'){
   try{salG.visible=false;for(const s of CABSTRAPS){if(s.g)s.g.visible=false;}}catch(e){}
   const locoTex=(txt,sub,col)=>canvasTex(256,96,(x,w,h)=>{x.fillStyle='#0c0f14';x.fillRect(0,0,w,h);x.strokeStyle=col||'#d9b24a';x.lineWidth=5;x.strokeRect(3,3,w-6,h-6);x.fillStyle=col||'#f0cf6a';x.textAlign='center';x.textBaseline='middle';x.font='800 '+(sub&&txt.length>2?34:40)+'px '+FONT;x.fillText(txt,w/2,sub?h/2-6:h/2+2);if(sub){x.font='700 15px '+FONT;x.fillText(sub,w/2,h/2+28);}});
@@ -16130,8 +16176,82 @@ if(VEH==='steam'||VEH==='freight'||VEH==='russell'){
     const plA=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:locoTex('EF2026','ELECTRIC LOCOMOTIVE'),side:DS}));plA.scale.set(0.34,0.12,1);plA.position.set(0.52,2.158,0.52);plA.rotation.x=-Math.PI/2;cab.add(plA);
     const plB=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:locoTex('空気圧力計','BRAKE / MAIN RES.'),side:DS}));plB.scale.set(0.3,0.12,1);plB.position.set(-0.95,2.158,0.52);plB.rotation.x=-Math.PI/2;cab.add(plB);
   }
+  /* ===== v2.9.50：SL・貨物列車の古めかしい（レトロ）運転台 =====
+     木目調パネル・真鍮のアナログ計器・古いレバーやトグルスイッチ・暖色の電球。既存の後方貨車表示や窓から顔出しはそのまま。 */
+  if(VEH==='steam'||VEH==='freight'){
+    const isSt=(VEH==='steam');
+    const woodTex=canvasTex(512,256,(x,w,h)=>{
+      x.fillStyle=isSt?'#532d12':'#452c18';x.fillRect(0,0,w,h);
+      for(let p=0;p<8;p++){const y=p*32;
+        x.fillStyle='rgba(255,220,160,'+(0.035+0.035*(p%3))+')';x.fillRect(0,y+2,w,28);
+        x.fillStyle='rgba(0,0,0,0.32)';x.fillRect(0,y,w,2);
+        x.strokeStyle='rgba(28,14,5,0.42)';x.lineWidth=1.5;
+        for(let k=0;k<4;k++){x.beginPath();const yy=y+7+k*6+Math.sin(p*1.7+k)*2;x.moveTo(0,yy);for(let xx=0;xx<=w;xx+=32)x.lineTo(xx,yy+Math.sin((xx+p*40+k*70)*0.03)*2.4);x.stroke();}
+      }
+      for(let i=0;i<9;i++){x.fillStyle='rgba(20,10,4,0.5)';x.beginPath();x.ellipse((i*97+40)%w,(i*53+30)%h,5,3,0.5,0,7);x.fill();}
+    });
+    const woodMat=new THREE.MeshLambertMaterial({map:woodTex,side:DS});
+    const brassMat=new THREE.MeshPhongMaterial({color:0xc79a3a,specular:0xfff0a8,shininess:95,side:DS});
+    const ironMat=new THREE.MeshPhongMaterial({color:0x22262c,specular:0x555b64,shininess:42,side:DS});
+    const topWood=cplane(2.28,0.60,woodMat,-0.2,2.153,0.62);topWood.rotation.x=-Math.PI/2;cab.add(topWood);
+    const frontWood=cplane(2.26,0.86,woodMat,-0.2,1.63,0.963);cab.add(frontWood);
+    const trim=(w,h,x,y,z)=>{const m=new THREE.Mesh(boxGeo(w,h,0.028),brassMat);m.position.set(x,y,z);cab.add(m);return m;};
+    trim(2.30,0.024,-0.2,2.158,0.316);trim(2.30,0.024,-0.2,2.158,0.924);
+    trim(2.28,0.03,-0.2,2.052,0.955);trim(0.03,0.92,-1.32,1.64,0.955);trim(0.03,0.92,0.92,1.64,0.955);
+    if(!isSt){cbox(2.2,0.05,0.03,ironMat,-0.2,2.11,0.982,cab);
+      for(let i=0;i<15;i++){const x=-1.22+i*0.155;const rv=new THREE.Mesh(new THREE.SphereGeometry(0.011,8,6),brassMat);rv.position.set(x,2.11,0.999);cab.add(rv);}}
+    const dialTex=(label,sub,max,redFrom,bigStep)=>canvasTex(256,256,(x,w,h)=>{const c=w/2,R=116;
+      const rg=x.createRadialGradient(c,c,20,c,c,R);rg.addColorStop(0,'#f7f0dd');rg.addColorStop(0.82,'#e7dcc0');rg.addColorStop(1,'#b7a47a');
+      x.fillStyle=rg;x.beginPath();x.arc(c,c,R,0,7);x.fill();
+      x.strokeStyle='#3a2a18';x.fillStyle='#2a1d10';x.textAlign='center';x.textBaseline='middle';
+      for(let v=0;v<=max;v+=max/12){const a=(-225+270*(v/max))*Math.PI/180;const big=Math.abs(v%bigStep)<0.001;const r1=R-8,r0=R-(big?26:15);
+        x.lineWidth=big?5:2.5;x.beginPath();x.moveTo(c+Math.cos(a)*r0,c+Math.sin(a)*r0);x.lineTo(c+Math.cos(a)*r1,c+Math.sin(a)*r1);x.stroke();
+        if(big){x.font='700 '+(label==='speed'?24:22)+'px '+FONT;x.fillText(String(Math.round(v)),c+Math.cos(a)*(R-48),c+Math.sin(a)*(R-48));}}
+      if(redFrom!=null){x.strokeStyle='#c8322b';x.lineWidth=6;x.beginPath();x.arc(c,c,R-14,(-225+270*(redFrom/max))*Math.PI/180,(-225+270)*Math.PI/180);x.stroke();}
+      x.fillStyle='#3a2a18';x.font='700 20px '+FONT;x.fillText(sub,c,c+56);
+      if(label==='speed'){x.font='600 15px '+FONT;x.fillText('km/h',c,c+80);}
+    });
+    const mkRetroDial=(x0,y0,z0,rx,label,sub,max,redFrom,bigStep,kind)=>{
+      const g=new THREE.Group();g.position.set(x0,y0,z0);g.rotation.x=rx;cab.add(g);
+      const back=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.035,28),brassMat);back.rotation.x=Math.PI/2;back.position.z=-0.022;g.add(back);
+      const face=new THREE.Mesh(new THREE.CircleGeometry(0.10,32),new THREE.MeshBasicMaterial({map:dialTex(label,sub,max,redFrom,bigStep)}));face.position.z=-0.003;g.add(face);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(0.104,0.014,10,32),brassMat);rim.position.z=0;g.add(rim);
+      const piv=new THREE.Group();piv.position.z=0.006;g.add(piv);
+      const nd=new THREE.Mesh(boxGeo(0.008,0.086,0.002),new THREE.MeshBasicMaterial({color:kind==='speed'?0x1c1a16:0xa31d1d}));nd.position.y=0.034;piv.add(nd);
+      const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.012,12),brassMat);hub.rotation.x=Math.PI/2;hub.position.z=0.010;piv.add(hub);
+      RETRO_NEEDLES.push({piv:piv,kind:kind,ph:RETRO_NEEDLES.length*1.3});return g;};
+    mkRetroDial(-0.99,2.31,0.42,-0.95,'speed','速度計',120,85,20,'speed');
+    mkRetroDial(0.85,2.31,0.42,-0.95,'press','圧力計',10,8,2,'press');
+    const mkLever=(x0,tilt,knobCol)=>{
+      cbox(0.22,0.045,0.16,ironMat,x0,2.176,0.74,cab);cbox(0.05,0.02,0.10,brassMat,x0,2.20,0.74,cab);
+      const arm=new THREE.Group();arm.position.set(x0,2.20,0.74);arm.rotation.x=tilt;cab.add(arm);
+      const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.014,0.30,10),brassMat);rod.position.y=0.15;arm.add(rod);
+      const knob=new THREE.Mesh(new THREE.SphereGeometry(0.036,14,10),new THREE.MeshPhongMaterial({color:knobCol,specular:0xfff0c0,shininess:60}));knob.position.y=0.31;arm.add(knob);};
+    mkLever(-1.06,-0.32,0x7a1f1f);mkLever(0.62,-0.18,0x1e1e22);
+    for(let i=0;i<3;i++){const sx=-1.18+i*0.15;
+      cbox(0.085,0.022,0.10,ironMat,sx,2.163,0.56,cab);
+      const sw=new THREE.Mesh(new THREE.CylinderGeometry(0.010,0.013,0.075,8),brassMat);sw.position.set(sx,2.205,0.56);sw.rotation.x=(i===1?0.35:-0.35);cab.add(sw);
+      const tip=new THREE.Mesh(new THREE.SphereGeometry(0.017,10,8),brassMat);tip.position.set(sx,2.243,0.56+(i===1?0.012:-0.012));cab.add(tip);}
+    const bulb=new THREE.Mesh(new THREE.SphereGeometry(0.055,14,10),new THREE.MeshBasicMaterial({color:0xffe0a2}));bulb.position.set(-0.3,3.44,1.0);cab.add(bulb);
+    const bulbCap=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.045,0.07,12),ironMat);bulbCap.position.set(-0.3,3.50,1.0);cab.add(bulbCap);
+    const bulbLight=new THREE.PointLight(0xffd28a,0.55,4.6,1.5);bulbLight.position.set(-0.3,3.36,1.0);rig.add(bulbLight);
+    POWER_BULBS.push({mesh:bulb,light:bulbLight,base:0.55});
+  }
 }
 cab.traverse(o=>o.layers.set(2));
+/* v2.9.50：主電源OFF時に運転台モニター・計器を暗くして「主電源 OFF」表示にするカバー */
+try{
+  const offCv=mkCanvas(256,160);const ox=offCv.x;ox.fillStyle='#05070a';ox.fillRect(0,0,256,160);
+  ox.strokeStyle='rgba(120,140,160,0.35)';ox.lineWidth=4;ox.strokeRect(4,4,248,152);
+  ox.fillStyle='#94a3b8';ox.textAlign='center';ox.textBaseline='middle';ox.font='700 30px '+FONT;ox.fillText('主電源 OFF',128,64);
+  ox.font='500 18px '+FONT;ox.fillStyle='#64748b';ox.fillText('POWER OFF',128,104);offCv.tex.needsUpdate=true;
+  const offMat=new THREE.MeshBasicMaterial({map:offCv.tex});
+  const mkCover=(parent,w,h,x,y,z)=>{if(!parent)return;const p=cplane(w,h,offMat,x,y,z,parent);p.visible=false;p.layers.set(2);POWER_COVERS.push(p);return p;};
+  for(const k in MON){const m=MON[k];if(!m||!m.g)continue;
+    if(m.screens&&m.screens.length){for(const sc of m.screens){const p=sc.p;if(!p||!p.parent)continue;const sx=p.scale.x||0.2,sy=p.scale.y||0.12;mkCover(p.parent,sx*1.03,sy*1.03,p.position.x,p.position.y,p.position.z+0.0035);}}
+    else if(GAUGE[k]){mkCover(m.g,0.20,0.20,0,0,0.020);}
+  }
+}catch(e){}
 /* 支線：窓のすぐ後ろの車体側面にある操作箱（戸開・戸閉・発車メロディ）。顔を出したときに押す物理ボタン */
 const LEANP={};
 if(CABOLD)for(const side of [-1,1]){ /* v2.9.48：旧型運転台（四嶺緩行のCABB5含む）は窓出しボタンを使う */const g=new THREE.Group();g.position.set(side*1.46,2.52,1.9-CARHALF);g.rotation.y=Math.atan2(side*0.866,-0.5);ownTrain.cars[0].add(g); /* 電車（1号車）に取り付け：電車がいないときは出ない */
@@ -16173,8 +16293,45 @@ function aimCamQ(st,Q){if(monCam.fov!==40){monCam.fov=40;monCam.updateProjection
 const G={s:STATIONS[0].s,v:0,notch:-4,bc:300,mr:830,comp:false,phase:'title',nv:0,atStation:0,depCheck:null,
   atoStaff:false,asAutoDoor:true,asAutoDepart:true,asStop:false,asT:0,asMelT:0,asDwell:0,
   door:{state:'closed',frac:0,side:-1,local:-1},flowPending:false,flowV:-1,runnerPlanned:false,runnerSpawned:false,runnerT:0,
-  promoted:{},said:{},roll:0,lat:0,asked:false,promoOn:false,waiting:null,walkOn:false,hold:null,panel:'main',panelZoomed:false,auto:false,autoT:0,autoPh:'',mainKey:'A',arrKey:null,plan:{},hornT:0,clackDist:0,lastInterlock:0,lookY:0,lookP:0,zoom:null,msg:null,prevV:0,ato:false,depAt:0,trackKey:null,b3:null,autoMelTimers:[],arriveAuto:false,arrAutoFor:null};
+  promoted:{},said:{},roll:0,lat:0,asked:false,promoOn:false,waiting:null,walkOn:false,hold:null,panel:'main',panelZoomed:false,auto:false,autoT:0,autoPh:'',mainKey:'A',arrKey:null,plan:{},hornT:0,clackDist:0,lastInterlock:0,lookY:0,lookP:0,zoom:null,msg:null,prevV:0,ato:false,depAt:0,trackKey:null,b3:null,autoMelTimers:[],arriveAuto:false,arrAutoFor:null,powerOff:false};
 window.G = G;
+/* ===== v2.9.50：主電源 ON/OFF（通電／電源切） ===== */
+function updPowerUI(){
+  try{const b=document.getElementById('btnMainPower');if(b){b.textContent=G.powerOff?'⏻ 電源 OFF':'⏻ 電源 ON';b.classList.toggle('poweroff',!!G.powerOff);b.title=G.powerOff?'主電源が切れています（タップで通電）':'主電源 通電中（タップで電源を切る）';}}catch(e){}
+  try{const h=document.getElementById('powerOffHud');if(h)h.classList.toggle('hide',!G.powerOff);}catch(e){}
+  try{for(const p of POWER_COVERS)p.visible=!!G.powerOff;}catch(e){}
+  try{for(const q of POWER_BULBS){if(q.mesh)q.mesh.visible=!G.powerOff;if(q.mesh)q.mesh.material.color.setHex(G.powerOff?0x2a2620:0xffe0a2);if(q.light)q.light.intensity=G.powerOff?0:q.base;}}catch(e){}
+}
+function powerDenyBeep(){try{if(typeof AC==='undefined'||!AC||(typeof audioMuted==='function'&&audioMuted()))return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=220;g.gain.setValueAtTime(0.08,t);g.gain.setValueAtTime(0,t+0.22);const d=outNode()||master;if(d){o.connect(g);g.connect(d);o.start(t);o.stop(t+0.24);}}catch(e){}}
+function powerChime(on){try{if(typeof AC==='undefined'||!AC||(typeof audioMuted==='function'&&audioMuted()))return;const t=AC.currentTime,dest=outNode();if(!dest)return;
+  const seq=on?[[240,0,0.10],[360,0.11,0.12],[520,0.24,0.22]]:[[520,0,0.10],[360,0.11,0.14],[200,0.26,0.26]];
+  for(const [fr,d0,dur] of seq){const o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.value=fr;g.gain.setValueAtTime(0.0001,t+d0);g.gain.linearRampToValueAtTime(0.20,t+d0+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d0+dur);o.connect(g);g.connect(dest);o.start(t+d0);o.stop(t+d0+dur+0.03);}
+  try{const rs=AC.createBufferSource();if(typeof clackBuf!=='undefined'&&clackBuf)rs.buffer=clackBuf;const rg=AC.createGain();rg.gain.value=0.45;rs.connect(rg);rg.connect(dest);rs.start(t);}catch(e){}
+}catch(e){}}
+function setMainPower(off,silent){
+  if(typeof G==='undefined'||G.phase!=='play'||PAX)return false;
+  off=!!off;
+  if(off===!!G.powerOff){updPowerUI();return true;}
+  if(off){
+    if(G.v>0.16){try{toast('⚠️ 走行中は主電源を切れません。停車してから操作してください','warn');}catch(e){} powerDenyBeep(); updPowerUI(); return false;}
+    G.powerOff=true;window.__POWER_OFF=true;
+    try{G.ato=false;G.auto=false;G.arriveAuto=false;G.autoPh='';}catch(e){}
+    try{if(G.manual||G.manualOverride){G.mnotch=Math.min(G.mnotch||0,0);G.notch=Math.min(G.notch||0,0);}else{G.notch=-4;}}catch(e){}
+    try{trainInteriorLightsOff(ownTrain);}catch(e){}
+    try{cabLight.intensity=0;headSpot.intensity=0;GLOW.head.opacity=0;GLOW.pool.opacity=0;GLOW.tail.opacity=0;}catch(e){}
+    updPowerUI();powerChime(false);
+    if(!silent){try{toast('⏻ 主電源を切りました（室内灯・モニター・前照灯 OFF）。右上の「⏻ 電源」で通電できます','info');}catch(e){}}
+    try{drawIndicatorLamps&&drawIndicatorLamps();}catch(e){}
+  }else{
+    G.powerOff=false;window.__POWER_OFF=false;
+    try{trainInteriorLightsOn(ownTrain);}catch(e){}
+    updPowerUI();powerChime(true);
+    if(!silent){try{toast('⚡ 主電源を入れました（通電）。運転を再開できます','ok');}catch(e){}}
+  }
+  return true;
+}
+window.__setMainPower=setMainPower;window.__updPowerUI=updPowerUI;
+window.__POWER_OFF=false;
 const ROUTES=SERVICES;
 let PAX=false; // passenger mode
 let RIDE=null; // train the passenger is riding
@@ -16242,7 +16399,7 @@ function greenCarsFor(kk){if(BRANCH)return [];
   if(KIND[kk]==='exp'){const n=carsFor(kk);return Array.from({length:n},(_,i)=>i);} /* 特急：全車グリーン車（1階） */
   return [];}
 function transferKey(st,k){ // 同じホームの反対側の線路
-  if(BRANCH){if(st.cls==='Q'){const t=({A:'C',C:'A',B:'D',D:'B'})[k];return t&&serves(st,t)?t:null;} /* 2面4線：同じ島の各停⇔快速 */
+  if(BRANCH){if(st.cls==='Q'||st.cls==='M'){const t=({A:'C',C:'A',B:'D',D:'B'})[k];return t&&serves(st,t)?t:null;} /* 2面4線：同じ島の各停⇔快速 */
     return (st.cls==='J'||st.cls==='I')?({A:'B',B:'A'})[k]||null:null;} /* 支線の島式ホームは向かい側の番線へ */
   const t=loopPartner(st,k);return t&&serves(st,t)?t:null;} /* v2.9.44：環状線8線の島式の向かい側 */
 function pickDoorIdx(doors,st){const sb=st.s-75;let tot=0;const w=doors.map(d=>{const v=1+1.4*Math.exp(-Math.abs(sdiff(d,sb))/95);tot+=v;return v;});
@@ -16836,10 +16993,12 @@ function paxZonesOf(st){
      const l=Math.min(lo,hi),h=Math.max(lo,hi);
      addZone('ex'+ix,l,h,{kind:'extra',keys:[],stairO:(l+h)/2,label:(ex.line&&ex.line[0]?ex.line[0]+'のりば':'のりば')});
   });}}catch(e){}
+  /* v2.9.50：トイレ3種の区画（入口前の通路 oFront+1.3 〜 室内 oIn-3.4）。全駅タイプで歩行ガードが押し戻さないようにする */
+  try{ if(st.wc){ const wcKeys=['m','f','k']; for(const kk of wcKeys){ const w=st.wc[kk]; if(!w)continue; const half=(kk==='k'?1.75:(kk==='f'?1.85:1.95)); addZone('wc'+kk,w.oIn-3.3,w.oFront+1.35,{kind:'wc',sLo:w.s-half,sHi:w.s+half,stairO:w.oFront+1.1,label:(kk==='m'?'男子トイレ':kk==='f'?'女子トイレ':'こどもトイレ')}); } } }catch(e){}
   if(st.struct==='groundSmall'){
     try{
       const C=concourseGeom(st),sb=C.sc;
-      addZone('conc',C.o1-1.5,C.o0+0.5,{kind:'conc',stairO:C.o0+6,label:'改札・コンコース',sLo:sb-23,sHi:sb+6.8});
+      addZone('conc',C.o1-1.5,C.o0+0.5,{kind:'conc',stairO:C.o0+6,label:'改札・コンコース',sLo:sb-23,sHi:sb+22.8}); /* v2.9.50：コンコースの範囲をトイレ・出口（+sb+11〜20）まで広げ、トイレ入口で押し戻されてカクカクする不具合を修正 */
       const G=groundSmallBridge(st);
       const entry=(G.outsideO!=null)?G.outsideO:(G.concourseStairO!=null?G.concourseStairO:null);
       if(entry!=null)addZone('corr',C.o0-2.5,entry+0.55,{kind:'corridor',stairO:entry,label:'階段',sLo:sb-1.5,sHi:sb+7.0});
@@ -17773,7 +17932,7 @@ function buildCameraFans(heavy,posS,nearList){
      I駅（緩行のみ）  : A+B島 [b5aO+1.72, b5bO-1.72]（C・Dは通過線でホームなし） */
   const rangeAt=(st,k,s)=>{let r=null;try{r=platRange(st,k);}catch(e){return null;}
     if(B5Q){try{const aO=b5aO(s),bO=b5bO(s),dO=b5dO(s),ord2=(a,b)=>[Math.min(a,b),Math.max(a,b)];
-      if(st.cls==='Q')return (k==='A'||k==='C')?ord2(1.72,aO-1.72):ord2(bO+1.72,dO-1.72);
+      if(st.cls==='Q'||st.cls==='M')return (k==='A'||k==='C')?ord2(1.72,aO-1.72):ord2(bO+1.72,dO-1.72);
       return ord2(aO+1.72,bO-1.72);}catch(e){return null;}}
     if(BRANCH&&(st.cls==='Q'||st.cls==='T')){const dv=sidDev(s),q=(k==='A'||k==='C');
       if(st.cls==='Q')return q?[-dv+1.72,-1.72]:[sepB(s)+1.72,sepB(s)+dv-1.72];
@@ -17834,7 +17993,7 @@ window.__CAMFANS_AUDIT=function(){
       /* ホームの内側にいるか（Q駅: 島2本のどちらか / I駅: A+B島） */
       let onPlat=false;
       if(B5Q){const st=STATIONS[it.st];if(st){const aO=b5aO(it.s),bO=b5bO(it.s),dO=b5dO(it.s);
-        if(st.cls==='Q')onPlat=(it.o>=1.72-0.05&&it.o<=aO-1.72+0.05)||(it.o>=bO+1.72-0.05&&it.o<=dO-1.72+0.05);
+        if(st.cls==='Q'||st.cls==='M')onPlat=(it.o>=1.72-0.05&&it.o<=aO-1.72+0.05)||(it.o>=bO+1.72-0.05&&it.o<=dO-1.72+0.05);
         else onPlat=(it.o>=aO+1.72-0.05&&it.o<=bO-1.72+0.05);}}
       else onPlat=true;
       const needPlat=(it.y>=1.0); /* ホーム上の人だけホーム内判定。地上の線路沿い撮影地は線路から離れていればOK */
@@ -17920,7 +18079,7 @@ function svcRunningAt(k,ms){const kd=svcKindOf(k);if(kd==='local'||kd==='exp'||k
 function svcRunning(k){return svcRunningAt(k,nowMs());}
 function ttReductionF(k,h){if(h<23)return 1;const kd=svcKindOf(k);if(kd==='branch'||kd==='rapid'||kd==='ltd')return 1+(h-23)*4;return 1;}
 function ttAvgSpeed(kd){return ttSpeedOf(kd);}
-function ttMajorStations(k){return B5Q?STATIONS.filter(st=>st.cls==='Q'):(B6Q?[STATIONS[0],STATIONS[8],STATIONS[13],STATIONS[16]]:(BRANCH?[STATIONS[0],STATIONS[NST-1]]:STATIONS.filter(st=>MAINS.indexOf(st.i)>=0)));}
+function ttMajorStations(k){return B5Q?STATIONS.filter(st=>st.cls==='Q'||st.cls==='M'):(B6Q?[STATIONS[0],STATIONS[8],STATIONS[13],STATIONS[16]]:(BRANCH?[STATIONS[0],STATIONS[NST-1]]:STATIONS.filter(st=>MAINS.indexOf(st.i)>=0)));}
 function ttFirstWave(k,ms){const d=ttHourOf(ms)-svcStartH(k);return d>=0&&d*3600<150;}
 function ttMsSinceStart(k,ms){let d=ttHourOf(ms)-svcStartH(k);if(d<0)d+=24;return d*3600000;}
 function playerSvcPresence(st,k){if(PAX||G.phase!=='play'||!st||!TK[k])return false;if(physKey(G.key,st.s)!==physKey(k,st.s))return false;return Math.abs(sdiff(G.s,st.s+TK[k].so))<480;}
@@ -18417,6 +18576,8 @@ let rumbleBuf=null,AC=null,motor,motorFilt,motorGain,rumbleGain,master,clackBuf;
 /* v2.9.29（音割れ修正）：出力チェーン（トリム→リミッター→ソフトクリップ→最終ゲイン） */
 let OUT_IN=null,OUT_TRIM=null,OUT_LIM=null,OUT_SHAPE=null,OUT_GAIN=null;
 function outNode(){try{return OUT_IN||(AC?AC.destination:null);}catch(e){return null;}}
+/* v2.9.50：音ON/OFFを実際の音へ反映（WebAudio出口・HTMLAudio放送・声） */
+window.__applyMuteWorld=function(){try{var m=(typeof audioMuted==='function')?audioMuted():false;if(window.__OUT_GAIN){try{window.__OUT_GAIN.gain.value=m?0:0.95;}catch(e){}}else if(typeof master!=='undefined'&&master){try{master.gain.value=m?0:9.5;}catch(e){}}if(typeof guideEls!=='undefined'&&guideEls){for(var k in guideEls){var a=guideEls[k];if(a){try{a.muted=m;if(m)a.pause();}catch(e){}}}}try{var au=document.querySelectorAll('audio');for(var i=0;i<au.length;i++){try{au[i].muted=m;if(m)au[i].pause();}catch(e){}}}catch(e){}}catch(e){}};
 /* 路線案内音声 */
 const GUIDE_URI = {
   lo: "assets/audio/ann/guide_lo.mp3",
@@ -18480,7 +18641,7 @@ function doorWarnOn(){
 }
 const guideEls={};let guideReady=false;
 function preloadGuides(){if(guideReady)return;guideReady=true;
-  for(const k of Object.keys(GUIDE_URI)){try{const a=new Audio();a.preload='auto';a.src=GUIDE_URI[k];a.volume=1;a.load();guideEls[k]=a;}catch(e){}}}
+  for(const k of Object.keys(GUIDE_URI)){try{const a=new Audio();a.preload='auto';a.src=GUIDE_URI[k];a.volume=1;a.muted=(typeof audioMuted==='function'&&audioMuted());a.load();guideEls[k]=a;}catch(e){}}}
 const guideBufCache={};
 function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
   const isDoorAnn=(kind==='tab_doors'||kind==='tab_doors_male'); /* v20261218g：メロディ後の戸締め放送は従来の音声、乗降促進は男声 */
@@ -18502,7 +18663,7 @@ function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
       fetch(src).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(buf=>{
         guideBufCache[kind]=buf;playBuf(buf);
       }).catch(()=>{
-        try{const a=new Audio(src);a.volume=1;a.play().catch(()=>{});
+        try{const a=new Audio(src);a.volume=1;a.muted=(typeof audioMuted==='function'&&audioMuted());a.play().catch(()=>{});
           if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration))?a.duration*1000:3200)+220);doorWarnT=nowMs();}
         }catch(e2){}
       });
@@ -18510,7 +18671,7 @@ function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
     }
     preloadGuides();
     let a=guideEls[kind];if(!a){a=new Audio(src);a.volume=1;guideEls[kind]=a;}
-    a.volume=1;a.muted=false;try{a.currentTime=0;}catch(e){}
+    a.volume=1;a.muted=(typeof audioMuted==='function'&&audioMuted());try{a.currentTime=0;}catch(e){}
     a.play().catch(()=>{});
     if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration)&&a.duration>0)?a.duration*1000:3200)+220);doorWarnT=nowMs();}
   }catch(e){console.warn(e);}}
@@ -18658,7 +18819,7 @@ function initAudio(){
         for(let i=0;i<_shN;i++){const x=(i/(_shN-1))*2-1;_shCur[i]=Math.tanh(x*1.15)*0.97;}
         OUT_SHAPE.curve=_shCur;OUT_SHAPE.oversample='2x';
       }catch(e){}
-      OUT_GAIN=AC.createGain();OUT_GAIN.gain.value=0.95;
+      OUT_GAIN=AC.createGain();OUT_GAIN.gain.value=(typeof audioMuted==='function'&&audioMuted())?0:0.95;
       master.connect(OUT_TRIM);OUT_TRIM.connect(OUT_LIM);OUT_IN.connect(OUT_LIM);
       if(IS_IOS){ /* iPad/iPhone：読み上げ中にOSが他の音を下げる分を打ち消す段 */
         spBoost=AC.createGain();spBoost.gain.value=1;
@@ -19954,9 +20115,9 @@ function updEnv(){
   /* v2.6.3：前照灯のスポットは「いま運転台にいる」ときだけ。車掌（最後尾）・ホーム見学・乗客モード・窓から顔出しでは消す
      （最後尾の赤いテールランプは光っているのに、線路だけ白く照らす不具合の原因） */
   const atFrontCab=!(PAX||G.walkOn||G.lean||G.crew==='twoC');
-  headSpot.intensity=atFrontCab?dark*2.9:0;GLOW.head.opacity=0.45+0.5*dark;GLOW.tail.opacity=0.35+0.55*dark;GLOW.pool.opacity=0.6*dark;
+  const _pwOn=!(typeof G!=='undefined'&&G&&G.powerOff);headSpot.intensity=(atFrontCab&&_pwOn)?dark*2.9:0;GLOW.head.opacity=_pwOn?(0.45+0.5*dark):0;GLOW.tail.opacity=_pwOn?(0.35+0.55*dark):0;GLOW.pool.opacity=_pwOn?(0.6*dark):0;
   /* 運転台の灯り：夜・トンネルでは暖かい電球色で少し強めに（計器が浮かび上がる） */
-  try{cabLight.color.setHex(dark>0.45?0xffe6bd:0xffffff);cabLight.intensity=0.16+dark*0.62;cabLight.distance=5.4;}catch(e){}
+  try{cabLight.color.setHex(dark>0.45?0xffe6bd:0xffffff);cabLight.intensity=(typeof G!=='undefined'&&G&&G.powerOff)?0:(0.16+dark*0.62);cabLight.distance=5.4;}catch(e){}
 }
 
 /* ================= doors ================= */
@@ -20384,7 +20545,7 @@ const hdPrev=new Map();
 function playRecordedAnn(file,gainVal,destNode){
   if(window.__DISP_MONITOR||(typeof G!=='undefined'&&G.sound===false))return;
   if(!window.__remoteSndPlaying&&typeof broadcastSound==='function'){try{broadcastSound(file,gainVal);}catch(e){}}
-  const playFallback=()=>{if(destNode&&destNode===extBus&&typeof listenerSealed==='function'&&listenerSealed())return;try{const au=new Audio(file);au.volume=Math.min(1,(gainVal||1)*0.8);au.play().catch(()=>{});}catch(_){}};
+  const playFallback=()=>{if(destNode&&destNode===extBus&&typeof listenerSealed==='function'&&listenerSealed())return;try{const au=new Audio(file);au.volume=Math.min(1,(gainVal||1)*0.8);au.muted=(typeof audioMuted==='function'&&audioMuted());au.play().catch(()=>{});}catch(_){}};
   if(typeof loadAnnBuffer==='function'&&AC){
     loadAnnBuffer(file).then(buf=>{
       if(!buf){playFallback();return;}
@@ -20816,12 +20977,13 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
   }
   const lim=(limitFor(G.key,G.s)||99);if(G.v*3.6>lim+5){if(!G.ovT||nowMs()-G.ovT>4000){G.ovT=nowMs();toast('速度超過（制限 '+lim+'km/h）','warn');}}updMascon();}
 function beepATS(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=880;g.gain.setValueAtTime(0.15,t);g.gain.setValueAtTime(0,t+0.6);o.connect(g);g.connect(master);o.start(t);o.stop(t+0.65);}
-function setMNotch(n){if(!G.manual&&!G.manualOverride)return;if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}if(n>0&&G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}G.mnotch=clamp(n,-8,5);if(G.door&&G.door.state!=='closed'&&G.mnotch>0){G.mnotch=0;toast('扉を閉めてから発車してください','warn');}updMascon();}
+function setMNotch(n){if(!G.manual&&!G.manualOverride)return;if(G.powerOff&&n>0){toast('⏻ 主電源が切れています。「⏻ 電源」を押して通電してから加速してください','warn');return;}if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}if(n>0&&G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}G.mnotch=clamp(n,-8,5);if(G.door&&G.door.state!=='closed'&&G.mnotch>0){G.mnotch=0;toast('扉を閉めてから発車してください','warn');}updMascon();}
 function updMascon(){const e=document.getElementById('mascon');if(!e)return;e.classList.toggle('hide',(!G.manual&&!G.manualOverride)||G.walkOn||G.lean||G.phase!=='play');const n=G.mnotch;
   const lb=document.getElementById('mcVal');if(lb){lb.textContent=n>0?'P'+n:n===0?'N':n===-8?'EB':'B'+(-n);lb.style.color=n>0?'#7fe3a0':n===0?'#fff':'#ff8a80';}
   const sp=document.getElementById('mcSpd');if(sp)sp.textContent=Math.round(G.v*3.6)+' km/h';}
 function toggleATO(){
   if(G.phase!=='play')return;
+  if(G.powerOff){toast('⏻ 主電源が切れています。先に「⏻ 電源」で通電してください','warn');return;}
   if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}
   if(G.depotRun){toast('入庫作業は手動運転です（マスコンで操作してください）','warn');return;}
   if(G.manual){toast('港見支線は手動運転です（マスコンで加速、ブレーキで減速）','info');return;}
@@ -21213,7 +21375,7 @@ function playDispatchAnn(file){
     loadAnnBuffer(file).then(buf=>{
       if(!window.__DISPANN) window.__DISPANN={src:null};
       const s=AC.createBufferSource(), g=AC.createGain();
-      g.gain.value=0.9; s.buffer=buf; s.connect(g); g.connect(AC.destination);
+      g.gain.value=0.9; s.buffer=buf; s.connect(g); g.connect(outNode());
       if(window.__DISPANN.src){ try{window.__DISPANN.src.stop();}catch(e){} }
       window.__DISPANN.src=s; s.onended=()=>{ if(window.__DISPANN.src===s) window.__DISPANN.src=null; }; s.start(0);
     }).catch(()=>{});
@@ -21355,7 +21517,7 @@ function getTransferPartsAndText(st){
    「行先」を選んだときは、発車後の案内の冒頭に「この電車は、○○方面行きでございます。」を入れる。
    回送・試運転（入庫作業を含む）では乗客がいないため、車内放送・駅の接近放送は行わない。 */
 function annManualKind(){const rs=(typeof G!=='undefined'&&G&&G.rsManual)||'';return rs==='普通'?'local':rs==='快速'?'rapid':rs==='快特'?'ltd':rs==='特急'?'exp':null;}
-function annDeadhead(){return !!(typeof PAX!=='undefined'&&!PAX&&typeof G!=='undefined'&&G&&(G.depotRun||G.isTest||G.rsManual==='回送'||G.rsManual==='試運転'));}
+function annDeadhead(){return !!(typeof PAX!=='undefined'&&!PAX&&typeof G!=='undefined'&&G&&(G.depotRun||G.isTest||G.isFreight||G.rsManual==='回送'||G.rsManual==='試運転'));}
 function annDestStation(){return (typeof G!=='undefined'&&G&&G.destManual!=null&&STATIONS[G.destManual])?STATIONS[G.destManual]:null;}
 function annDestParts(){const d=annDestStation();return d?['assets/audio/ann/parts/ja_konodensha.mp3',stPartJa(d),'assets/audio/ann/parts/ja_ltd_homen_iki.mp3'].filter(Boolean):[];}
 function annDestText(){const d=annDestStation();return d?('この電車は、'+d.name+'方面行きでございます。'):'';}
@@ -22271,6 +22433,7 @@ function physics(dt){
   if(G.dispatchHold){G.notch=-9;G.mnotch=-9;G.bc=400;G.prevV=G.v;G.v=Math.max(0,G.v-4.5*dt);G.s+=G.dir*G.v*dt;return;}
   if(G.manual||G.manualOverride){G.notch=G.mnotch;(G.depotRun?depotSafety():manualSafety());}
   else if(G.ato&&G.door.state==='closed')atoControl();else if(!G.ato)G.notch=G.v>0?-8:-4;
+  if(G.powerOff){G.ato=false;if(G.notch>0)G.notch=0;if(G.mnotch>0)G.mnotch=0;} /* v2.9.50：主電源OFF中は力行（加速）不可 */
   if(G.slowMode&&G.v>(G.slowMaxV||25/3.6)){G.notch=Math.min(G.notch,-3);}
   if(!G.ato)G.sig=(G.depotRun||b3WrongWay())?null:nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
   const v=G.v,closed=G.door.state==='closed';let a=0;
@@ -22723,6 +22886,7 @@ function playTripNoticeAudio(){
   try{
     const a=new Audio('assets/audio/ann/notice_20261119.mp3');
     _tripNoticeAudio=a;
+    a.muted=(typeof audioMuted==='function'&&audioMuted());
     a.play().catch(()=>{});
   }catch(e){}
 }
@@ -22745,6 +22909,7 @@ function showTripNoticeIfNeeded(){
 /* ===== 自動運転モードを列車へ反映（ワールド側：G・PAX・BRANCH を使う） ===== */
 function applyDriveMode(){
   if(PAX)return;
+  if(typeof G!=='undefined'&&G&&G.powerOff){G.auto=false;G.arriveAuto=false;return;}
   if(G.crew==='twoC')return;                       /* ツーマン（車掌）は運転士が運転する */
   if(G.depotRun||G.manual){G.auto=false;G.arriveAuto=false;return;}
   if(DRIVE_MODE==='auto'&&!BRANCH){G.auto=true;G.arriveAuto=false;}
@@ -22769,7 +22934,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.depotRun=(R.kind==='depot'); /* v2.5.3：入庫作業（車庫へ入る回送だけの仕事） */
   if(R.kind!=='pax'){G.load=(R.kind==='test'||G.depotRun||VEH==='freight'||VEH==='russell')?0:trainLoadFor(R.key||'A');setTimeout(()=>{if(!PAX)salFill((R.kind==='test'||G.depotRun||VEH==='freight'||VEH==='russell')?0:saloonFromLoad(G.load,((VEH==='diesel'||VEH==='russell')?1:carsFor(R.key||'A'))));},50);}
   if(R.kind==='pax'){G.route=r;startPassenger(si);return;}
-  G.route=r;G.key=R.key;G.mainKey=G.key;G.dir=TK[G.key].dir;G.isTest=(R.kind==='test');G.isExtra=(R.kind==='extra');G.isCharter=(R.kind==='charter');G.extraPass=false;G.rsManual=null;
+  G.route=r;G.key=R.key;G.mainKey=G.key;G.dir=TK[G.key].dir;G.isTest=(R.kind==='test');G.isExtra=(R.kind==='extra');G.isCharter=(R.kind==='charter');G.isFreight=(R.kind==='freight');G.extraPass=false;G.rsManual=null;
   G.b6n=null;G.b6split=false;G.b6coupled=false;G.b6aiN=null;G.b6turn=null;if(B6Q&&R.key==='D'&&R.coupled)G.b6n=4;
   /* v2.5.3：前回選んだ行先（同じ路線の駅のみ）を引き継ぐ */
   G.destManual=(()=>{try{const sv=JSON.parse(localStorage.getItem('td_dest')||'null');if(sv&&sv.line===LINE_ID&&sv.name){const i=STATIONS.findIndex(s=>s.name===sv.name);if(i>=0)return i;}}catch(e){}return null;})();
@@ -22780,7 +22945,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   if(R.branch&&!B5Q){let idx=STATIONS.filter(s=>serves(s,R.key)).map(s=>s.i);
     if(R.kind!=='pax'&&R.kind!=='staff'&&SNOW_EVT.phase>=4&&snowIsSubwayLine(LINE_ID)){idx=idx.filter(i=>i!==0);} /* v2.9.28b：地下鉄は1番駅折り返し（0番地上駅へ行かない） */
     G.list=R.dir>0?idx:idx.slice().reverse();}
-  else{G.list=null;G.cyc=STATIONS.filter(st=>serves(st,G.key)).map(st=>st.i);if(G.dir<0)G.cyc=[G.cyc[0],...G.cyc.slice(1).reverse()];G.cpos=Math.max(0,G.cyc.indexOf(si));} /* v2.9.37：四嶺連絡高速線は環状（一周し続ける） */
+  else{G.list=null;G.cyc=STATIONS.filter(st=>serves(st,G.key)&&(!G.isFreight||st.cls!=='L')).map(st=>st.i);if(G.dir<0)G.cyc=[G.cyc[0],...G.cyc.slice(1).reverse()];G.cpos=Math.max(0,G.cyc.indexOf(si));} /* v2.9.37：四嶺連絡高速線は環状（一周し続ける）／v2.9.50：貨物列車は主要駅・快速停車駅に停車 */
   /* 乗務（ここで前回、上の停車駅リストの設定を壊していた → ツーマンで発車しない・別の駅に出る原因） */
   G.manual=(MINI&&!PAX)||G.depotRun;G.mnotch=-4;setTimeout(()=>{updMascon();if(G.depotRun)toast('入庫作業：手動運転です。右のマスコン（Q加速／Zブレーキ）で車庫へ進みます','info');else if(G.manual)toast('港見支線は手動運転：右のマスコンで加速（Q）・ブレーキ（Z）','info');},1200);
   /* v2.9.48：各停①(lo/li)=ワンマン専用、各停②(lo2/li2)=運転士・車掌専用（開始時の選択ガード） */
@@ -22809,6 +22974,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
     setTimeout(()=>{if(G.phase!=='play')return;toast('汐見車両基地から出庫しました。信号を確認して汐見駅へ','ok','車庫から、出庫します。');},1400);
     setTimeout(()=>{if(G.phase==='play'){try{playGuide('depot_out');}catch(e){}}},2300);
   }
+  if(G.isFreight&&!PAX)setTimeout(()=>{if(G.phase==='play')try{toast('🚛 貨物列車（電気機関車＋コンテナ貨車）で運転します。旅客は乗せません。主要駅と快速停車駅に停まります','info');}catch(e){}},1500);
   /* ダイヤモード（臨時・団体／変更ダイヤ）：音声案内なし */
   if((DIASH==='extra'||G.isExtra||G.isCharter)&&!PAX)setTimeout(()=>{try{spawnCharter();}catch(e){}},2600);
   if((DIASH!=='normal'||G.isExtra||G.isCharter)&&!PAX){
@@ -22825,7 +22991,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   }
   G.tabNextAnn=false;G.tabDepSwitched=false;G.tabAnnMode=null;G.tabDepAnnDone=false;G.tabSoonAnnDone=false;
   G.autoAnn = (typeof window !== 'undefined' && typeof window.__AUTO_ANN !== 'undefined') ? !!window.__AUTO_ANN : (()=>{try{return localStorage.getItem('td_auto_ann')!=='0';}catch(e){return true;}})();
-  ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;setLook(ownTrain,G.key);if(G.depotRun||G.list||G.isTest||G.isExtra||G.isCharter||G.rsManual)drawOwnDest();
+  ownTrain.flip=G.dir<0;ownTrain.lastFrac=-1;setLook(ownTrain,G.key);if(G.depotRun||G.list||G.isTest||G.isExtra||G.isCharter||G.isFreight||G.rsManual)drawOwnDest();
   updChunks(G.s,'near');
   /* v2.9.45：ここでの initSyncedAiTrains() 呼び出しは廃止。G.phase='play' になる前だったため、プレイヤーの線にもAI列車が置かれていた。最初の updPools（G.phase='play' 後）が初期配置する。 */
   try{if(typeof buildCabModel==='function')buildCabModel();}catch(e){}
@@ -23329,7 +23495,7 @@ function platformsOf(st){const out=[],s=st.s-62;
   /* 側方ホームの階段は縁から3.4m内側（建設コードと同じ） */
   const sideStair=(lo,hi,towardNeg)=>towardNeg?Math.max(lo,hi)-3.4:Math.min(lo,hi)+3.4;
   if(MINI&&st.cls==='L'){add('のりば　'+nm('A')+'／'+nm('B'),['A','B'],platRange(st,'A'));}
-  else if(B5Q){if(st.cls==='Q'){add('1・2番線　快速・各停（外回り）',['A','C'],platRange(st,'A'));add('3・4番線　各停・快速（内回り）',['D','B'],platRange(st,'D'));}else{add('1・2番線　各停（外回り・内回り）',['A','B'],platRange(st,'A'));}}
+  else if(B5Q){if(st.cls==='Q'||st.cls==='M'){add('1・2番線　快速・各停（外回り）',['A','C'],platRange(st,'A'));add('3・4番線　各停・快速（内回り）',['D','B'],platRange(st,'D'));}else{add('1・2番線　各停（外回り・内回り）',['A','B'],platRange(st,'A'));}}
   else if(B6Q){if(st.i>=B6M0){add('1番線　'+nm('M'),['M','N'],platRange(st,'M'));}else{add('1番線　'+nm('A'),['A','C'],platRange(st,'A'));add('2番線　'+nm('B'),['D','B'],platRange(st,'D'));}}
   else if(BRANCH&&st.cls==='Q'){const kA=serves(st,'C')?['A','C']:['A'],kB=serves(st,'D')?['D','B']:['B'];const kdTxt=B3?'各停':'各停・快速';
     add('1・2番線　'+nm('A')+'（'+kdTxt+'）',kA,platRange(st,'A'));add('3・4番線　'+nm('B')+'（'+kdTxt+'）',kB,platRange(st,'B'));}
@@ -24924,7 +25090,7 @@ function ledTrains(led){const st=led.st,list=[];
     const ok=(B3&&G.trackKey&&st.cls==='Q')?G.trackKey:physKey(G.key,st.s);if(led.keys.includes(ok)){
     if(G.atStation!==null&&stOf(G.atStation)===st)list.push({D:0,key:ok,dir:G.dir,dwell:true,dep:!!G.promoOn,own:true,tm:!!G.twoMan});
     else if(stOf(G.nv)===st){const D=stopDist(G.nv);if(D>-30&&D<9000)list.push({D:Math.max(0,D),key:ok,dir:G.dir,own:true,tm:!!G.twoMan});}
-    else{const stp=BRANCH?(!G.list||G.list.indexOf(st.i)>=0):serves(st,G.key);
+    else{const stp=BRANCH?(!G.list||G.list.indexOf(st.i)>=0):(G.isFreight?(st.cls!=='L'):serves(st,G.key));
       const D=G.dir*sdiff(G.s,st.s+ownStopOff(G.key));
       if(stp&&D>60&&D<9000)list.push({D:D,key:ok,dir:G.dir,own:true,tm:!!G.twoMan});}}}
   list.sort((p,q)=>p.D-q.D);return list;}
@@ -24942,7 +25108,7 @@ function addGateBoard(c,st,C,B){
   for(const hx of [-1.3,1.3]){const rod=new THREE.Mesh(boxGeo(0.05,0.55,0.05),IMATS.pole);rod.position.set(hx,0.78,0);g.add(rod);}
   GATEBOARDS.push({st,mat,live:null,c});
 }
-function gatePlatformNo(st,k){if(BRANCH){if(MINI)return 1;if(B6Q)return (k==='A'||k==='C')?1:2;if(st.cls==='Q')return ({B:1,D:2,C:3,A:4}[k]||1);return (TK[k].dir<0?2:({A:1,C:1,B:2,D:2}[k]||1));}return PLATNO[k]||1;}
+function gatePlatformNo(st,k){if(BRANCH){if(MINI)return 1;if(B6Q)return (k==='A'||k==='C')?1:2;if(st.cls==='Q'||st.cls==='M')return ({B:1,D:2,C:3,A:4}[k]||1);return (TK[k].dir<0?2:({A:1,C:1,B:2,D:2}[k]||1));}return PLATNO[k]||1;}
 function gateBoardRows(st,now){
   const keys=KEYS.filter(k=>serves(st,k)&&!physDup(st,k));
   const list=[];for(const k of keys){const l=ledTrains({st,keys:[k]});for(const e of l)list.push(Object.assign({gk:k},e));}
@@ -24996,7 +25162,7 @@ function drawLED(led,k){const x=k.x,now=nowMs(),st=led.st,W=1024,H=288,ph=Math.f
   x.fillStyle=bg;x.fillRect(0,0,W,H);
   /* ヘッダー */
   const k0=led.keys[0];
-  const no=BRANCH?(MINI?1:(st.cls==='Q'?({B:1,D:2,C:3,A:4}[k0]||1):(led.dir<0?2:({A:1,C:1,B:2,D:2}[k0]||(TK[k0]&&TK[k0].dir>0?1:2))))):(PLATNO[k0]||1);
+  const no=BRANCH?(MINI?1:((st.cls==='Q'||st.cls==='M')?({B:1,D:2,C:3,A:4}[k0]||1):(led.dir<0?2:({A:1,C:1,B:2,D:2}[k0]||(TK[k0]&&TK[k0].dir>0?1:2))))):(PLATNO[k0]||1);
   const hdrCol=BRANCH?'#1f8f54':'#1565c0';
   const hdr=x.createLinearGradient(0,0,W,0);hdr.addColorStop(0,hdrCol);hdr.addColorStop(1,'#0d2547');
   x.fillStyle=hdr;x.fillRect(0,0,W,54);
@@ -26016,6 +26182,7 @@ window.__reloadOtherTrains=()=>{
 })();
 if(window.__AUTO_LOOPX){window.__AUTO_LOOPX=false;setTimeout(()=>{try{toast('📱 端末に合わせて「環状線超軽量」で起動しました（画質・動作から変更できます）','info');}catch(e){}},2500);} /* v2.9.27 */
 startRoute(SVC,START_I);
+try{const pmb=document.getElementById('btnMainPower');if(pmb){if(PAX||STAFF)pmb.classList.add('hide');else{pmb.classList.remove('hide');pmb.onclick=()=>setMainPower(!G.powerOff);}updPowerUI();}const mmb=document.getElementById('btnMuteFab');if(mmb){if(window.__DISP_MONITOR)mmb.classList.add('hide');else mmb.classList.remove('hide');}if(typeof syncAudioMuteUI==='function')syncAudioMuteUI();if(typeof window.__applyMuteWorld==='function')window.__applyMuteWorld();}catch(e){}
 try{ if(window.__PENDING_CREW){ const _pcw=window.__PENDING_CREW; window.__PENDING_CREW=null; crewApplyCrewJoin(_pcw); } }catch(e){ console.warn('pending crew join', e); }
 last=performance.now();
 requestAnimationFrame(frame);
@@ -26449,7 +26616,11 @@ window.__T.slopeInfo=()=>({slopeAt:(s0)=>(Yat(s0+2)-Yat(s0-2))/4,stopS:(i)=>stop
 window.__T.crew=()=>({ phase:G.phase, route:G.route, crew:G.crew, twoMan:!!G.twoMan, linked:G.crewLinked?{role:G.crewLinked.role,peerId:G.crewLinked.peerId,peerName:G.crewLinked.peerName}:null, link:CREW_NET.link?{role:CREW_NET.link.role,peerId:CREW_NET.link.peerId}:null, autoToNext:!!G.crewLinkedAuto, s:+G.s.toFixed(2), v:+G.v.toFixed(2), nv:G.nv, atStation:G.atStation, depCheck:G.depCheck, condOK:!!G.condOK, ato:!!G.ato, auto:!!G.auto, manualOverride:!!G.manualOverride, door:G.door?{state:G.door.state,local:G.door.local,frac:+(G.door.frac||0).toFixed(2)}:null, mirrorAge:CREW_NET.mirror?Math.round((performance.now()-CREW_NET.mirror.t)*10)/10:null, pendingReq:CREW_NET.pendingReq?{from:CREW_NET.pendingReq.from,fromName:CREW_NET.pendingReq.fromName,want:CREW_NET.pendingReq.want}:null, chatLog:(CREW_NET.chatLog||[]).slice(-10).map(m=>({me:!!m.me,text:m.text,role:m.role,name:m.name})), unread:CREW_NET.unread||0, reqModalOpen:!!(document.getElementById('crewReqModal')&&!document.getElementById('crewReqModal').classList.contains('hide')), chatPanelOpen:!!(document.getElementById('crewChatPanel')&&!document.getElementById('crewChatPanel').classList.contains('hide')), leanBtnVisible:!!(document.getElementById('btnLeanOut')&&!document.getElementById('btnLeanOut').classList.contains('hide')), lean:!!G.lean, H:typeof window.__T!=='undefined'&&window.__T.veh?undefined:undefined });
 window.__T.crewPresence=()=>crewSnapshot();
 window.__T.crewUpdCrew=(dt)=>{ try{ updCrew(dt||0.1); return true; }catch(e){ return String(e); } };
-window.__T.audioState=()=>({state:(typeof AC!=='undefined'&&AC)?AC.state:'none',ctx:(typeof AC!=='undefined'&&AC)?+AC.currentTime.toFixed(2):null,master:(typeof master!=='undefined'&&master)?+master.gain.value.toFixed(2):null,outGain:window.__OUT_GAIN?+window.__OUT_GAIN.gain.value.toFixed(2):null,hasAC:!!window.__AC,recoverLog:(window.__AUDIO_RECOVER_LOG||[]).slice(-8),sound:(typeof G!=='undefined'&&G)?G.sound:null});
+window.__T.audioState=()=>({state:(typeof AC!=='undefined'&&AC)?AC.state:'none',ctx:(typeof AC!=='undefined'&&AC)?+AC.currentTime.toFixed(2):null,master:(typeof master!=='undefined'&&master)?+master.gain.value.toFixed(2):null,outGain:window.__OUT_GAIN?+window.__OUT_GAIN.gain.value.toFixed(2):null,hasAC:!!window.__AC,recoverLog:(window.__AUDIO_RECOVER_LOG||[]).slice(-8),sound:(typeof G!=='undefined'&&G)?G.sound:null,muted:(typeof audioMuted==='function')?audioMuted():null,lsMute:(()=>{try{return localStorage.getItem('td_audio_mute');}catch(e){return null;}})(),btnMute:(document.getElementById('btnMuteFab')||{}).textContent||''});
+window.__T.powerInfo=()=>({off:!!G.powerOff,covers:POWER_COVERS.length,shown:POWER_COVERS.filter(p=>p.visible!==false).length,bulbs:POWER_BULBS.length,btn:(document.getElementById('btnMainPower')||{}).textContent||'',hud:!!(document.getElementById('powerOffHud')&&!document.getElementById('powerOffHud').classList.contains('hide')),headSpot:+(headSpot&&headSpot.intensity||0).toFixed(2),cabLight:+(cabLight&&cabLight.intensity||0).toFixed(2),lightsOff:!!(ownTrain&&ownTrain.__lightsOff)});
+window.__T.retroCab=()=>({veh:VEH,needles:RETRO_NEEDLES.length,bulbs:POWER_BULBS.length,covers:POWER_COVERS.length,wood:!!(cab&&cab.children&&cab.children.some(o=>o.isMesh&&o.material&&o.material.map&&o.material.map.image&&o.material.map.image.width===512))});
+window.__T.freightInfo=()=>({svc:G.route,kind:(SERVICES[G.route]||{}).kind||'',isFreight:!!G.isFreight,veh:VEH,cars:ownTrain&&ownTrain.cars?ownTrain.cars.length:0,load:G.load,dest:(ownTrain&&ownTrain.dk&&ownTrain.dk.txt)||'',stops:(G.list?G.list.length:(G.cyc?G.cyc.length:0)),dir:G.dir});
+window.__T.b5Info=()=>{const s=(typeof STATIONS!=='undefined')?STATIONS[35]:null;return {line:(typeof LINE_ID!=='undefined'?LINE_ID:''),i:35,name:s&&s.name,cls:s&&s.cls,big:!!(s&&s.big),pb:s?PBof(s):0,pc:s?platCars(s):0,rar:typeof B5RAPIDS!=='undefined'&&B5RAPIDS.has(35),mains:!!(CFG&&CFG.mains&&CFG.mains.indexOf(35)>=0)};};
 window.__T.stepUpdate=(dt)=>{ dt=dt||0.05; try{ update(dt, performance.now()); return true; }catch(e){ (window.__SHIOMI_ERRORS=window.__SHIOMI_ERRORS||[]).push('stepUpdate:'+((e&&e.message)||e)); return false; } };
 window.__T.setCrewSel=(c)=>{CREWSEL=c;}; window.__T.getCrewSel=()=>CREWSEL;
 window.__T.crewLive=()=>({id:ONLINE_CLIENT_ID,name:MY_PLAYER_NAME,code:(CURRENT_DRIVER&&CURRENT_DRIVER.inquiryCode)||'',line:(CFG&&CFG.id)||'loop',service:G.route,s:G.s,v:G.v,stName:'',state:(G&&G.phase==='play'&&!PAX)?'driving':'title',isPax:!!PAX,twoMan:!!G.twoMan,crew:CREWSEL,crewPeer:(G&&G.crewLinked)?G.crewLinked.peerId:null,crewRole:(G&&G.crewLinked)?G.crewLinked.role:null,lastSeen:Date.now()});
@@ -28176,6 +28347,16 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (bAutoAnnOff) bAutoAnnOff.onclick = () => setAutoAnn(false);
   if (bAutoAnnOn) bAutoAnnOn.onclick = () => setAutoAnn(true);
   setAutoAnn(autoAnnEnabled, true);
+  /* v2.9.50：音ON/OFF（全音ミュート）のボタン */
+  {const bMuteOff=document.getElementById('btnMuteOff'),bMuteOn=document.getElementById('btnMuteOn');
+   if(bMuteOff)bMuteOff.onclick=()=>setAudioMute(true);
+   if(bMuteOn)bMuteOn.onclick=()=>setAudioMute(false);
+   const qMuteOff=document.getElementById('qMuteOff'),qMuteOn=document.getElementById('qMuteOn');
+   if(qMuteOff)qMuteOff.onclick=()=>setAudioMute(true);
+   if(qMuteOn)qMuteOn.onclick=()=>setAudioMute(false);
+   const mfBtn=document.getElementById('btnMuteFab');
+   if(mfBtn)mfBtn.onclick=()=>setAudioMute(!audioMuted());
+   try{syncAudioMuteUI();}catch(e){}}
 
   let mcInvEnabled = (()=>{try{return localStorage.getItem('td_mc_inv')!=='0';}catch(e){return true;}})();
   const setMcInv = (inv, silent) => {
@@ -28606,7 +28787,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       : '<span style="border-color:#38bdf8;color:#38bdf8;background:rgba(56,189,248,0.12);">🌐 常時オンライン</span>';
     b.innerHTML = '<div class="no">' + S.short + '</div><h2>' + S.name.replace(/　/g, ' ') + '</h2><p>' + (S.ato ? (S.line==='branch8'
       ? '紫雲新都（汐見環状線）から汐見中央・湖畔公園を経て翠湖（汐見環状線）まで10駅・全長約11kmを結ぶ都心の地下鉄。<b style="color:#5eead4;">🤖 係員付き自動運転（ATO）</b>で、走行は自動。添乗係員として戸開・戸閉・発車メロディ・発車指示・非常停止・車内巡回を受け持ちます。全駅ホームドア・駅ナンバリング付き。汐見中央で天峰線に乗り換えできます。'
-      : '天宮（汐見環状線）から汐見中央・都心公園を経て白峰（汐見環状線）まで10駅・全長約11kmを結ぶ都心の地下鉄。<b style="color:#5eead4;">🤖 係員付き自動運転（ATO）</b>で、走行は自動。添乗係員として戸開・戸閉・発車メロディ・発車指示・非常停止・車内巡回を受け持ちます。全駅ホームドア・駅ナンバリング付き。汐見中央で翠雲線に乗り換えできます。') : S.line === 'branch4' ? '港見から奥港まで4駅の単線ローカル線。港前で必ず行き違い。軍港の軍艦や海岸線を眺めて走る、3両の古い電車（路線長16kmのためオフライン専用）。' : S.line === 'branch5' ? (S.rapid ? '四嶺連絡高速線の速達列車「快速」（新型8両・最高200km/h）。外側の快速線を走り、奥峰・白嶺・深雪・紫嶺・峰月・天嶺・奥港・四嶺などの主要駅に停車します。快速停車駅では同じ方向の緩行線と対面乗り換えができます。ワンマン・ツーマン（運転士・車掌）の3モードに対応。' : '奥峰・深雪・峰月・奥港と4つの支線の終点を四嶺を経て一周する環状の連絡高速線（41駅・全長約87km・最高200km/h・方向別複々線）。内側の緩行線を旧型4両で全駅に停車して走ります（ワンマン）。外側は快速線で、奥港〜峰月は高架、深雪〜奥峰は地下、そのほかは地上を走ります。') : S.line === 'branch6' ? (S.marina ? '青葉新都から分かれる臨海支線（汐見臨海公園・潮風橋・汐見マリーナ）へ向かう4両の「空港快速」。全区間・方向別複々線の急行線（緩行線と対面乗り換え）を走り、青葉新都で立体交差の分岐線へ。' : S.coupled ? '空港支線の速達列車「空港快速」を8両編成（4両＋4両）で運転します。波止場口から青葉新都までは8両で併結運転し、青葉新都で解結（切り離し）。前4両は汐見空港第2ターミナル方面へ、後ろ4両は立体交差で分かれる汐見マリーナ方面へ向かいます。上りは空港方面の4両と汐見マリーナ方面の4両が青葉新都で増結して8両になります。各駅停車と対面乗り換えのできる方向別複々線の急行線を走ります。' : S.rapid ? '空港支線の速達列車「空港快速」。波止場口・見浜空港・青葉新都・汐見空港第1ターミナル・汐見空港第2ターミナルの5駅に停車し、途中の9駅は通過します。' : '波止場口（汐見環状線）から汐見空港第2ターミナルまで14駅・全長約22kmの空港アクセス支線。全区間・方向別複々線（各駅停車用の緩行線と空港快速用の急行線が同じホームの両側に並ぶ2面4線）・最高110km/h。各駅停車は4両編成。都市部の地下区間→川の鉄橋→高架→約2.5kmの海上連絡橋（汐見大橋）→空港島の汐見空港第1・第2ターミナルを走ります。') : S.line === 'branch2' ? '紫雲新都から深雪まで15駅。駅間距離1kmで地下を走る複線。' : S.line === 'branch3' ? '天宮から峰月まで40駅。快速は廃止し、各駅停車のみで運転します。' : S.branch ? '白峰〜奥峰の支線（複線・各駅停車）。' : S.kind === 'local' ? '全駅に停車。各駅停車①・②の線路を走ります（2線が交互に運転）。' : S.kind === 'rapid' ? '主要駅と快速停車駅に停車。各停線の内側の快速線を最高120km/hで。' : S.kind === 'exp' ? '汐見駅と主要駅だけに停車。環状線の地下を専用線で走る、全車グリーン車の最速210km/h列車です。' : S.kind === 'test' ? '表示器・信号・閉塞・ホームドアを確認しながら走る試運転列車。各駅停車と同じ駅に停車し、前面・側面の方向幕に「試運転」を掲出します（乗客は乗車しません）。' : S.kind === 'extra' ? 'イベント開催時に運転される臨時列車。快速停車駅に停車し、イベント臨時列車増発・撮り鉄増加の演出で走ります。' : S.kind === 'charter' ? 'イベント時に運転される貸切の団体列車。方向幕に「団体」を掲出し、イベント臨時・団体ダイヤ演出の中で運転します。' : '主要駅と6駅だけに停車。真ん中の線路を最高150km/hで。') + '</p><div class="meta"><span>' + n + '駅</span><span>' + ((S.branch && S.line !== 'branch5') ? '片道' : '一周') + ' 約' + fmtDur(timeOf(S)) + '</span>' + modeBadge + '</div>';
+      : '天宮（汐見環状線）から汐見中央・都心公園を経て白峰（汐見環状線）まで10駅・全長約11kmを結ぶ都心の地下鉄。<b style="color:#5eead4;">🤖 係員付き自動運転（ATO）</b>で、走行は自動。添乗係員として戸開・戸閉・発車メロディ・発車指示・非常停止・車内巡回を受け持ちます。全駅ホームドア・駅ナンバリング付き。汐見中央で翠雲線に乗り換えできます。') : S.line === 'branch4' ? '港見から奥港まで4駅の単線ローカル線。港前で必ず行き違い。軍港の軍艦や海岸線を眺めて走る、3両の古い電車（路線長16kmのためオフライン専用）。' : S.line === 'branch5' ? (S.rapid ? '四嶺連絡高速線の速達列車「快速」（新型8両・最高200km/h）。外側の快速線を走り、奥峰・白嶺・深雪・紫嶺・峰月・天嶺・奥港・四嶺などの主要駅に停車します。快速停車駅では同じ方向の緩行線と対面乗り換えができます。ワンマン・ツーマン（運転士・車掌）の3モードに対応。' : '奥峰・深雪・峰月・奥港と4つの支線の終点を四嶺を経て一周する環状の連絡高速線（41駅・全長約87km・最高200km/h・方向別複々線）。内側の緩行線を旧型4両で全駅に停車して走ります（ワンマン）。外側は快速線で、奥港〜峰月は高架、深雪〜奥峰は地下、そのほかは地上を走ります。') : S.line === 'branch6' ? (S.marina ? '青葉新都から分かれる臨海支線（汐見臨海公園・潮風橋・汐見マリーナ）へ向かう4両の「空港快速」。全区間・方向別複々線の急行線（緩行線と対面乗り換え）を走り、青葉新都で立体交差の分岐線へ。' : S.coupled ? '空港支線の速達列車「空港快速」を8両編成（4両＋4両）で運転します。波止場口から青葉新都までは8両で併結運転し、青葉新都で解結（切り離し）。前4両は汐見空港第2ターミナル方面へ、後ろ4両は立体交差で分かれる汐見マリーナ方面へ向かいます。上りは空港方面の4両と汐見マリーナ方面の4両が青葉新都で増結して8両になります。各駅停車と対面乗り換えのできる方向別複々線の急行線を走ります。' : S.rapid ? '空港支線の速達列車「空港快速」。波止場口・見浜空港・青葉新都・汐見空港第1ターミナル・汐見空港第2ターミナルの5駅に停車し、途中の9駅は通過します。' : '波止場口（汐見環状線）から汐見空港第2ターミナルまで14駅・全長約22kmの空港アクセス支線。全区間・方向別複々線（各駅停車用の緩行線と空港快速用の急行線が同じホームの両側に並ぶ2面4線）・最高110km/h。各駅停車は4両編成。都市部の地下区間→川の鉄橋→高架→約2.5kmの海上連絡橋（汐見大橋）→空港島の汐見空港第1・第2ターミナルを走ります。') : S.line === 'branch2' ? '紫雲新都から深雪まで15駅。駅間距離1kmで地下を走る複線。' : S.line === 'branch3' ? '天宮から峰月まで40駅。快速は廃止し、各駅停車のみで運転します。' : S.branch ? '白峰〜奥峰の支線（複線・各駅停車）。' : S.kind === 'local' ? '全駅に停車。各駅停車①・②の線路を走ります（2線が交互に運転）。' : S.kind === 'rapid' ? '主要駅と快速停車駅に停車。各停線の内側の快速線を最高120km/hで。' : S.kind === 'exp' ? '汐見駅と主要駅だけに停車。環状線の地下を専用線で走る、全車グリーン車の最速210km/h列車です。' : S.kind === 'freight' ? '貨物列車の専用運用（電気機関車＋コンテナ貨車・旅客なし）。環状線の貨物専用ダイヤとして、主要駅と快速停車駅に停車しながら一周します。' : S.kind === 'test' ? '表示器・信号・閉塞・ホームドアを確認しながら走る試運転列車。各駅停車と同じ駅に停車し、前面・側面の方向幕に「試運転」を掲出します（乗客は乗車しません）。' : S.kind === 'extra' ? 'イベント開催時に運転される臨時列車。快速停車駅に停車し、イベント臨時列車増発・撮り鉄増加の演出で走ります。' : S.kind === 'charter' ? 'イベント時に運転される貸切の団体列車。方向幕に「団体」を掲出し、イベント臨時・団体ダイヤ演出の中で運転します。' : '主要駅と6駅だけに停車。真ん中の線路を最高150km/hで。') + '</p><div class="meta"><span>' + n + '駅</span><span>' + ((S.branch && S.line !== 'branch5') ? '片道' : '一周') + ' 約' + fmtDur(timeOf(S)) + '</span>' + modeBadge + '</div>';
     b.addEventListener('click', () => {
       currentDutyView = isBranch ? 'viewBranch' : 'viewLoop';
       pickStation(id);
@@ -29970,6 +30151,55 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 102,
+        date: '2026/12/14',
+        sender: 'すじこさん',
+        q: '支線4路線の運行間隔を1〜2分に',
+        a: 'ご提案ありがとうございます！支線4路線の運行間隔を1〜2分に縮めるというご意見、運行バランスや負荷も見ながら今後検討させていただきます！これからもよろしくお願いします。'
+      },
+      {
+        id: 101,
+        date: '2026/12/19',
+        sender: '肉まんさん',
+        q: '汐見駅からも支線が出てほしい（北の高速線方面）',
+        a: 'ご提案ありがとうございます！汐見駅から北の高速線方面への支線のご意見、今後検討させていただきます！これからもよろしくお願いします。'
+      },
+      {
+        id: 100,
+        date: '2026/12/21',
+        sender: '{^m^}さん',
+        q: '新幹線を追加してほしい（10両・2ドア・普通2+3/グリーン2+2・最高320km）',
+        a: 'ご提案ありがとうございます！新幹線の追加について、同じご要望が複数届いています。車両・線路・ホームなど規模が大きいので、今後検討させていただきます！これからもよろしくお願いします。'
+      },
+      {
+        id: 99,
+        date: '2026/12/22',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: 'SL・貨物の運転台を少し古めかしい感じにして欲しいです！／空港快速の増解結を手動でやる方法を教えてほしいです',
+        a: 'ご要望ありがとうございます！SL（蒸気機関車）と貨物列車の運転台を、木目調のパネル・真鍮のアナログ計器（速度計・圧力計）・古めかしいレバーやトグルスイッチ・暖色の電球に刷新し、v2.9.50 で公開しました。ぜひ確かめてみてください！\n\nご質問の空港快速の増解結は、現在、青葉新都駅で自動的に行われる仕様で、手動操作のボタンはまだありません。手動での増解結についても今後検討させていただきます！'
+      },
+      {
+        id: 98,
+        date: '2026/12/22',
+        sender: 'ベテラン運転士さん',
+        q: '電車の電源を切れるようにしてほしい',
+        a: 'ご意見ありがとうございます！採用させていただき、v2.9.50 で電車の主電源を切れるようにしました。\n【使い方】運転中の右上にある「⏻ 電源 ON」ボタンをタップすると、主電源がOFF（電源切）になります。もう一度押すと通電して戻ります。\n【電源切のとき】力行（加速）はできず、室内灯・運転台モニター・前照灯が消灯して「主電源 OFF」の表示になり、シャットダウンの音が鳴ります。通電すると起動音とともに元に戻ります。\n【安全のため】走行中は主電源を切れません（停車してから操作してください）。ホーム停車中などの安全な状態でお試しください！'
+      },
+      {
+        id: 97,
+        date: '2026/12/22',
+        sender: 'ふぐさん',
+        q: '音をオンオフする機能／貨物列車の運用追加',
+        a: 'ご意見ありがとうございます！v2.9.50 で2つとも実装しました！\n【音ON/OFF機能】右上の「🔊 音 ON」ボタンをワンタップすると、すべての音をミュート／音を戻すを切り替えられます（設定・操作の「🔊 音（すべて）」でもON/OFFできます）。設定は保存され、再起動しても維持されます。ボタンの表示で「🔊 音 ON」／「🔇 ミュート中」が一目でわかります。\n【貨物列車の運用追加】乗務路線選択の汐見環状線の種別に「🚛 貨物列車 外回り／内回り」を追加しました。電気機関車＋コンテナ貨車の専用編成で、旅客は乗せず、専用の方向幕「貨物 外回り／内回り」で主要駅と快速停車駅に停車しながら環状線を一周します。これまでどおり「🚆 使用車両」で貨物列車を選んで走ることもできます。ぜひお試しください！'
+      },
+      {
+        id: 96,
+        date: '2026/12/22',
+        sender: '名無し運転士さん',
+        q: '四嶺駅を主要駅にして',
+        a: 'ご意見ありがとうございます！採用させていただき、v2.9.50 で四嶺連絡高速線の四嶺駅を主要駅にしました。\n四嶺駅は駅選択画面で「主要駅」と表示され、主要駅の扱い（8両対応のホーム・快速停車駅の対面乗り換えホーム・構内案内・ホームドアなど）がそろって整合するようになりました。4つの支線の終点（奥峰・深雪・峰月・奥港）を結ぶ四嶺連絡高速線の環状の結節点として、より分かりやすくなっています。ぜひ確かめてみてください！'
+      },
       {
         id: 95,
         date: '2026/12/22',

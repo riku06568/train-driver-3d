@@ -210,7 +210,7 @@ body.cond-walk #condUI,body.cond-lean #condUI{bottom:calc(126px + env(safe-area-
 #cPanel #cPanelClose{grid-column:1 / -1;height:32px;background:#334155;color:#cbd5e1;font-size:11.5px}
 #crewPanelBackdrop{position:fixed;inset:0;z-index:67;background:rgba(2,6,14,.18);pointer-events:auto;touch-action:none}
 #crewPanelBackdrop.hide{display:none}
-body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #mascon{display:none!important}
+body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #btnMuteFab,body.crew-panel-open #btnMainPower,body.crew-panel-open #mascon{display:none!important}
 body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut{display:none!important}
 @media (min-width:700px){#condUI button{height:44px;font-size:13px;padding:0 12px}#condUI .lt{font-size:12.5px}#cPanel button{height:42px;font-size:13px}}
 #leanUI{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
@@ -463,7 +463,7 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
-body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnOnlineHud,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
+body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
 
 /* ===== v1.9.7 総合指令所（TID風） ===== */
 body.disp-monitor{background:#04070d!important}
@@ -556,7 +556,7 @@ body.disp-monitor #xmasBadge{display:none!important}
   #btnMobileMenu.on{border-color:#ffd23f;color:#ffe9a8;background:rgba(58,47,14,.95)}
   body.crew-panel-open #btnMobileMenu,body.disp-monitor #btnMobileMenu{display:none!important}
   /* 運転中は右上のボタン列を隠しておく（☰の中に同じボタンを出す） */
-  #btnTitleReturn,#btnChatFab,#btnCrewChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnExtraStopToggle{display:none!important}
+  #btnTitleReturn,#btnChatFab,#btnCrewChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnExtraStopToggle,#btnMuteFab,#btnMainPower{display:none!important}
   body.mm-open #mmBack{display:block;top:calc(96px + env(safe-area-inset-top,0px));right:calc(4px + env(safe-area-inset-right,0px));
     width:min(322px,calc(100vw - 8px));height:298px;border-radius:16px;background:rgba(8,14,24,.96);
     border:1px solid rgba(148,163,184,.45);box-shadow:0 12px 30px rgba(0,0,0,.6)}
@@ -564,7 +564,7 @@ body.disp-monitor #xmasBadge{display:none!important}
     width:min(310px,calc(100vw - 16px));height:34px;align-items:center;justify-content:center;border-radius:11px;
     border:1px solid rgba(148,163,184,.45);background:#334155;color:#e2e8f0;font:inherit;font-weight:700;font-size:12px;cursor:pointer;touch-action:manipulation}
   body.mm-open #btnTitleReturn:not(.hide),body.mm-open #btnChatFab:not(.hide),body.mm-open #btnCrewChatFab:not(.hide),body.mm-open #btnDriverTablet:not(.hide),body.mm-open #btnCrewMicFab:not(.hide),
-  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide){
+  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide),body.mm-open #btnMuteFab:not(.hide),body.mm-open #btnMainPower:not(.hide){
     display:flex!important;position:fixed;z-index:44;width:146px;min-width:0;height:44px;padding:0 6px;border-radius:11px;
     font-size:11.5px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
   body.mm-open #btnTitleReturn{top:calc(102px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
@@ -576,6 +576,14 @@ body.disp-monitor #xmasBadge{display:none!important}
   body.mm-open #btnCabRouteMap{top:calc(198px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
   body.mm-open #btnExtraStopToggle{top:calc(246px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
   body.mm-open #btnCrewChatFab{top:calc(294px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnMuteFab{top:calc(342px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnMainPower{top:calc(342px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
+  body.mm-open #mmBack{height:356px}
+  body.mm-open #mmClose{top:calc(458px + env(safe-area-inset-top,0px))}
+}
+@media (max-height:500px){
+  body.mm-open #mmBack{height:calc(100vh - 110px)}
+  body.mm-open #mmClose{top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px))}
 }
 /* 横向きスマホ：イベントの帯が左下の運転台ボタンに重ならないよう上中央へ */
 @media (max-height:500px){
@@ -837,6 +845,15 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #rightFabCol{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
 #rightFabCol>button{position:static!important;top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;pointer-events:auto;flex:0 0 auto;height:36px!important;max-height:36px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;white-space:nowrap;box-sizing:border-box;line-height:1}
 #rightFabCol>button.hide{display:none!important}
+/* ===== v2.9.50：音ON/OFF・主電源ボタン ===== */
+#btnMuteFab,#btnMainPower{position:fixed;z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(148,163,184,0.45);background:rgba(12,24,44,0.92);color:#e2e8f0;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);touch-action:manipulation}
+#btnMuteFab{color:#a5f3fc;border-color:rgba(34,211,238,0.5)}
+#btnMuteFab.muted{color:#fca5a5!important;border-color:#ef4444!important;background:rgba(60,14,20,0.94)!important}
+#btnMainPower{color:#fde68a;border-color:rgba(245,158,11,0.55)}
+#btnMainPower.poweroff{color:#fff!important;border-color:#ef4444!important;background:rgba(127,29,29,0.92)!important}
+#btnMuteFab.hide,#btnMainPower.hide{display:none!important}
+#powerOffHud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;background:rgba(30,10,12,0.92);border:1.5px solid #ef4444;color:#fecaca;font:inherit;font-weight:800;font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,0.5);pointer-events:none}
+#powerOffHud.hide{display:none!important}
 @media (max-height:640px) and (min-height:501px) and (min-width:601px){
   #rightFabCol{top:calc(4px + env(safe-area-inset-top,0px));gap:4px}
   #rightFabCol>button{height:31px!important;max-height:31px;font-size:12px!important;padding:0 10px}
@@ -851,6 +868,8 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <body>
 <div id="rightFabCol">
 <button id="qualFab" title="画質・動作">⚙ 画質</button>
+<button id="btnMuteFab" class="hide" type="button" title="すべての音をミュート／戻す">🔊 音 ON</button>
+<button id="btnMainPower" class="hide" type="button" title="主電源 ON/OFF（通電／電源切）">⏻ 電源 ON</button>
 <button id="btnTitleReturn" class="hide" title="タイトル画面に戻る">🏠 タイトルに戻る</button>
 <button id="btnChatFab" class="hide" title="オンラインチャット">💬 チャット <span id="chatFabBadge" class="unread-badge hide">0</span></button>
 <button id="btnDriverTablet" class="hide" title="運転士用タブレット（指令連絡・異常時対応）">📲 運転士タブレット <span id="dtUnreadBadge" class="hide" style="background:#ef4444;color:#fff;font-size:11px;font-weight:800;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;padding:0 5px;">1</span></button>
@@ -861,6 +880,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <button id="btnCrewChatFab" class="hide" type="button" title="乗務員チャット（運転士と車掌だけの専用チャット）">👥 乗務員チャット <span id="crewChatBadge" class="unread-badge hide">0</span></button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 </div>
+<div id="powerOffHud" class="hide">⏻ 主電源 OFF（右上の「⏻ 電源」で通電）</div>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
 <div id="mmBack"></div>
@@ -980,6 +1000,14 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
     <button id="qAutoAnnOn" class="q-tut-btn on">ON</button>
   </div>
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">発車後と駅手前600mで「次は〜／まもなく〜」の車内放送を自動で流します</div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🔊 音（すべて）</div>
+  <div style="display:flex;gap:8px;">
+    <button id="qMuteOff" class="q-tut-btn">OFF</button>
+    <button id="qMuteOn" class="q-tut-btn on">ON</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">すべての音をミュート／戻す（保存されます）。ONで音が鳴り、OFFで「🔇 ミュート中」になります</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
   <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🎛️ マスコン操作</div>
@@ -1235,7 +1263,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.49)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.50)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1301,7 +1329,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.49 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.50 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1531,6 +1559,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
       </div>
       <div id="tutRow"><span class="ql">チュートリアル表示</span><button id="btnTutOff">OFF</button><button id="btnTutOn" class="on">ON</button><div class="qd" id="tutDesc">ONにすると、ゲーム中やメニュー画面に運転手順や操作説明が分かりやすく表示されます。</div></div>
       <div id="autoAnnRow" style="margin-top:12px;"><span class="ql">自動次駅放送</span><button id="btnAutoAnnOff">OFF</button><button id="btnAutoAnnOn" class="on">ON</button><div class="qd" id="autoAnnDesc">ONまたは完全オート時、発車後と駅手前600mで自動的に車内アナウンス（次は〜 / まもなく〜）を流します。</div></div>
+      <div id="muteRow" style="margin-top:12px;"><span class="ql">🔊 音（すべて）</span><button id="btnMuteOff">OFF</button><button id="btnMuteOn" class="on">ON</button><div class="qd" id="muteDesc">すべての音をミュート（OFF）／音を戻す（ON）を切り替えられます。ワンタップで切り替わり、設定は保存されて再起動後も維持されます。運転中は右上の「🔊 音 ON」ボタンでも切り替えられます。</div></div>
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
       <div id="mcSizeRow" style="margin-top:12px;"><span class="ql">🎛️ マスコンの大きさ</span><button id="btnMcSizeSmall">小</button><button id="btnMcSizeStd" class="on">標準</button><button id="btnMcSizeLarge">大</button><div class="qd" id="mcSizeDesc">右側のブレーキ・加速・速度表示（マスコン）の大きさを選べます。選ぶとすぐに画面に反映され、保存されます。</div></div>
       <div id="tascRow" style="margin-top:12px;"><span class="ql">🛑 オーバーラン防止（駅接近の自動ブレーキ）</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけ、停止位置にぴったり停めます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
@@ -1568,7 +1597,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.49)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.50)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1672,6 +1701,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.50</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.50 (2026.12.23)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚉 四嶺連絡高速線の四嶺駅を主要駅にしました</strong>：駅選択画面の表示が「主要駅」になり、8両対応のホーム・快速停車駅の対面乗り換えホーム・構内案内・ホームドアなど、主要駅としての扱いがそろって整合するようにしました。</li>
+            <li><strong>🔊 音をカンタンにON/OFF（全音ミュート）できるようにしました</strong>：運転中の右上の「🔊 音 ON」ボタンをワンタップすると、すべての音をミュート／音を戻すを切り替えられます（「設定・操作」や「⚙ 画質」の「🔊 音（すべて）」からも切り替え可能）。設定は保存され、再起動後も維持されます。ボタンの表示で「🔊 音 ON」／「🔇 ミュート中」がひと目でわかります。</li>
+            <li><strong>🚛 貨物列車の運用を追加しました</strong>：汐見環状線の種別に「貨物列車 外回り／内回り」を追加しました。電気機関車＋コンテナ貨車の専用編成・旅客なしで、専用の方向幕「貨物 外回り／内回り」を掲出し、主要駅と快速停車駅に停車しながら環状線を一周します。これまでどおり「🚆 使用車両」で貨物列車を選んで走ることもできます。</li>
+            <li><strong>⏻ 電車の主電源をON/OFFできるようにしました</strong>：運転中の右上の「⏻ 電源 ON」ボタンで主電源を切る（電源切）／通電するを切り替えられます。電源切のときは力行（加速）できず、室内灯・運転台モニター・前照灯が消灯して「主電源 OFF」の表示になり、シャットダウンの音が鳴ります。通電すると起動音とともに元に戻ります。走行中は安全のため主電源を切れません（停車してから操作してください）。</li>
+            <li><strong>🕰️ SL（蒸気機関車）・貨物列車の運転台を古めかしい雰囲気にしました</strong>：木目調のパネル・真鍮のアナログ計器（速度計・圧力計）・古めかしいレバーやトグルスイッチ・暖色の電球を追加しました。針は速度やブレーキ圧に合わせて動きます。後方の貨車表示や「窓から顔を出す」もそのまま使えます。</li>
+            <li><strong>🚻 トイレへ向かう乗客が入口の前で往復してしまう不具合を修正しました</strong>：地上の小駅（改札とトイレが同じ階にある駅）で、トイレへ向かう乗客が歩行範囲の境界で押し戻されて入口付近をカクカクと往復していたのを修正し、改札→トイレ前→トイレ内→戻るまでスムーズに歩くようにしました（橋上駅舎・高架駅・地下駅もあわせて確認）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.49</span>
@@ -4758,7 +4801,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223a', function () {});
+      loadScript('assets/js/game.js?v=20261223b', function () {});
     });
   });
 })();
@@ -5312,7 +5355,7 @@ if ('serviceWorker' in navigator) {
 (function(){
   var btn=document.getElementById('btnMobileMenu'), back=document.getElementById('mmBack'), cls=document.getElementById('mmClose');
   if(!btn) return;
-  var ids=['btnTitleReturn','btnChatFab','btnCrewChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnExtraStopToggle'];
+  var ids=['btnTitleReturn','btnChatFab','btnCrewChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnExtraStopToggle','btnMuteFab','btnMainPower'];
   var chips=[];
   for(var i=0;i<ids.length;i++){var e=document.getElementById(ids[i]);if(e)chips.push(e);}
   function isOpen(){return document.body.classList.contains('mm-open');}
