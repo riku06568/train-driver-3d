@@ -155,8 +155,27 @@ html,body{overscroll-behavior:none}
   background:conic-gradient(#ffd23f calc(var(--p,0)*1turn),rgba(12,20,34,.85) 0);padding:6px;touch-action:none}
 #holdBack span{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#14213a;color:#fff;font:inherit;font-weight:700;font-size:13px;line-height:1.3}
 #walkUI.uihide #paxBtns,#walkUI.uihide #paxWhere,#walkUI.uihide #walkHint,#walkUI.uihide #holdBack,#walkUI.uihide #exitGoBtn{display:none}
-#paxBtns{pointer-events:auto;position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
-#paxBtns button{height:46px;padding:0 16px;border-radius:23px;border:1px solid var(--edge);background:rgba(12,20,34,.88);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+/* v2.9.59：右上のボタン群（画質・音・チャット・乗り換え）と重ならないよう、右側のボタンは2列のグリッドに並べ、画面の高さに収まらない分はスクロールする */
+#paxBtns{pointer-events:auto;position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(2,minmax(0,auto));gap:8px;justify-items:stretch;align-items:stretch;max-height:calc(100vh - 230px);max-height:calc(100dvh - 230px);overflow-y:auto;overflow-x:hidden;padding:2px 0 2px 2px;scrollbar-width:thin}
+#paxBtns button{height:46px;min-width:0;padding:0 14px;border-radius:23px;border:1px solid var(--edge);background:rgba(12,20,34,.88);color:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px),(max-height:500px){#paxBtns{right:8px;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);gap:6px}#paxBtns button{height:42px;padding:0 10px;font-size:13px}}
+@media (max-height:500px){#paxBtns{max-height:calc(100vh - 112px);max-height:calc(100dvh - 112px);gap:5px}#paxBtns button{height:36px;padding:0 9px;font-size:12px}}
+@media (max-width:400px){#paxBtns{grid-template-columns:1fr}}
+/* v2.9.59：🧑‍✈️ 駅員モード ホーム放送パネル */
+#staffAnnPanel{position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(430px,94vw);max-height:80vh;overflow-y:auto;background:rgba(10,18,34,0.96);border:2px solid #f59e0b;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto}
+#staffAnnPanel.hide{display:none!important}
+#staffAnnPanel .sap-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-weight:800;font-size:14px;color:#fde68a}
+#staffAnnPanel .sap-head button{background:#334155;color:#fff;border:none;border-radius:9px;padding:8px 14px;min-height:36px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+#staffAnnPanel .sap-note{font-size:11.5px;color:#cbd5e1;line-height:1.55;margin-top:6px}
+#staffAnnPanel .sap-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+#staffAnnPanel .sap-grid button{padding:10px 6px;border:none;border-radius:10px;color:#fff;font:inherit;font-weight:800;font-size:12px;line-height:1.35;cursor:pointer}
+#staffAnnPanel .sap-grid button:last-child{grid-column:1 / -1}
+#staffAnnPanel .sap-row{display:flex;gap:6px;margin-top:8px}
+#staffAnnPanel .sap-row input{flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid rgba(148,163,184,0.4);background:#0f172a;color:#fff;font-size:12.5px;font-family:inherit}
+#staffAnnPanel .sap-row button{padding:9px 11px;border:none;border-radius:9px;background:#7c3aed;color:#fff;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap}
+#staffAnnPanel .sap-row button#stfMicBtn{background:#0e7490}
+#staffAnnPanel .sap-row button#stfMicBtn.on{background:#dc2626}
+body.staff-mode #paxWhere{border:1px solid rgba(245,158,11,0.55)}
 #paxWhere{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.75);color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;line-height:1.5;max-width:60vw}
 #exitGoBtn{pointer-events:auto;position:absolute;left:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--edge);background:rgba(12,20,34,.9);color:#fff;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 #paxSel{position:fixed;inset:0;z-index:11;display:flex;align-items:flex-start;justify-content:center;padding:calc(108px + env(safe-area-inset-top,0px)) 16px calc(64px + env(safe-area-inset-bottom,0px));background:rgba(8,12,22,.92);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
@@ -1259,6 +1278,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
   <div id="mhDoorMenu" class="hide">
     <div class="mh-dm-title">🚪 玄関ドア</div>
     <button type="button" id="mhDutyBtn" class="mh-btn mh-duty">🚆 乗務に出る</button>
+    <button type="button" id="mhStaffBtn" class="mh-btn mh-duty" style="background:linear-gradient(135deg,#d97706,#92400e);border:1px solid #fbbf24;">🧑‍✈️ 駅員モード</button>
     <button type="button" id="mhWalkBtn" class="mh-btn mh-walk">🚶 街を歩く</button>
     <button type="button" id="mhDoorClose" class="mh-dm-close">✕ 閉じる</button>
   </div>
@@ -1271,6 +1291,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
   <div id="mhBottomBar">
     <div class="mh-bb-left">
       <button type="button" id="mhHudDuty" class="mh-btn mh-duty">🚆 乗務に出る</button>
+      <button type="button" id="mhHudStaff" class="mh-btn mh-duty" style="background:linear-gradient(135deg,#d97706,#92400e);border:1px solid #fbbf24;">🧑‍✈️ 駅員モード</button>
       <button type="button" id="mhHudWalk" class="mh-btn mh-walk">🚶 街を歩く</button>
       <button type="button" id="mhHudInvite" class="mh-btn mh-invite">🤝 家に呼ぶ</button>
     </div>
@@ -1609,7 +1630,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.58)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.59)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1675,7 +1696,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.58 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.59 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1781,6 +1802,13 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <div class="meta"><span>停留所6か所</span><span>運転・乗車OK</span><span>1路線限定</span></div>
         </button>
 
+        <button id="btnSelectStaff" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(245,158,11,0.24), rgba(180,83,9,0.24));border:1px solid #f59e0b;--c:#f59e0b;">
+          <div class="cat-badge" style="background:#f59e0b;color:#1c0d02;">駅員</div>
+          <h3>🧑‍✈️ 駅員モード</h3>
+          <p>制服・制帽・白手袋の駅員として、好きな駅のホームに立ちます。駅の巡回、出発合図・停止合図、ホーム放送、乗客への案内ができます。環状線・各支線・地下鉄のどの駅でも選べます。</p>
+          <div class="meta"><span>全10路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
+        </button>
+
         <button id="btnSelectDispatch" class="duty-cat-card hide" style="background:linear-gradient(135deg, rgba(245,158,11,0.18), rgba(180,83,9,0.22));border:1px solid #f59e0b;">
           <div class="cat-badge" style="background:#f59e0b;color:#111827;">指令専用</div>
           <h3>📡 指令業務（総合指令所）</h3>
@@ -1788,6 +1816,17 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <div class="meta"><span>製作者手動対応</span><span>全線リアルタイム監視</span></div>
         </button>
       </div>
+    </div>
+
+    <!-- View 2A: 駅員モード 路線選択 -->
+    <div id="viewStaffLines" class="home-view hide">
+      <div class="view-header">
+        <button id="btnBackFromStaffLines" class="backbtn">← 路線選択に戻る</button>
+        <h2>🧑‍✈️ 駅員モード 路線選択</h2>
+      </div>
+      <div class="sub">駅員として勤務する路線を選んでください（次の画面で駅を選びます）</div>
+      <div class="menu-tut-tip">💡 制服・制帽・白手袋の駅員としてホームに立ちます。出発合図・停止合図、ホーム放送、乗客への案内ができます。</div>
+      <div class="duty-cat-grid" id="staffLineGrid"></div>
     </div>
 
     <!-- View 2B: 総合指令所（運行管理システム TID） -->
@@ -1943,7 +1982,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.58)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.59)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2047,6 +2086,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.59</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.59 (2026.12.23)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🧑‍✈️ 駅員モードを追加しました</strong>：ホーム画面の路線選択とマイホームの玄関ドアから「🧑‍✈️ 駅員モード」を選び、好きな路線・駅（環状線・各支線・地下鉄）のホームに<strong>制服・制帽・白手袋姿の駅員</strong>として立てます。ホーム巡回・階段・改札口・トイレ前の自由移動、駅・ホーム切替、視点切替（三人称で自分の制服姿が見えます）、マイスマホ・ホーム画面へ戻るボタンを備えています。駅員は画面右のボタンとマイホームから起動できます。</li>
+            <li><strong>🚩 出発合図・🛑 停止合図</strong>：停車中の列車（プレイヤー運転士・AI列車）へ向けて「出発合図（発車よし！）」や「停止合図（赤合図灯）」を出せます。合図を出すと<strong>駅員アバターが腕を振るモーション＋ホイッスルの合成音（ピッ／ピーッ・音ON/OFF連動）</strong>。オンライン中は同じ路線の運転士画面にも小さく通知が出ます。出発合図でAI列車は戸閉・発車、停止合図で発車を控えます（その端末が列車運行の担当のとき）。</li>
+            <li><strong>📢 ホーム放送</strong>：ワンタップの定型放送（まもなく電車が参ります／黄色い点字ブロックの内側へお下がりください／駆け込み乗車はおやめください／ドアが閉まります／まもなく発車します）を録音音声で流し、<strong>周囲のAI乗客が反応</strong>します（駆け込みを控える・ホームの端から下がる・乗車を急ぐ等）。マイクや自由テキストの放送もでき、オンラインの同じ路線のAI乗客にも届きます。</li>
+            <li><strong>🛡 安全確認ボタン・駅員の仕事</strong>：見ている番線のホームドア・安全確認（列車が近づくと「安全確認」、停車中は「出発合図」ボタンも表示）。ホームにいるAI乗客をタップして案内・会話ができます。</li>
+            <li><strong>🤝 他のプレイヤーからも見える駅員</strong>：駅員モードのプレイヤーは、同じ路線のほかのプレイヤー画面に駅員アバターと「🧑‍✈️ 駅員」バッジ付きの名前タグで表示されます。</li>
+            <li><strong>📐 右上のボタンの重なりを調整</strong>：乗客モード・駅員モードで「🚉 乗り換え」ボタンが「🚪 改札口へ」ボタンに重なっていたのを、右側のボタンを2列に並べて画面の高さに収まるようにしました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.58</span>
@@ -4731,7 +4784,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <div id="stSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="stSelTitle">開始駅</div></div><div class="sub" id="stSelSub">開始する駅を選んでください</div>
   <div class="menu-tut-tip" style="max-width:720px;margin:0 auto 12px;">💡【チュートリアル】他列車から1km以上離れている駅をタップして乗務を開始します！</div>
   <div id="stGrid"></div><button id="stBack" class="backbtn">← 路線選択に戻る</button></div></div>
-<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxCross" class="hide" style="background:#1d4ed8">🔄 座席を転換</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
+<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="stfDepart" class="hide" style="background:#b91c1c">🚩 出発合図</button><button id="stfStop" class="hide" style="background:#7f1d1d">🛑 停止合図</button><button id="stfAnn" class="hide" style="background:#0e7490">📢 ホーム放送</button><button id="stfSafe" class="hide" style="background:#1f7a4a">🛡 安全確認</button><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxCross" class="hide" style="background:#1d4ed8">🔄 座席を転換</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
 <div id="paxSel" class="hide"><div class="wrap"><div class="brand"><div class="led">駅を移動</div></div><div class="sub">見学する駅を選んでください</div><div id="paxGrid"></div><button id="paxClose" class="backbtn">← もどる</button></div></div>
 <div id="ask" class="hide"><div class="box"><h3 id="askText"></h3><p id="askMsg"></p><div id="askBtns"></div></div></div>
 <button id="waitEnd" class="hide">待ち合わせを終わる</button>
@@ -4811,6 +4864,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
     <button id="cSig" style="background:#1f7a4a;color:#fff">合図</button>
     <button id="cMore" style="background:#334155;color:#fff">☰ メニュー</button>
   </div>
+</div>
+<!-- v2.9.59：🧑‍✈️ 駅員モード ホーム放送パネル -->
+<div id="staffAnnPanel" class="hide" role="dialog" aria-label="ホーム放送">
+  <div class="sap-head"><span>📢 ホーム放送（駅員）</span><button id="staffAnnClose" type="button">✕ 閉じる</button></div>
+  <div class="sap-note">ワンタップで録音放送を流し、近くのAI乗客が反応します（マイクON中は話した内容も届きます）</div>
+  <div class="sap-grid">
+    <button type="button" data-stfann="arrive" style="background:#0284c7">🚃 まもなく電車が参ります</button>
+    <button type="button" data-stfann="safety" style="background:#b45309">⚠️ 黄色い点字ブロックの内側へお下がりください</button>
+    <button type="button" data-stfann="kakekomi" style="background:#b91c1c">🏃 駆け込み乗車はおやめください</button>
+    <button type="button" data-stfann="doors" style="background:#7c3aed">🚪 ドアが閉まります</button>
+    <button type="button" data-stfann="depart" style="background:#0f766e">🔔 まもなく発車します</button>
+  </div>
+  <div class="sap-row"><input id="stfAnnText" type="text" maxlength="80" placeholder="自由に放送する（例：ホーム中央へお寄りください）"><button id="stfAnnSend" type="button">送信</button><button id="stfMicBtn" type="button">🎤 マイク</button></div>
+  <div id="stfAnnState" class="sap-note"></div>
 </div>
 <div id="crewMicPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(360px,92vw);background:rgba(10,18,34,0.95);border:2px solid #22d3ee;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -5256,7 +5323,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223j', function () {});
+      loadScript('assets/js/game.js?v=20261223k', function () {});
     });
   });
 })();
