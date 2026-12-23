@@ -845,7 +845,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #rightFabCol{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
 #rightFabCol>button{position:static!important;top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;pointer-events:auto;flex:0 0 auto;height:36px!important;max-height:36px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;white-space:nowrap;box-sizing:border-box;line-height:1}
 #rightFabCol>button.hide{display:none!important}
-/* ===== v2.9.50：音ON/OFF・主電源ボタン ===== */
+/* ===== v2.9.51：車掌ポケット時計・待避線HUD（v2.9.50：音ON/OFF・主電源ボタン） ===== */
 #btnMuteFab,#btnMainPower{position:fixed;z-index:40;height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(148,163,184,0.45);background:rgba(12,24,44,0.92);color:#e2e8f0;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 4px 14px rgba(0,0,0,0.5);touch-action:manipulation}
 #btnMuteFab{color:#a5f3fc;border-color:rgba(34,211,238,0.5)}
 #btnMuteFab.muted{color:#fca5a5!important;border-color:#ef4444!important;background:rgba(60,14,20,0.94)!important}
@@ -854,6 +854,26 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #btnMuteFab.hide,#btnMainPower.hide{display:none!important}
 #powerOffHud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;background:rgba(30,10,12,0.92);border:1.5px solid #ef4444;color:#fecaca;font:inherit;font-weight:800;font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,0.5);pointer-events:none}
 #powerOffHud.hide{display:none!important}
+/* ===== v2.9.51：車掌ポケット時計・待避HUD ===== */
+#condClock{display:flex;align-items:center;gap:6px;pointer-events:auto;cursor:pointer;background:rgba(7,12,24,0.86);border:1.5px solid rgba(56,189,248,0.55);border-radius:999px;padding:5px 14px;color:#e2e8f0;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 4px 14px rgba(0,0,0,0.45);white-space:nowrap;max-width:94vw}
+#condClock .cch{font-size:14px}
+#condClock #ccTime{color:#fde68a;font-size:14px;letter-spacing:0.5px}
+#condClock .ccsep{color:#64748b}
+#condClock .ccd.ok,#condDiffBig.ccd.ok{color:#86efac}
+#condClock .ccd.warn,#condDiffBig.ccd.warn{color:#fbbf24}
+#condClock .ccd.bad,#condDiffBig.ccd.bad{color:#f87171}
+#condClockPanel{display:none;pointer-events:auto;width:min(330px,92vw);background:rgba(8,14,28,0.95);border:2px solid #38bdf8;border-radius:14px;padding:10px 12px;color:#e2e8f0;font-size:13px;box-shadow:0 10px 28px rgba(0,0,0,0.6);margin-bottom:4px}
+#condUI.cw-open #condClockPanel{display:block}
+#condUI.cw-open .lt{display:none}
+.ccp-head{display:flex;justify-content:space-between;align-items:center;font-weight:800;color:#7dd3fc;margin-bottom:6px}
+#ccClose{background:#334155;color:#fff;border:none;border-radius:8px;padding:3px 10px;font:inherit;cursor:pointer}
+.ccp-where{font-weight:700;color:#fde68a;margin-bottom:4px}
+.ccp-row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid rgba(148,163,184,0.2);font-variant-numeric:tabular-nums}
+.ccp-row b{font-weight:800}
+.ccp-note{color:#94a3b8;font-size:12px;margin-top:2px}
+#sidingHud{position:fixed;top:calc(46px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;background:rgba(52,36,4,0.94);border:1.5px solid #fbbf24;color:#fde68a;font-weight:800;font-size:13px;padding:7px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,0.5);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:sdPulse 1.1s ease-in-out infinite}
+@keyframes sdPulse{0%,100%{opacity:1}50%{opacity:0.72}}
+#sidingHud.hide{display:none!important}
 @media (max-height:640px) and (min-height:501px) and (min-width:601px){
   #rightFabCol{top:calc(4px + env(safe-area-inset-top,0px));gap:4px}
   #rightFabCol>button{height:31px!important;max-height:31px;font-size:12px!important;padding:0 10px}
@@ -881,6 +901,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 </div>
 <div id="powerOffHud" class="hide">⏻ 主電源 OFF（右上の「⏻ 電源」で通電）</div>
+<div id="sidingHud" class="hide"><span id="sidingHudTxt">🟡 待避中：快速が接近中 — 通過まで発車できません</span></div>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
 <div id="mmBack"></div>
@@ -1263,7 +1284,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.50)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.51)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1329,7 +1350,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.50 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.51 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1597,7 +1618,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.50)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.51)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1701,6 +1722,21 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.51</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.51 (2026.12.23)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚉 駅の外装・内装をもっとリアルにしました</strong>：高架駅の1階外壁を、シンプルな箱から日本の高架駅らしい駅舎（横連窓・ルーバー・腰板タイル・柱・出入口の庇と照明・駅名看板・ポスター枠・自動販売機・植栽）にしました。改札・コンコースの床にはタイルの目地感、壁には腰板タイルとアクセントライン、つり下げ案内看板・時刻表ボード・壁掛け時計・木質感のあるベンチ・券売機・自動販売機・分別ゴミ箱を追加しました。ホームのベンチも木張りの質感になっています。</li>
+            <li><strong>🧍 人の見た目をもっとリアルにしました</strong>：乗客の髪型を7種類以上（ボブ・ロング・ポニーテール・お団子・ツーサイド・センター分け・サイドパート）に増やし、襟・ボタン・袖口・ネクタイ・エンブレムなどの服のディテール、スーツ・制服・私服のバリエーション、靴底とつま先、耳を追加しました。足元が床に埋まらないことも確認済みです。</li>
+            <li><strong>🕰 車掌モードに「ポケット時計」を追加しました</strong>：車掌モードの画面下に、現在時刻・次駅の発車（到着）予定時刻・早着／遅延秒数を常時表示します。タップすると大きな時計パネルが開き、停車中か走行中か・対象の駅・到着遅延なども確認できます（☰ メニューの「🕰 時計」からも開けます）。行路表にも現在時刻と早着／遅延を表示します。</li>
+            <li><strong>🛤️ 環状線に待避線（快速の通過・追い越し）を追加しました</strong>：環状線の高架駅4駅（若葉野・松風・蛍川・早瀬）を待避駅にしました。各停（普通）が待避線（副本線）のホームに停車中に、後ろから快速・快速特急が近づくと「🟡 待避中」の表示とともに通過するまで発車を待ちます（AI・プレイヤー両対応）。快速・快速特急で走ると、待避駅で待つ各停を追い越したときに通過演出が出ます。ホームには「待避線（各停）／快速・快特 本線通過」の看板を設置しました。</li>
+            <li><strong>🛠️ 車庫入出庫（出庫作業）を追加しました</strong>：ホーム画面の汐見環状線に「出庫作業 汐見車両基地」を追加しました。汐見車両基地の格納庫（2番留置線）から出庫して汐見駅のホームに入る回送運転です（手動・マスコン操作）。到着後はそのまま各停① 外回りとして運転を続けることもできます。これまでの「入庫作業 汐見車両基地」（汐見駅→車庫）と合わせて、入庫・出庫の両方を楽しめます。</li>
+            <li><strong>🐛【優先修正】「方向幕・ダイヤ」メニューから列車種別を変更できない不具合を修正しました</strong>：プレイ中の「🚃 方向幕・ダイヤ」メニューに「🚆 列車種別の変更」を新設し、いまいる駅に停まる種別（各停①／各停②／快速／快特／臨時／団体／試運転／貨物）へワンタップで変更できるようにしました（選ぶとその種別で現在駅から乗務をやり直します。各停①はワンマン、各停②は2人乗務なども自動で合わせます）。また、ダイヤ設定で再出発するときにいまいる駅とは別の駅に戻ってしまうことがある駅の計算ずれと、乗客モードで乗り換えると運転士モードに切り替わってしまう不具合もあわせて修正しました。</li>
+            <li><strong>💬 ご意見箱の公開返信</strong>：汐見快特さん（id: 105）・見習い運転士さん（id: 104）・ああ運転士さん（id: 103）への返信を追加しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.50</span>
@@ -4333,6 +4369,16 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <div id="dev" class="hide"><div id="devFrame"><div id="devBar"><button id="devHome">◯</button><span id="devTitle"></span><button id="devClose">✕</button></div><div id="devScreen"></div></div></div><div id="devFlash" class="hide"></div>
 <div id="crewPanelBackdrop" class="hide"></div>
 <div id="condUI" class="hide">
+  <div id="condClock" title="ポケット時計（タップで拡大）"><span class="cch">🕰</span><span id="ccTime">--:--:--</span><span class="ccsep">｜</span><span id="ccNext">次駅 --:--</span><span class="ccsep">｜</span><span id="ccDiff" class="ccd ok">定刻</span></div>
+  <div id="condClockPanel" role="dialog" aria-label="ポケット時計">
+    <div class="ccp-head"><span>🕰 ポケット時計（車掌）</span><button id="ccClose" type="button">✕</button></div>
+    <div id="ccWhere" class="ccp-where">停車中：―駅</div>
+    <div class="ccp-row"><span>現在時刻</span><b id="ccTimeBig">--:--:--</b></div>
+    <div class="ccp-row"><span id="ccPlan">この駅の発車予定 --:--:--</span></div>
+    <div class="ccp-row"><span>早着／遅延</span><b id="ccDiffBig" class="ccd ok">定刻</b></div>
+    <div id="ccNote" class="ccp-note"></div>
+    <div id="ccNextSt" class="ccp-note"></div>
+  </div>
   <div id="cPanel" class="hide">
     <button id="cExit" style="background:#34445e;color:#fff">🏠 ホームに出る</button>
     <button id="cSal" style="background:#0f766e;color:#fff">🚶 車内を歩く</button>
@@ -4341,6 +4387,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
     <button id="cAnn" style="background:#2563eb;color:#fff">📢 放送</button>
     <button id="cItv" style="background:#1d4ed8;color:#fff">📺 ITVモニタ</button>
     <button id="cStaf" style="background:#b45309;color:#fff">📋 行路表</button>
+    <button id="cClock" style="background:#0e7490;color:#fff">🕰 時計</button>
     <button id="cView" style="background:#475569;color:#fff">👁️ 視点</button>
     <button id="cCrewChat" style="background:#0e7490;color:#fff">💬 乗務員チャット</button>
     <button id="cSemi" style="background:#0f766e;color:#fff">🚪 半自動</button>
@@ -4801,7 +4848,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223b', function () {});
+      loadScript('assets/js/game.js?v=20261223c', function () {});
     });
   });
 })();
