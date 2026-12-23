@@ -8289,6 +8289,69 @@ function signTex(st,prev,next,sub){
   });
   _signCache.set(key,tex);SHARED.add(tex);return tex;
 }
+/* ===== v2.9.54：ホームの番線案内看板「○番線　○○線　○○方面」 =====
+   全路線・全駅のホーム（乗れる場所）の駅名標の上に、番線・路線名・方面を表示する看板を追加。
+   番線番号・方面は既存の構内案内板・発車標（gatePlatformNo／guideBoardRows と同じ規則）に合わせる。
+   テクスチャは「番線数字（小さい共有テクスチャ）」と「路線名＋方面（組み合わせごとに共有キャッシュ）」の2枚。 */
+const _trkNoTex={},_trkDirTex=new Map();
+function trackNoTex(no){
+  const n=String(no);
+  if(_trkNoTex[n])return _trkNoTex[n];
+  const t=canvasTex(128,128,(x,w,h)=>{
+    x.fillStyle=LINECOL_SIGN;x.fillRect(0,0,w,h);
+    x.fillStyle='rgba(0,0,0,0.18)';x.fillRect(0,h-30,w,30);
+    x.fillStyle='#ffffff';x.textAlign='center';x.textBaseline='middle';
+    x.font='800 '+(n.length>1?62:78)+'px '+FONT;x.fillText(n,w/2,52);
+    x.font='700 23px '+FONT;x.fillText('番線',w/2,108);
+  });
+  _trkNoTex[n]=t;SHARED.add(t);return t;
+}
+function trackDirTex(dirTxt,destTxt){
+  const key=LINE_ID+'|'+dirTxt+'|'+destTxt;
+  if(_trkDirTex.has(key))return _trkDirTex.get(key);
+  const main=destTxt?(dirTxt+'　'+destTxt):dirTxt;
+  const t=canvasTex(600,150,(x,w,h)=>{
+    x.fillStyle='#f8f9f4';x.fillRect(0,0,w,h);
+    x.fillStyle=LINECOL_SIGN;x.fillRect(0,0,w,10);x.fillRect(0,h-10,w,10);
+    x.fillStyle='#12365e';x.font='800 34px '+FONT;x.textAlign='left';x.textBaseline='middle';
+    x.fillText(LINENAME,16,44);
+    x.fillStyle='#0f2a4a';
+    let sz=58;x.font='800 '+sz+'px '+FONT;
+    for(let i=0;i<16;i++){if(x.measureText(main).width<=w-40||sz<=22)break;sz-=2;x.font='800 '+sz+'px '+FONT;}
+    x.fillText(main,16,104);
+  });
+  _trkDirTex.set(key,t);SHARED.add(t);return t;
+}
+function trackSignText(st,k){
+  const pk=(typeof platKey==='function'&&platKey(st,k))||k;
+  let no=gatePlatformNo(st,pk);
+  if(B6Q&&(pk==='M'||pk==='N'))no=1; /* 臨海支線（汐見マリーナ方面）の島式ホームは1番線 */
+  const dir=TK[pk].dir;
+  let dirTxt,destTxt='';
+  if(B5Q){dirTxt=dir>0?'外回り':'内回り';try{destTxt=destLoop(st,dir);}catch(e){}}
+  else if(BRANCH){dirTxt=b6term(pk,dir).name+'方面';}
+  else{dirTxt=dir>0?'外回り':'内回り';destTxt=destLoop(st,dir);}
+  return {no:no,dirTxt:dirTxt,destTxt:destTxt,text:no+'番線　'+LINENAME+'　'+dirTxt+(destTxt?'　'+destTxt:'')};
+}
+function trackSignMats(c,st,keys){
+  const out=[];if(!keys)return out;
+  for(const k of keys){if(!TK[k])continue;
+    const inf=trackSignText(st,k);
+    out.push({inf:inf,
+      matNo:cmat(c,new THREE.MeshBasicMaterial({map:trackNoTex(inf.no),side:THREE.FrontSide})),
+      matDir:cmat(c,new THREE.MeshBasicMaterial({map:trackDirTex(inf.dirTxt,inf.destTxt),side:THREE.FrontSide}))});
+  }
+  return out;
+}
+function trackSignAt(c,st,s,o,dir,ts){
+  if(!ts||!ts.length)return;
+  const rot=faceSide(s,dir),yy=3.42;
+  for(const t of ts){
+    const a=plane(c,t.matNo,0.66,0.66,s-1.02,o,yy,rot);
+    const b=plane(c,t.matDir,2.2,0.62,s+0.44,o,yy,rot);
+    try{const _so=typeof o==='function'?o(s):o;const _d={s:s,o:_so,dir:dir,text:t.inf.text};a.userData.trackSign=t.inf.text;b.userData.trackSign=t.inf.text;a.userData.trackSignInfo=_d;b.userData.trackSignInfo=_d;}catch(e){}
+  }
+}
 const _ttCache=new Map();
 function timetableTex(st,dir,sub){
   const key=LINE_ID+'|'+st.i+'|'+dir+'|'+(sub||'');
@@ -8494,8 +8557,9 @@ function islandPlat(c,s0,s1,eA,eB,roof){
     const sv=sA+LL*0.5;if(ok(sv))inst(c,'vend',sv,mid(0),PH+0.93,1.02,1.86,0.74);}
   return mid;
 }
-function boards(c,st,s0,s1,o,dir,prev,next,sub){const mat=cmat(c,new THREE.MeshBasicMaterial({map:signTex(st,prev,next,sub),side:THREE.FrontSide,color:0xe8e8e8}));
+function boards(c,st,s0,s1,o,dir,prev,next,sub,keys){const mat=cmat(c,new THREE.MeshBasicMaterial({map:signTex(st,prev,next,sub),side:THREE.FrontSide,color:0xe8e8e8}));
   const ttMat=cmat(c,new THREE.MeshBasicMaterial({map:timetableTex(st,dir,sub),side:THREE.FrontSide,color:0xe8e8e8}));
+  const trk=(keys&&!sub)?trackSignMats(c,st,keys):null; /* v2.9.54：駅名標の上の番線案内看板 */
   if(LINE_ID==='branch6'&&st&&st.cls!=='L'&&!sub){
     /* v20261216b：空港支線の島式ホームでは、駅名標・時刻表が柱／ベンチ／ゴミ箱／自販機／階段／SOS柱に
        めり込まないよう、障害物のない位置を探して配置する（以前は柱と同じs位置に看板が重なり貫通していた）。 */
@@ -8508,10 +8572,10 @@ function boards(c,st,s0,s1,o,dir,prev,next,sub){const mat=cmat(c,new THREE.MeshB
     const hit=s=>ob.some(([a,b])=>s+2.66+0.25>a&&s-1.45-0.25<b);
     let last=-1e9;
     for(let s=s0p+14;s<s1p-9;s+=0.5){if(s-last<27)continue;if(hit(s))continue;
-      plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+1.9,o,2.14,faceSide(s+1.9,dir));last=s;}
+      plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+1.9,o,2.14,faceSide(s+1.9,dir));trackSignAt(c,st,s,o,dir,trk);last=s;}
     return;
   }
-  for(let s=s0+16;s<s1-6;s+=30){plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+2.15,o,2.14,faceSide(s+2.15,dir));}}
+  for(let s=s0+16;s<s1-6;s+=30){plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+2.15,o,2.14,faceSide(s+2.15,dir));trackSignAt(c,st,s,o,dir,trk);}}
 const STFAC=[];
 function stationBuilding(c,sb,lo,hi,h0,h1,big,ground){
   const w=hi-lo,d=big?24:16,t=P(sb)[2];const tex=facadeTex.clone();tex.needsUpdate=true;tex.repeat.set(Math.max(1,Math.round(w/16)),1);
@@ -9979,7 +10043,7 @@ function buildStation(st,c){
   st.stairO={};
   const regStair=(keys,ofn)=>{const o=typeof ofn==='function'?ofn(sb):ofn;for(const kk of keys)st.stairO[kk]=o;if(stairLen>0.25)inst(c,'stair',sb,o,stairCy,2.6,stairLen,9);return o;};
   const island=(eA,eB,keyL,keyR)=>{const mid=islandPlat(c,s0,s1,eA,eB,roof);
-    boards(c,st,s0+5,s1,mid(-0.06),-1,TK[keyL].dir>0?pv:nx,TK[keyL].dir>0?nx:pv);boards(c,st,s0+5,s1,mid(0.06),1,TK[keyR].dir>0?pv:nx,TK[keyR].dir>0?nx:pv);
+    boards(c,st,s0+5,s1,mid(-0.06),-1,TK[keyL].dir>0?pv:nx,TK[keyL].dir>0?nx:pv,undefined,[keyL]);boards(c,st,s0+5,s1,mid(0.06),1,TK[keyR].dir>0?pv:nx,TK[keyR].dir>0?nx:pv,undefined,[keyR]);
     regStair([keyL,keyR],mid(0));
     plane(c,clockMat,0.8,0.8,st.s-45,mid(-0.1),3.9,faceSide(st.s-45,-1));
     addLEDs(c,st,mid(-1.0),TK[keyL].dir,[keyL],KIND[keyL]);addLEDs(c,st,mid(1.0),TK[keyR].dir,[keyR],KIND[keyR]);return mid;};
@@ -9997,17 +10061,17 @@ function buildStation(st,c){
     island(s=>-sidDev(s)+1.72,-1.72,'A','C');island(s=>sepB(s)+1.72,s=>sepB(s)+sidDev(s)-1.72,'D','B');}
   else if(BRANCH&&st.cls==='T'){ /* 通過線：外側の副本線に相対式ホーム、真ん中を快速が通過 */
     const eA=platform(c,s0,s1,s=>-sidDev(s)-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+sidDev(s)+1.72,1,5.5,{roof});
-    boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
+    boards(c,st,s0,s1,eA(5.3),1,pv,nx,undefined,['A']);boards(c,st,s0,s1,eB(5.3),-1,nx,pv,undefined,['B']);
     regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,s=>-sidDev(s)-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+sidDev(s)+4.2,-1,['B'],'local');}
   else if(MINI&&st.cls==='L'){ /* 単線の駅：片側に短いホームが1つ（屋根は一部だけ） */
-    const eA=platform(c,s0,s1,-1.72,-1,4.6,{roof:false});boards(c,st,s0,s1,eA(4.4),1,pv,nx);
+    const eA=platform(c,s0,s1,-1.72,-1,4.6,{roof:false});boards(c,st,s0,s1,eA(4.4),1,pv,nx,undefined,['A']);
     regStair(['A','B'],eA(3.4));
     plane(c,clockMat,0.8,0.8,st.s-30,eA(1.8),3.4,faceSide(st.s-30,1));addLEDs(c,st,-3.6,1,['A','B'],'local');}
   else if(BRANCH&&(st.cls==='L'||(st.cls!=='J'&&st.cls!=='I'))){
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
-    boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
+    boards(c,st,s0,s1,eA(5.3),1,pv,nx,undefined,['A']);boards(c,st,s0,s1,eB(5.3),-1,nx,pv,undefined,['B']);
     regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
@@ -10022,7 +10086,7 @@ function buildStation(st,c){
     island(s=>offB2(s)+1.72,s=>sepB(s)-1.72,'B2','B');}
   else if(st.cls==='R'){ /* ②快速停車：各停①=相対式、各停②+快速=島式、快特は通過、快速+各停②=島式、各停①=相対式 */
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
-    boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
+    boards(c,st,s0,s1,eA(5.3),1,pv,nx,undefined,['A']);boards(c,st,s0,s1,eB(5.3),-1,nx,pv,undefined,['B']);
     regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
@@ -10030,7 +10094,7 @@ function buildStation(st,c){
     island(s=>offD(s)+1.72,s=>offB2(s)-1.72,'D','B2');}
   else{ /* ③快特停車（非主要）：各停①=相対式、各停②+快速=島式、中央に快特上下の島式、快速+各停②=島式、各停①=相対式 */
     const eA=platform(c,s0,s1,-1.72,-1,5.5,{roof});const eB=platform(c,s0,s1,s=>sepB(s)+1.72,1,5.5,{roof});
-    boards(c,st,s0,s1,eA(5.3),1,pv,nx);boards(c,st,s0,s1,eB(5.3),-1,nx,pv);
+    boards(c,st,s0,s1,eA(5.3),1,pv,nx,undefined,['A']);boards(c,st,s0,s1,eB(5.3),-1,nx,pv,undefined,['B']);
     regStair(['A'],eA(3.4));regStair(['B'],eB(3.4));
     plane(c,clockMat,0.8,0.8,st.s-40,eA(1.8),3.7,faceSide(st.s-40,1));plane(c,clockMat,0.8,0.8,st.s-90,eB(1.8),3.7,faceSide(st.s-90,-1));
     addLEDs(c,st,-4.2,1,['A'],'local');addLEDs(c,st,s=>sepB(s)+4.2,-1,['B'],'local');
@@ -19985,6 +20049,37 @@ function playB2Melody(dir,dest,vol){
     return t+0.25;
   }
 }
+/* ===== v2.9.54：紫雲地下線（両方向・全駅）の乗降促進メロディ「テクニカル」 =====
+   ご提供いただいた音源（assets/audio/shiun_boarding_technical.mp3・12.8秒）を、
+   運転台の「乗降促進」ボタン／機能から鳴らします。
+   駅のホーム発車メロディ（御堂筋線風の上下別メロディ playB2Melody）はそのまま残しています。 */
+const SHIUN_TECH_SRC='assets/audio/shiun_boarding_technical.mp3?v=20261223f';
+const SHIUN_TECH_FILE='shiun_boarding_technical.mp3';
+const SHIUN_TECH_DUR=12.8;
+let _shiunTechBuf=null,_shiunTechLoading=null,_shiunTechAudio=null,_shiunTechPlays=0,_shiunTechLast=0;
+function loadShiunTechBuffer(){
+  if(_shiunTechBuf)return Promise.resolve(_shiunTechBuf);
+  if(_shiunTechLoading)return _shiunTechLoading;
+  if(!AC)return Promise.reject(new Error('no audio context'));
+  /* 学校版p5.jsなどファイルがフォルダなしで置かれているホスト向けに、ファイル名だけのURLも試す */
+  const grab=u=>fetch(u).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer();});
+  _shiunTechLoading=grab(SHIUN_TECH_SRC).catch(()=>grab(SHIUN_TECH_FILE)).then(b=>AC.decodeAudioData(b)).then(buf=>{_shiunTechBuf=buf;_shiunTechLoading=null;return buf;}).catch(e=>{_shiunTechLoading=null;throw e;});
+  return _shiunTechLoading;
+}
+function playShiunTech(dest,vol){
+  if(!AC)return 0;
+  const out=dest||master,V=(vol==null?1:vol);
+  const fire=buf=>{try{if(AC.state==='suspended')AC.resume();
+    const s=AC.createBufferSource(),g=AC.createGain();
+    g.gain.value=0.9*V;s.buffer=buf;s.connect(g);g.connect(out);s.start(0);_shiunTechPlays++;_shiunTechLast=nowMs();
+  }catch(e){}};
+  if(typeof audioMuted==='function'&&audioMuted())return (_shiunTechBuf&&_shiunTechBuf.duration)||SHIUN_TECH_DUR; /* 音OFF中は鳴らさない */
+  if(_shiunTechBuf){fire(_shiunTechBuf);return _shiunTechBuf.duration||SHIUN_TECH_DUR;}
+  const fallback=()=>{try{const a=new Audio(SHIUN_TECH_SRC);a.volume=Math.min(1,0.9*V);a.muted=(typeof audioMuted==='function'&&audioMuted());try{guideEls.shiun_promo=a;}catch(e){}_shiunTechAudio=a;a.play().catch(()=>{});}catch(e){}};
+  loadShiunTechBuffer().then(fire).catch(fallback);
+  return SHIUN_TECH_DUR;
+}
+try{window.__SHIUN_TECH={src:SHIUN_TECH_SRC,file:SHIUN_TECH_FILE,dur:SHIUN_TECH_DUR,loaded:function(){return !!_shiunTechBuf;},bufDuration:function(){return _shiunTechBuf&&_shiunTechBuf.duration?+_shiunTechBuf.duration.toFixed(3):0;},plays:function(){return _shiunTechPlays;},lastPlayAt:function(){return _shiunTechLast;},load:loadShiunTechBuffer,play:playShiunTech};}catch(e){}
 /* ===== v20261216e：空港支線（空港アクセス）5音音階の伝統楽器風オリジナル・メロディ（Web Audio 合成） =====
    伽耶琴（カヤグム）風の撥弦、やわらかい竹笛（テデグム）風、鐘（梵鐘）風の音色を、
    1サンプルずつ計算して AudioBuffer に合成する専用シンセ。
@@ -20728,7 +20823,14 @@ function promoRun(n,ctx,dest,vol){
     const ping=(at)=>{const t0=AC.currentTime+at;[[760,0,0.22,'square',0.2],[1520,0,0.16,'sine',0.14]].forEach(([f,dt,dur,tp,v])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=tp;o.frequency.value=f;g.gain.setValueAtTime(0.0001,t0+dt);g.gain.exponentialRampToValueAtTime(v,t0+dt+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t0+dt+dur);o.connect(g);g.connect(d);o.start(t0+dt);o.stop(t0+dt+dur+0.03);});};
     ping(0);ping(1.05);return 1.9;
   }
-  if(branch&&LINE_ID==='branch2')return playB2Melody(dir,d,V); /* 紫雲地下線：御堂筋線風の上下別メロディ */
+  if(branch&&LINE_ID==='branch2'){
+    /* v2.9.54：紫雲地下線 乗降促進（規定値 n=0）は ご提供いただいた音源「テクニカル」。
+       駅のホーム発車メロディ（御堂筋線風）はそのまま：n=2→深雪行、n=3→紫雲新都行、n='st'→進行方向の駅メロディ */
+    if(n===2)return playB2Melody(1,d,V);
+    if(n===3)return playB2Melody(-1,d,V);
+    if(n==='st')return playB2Melody(dir,d,V);
+    return playShiunTech(d,V);
+  }
   if(branch&&LINE_ID==='branch3')return playSong(b3MelodyFor(dir),d,V); /* 天宮高架線：上下線共通メロディ・音階違い */
   if(branch&&LINE_ID==='branch6')return playB6Gugak(dir<0?'departUp':'departDown',d,V); /* v20261216e：空港支線 5音音階の伝統楽器風オリジナル発車メロディ */
   if(branch&&stIdx!=null&&STATIONS[stIdx])return playSong(branchSongFor(STATIONS[stIdx]),d,V);
@@ -20771,7 +20873,7 @@ function promote(n,sys){ // n: 0 classic melody+voice, 1 voice only, 2/3 new mel
   const isLtdTrain=!BRANCH&&(G.key==='E'||G.key==='F'||G.key==='G'||G.key==='H');
   const cSt=n==='st'&&isLtdTrain&&G.atStation!==null?stOf(G.atStation):null;
   if(n===1){toast(PROMO_NAMES[1],'info');if(typeof broadcastEvent==='function')broadcastEvent('promo',{promoN:1,promoKey:G.key,promoDir:G.dir,promoBranch:!!BRANCH,promoSt:(G.atStation!=null?G.atStation:-1)});voice();return;}
-  toast((cSt?'発車メロディ「'+ltdSong(cSt.i).name+'」':bSt&&LINE_ID==='branch'?'乗降促進（ベル）':bSt&&(n===0||n==='st')?'発車メロディ「'+(LINE_ID==='branch3'?b3MelodyFor(G.dir).name:LINE_ID==='branch2'?b2MelodyName(G.dir):branchSongFor(bSt).name)+'」':(n===0||n==='st')?(G.dir<0?'発車メロディ「汐鳴り（内回り音色）」':'発車メロディ「汐鳴り（外回り音色）」'):PROMO_NAMES[n])+'（もう一度押すと止まります）','info');
+  toast((cSt?'発車メロディ「'+ltdSong(cSt.i).name+'」':bSt&&LINE_ID==='branch'?'乗降促進（ベル）':bSt&&LINE_ID==='branch2'?((n==='st'||n===2||n===3)?'発車メロディ「'+(n===2?b2MelodyName(1):n===3?b2MelodyName(-1):b2MelodyName(G.dir))+'」':'乗降促進「テクニカル」'):bSt&&(n===0||n==='st')?'発車メロディ「'+(LINE_ID==='branch3'?b3MelodyFor(G.dir).name:branchSongFor(bSt).name)+'」':(n===0||n==='st')?(G.dir<0?'発車メロディ「汐鳴り（内回り音色）」':'発車メロディ「汐鳴り（外回り音色）」'):PROMO_NAMES[n])+'（もう一度押すと止まります）','info');
   const pctx={key:G.key,dir:G.dir,branch:!!BRANCH,stIdx:(G.atStation!=null?G.atStation:-1),stName:(G.atStation!=null&&stOf(G.atStation)?stOf(G.atStation).name:'')};
   const play=()=>{if(!G.promoLoop)return;const dur=promoPlay(b=>promoRun(n,pctx,b,1))||1;
     G.promoLoop.onePhraseDur=dur;
@@ -20810,7 +20912,7 @@ function startAutoDepartMelody(st){
       dur=playSong(song,bus,1)||6;
     }
     toast('発車メロディ「'+songName+'」を自動再生','info');
-    if(typeof broadcastEvent==='function')broadcastEvent('promo',{promoN:0,promoPlay:1,promoKey:G.key,promoDir:G.dir,promoBranch:true,promoSt:st.i,stName:st.name});
+    if(typeof broadcastEvent==='function')broadcastEvent('promo',{promoN:(LINE_ID==='branch2'?'st':0),promoPlay:1,promoKey:G.key,promoDir:G.dir,promoBranch:true,promoSt:st.i,stName:st.name}); /* v2.9.54：紫雲地下線の駅メロディは従来どおり（他プレイヤーには'n st'で駅メロディ再生） */
     G.autoMelTimers=G.autoMelTimers||[];
     const tm=setTimeout(()=>{
       if(G.phase!=='play'||PAX)return;
@@ -23187,12 +23289,18 @@ function drawPanel(){const x=CANV.T.x,W=512,H=284;x.fillStyle='#07101e';x.fillRe
   if(emergStopInfo()){drawEmergScreen(x,512,284,true);CANV.T.tex.needsUpdate=true;return;}
   if(G.panel==='ann'||G.panel==='promo'){const pr=G.panel==='promo';x.fillStyle=pr?'#5a4410':'#0d2a52';x.fillRect(0,0,W,52);x.fillStyle='#fff';x.font='700 24px '+FONT;x.textAlign='left';x.fillText(pr?'乗降促進を選択':'放送を選択',14,27);
     x.fillStyle='#34445e';x.fillRect(392,8,112,36);x.fillStyle='#fff';x.textAlign='center';x.font='700 20px '+FONT;x.fillText('戻る',448,27);
-    const dp=defaultPromo(),bS=BRANCH&&G.atStation!==null?stOf(G.atStation):null,opts=pr?[
+    const dp=defaultPromo(),bS=BRANCH&&G.atStation!==null?stOf(G.atStation):null,opts=pr?(
+      LINE_ID==='branch2'?[
+      ['乗降促進「テクニカル」','紫雲地下線 乗降促進（両方向）'],
+      ['音声のみ','ドアが閉まります'],
+      ['駅メロディ（深雪行）','「'+b2MelodyName(1)+'」＋放送'],
+      ['駅メロディ（紫雲新都行）','「'+b2MelodyName(-1)+'」＋放送']
+    ]:[
       [bS?'駅メロディ':'外回り「汐鳴り」',bS?'「'+branchSongFor(bS).name+'」＋放送':'外回り専用（明るく爽快）'],
       ['音声のみ','ドアが閉まります'],
       ['内回り「潮風」','内回り専用（温かく落ち着き）'],
       ['快特「グラン汐見」','快速特急専用（豪華旋律）']
-    ].map((o,i)=>i===dp?[o[0],'★既定　'+o[1]]:o)
+    ]).map((o,i)=>i===dp?[o[0],'★既定　'+o[1]]:o)
       :[['案内放送',G.atStation!==null||G.depCheck!==null?'〇〇方面行き':'この先の停車駅'],['遅れのお詫び',''],['しばらく停車',''],['まもなく発車','ドアが閉まります']];
     opts.forEach(([t,sub],i)=>{const bx=(i%2)*256+6,by=58+Math.floor(i/2)*113;x.fillStyle=pr?'#6b4f12':'#1c3d6e';x.fillRect(bx,by,244,105);x.fillStyle='#fff';x.font='700 28px '+FONT;x.fillText((i+1)+'. '+t,bx+122,by+(sub?42:52));
       if(sub){x.fillStyle='#d6dde8';x.font='500 17px '+FONT;x.fillText(sub,bx+122,by+76);}});}
@@ -26568,7 +26676,7 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('itvCloseBtn',()=>{const lc=(G.door&&G.door.local)||1;crewCondAct('close',{local:lc},()=>closeDoor(lc));});
   on('itvMeloBtn',()=>crewCondAct('promo',{n:'st'},()=>promote('st',true)));
   on('cOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:(G.depCheck!==null?G.depCheck:G.nv));const ls=st?localSide(st):1;crewCondAct('open',{local:ls},()=>openDoor(ls));});on('cClose',()=>{const lc=(G.door&&G.door.local)||1;crewCondAct('close',{local:lc},()=>closeDoor(lc));});
-  on('cMelo',()=>crewCondAct('promo',{n:'st'},()=>promote('st',true)));on('cPromo',()=>crewCondAct('promo',{n:1},()=>promote(1,true)));on('cSig',()=>{if(G.crewLinked&&G.crewLinked.role==='conductor')crewCondAct('signal',{},()=>giveSignal());else giveSignal();});on('meloBtn',()=>promote(defaultPromo()));
+  on('cMelo',()=>crewCondAct('promo',{n:'st'},()=>promote('st',true)));on('cPromo',()=>{const _pn=(LINE_ID==='branch2')?0:1;crewCondAct('promo',{n:_pn},()=>promote(_pn,true));}); /* v2.9.54：紫雲地下線の乗降促進は「テクニカル」 */on('cSig',()=>{if(G.crewLinked&&G.crewLinked.role==='conductor')crewCondAct('signal',{},()=>giveSignal());else giveSignal();});on('meloBtn',()=>promote(defaultPromo()));
   /* v20261219i：係員付き自動運転パネル */
   on('asOpen',()=>{const st=stOf(G.atStation!==null?G.atStation:(G.depCheck!==null?G.depCheck:G.nv));openDoor(localSide(st),true);});
   on('asClose',()=>closeDoor(G.door.local,true));
@@ -30656,6 +30764,27 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 112,
+        date: '2026/12/23',
+        sender: '！さん',
+        q: '連結できるようにして欲しいです 後連結作業もできるように お願いします🙇',
+        a: 'ご提案ありがとうございます！現在の空港快速（青葉新都駅）は自動の増解結のみですが、手動での連結・連結作業モードについても今後検討させていただきます！'
+      },
+      {
+        id: 111,
+        date: '2026/12/23',
+        sender: 'トレインビジョン趣味人_sabさん',
+        q: '駅のホーム乗れる場所に何番線表示○○線○○方面と表示されるのを追加して下さい',
+        a: 'ご要望ありがとうございます！v2.9.54 で、全路線・全駅のホームの乗れる場所（駅名標の上・ホームの各所）に「○番線　○○線　○○方面」と表示する番線案内看板を追加しました！\n【追加した内容】ホームの駅名標の上に、青い地に白い数字の「○番線」と、路線名（汐見環状線・白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線・空港支線・白樺ローカル線・翠雲線・天峰線）・方面（例：「外回り　朱雀台・蒼海中央方面」「深雪方面」「汐見空港第2ターミナル方面」）を大きく表示した看板を、ホームの先端側から中央・奥まで30mごとに並べて設置しました。\n【番線・方面について】番線番号と方面は、既存の構内案内板・発車標と同じ規則に合わせています（汐見環状線：1〜8番線と汐見駅13・14番線、紫雲地下線：1番線＝深雪方面／2番線＝紫雲新都方面 など）。ホームドア・跨線橋・階段・ベンチ・柱と重ならない位置に配置しています。\nぜひ各駅のホームを歩いて確かめてみてください！'
+      },
+      {
+        id: 110,
+        date: '2026/12/23',
+        sender: '肉っちさん',
+        q: '発車メロディー「テクニカル」（音声ファイルを再送しました）',
+        a: '音源のご提供ありがとうございます！いただいた「テクニカル」の音声ファイルを、v2.9.54 で採用させていただきました！\n駅のホームの発車メロディは今までどおりそのまま残して、紫雲地下線（両方向・全駅）の「乗降促進」ボタン／機能からこの「テクニカル」が鳴るようになっています。運転台の乗降促進メニューでは「乗降促進『テクニカル』」が既定（★）になっていて、駅メロディ（深雪行・紫雲新都行）もそのまま選べます。\n紫雲地下線で乗務して、乗降促進ボタンを押してみてください！素敵な音源をありがとうございます！'
+      },
       {
         id: 109,
         date: '2026/12/23',
