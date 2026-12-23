@@ -5110,6 +5110,9 @@ function initSocialUI() {
   if (dmInPlayClose) dmInPlayClose.addEventListener('click', function (e) { e.stopPropagation(); hideDMInPlayNotice(); });
   const btnChatClose = $('btnChatClose');
   if (btnChatClose) btnChatClose.addEventListener('click', function () { closeChatPanel(); });
+  /* v2.9.52：フレンド欄の下に大きい「✕ 閉じる」ボタン（スマホ幅で上の×が見えにくい環境でも確実に閉じられる） */
+  const _chatTrayEl = $('chatTray');
+  if (_chatTrayEl) _chatTrayEl.addEventListener('click', function (e) { const b = e.target && e.target.closest ? e.target.closest('#btnChatCloseBottom') : null; if (b) closeChatPanel(); });
   const btnNavNews = $('btnNavNews');
   if (btnNavNews) btnNavNews.addEventListener('click', function () { setTimeout(function () { renderNotices(); updateUnreadBadges(); }, 30); });
   setInterval(function () {
@@ -6015,6 +6018,11 @@ function crewJoinStart(o){
         if(!(si>=0)) si=0;
         window.__boot(o.line||'loop', o.service, si);
         window.__CREW_BOOT_TS=Date.now();
+        /* v2.9.52：【優先】2人乗務で参加（承認）したとき「路線を準備しています…」が消えず操作不能になる不具合を修正。
+           これまで参加側はローディングを表示したまま boot を呼んで、消す処理が無かった。boot 完了後に必ず消す＋念のため再確認する。 */
+        try{ var _ldJ=document.getElementById('loading'); if(_ldJ){ _ldJ.classList.add('hide'); _ldJ.style.display=''; } }catch(_){}
+        setTimeout(function(){ try{ var _ldJ2=document.getElementById('loading'); if(_ldJ2 && window.G && window.G.phase==='play'){ _ldJ2.classList.add('hide'); _ldJ2.style.display=''; } }catch(_){} }, 900);
+        setTimeout(function(){ try{ var _ldJ3=document.getElementById('loading'); if(_ldJ3 && window.G && window.G.phase==='play'){ _ldJ3.classList.add('hide'); _ldJ3.style.display=''; } }catch(_){} }, 2500);
       }catch(e){
         try{ console.error('crew boot', e); }catch(_){}
         window.__PENDING_CREW=null;
@@ -13090,6 +13098,10 @@ for(let vi=0;vi<Math.max(NVAR,NVARC);vi++){VD.push(vdef(vi,false));VDC.push(vdef
 const STRAPG=[],UPPERG=[],STANDG=[],SITG=[],CUPPERG=[],CSTANDG=[],CSITG=[],LEGG=[],CLEGG=[],SUPPERG=[],SSTANDG=[],SSITG=[],SLEGG=[];
 for(let vi=0;vi<NVAR;vi++){STRAPG.push(colored(partsOf(vi,false,'strap')));UPPERG.push(colored(partsOf(vi,false,'upper')));STANDG.push(colored(partsOf(vi,false,'stand')));SITG.push(colored(partsOf(vi,false,'sit')));LEGG.push(colored(legPartsOf(vi,false)));
   SUPPERG.push(colored(partsOf(vi,false,'upper',true)));SSTANDG.push(colored(partsOf(vi,false,'stand',true)));SSITG.push(colored(partsOf(vi,false,'sit',true)));SLEGG.push(colored(legPartsOf(vi,false)));}
+/* v2.9.52：VD（大人）は NVARC(36) 個まで作られているのに、見た目の形状は NVAR(26) 個ぶんしか作られていなかった。
+   vi=26〜35 の大人が選ばれると形が無く（geometry=undefined）、色欠け・非表示の原因になるため、残りも作っておく（ELDER の 36〜43 は下で追加）。 */
+for(let vi=NVAR;vi<Math.max(NVAR,NVARC);vi++){STRAPG[vi]=colored(partsOf(vi,false,'strap'));UPPERG[vi]=colored(partsOf(vi,false,'upper'));STANDG[vi]=colored(partsOf(vi,false,'stand'));SITG[vi]=colored(partsOf(vi,false,'sit'));LEGG[vi]=colored(legPartsOf(vi,false));
+  SUPPERG[vi]=colored(partsOf(vi,false,'upper',true));SSTANDG[vi]=colored(partsOf(vi,false,'stand',true));SSITG[vi]=colored(partsOf(vi,false,'sit',true));SLEGG[vi]=colored(legPartsOf(vi,false));}
 for(let vi=0;vi<NVARC;vi++){CUPPERG.push(colored(partsOf(vi,true,'upper')));CSTANDG.push(colored(partsOf(vi,true,'stand')));CSITG.push(colored(partsOf(vi,true,'sit')));CLEGG.push(colored(legPartsOf(vi,true)));}
 /* ================= v2.9.0：高齢者の見た目（白髪・眼鏡・小柄）を人物バリエーションに追加 =================
    既存の人物生成（vdef/partsOf）をそのまま使い、髪を白髪にした成人だけの専用バリエーションを作る。
@@ -13103,6 +13115,7 @@ const ELDER_VI=[],ELDER_F=[],ELDER_M=[];
     VD.push(D);const vi=VD.length-1;
     STRAPG[vi]=colored(partsOf(vi,false,'strap'));UPPERG[vi]=colored(partsOf(vi,false,'upper'));
     STANDG[vi]=colored(partsOf(vi,false,'stand'));SITG[vi]=colored(partsOf(vi,false,'sit'));LEGG[vi]=colored(legPartsOf(vi,false));
+    SUPPERG[vi]=colored(partsOf(vi,false,'upper',true));SSTANDG[vi]=colored(partsOf(vi,false,'stand',true));SSITG[vi]=colored(partsOf(vi,false,'sit',true));SLEGG[vi]=colored(legPartsOf(vi,false));
     ELDER_VI.push(vi);(fem?ELDER_F:ELDER_M).push(vi);
   }
 })();
@@ -13294,6 +13307,7 @@ function paxRigNew(){
 }
 function paxRigLook(rig,vi,child){
   if(rig.vi===vi&&rig.child===child&&rig.mesh.geometry)return;
+  const _vn=(child?VDC:VD).length; vi=Math.max(0,Math.min(_vn-1,vi|0));
   const g=paxRigGeom(vi,child);rig.mesh.geometry=g.body;rig.coat.geometry=g.coat;
   rig.vi=vi;rig.child=!!child;
   const D=(child?VDC:VD)[vi];if(!D)return;
@@ -15840,12 +15854,21 @@ function makePerson(kind){const child=kind==='child',staff=kind==='staff';const 
   const sc=child?rand(0.60,0.80):rand(0.90,1.06);g.scale.set(sc,sc,sc);
   g.userData={legs:[],mesh,vi,child,staff,mode:'stand'};return g;}
 // swap between the merged idle body (1 draw call) and the walking body with moving legs
+/* v2.9.52：形状（色つき）が欠けている番号でも黒いシルエットにならないよう、必ず色つき形状を返す安全関数 */
+function paxGeoSafe(arr,vi,child){
+  const n=(child?NVARC:NVAR);
+  const ok=g=>!!(g&&g.attributes&&g.attributes.color&&g.attributes.position);
+  let v=vi|0;if(!isFinite(v)||v<0)v=0;v=v%n;
+  if(arr&&ok(arr[v]))return arr[v];
+  let idx=v;for(let k=0;k<n;k++){const t=(v-k+n)%n;if(arr&&ok(arr[t])){idx=t;break;}}
+  return arr&&arr[idx];
+}
 function personPose(g,mode){const u=g.userData;if(!u||u.mode===mode)return;u.mode=mode;
   if(u.rig)return; /* 多関節リグ：形はそのまま、ボーンで動かす */
-  if(mode==='walk'){u.mesh.geometry=u.staff?SUPPERG[u.vi]:u.child?CUPPERG[u.vi]:UPPERG[u.vi];
-    if(!u.legs.length)for(const x of [-0.09,0.09]){const m=new THREE.Mesh(u.staff?SLEGG[u.vi]:u.child?CLEGG[u.vi]:LEGG[u.vi],upperMat);m.position.set(x,0.84,0);m.layers.mask=u.mesh.layers.mask;g.add(m);u.legs.push(m);}
+  if(mode==='walk'){u.mesh.geometry=u.staff?paxGeoSafe(SUPPERG,u.vi,false):u.child?paxGeoSafe(CUPPERG,u.vi,true):paxGeoSafe(UPPERG,u.vi,false);
+    if(!u.legs.length)for(const x of [-0.09,0.09]){const m=new THREE.Mesh(u.staff?paxGeoSafe(SLEGG,u.vi,false):u.child?paxGeoSafe(CLEGG,u.vi,true):paxGeoSafe(LEGG,u.vi,false),upperMat);m.position.set(x,0.84,0);m.layers.mask=u.mesh.layers.mask;g.add(m);u.legs.push(m);}
     for(const l of u.legs){l.visible=true;l.rotation.x=0;}}
-  else{u.mesh.geometry=mode==='sit'?(u.staff?SSITG[u.vi]:u.child?CSITG[u.vi]:SITG[u.vi]):(mode==='strap'&&!u.staff&&!u.child)?STRAPG[u.vi]:(u.staff?SSTANDG[u.vi]:u.child?CSTANDG[u.vi]:STANDG[u.vi]);for(const l of u.legs)l.visible=false;}}
+  else{u.mesh.geometry=mode==='sit'?(u.staff?paxGeoSafe(SSITG,u.vi,false):u.child?paxGeoSafe(CSITG,u.vi,true):paxGeoSafe(SITG,u.vi,false)):(mode==='strap'&&!u.staff&&!u.child)?paxGeoSafe(STRAPG,u.vi,false):(u.staff?paxGeoSafe(SSTANDG,u.vi,false):u.child?paxGeoSafe(CSTANDG,u.vi,true):paxGeoSafe(STANDG,u.vi,false));for(const l of u.legs)l.visible=false;}}
 /* ================= cab ================= */
 const rig=new THREE.Group();rig.rotation.order='YXZ';scene.add(rig);rig.add(camera);
 const headSpot=new THREE.SpotLight(0xfff4dd,0,260,0.32,0.5,1.2);headSpot.position.set(0,1.7,-0.3);rig.add(headSpot);
@@ -16677,8 +16700,8 @@ function setPersonLook(g,vi,child,sc){
   const u=g&&g.userData;if(!u||u.staff)return;
   vi=Math.max(0,Math.min((child?VDC.length:VD.length)-1,vi|0));
   u.vi=vi;u.child=!!child;u.mode='';g.scale.set(sc,sc,sc);
-  if(u.mesh)u.mesh.geometry=child?CSTANDG[vi]:STANDG[vi];
-  if(u.legs&&u.legs.length)for(const l of u.legs)l.geometry=child?CLEGG[vi]:LEGG[vi];
+  if(u.mesh)u.mesh.geometry=child?paxGeoSafe(CSTANDG,vi,true):paxGeoSafe(STANDG,vi,false);
+  if(u.legs&&u.legs.length)for(const l of u.legs)l.geometry=child?paxGeoSafe(CLEGG,vi,true):paxGeoSafe(LEGG,vi,false);
   personPose(g,'stand');
 }
 function getPerson(body){let det=null;
@@ -23583,9 +23606,11 @@ function openTransferPanel(){
       for(const id of _chgIds){const S=SERVICES[id];if(!S)continue;
         const isCur=(id===G.route);
         const okHere=(S.kind==='pax'||S.kind==='staff')?true:stopsOf(STATIONS,S.kind).some(st=>st.name===curName);
-        if(isCur){_chgHtml+='<button disabled style="'+btnStyle+onBtn+'opacity:0.8;cursor:default;">✔ '+escapeHtml(S.short)+'（いま）</button>';}
-        else if(okHere){_chgHtml+='<button data-chg="'+id+'" style="'+btnStyle+'">'+escapeHtml(S.short)+'に変更</button>';}
-        else{_chgHtml+='<button disabled style="'+btnStyle+'opacity:0.4;cursor:not-allowed;" title="この駅は通過駅のため変更できません">'+escapeHtml(S.short)+'（この駅は通過）</button>';}
+        /* v2.9.52：試運転は外回り・内回りで short が同じ「試運転」だったため、方向を付けて見分けられるようにした */
+        const _sLbl=(S.kind==='test')?('試運転 '+(S.dir>0?'外回り':'内回り')):S.short;
+        if(isCur){_chgHtml+='<button disabled style="'+btnStyle+onBtn+'opacity:0.8;cursor:default;">✔ '+escapeHtml(_sLbl)+'（いま）</button>';}
+        else if(okHere){_chgHtml+='<button data-chg="'+id+'" style="'+btnStyle+'">'+escapeHtml(_sLbl)+'に変更</button>';}
+        else{_chgHtml+='<button disabled style="'+btnStyle+'opacity:0.4;cursor:not-allowed;" title="この駅は通過駅のため変更できません">'+escapeHtml(_sLbl)+'（この駅は通過）</button>';}
       }
       _chgHtml+='</div><div style="font-size:11.5px;color:#94a3b8;margin:6px 0 10px;">※ 選んだ種別で、いまいる駅（'+escapeHtml(curName||'現在駅')+'駅）から運転をやり直します。その駅に停まる種別だけ選べます。</div>';
       bodyHtml+=_chgHtml;
@@ -27037,6 +27062,7 @@ window.__T.crewClockDom=()=>({hasClock:!!document.getElementById('condClock'),cl
 window.__T.elevInfo=(i)=>{let st=null;try{st=(i!=null)?STATIONS[i]:null;}catch(e){}return {tex:Object.keys(ELEVTEX||{}),elev:(i!=null&&st)?{i:st.i,name:st.name,elev:!!st.elev,struct:st.struct||null,dressed:!!st.elevDressed,detail:st.elevDetail||0,concDressed:!!st.concDressed,siding:isLoopSiding(st)}:null,elevStations:STATIONS.filter(s2=>s2.elevDressed).map(s2=>s2.i)};};
 window.__T.paxLookInfo=()=>({n:VD.length,hairStyles:(()=>{const o={};VD.forEach(d=>{o[d.hairStyle]=(o[d.hairStyle]||0)+1;});return o;})(),outfits:(()=>{const o={};VD.forEach(d=>{o[d.outfit]=(o[d.outfit]||0)+1;});return o;})(),collars:(()=>{const o={};VD.forEach(d=>{o[d.collar]=(o[d.collar]||0)+1;});return o;})(),withButtons:VD.filter(d=>d.buttons>0).length,withCuffs:VD.filter(d=>d.cuffs).length,shoeStyles:VD.map(d=>d.shoeStyle),rigGeomCache:PAXGEO.size});
 window.__T.concFloorInfo=()=>({concFloorTex:!!concFloorTex,shared:SHARED.has(concFloorTex),conca:Object.keys(CONCAUX||{})});
+window.__T.paxColorDiag=()=>{const out={black:[],noColor:[],missing:[]};const chk=(nm,arr)=>{for(let i=0;i<arr.length;i++){const g=arr[i];if(!g){out.missing.push(nm+':'+i);continue;}const c=g.attributes&&g.attributes.color;if(!c){out.noColor.push(nm+':'+i);continue;}let mx=0;for(let k=0;k<c.array.length;k++)if(c.array[k]>mx)mx=c.array[k];if(mx<0.02)out.black.push(nm+':'+i);}};chk('STRAPG',STRAPG);chk('UPPERG',UPPERG);chk('STANDG',STANDG);chk('SITG',SITG);chk('LEGG',LEGG);chk('SUPPERG',SUPPERG);chk('SSTANDG',SSTANDG);chk('SSITG',SSITG);chk('SLEGG',SLEGG);chk('CUPPERG',CUPPERG);chk('CSTANDG',CSTANDG);chk('CSITG',CSITG);chk('CLEGG',CLEGG);for(const [k,v] of PAXGEO){for(const kk of ['body','coat']){const g=v[kk];const c=g&&g.attributes&&g.attributes.color;if(!c){out.noColor.push(k+'.'+kk);continue;}let mx=0;for(let i=0;i<c.array.length;i++)if(c.array[i]>mx)mx=c.array[i];if(mx<0.02)out.black.push(k+'.'+kk);}}out.counts={VD:VD.length,VDC:VDC.length,STANDG:STANDG.length,CSTANDG:CSTANDG.length,PAXGEO:PAXGEO.size};return out;};
 
 window.__T.stepUpdate=(dt)=>{ dt=dt||0.05; try{ update(dt, performance.now()); return true; }catch(e){ (window.__SHIOMI_ERRORS=window.__SHIOMI_ERRORS||[]).push('stepUpdate:'+((e&&e.message)||e)); return false; } };
 window.__T.setCrewSel=(c)=>{CREWSEL=c;}; window.__T.getCrewSel=()=>CREWSEL;
@@ -30531,6 +30557,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (btnChatClose && chatTray) {
       btnChatClose.addEventListener('click', () => chatTray.classList.add('hide'));
     }
+    const btnChatCloseBottom = document.getElementById('btnChatCloseBottom');
+    if (btnChatCloseBottom && chatTray) {
+      btnChatCloseBottom.addEventListener('click', () => chatTray.classList.add('hide'));
+    }
     if (chatForm && chatInput) {
       chatForm.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -30569,6 +30599,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 107,
+        date: '2026/12/23',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: '2人で乗務を開始すると路線を準備中と表示されたまま操作ができなくなります。（時間だけは動いています）',
+        a: 'ご報告ありがとうございます！2人乗務（各停②のツーマン運転士・車掌）を申請して承認されたとき、参加した側の画面に「路線を準備しています…」の読み込み表示が残ったままになって操作できなくなる不具合を、v2.9.52 で修正しました！\n【原因】承認されて2人乗務を開始するとき、参加する側は読み込み表示を出してゲームを起動していましたが、起動が終わったあとに読み込み表示を消す処理が抜けていました（時間だけが進み、画面の表示に隠れて操作できない状態でした）。\n【修正】起動が終わったら読み込み表示を必ず消すようにし、念のため表示が残っていても自動で消えるようにしました。運転士・車掌のどちらが申請した場合でも、運転士→車掌・車掌→運転士の両方の組み合わせで、承認後にすぐ操作できることを確認しました。これからもよろしくお願いします！'
+      },
+      {
+        id: 106,
+        date: '2026/12/23',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: 'フレンド欄にてミニ実況のボタンが重なってしまい、×ボタンが押せません。機種はGooglePixel9aです。',
+        a: 'ご報告ありがとうございます！スマホ（Google Pixel 9a など縦長の画面）でフレンド欄を開いたとき、画面上の「ミニ実況」のボタンがフレンド欄の「×」閉じるボタンに重なって押せなくなることがある不具合を、v2.9.52 で修正しました！\n【修正】スマホ幅では「×」閉じるボタンを画面の右上すみから左上（重なりにくい位置）に移動し、ボタンを大きく押しやすくしました。さらに、フレンド欄のいちばん下にも大きい「✕ 閉じる」ボタンを追加したので、上のボタンが重なっても確実に閉じられます。\n【確認】Pixel 9a 相当の画面サイズ（412×915）・iPhone 相当（390×844）・iPad・パソコンのすべてで、×ボタンが隠れずに押せて閉じられることを確認しました。これからもよろしくお願いします！'
+      },
       {
         id: 105,
         date: '2026/12/23',

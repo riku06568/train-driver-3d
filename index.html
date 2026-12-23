@@ -700,6 +700,17 @@ body.disp-monitor #xmasBadge{display:none!important}
 #chatTray.home-wide #friendPanel{flex:1;min-height:0;max-height:none;}
 #chatTray.home-wide #chatLog,
 #chatTray.home-wide #dmLog{flex:1;min-height:0;max-height:none;}
+/* v2.9.52：スマホでフレンド欄の×ボタンが他のボタンに重なる不具合対策（左上へ移動・大きく・スマホ幅では下にも閉じるボタン） */
+.chat-close-bottom{display:none!important;}
+#chatTray.home-wide > div:first-child{justify-content:flex-start;}
+#chatTray.home-wide #btnChatClose{order:-1;font-size:20px;line-height:1;min-width:44px;min-height:44px;padding:6px 10px;border-radius:10px;background:rgba(30,41,59,.92);border:1px solid rgba(148,163,184,.5);color:#e2e8f0;margin-right:4px;touch-action:manipulation;}
+#chatTray.home-wide #chatTitle{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;}
+#chatTray.home-wide #chatConnStatus{flex:1 1 auto;min-width:0;text-align:right;}
+@media (max-width:760px){
+  #chatTray.home-wide{padding-top:calc(30px + env(safe-area-inset-top,0px));}
+  #chatTray.home-wide .chat-close-bottom{display:flex!important;align-items:center;justify-content:center;gap:6px;min-height:46px;margin-top:6px;border-radius:12px;border:1.5px solid rgba(56,189,248,.55);background:rgba(15,23,42,.92);color:#e0f2fe;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;touch-action:manipulation;flex:0 0 auto;}
+  #chatTray.home-wide .chat-close-bottom:active{background:rgba(14,116,144,.9);}
+}
 #btnHomeChatFab{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:14;padding:10px 16px;border-radius:999px;border:1.5px solid rgba(56,189,248,.6);background:rgba(12,24,44,.95);color:#7dd3fc;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:6px;box-shadow:0 6px 20px rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
 #btnHomeChatFab:hover{background:rgba(14,116,144,.95);color:#fff;}
 
@@ -991,6 +1002,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
       <div class="dm-line-warn">⚠️ LINEの交換や外部リンクは詐欺やなりすましに注意してください</div>
     </div>
   </div>
+  <button type="button" id="btnChatCloseBottom" class="chat-close-bottom">✕ 閉じる</button>
 </div>
 <div id="dmMediaModal" class="hide">
   <div class="dmm-box">
@@ -1284,7 +1296,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.51)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.52)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1350,7 +1362,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.51 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.52 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1618,7 +1630,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.51)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.52)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1722,6 +1734,19 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.52</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.52 (2026.12.23)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🐛【優先修正】2人乗務を開始したとき「路線を準備しています…」の表示が消えず操作できなくなる不具合を修正しました</strong>：各停②の2人乗務（ツーマンの運転士・車掌）で、申請が承認されて2人乗務を始めるとき、参加する側の画面に読み込み表示が残ったままになって操作できなくなっていました。起動が終わったら読み込み表示を必ず消すようにし、運転士・車掌のどちらが申請した場合でも承認後すぐに操作できることを確認しました。</li>
+            <li><strong>🐛【優先修正】スマホでフレンド欄を開くと「×」閉じるボタンに「ミニ実況」のボタンが重なって押せなくなる不具合を修正しました</strong>：スマホの縦長画面（Google Pixel 9a など）では「×」閉じるボタンを画面の左上（重なりにくい位置）に移動して大きく押しやすくし、フレンド欄のいちばん下にも大きい「✕ 閉じる」ボタンを追加しました。Pixel 9a 相当・iPhone 相当・iPad・パソコンのすべてで、×ボタンが隠れずに押せて閉じられることを確認しました。</li>
+            <li><strong>🚆「列車種別の変更」のボタンを見分けやすくしました</strong>：「方向幕・ダイヤ」メニューの「列車種別の変更」で「試運転に変更」が2つ並んでいたのを、「試運転 外回りに変更」「試運転 内回りに変更」のように方向つきで表示するようにしました。</li>
+            <li><strong>🧍 乗客の見た目の表示を修正しました</strong>：一部の乗客の見た目データに色や形が欠けて正しく表示されないことがある不具合を修正し、どの乗客も正しい色で表示されるようにしました。</li>
+            <li><strong>💬 ご意見箱の公開返信</strong>：ブレーキ練習中ウテシさん（id: 106・107）への返信を追加しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.51</span>
@@ -4848,7 +4873,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223c', function () {});
+      loadScript('assets/js/game.js?v=20261223d', function () {});
     });
   });
 })();
