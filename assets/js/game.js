@@ -1985,6 +1985,21 @@ let ONLINE_SESSION_TS = Date.now();
 window.__ONLINE_TAKEN_OVER = false;
 const ONLINE_PLAYERS = {}; // pid -> player state
 window.ONLINE_PLAYERS = ONLINE_PLAYERS;
+/* ===== v2.9.53：2人乗務（同じ1編成を2人で共用）の相方は「別の他列車」として扱わない =====
+   - 相方プレイヤーの列車を二重に描画しない（自分の列車と重なって見える）
+   - 相方への接近/衝突ATS（非常ブレーキ）・閉塞・先行列車扱い・信号・ホームドア判定から除外
+   - 他の人から見ても、車掌ロールで相方に同乗している人（crewPeer あり）は相方の列車と1編成なので別列車にしない */
+function onlineIsCrewShadow(p) {
+  try {
+    if (!p) return false;
+    var g = (window.G || (window.__T && window.__T.G) || null);
+    if (g && g.crewLinked && g.crewLinked.peerId && p.id === g.crewLinked.peerId) return true;
+    if (p.crewPeer && p.crewPeer === ONLINE_CLIENT_ID) return true;
+    if (p.crewRole === 'conductor' && p.crewPeer) return true;
+    return false;
+  } catch (e) { return false; }
+}
+window.onlineIsCrewShadow = onlineIsCrewShadow;
 /* v20261215e：AI列車の同期リーダー判定（isAiSyncLeader）は window.ONLINE_CLIENT_ID を見るため、
    ここで公開しておく。未公開だと全員が「リーダー」と判定され、同じ列車の状態を全員が発信し合い、
    受信側で位置・停車状態が交互に上書きされて、走行中にドアが開かない・駅に着いても降りられない等の不具合になる。 */
@@ -2241,6 +2256,8 @@ function initOnlineClient() {
       try { if (typeof snowPublishCleared === 'function') snowPublishCleared(); } catch (_sc) {}
       if (typeof refreshSocialUI === 'function') refreshSocialUI();
       updateOnlineHud();
+      /* v2.9.53：オンライン接続時に音声コンテキストを再開・点検（オンライン時だけ無音になることがある不具合への対策） */
+      try { if (typeof window.__audioKick === 'function') window.__audioKick(); } catch (e) {}
       updateDriverCardUI();
       if (typeof drawHomeMap === 'function') drawHomeMap();
       try { initPeerClient(); } catch (e) {}
@@ -3567,6 +3584,7 @@ const PAX_SVC_FOR_LINE = { loop: 'pax', branch: 'paxb', branch2: 'pax2', branch3
 function isConductorCrew(p) { return !!(p && (p.crew === 'cond' || p.crew === 'twoC')); }
 function rideTrainButtonHtml(p) {
   if (!p || p.isPax || p.state !== 'driving' || p.s == null) return '';
+  if (typeof onlineIsCrewShadow === 'function' && onlineIsCrewShadow(p)) return ''; /* v2.9.53：2人乗務の相方は同じ1編成（運転士の電車に乗る） */
   const line = p.line || 'loop';
   if (line === 'branch4' || line === 'branch7') return '';
   const cond = isConductorCrew(p);
@@ -6314,6 +6332,7 @@ function checkOnlineStationBlocked(st, serviceKey, lineId) {
     if (!p || p.isPax || p.state !== 'driving') continue;
     if (p.lastSeen && (Date.now() - p.lastSeen > 15000)) continue;
     if (typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p)) continue;
+    if (typeof onlineIsCrewShadow === 'function' && onlineIsCrewShadow(p)) continue; /* v2.9.53：同じ編成の相方で駅選択を塞がない */
     const pLine = p.line || 'loop';
     if (pLine === targetLine && p.key === serviceKey && p.s != null) {
       const d = Math.abs(mod(p.s - stPos + L / 2, L) - L / 2);
@@ -12651,7 +12670,7 @@ function setDoorsAI(a){
 /* --- 乗客モード：ホームでドアのボタンを押す／車内から閉める --- */
 function semiOtList(){
   const list=[];for(const a of OT)list.push(a);
-  if(IS_ONLINE&&window.ONLINE_PLAYERS)for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(p&&p.ai&&p.ai.tr&&p.ai.tr.cars&&p.ai.tr.cars.length&&p.ai.tr.grp&&p.ai.tr.grp.visible)list.push(p.ai);}
+  if(IS_ONLINE&&window.ONLINE_PLAYERS)for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(p&&!onlineIsCrewShadow(p)&&p.ai&&p.ai.tr&&p.ai.tr.cars&&p.ai.tr.cars.length&&p.ai.tr.grp&&p.ai.tr.grp.visible)list.push(p.ai);}
   return list;
 }
 function nearSemiDoor(){
@@ -15788,6 +15807,7 @@ function updRemotePassengers(dt){
   const t=performance.now()/1000;
   for(const pid in ONLINE_PLAYERS){
     const p=ONLINE_PLAYERS[pid];if(!p)continue;
+    if(typeof onlineIsCrewShadow==='function'&&onlineIsCrewShadow(p)){if(p.paxG)p.paxG.visible=false;continue;} /* v2.9.53：2人乗務の相方は同じ編成（別の車内アバターを重ねない） */
     const isPaxP=!!(p.isPax||p.state==='passenger');
     const isCrewWalk=!!(!isPaxP&&p.state==='driving'&&p.crewWalk);
     if((!isPaxP&&!isCrewWalk)||(isPaxP&&p.paxS==null)){if(p.paxG)p.paxG.visible=false;if(p.tr&&p.tr.crew&&p.tr.crew[1])p.tr.crew[1].visible=true;continue;}
@@ -16752,6 +16772,7 @@ function trainArrivedAt(st,k){
     for(const pid in ONLINE_PLAYERS){
       const p = ONLINE_PLAYERS[pid];
       if(!p || !p.key || physKey(p.key, st.s) !== k || p.s == null || (p.v || 0) > 0.8) continue;
+      if(onlineIsCrewShadow(p)) continue; /* v2.9.53：2人乗務の相方は同じ編成なので別の列車として扱わない */
       const d = Math.abs(sdiff(p.s, st.s + TK[k].so));
       if(d < 30 && p.door !== 'closed' && p.door !== 'closing') return true;
     }
@@ -17640,6 +17661,7 @@ function trainOpenAt(st,k){
     for(const pid in ONLINE_PLAYERS){
       const p = ONLINE_PLAYERS[pid];
       if(!p || !p.key || physKey(p.key, st.s) !== k || !p.tr || p.s == null || (p.v || 0) > 0.8) continue;
+      if(onlineIsCrewShadow(p)) continue; /* v2.9.53 */
       const d = Math.abs(sdiff(p.s, st.s + TK[k].so));
       if(d < 30 && (p.door === 'open' || p.door === 'opening') && (p.doorFrac || 0) > 0.35){
         return p.ai || p;
@@ -17762,6 +17784,7 @@ function nextSignal(k,s,dir){const sk=sigKey(k),b=BND[sk];if(!b||!b.length)retur
       for(const pid in ONLINE_PLAYERS){
         const op=ONLINE_PLAYERS[pid];
         if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;
+        if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ編成なので信号を赤にしない */
         if(sigKey(op.key)===sk&&(op.dir||1)===dir){
           const dd=dir*sdiff(s,op.s);
           if(dd>0&&dd<=dist+25){asp='R';break;}
@@ -17977,6 +18000,7 @@ function aiRun(a,dt){
           const op=ONLINE_PLAYERS[pid];
           if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key)continue;
           if((op.line||'loop')!==curLine)continue;
+          if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ編成なので先行列車にしない */
           const od=TK[op.key]?TK[op.key].dir:1;
           if(od===a.dir&&sameTrack(a,op.key,op.s,od)){
             const dd=a.dir*sdiff(a.s,op.s);
@@ -18079,13 +18103,22 @@ function placeCrew(tr){if(!tr||!tr.crew||!tr.crew.length)return;const f=tr.cars[
 /* 自列車の運転士・車掌も「他の人から見える」ように実体を置く。
    運転席から見える本物の運転台（レイヤー2）とは別に、車外・車内巡回から見える（レイヤー1）。 */
 let OWNCREWSIG='',OWNCREWT=0;
+function ownCrewPeer(){try{ if(G&&G.crewLinked&&G.crewLinked.peerId&&typeof ONLINE_PLAYERS!=='undefined'&&ONLINE_PLAYERS[G.crewLinked.peerId])return ONLINE_PLAYERS[G.crewLinked.peerId]; }catch(e){} return null;}
+function avatarCrewGeo(A,pose){try{const D=avatarDesc(A);const arr=D.child?VDC:VD;arr.push(D);const vi=arr.length-1;const g=colored(partsOf(vi,!!D.child,pose));arr.pop();g.computeBoundingBox();const sc=(A.height||170)/100/Math.max(0.5,g.boundingBox.max.y);return {geo:g,scale:sc};}catch(e){return null;}}
 function updOwnCrew(){if(typeof ownTrain==='undefined'||!ownTrain||!ownTrain.cars||!ownTrain.cars.length)return;
   const nowT=(typeof performance!=='undefined'?performance.now():Date.now());
   if(!ownTrain.crew||nowT-OWNCREWT>1500){
     OWNCREWT=nowT;
-    const sig=(G.twoMan?1:0)+'|'+(CREWSEL||'one')+'|'+JSON.stringify(AVATAR||null);
+    const _pcp=ownCrewPeer(); const _pav=(_pcp&&_pcp.avatar)?_pcp.avatar:null; const _pl=(G.crewLinked&&G.crewLinked.role)?G.crewLinked.role:'';
+    const sig=(G.twoMan?1:0)+'|'+(CREWSEL||'one')+'|'+JSON.stringify(AVATAR||null)+'|'+(_pav?JSON.stringify(_pav):'')+'|'+_pl;
     if(ownTrain.crew&&OWNCREWSIG!==sig){for(const m of ownTrain.crew){try{if(m.parent)m.parent.remove(m);}catch(e){}}ownTrain.crew=null;}
     if(!ownTrain.crew){try{addCustomCrew(ownTrain,!!G.twoMan,AVATAR,CREWSEL||'one');OWNCREWSIG=sig;placeCrew(ownTrain);}catch(e){}}
+    /* v2.9.53：2人乗務の相方の見た目を同じ編成の反対側（運転士なら最後尾の乗務員室＝車掌側エンド、車掌なら先頭の運転台）に表示 */
+    try{ if(G.twoMan&&ownTrain.crew&&ownTrain.crew.length>1&&_pav&&typeof avatarDesc==='function'){
+      const _isCondMe=(_pl==='conductor');
+      const _mate=_isCondMe?ownTrain.crew[0]:ownTrain.crew[1];
+      if(_mate){const _r=avatarCrewGeo(_pav,_isCondMe?'sit':'stand'); if(_r){_mate.geometry=_r.geo; _mate.scale.set(_r.scale,_r.scale,_r.scale);}}
+    } }catch(e){}
   }
   const c=ownTrain.crew||[];
   try{const f=ownTrain.cars[0],l=ownTrain.cars[ownTrain.cars.length-1];
@@ -18855,7 +18888,7 @@ function updSignals(){for(const k in OCC)OCC[k].clear();
   if(!PAX){if(!b3OwnInMidSid())markTrain(G.key,G.s,G.dir);if(G.turnOcc&&OCC[sigKey(G.turnOcc.key)])markTrain(G.turnOcc.key,G.turnOcc.frontS,G.turnOcc.dir);}for(const a of OT)if(a.key&&OCC[sigKey(a.key)]&&a.state!=='off')markTrain(a.key,a.s,a.dir);
   if(IS_ONLINE&&window.ONLINE_PLAYERS){
     const curLine=(typeof CFG!=='undefined'&&CFG)?CFG.id:'loop';
-    for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;if(OCC[sigKey(op.key)])markTrain(op.key,op.s,op.dir||1);if(op.turnOcc&&op.turnOcc.key&&OCC[sigKey(op.turnOcc.key)])markTrain(op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir||1);}
+    for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine||onlineIsCrewShadow(op))continue;if(OCC[sigKey(op.key)])markTrain(op.key,op.s,op.dir||1);if(op.turnOcc&&op.turnOcc.key&&OCC[sigKey(op.turnOcc.key)])markTrain(op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir||1);}
   }
   const ps=G.s,dc=PAX?'l':trCls(G.key);for(const sg of SIGNALS){if(Math.abs(sdiff(ps,sg.x))<1700)setAspect(sg,aspectOf(sg,dc));}
   try{updCitySignals(nowMs());}catch(e){}}
@@ -19204,6 +19237,7 @@ function _audioKick(){
     } else if(typeof AC!=='undefined'&&AC&&AC.state==='closed'){ _audioHardRecover('closed-kick'); }
   }catch(e){}
 }
+try{ window.__audioKick=_audioKick; window.__audioTryResume=_audioTryResume; }catch(e){} /* v2.9.53：オンライン接続時など外から音声を再開できるように */
 try{
   const _resumeGameAC=function(){_audioKick();};
   ['pointerdown','mousedown','touchstart','touchend','keydown','click'].forEach(function(ev){
@@ -19544,6 +19578,12 @@ function updAudio(){
           try{ if(typeof toast==='function') toast('🔊 音が止まっているときは、画面をタップするか何かキーを押すと戻ります','info'); }catch(e){}
         }
       }
+    }
+  }catch(e){}
+  /* v2.9.53：ミュートOFF（音ON）なのに最終出力（OUT_GAIN）が絞られたままなら自動で戻す */
+  try{
+    if(!window.__DISP_MONITOR && !(typeof audioMuted==='function'&&audioMuted()) && window.__OUT_GAIN && window.__OUT_GAIN.gain && window.__OUT_GAIN.gain.value < 0.5){
+      window.__OUT_GAIN.gain.value = 0.95;
     }
   }catch(e){}
   /* v2.9.29：放送・広告が終わったのに master が下がったまま（4.5/4.2）で戻らない場合の監視（音が小さく／聞こえなくなって見えるのを防ぐ） */
@@ -20573,7 +20613,7 @@ function b3Occupied(plat,st){
     return true;
   };
   for(const a of OT){if(!a||a.state==='off'||!a.key)continue;if(hit(a.key,a.s,a.v,a.dir,a.state))return true;}
-  if(window.ONLINE_PLAYERS)for(const pid in window.ONLINE_PLAYERS){const p=window.ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key)continue;if(hit(p.key,p.smoothS!=null?p.smoothS:p.s,p.v,p.dir,'run'))return true;}
+  if(window.ONLINE_PLAYERS)for(const pid in window.ONLINE_PLAYERS){const p=window.ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key||onlineIsCrewShadow(p))continue;if(hit(p.key,p.smoothS!=null?p.smoothS:p.s,p.v,p.dir,'run'))return true;}
   return false;
 }
 function b3SetPlan(st,plat,turn){
@@ -20939,7 +20979,7 @@ function updHomeDoors(dt){
       if(!PAX&&G.phase==='play'&&G.v>2&&serves(st,G.key)){const ds=TK[G.key].dir*sdiff(G.s,st.s+b6OwnSo(G.key));if(ds>45&&ds<260)playApproachAnn(st,G.key);}
       for(const a of OT){if(a.state==='run'&&a.v>2&&a.key&&serves(st,a.key)){const ds=a.dir*sdiff(a.s,st.s+TK[a.key].so);if(ds>45&&ds<260)playApproachAnn(st,a.key);}}
       if(IS_ONLINE&&window.ONLINE_PLAYERS){
-        for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key||(p.v||0)<=2||!serves(st,p.key))continue;
+        for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key||(p.v||0)<=2||!serves(st,p.key)||onlineIsCrewShadow(p))continue; /* v2.9.53：相方は同じ編成なので別扱いしない */
           const ps=p.smoothS!=null?p.smoothS:p.s;if(ps==null)continue;const ds=TK[p.key].dir*sdiff(ps,st.s+TK[p.key].so);if(ds>45&&ds<260)playApproachAnn(st,p.key);}
       }
     }
@@ -20958,6 +20998,7 @@ function updHomeDoors(dt){
           for(const pid in ONLINE_PLAYERS){
             const p = ONLINE_PLAYERS[pid];
             if(!p || p.isPax || p.state !== 'driving' || p.s == null || (p.v || 0) > 0.3) continue;
+            if(onlineIsCrewShadow(p)) continue; /* v2.9.53：2人乗務の相方は同じ編成 */
             if(p.lastSeen && (nowReal - p.lastSeen > 12000)) continue;
             if((p.line || 'loop') !== curLine) continue;
             if(!p.key || (physKey(p.key, st.s) !== baseK && platKey(st, p.key) !== baseK)) continue;
@@ -21040,6 +21081,7 @@ function updHomeDoors(dt){
                 for(const pid in ONLINE_PLAYERS){
                   const p=ONLINE_PLAYERS[pid];
                   if(!p||p.isPax||p.state!=='driving'||!p.key||!hdKeys.includes(p.key))continue;
+                  if(onlineIsCrewShadow(p))continue; /* v2.9.53：2人乗務の相方は同じ編成 */
                   if(p.lastSeen&&(nowR-p.lastSeen>12000))continue;
                   if((p.line||'loop')!==curLine)continue;
                   const pS=p.smoothS!=null?p.smoothS:p.s;if(pS==null)continue;
@@ -21142,7 +21184,7 @@ function updWeather(dt){
   const collectCars=tr=>{if(!tr||!tr.cars)return;for(const car of tr.cars){const cx=car.position.x,cz=car.position.z;if(Math.abs(cx-camW.x)<75&&Math.abs(cz-camW.z)<75)activeCars.push({x:cx,y:car.position.y,z:cz,c:Math.cos(car.rotation.y),s:Math.sin(car.rotation.y)});}};
   if(typeof ownTrain!=='undefined')collectCars(ownTrain);
   if(typeof OT!=='undefined')for(const o of OT)if(o&&o.state!=='off'&&o.tr)collectCars(o.tr);
-  if(window.ONLINE_PLAYERS)for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(op&&op.tr)collectCars(op.tr);}
+  if(window.ONLINE_PLAYERS)for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(op&&op.tr&&!onlineIsCrewShadow(op))collectCars(op.tr);}
   const isCovered=(x,y,z)=>{
     const ddx=x-p0[0],ddz=z-p0[1],ps=mod(camS+ddx*tx+ddz*tz,L),pp=P(ps),po=(x-pp[0])*Math.cos(pp[2])+(z-pp[1])*Math.sin(pp[2]);
     if(inTunnel(ps)&&y<=Yat(ps)+7.4)return true;
@@ -21265,6 +21307,7 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
         const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;
         if(op.lastSeen&&(Date.now()-op.lastSeen>15000))continue;
         if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(op))continue;
+        if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ1編成を共用中なので、別の先行列車としてATS非常ブレーキをかけない */
         const od=TK[op.key]?TK[op.key].dir:1;
         if(od===G.dir&&sameTrack({key:G.key,dir:G.dir},op.key,op.s,od)){
           const dd=G.dir*sdiff(G.s,op.s),cg=dd-(op.nCar||carsFor(op.key))*CARL;
@@ -21799,6 +21842,7 @@ function annPump(){
       annWebSrc=s;
       s.onended=()=>{ if(annWebSrc===s) annWebSrc=null; done(); };
       s.start(0);
+      /* v2.9.53：onended が届かなくても（中断など）放送時間＋余裕で必ず解除する */ try{ const _ms=Math.max(1500,(merged.duration||3)*1000+1800); setTimeout(()=>{ try{ if(annWebSrc===s){ annWebSrc=null; done(); } }catch(e){} }, _ms); }catch(e){}
     }).catch(()=>{ done(); });
   }catch(e){ console.warn('playAnnQueue error',e); annPlaying=false; }
 }
@@ -22376,6 +22420,7 @@ function playAdBroadcastForDep(depSt, nextSt){
           _adWebSrc=s;
           s.onended=()=>{if(_adWebSrc===s)_adWebSrc=null;finishAll();};
           s.start(0);
+          /* v2.9.53：onended が届かなくても広告時間＋余裕で master を戻す */ try{ const _ms=Math.max(1500,(buf.duration||3)*1000+1800); setTimeout(()=>{ try{ if(_adWebSrc===s){ _adWebSrc=null; finishAll(); } }catch(e){} }, _ms); }catch(e){}
         }).catch(()=>{finishAll();});
         return;
       }
@@ -22522,6 +22567,7 @@ function atoControl(){
       const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;
       if(op.lastSeen&&(Date.now()-op.lastSeen>15000))continue;
       if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(op))continue;
+      if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ編成なので先行列車として速度制限しない */
       const od=TK[op.key]?TK[op.key].dir:1;
       if(od===G.dir&&sameTrack({key:G.key,dir:G.dir},op.key,op.s,od)){
         const dd=G.dir*sdiff(G.s,op.s);const prevLen=(op.nCar||carsFor(op.key))*CARL;
@@ -25505,7 +25551,7 @@ function ledTrains(led){const st=led.st,list=[];
   /* オンラインで同じ路線を走っている他プレイヤーの列車（乗客モードの人は除外。15秒以上更新のない放置接続も除外） */
   if(IS_ONLINE&&window.ONLINE_PLAYERS){const pnow=Date.now();
     for(const pid in ONLINE_PLAYERS){const pp=ONLINE_PLAYERS[pid];
-      if(!pp||pp.isPax||pp.state!=='driving'||pp.s==null||!pp.key||!TK[pp.key])continue;
+      if(!pp||pp.isPax||pp.state!=='driving'||pp.s==null||!pp.key||!TK[pp.key]||onlineIsCrewShadow(pp))continue;
       if((pp.line||'loop')!==(CFG.id||'loop'))continue;
       if(pp.lastSeen&&pnow-pp.lastSeen>15000)continue;
       if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(pp))continue;
@@ -25816,7 +25862,7 @@ function update(dt,now){
   try{ crewTick(dt); }catch(e){}
   updButtons(now);
   if(typeof updateTutorialHUD==='function')updateTutorialHUD();
-  updAudio();if(typeof updRemotePassengers==='function')updRemotePassengers(dt);if(typeof updTroubleVisual==='function')updTroubleVisual(dt);audT+=dt;if(audT>0.1){updOTAudio();audT=0;}
+  try{updAudio();window.__AUD_FRAME=frameN;}catch(e){} /* v2.9.53：音の更新で例外が出ても他へ波及させない */if(typeof updRemotePassengers==='function')updRemotePassengers(dt);if(typeof updTroubleVisual==='function')updTroubleVisual(dt);audT+=dt;if(audT>0.1){try{updOTAudio();}catch(e){}audT=0;}
 }
 
 function updateTutorialHUD() {
@@ -26005,6 +26051,8 @@ function frameBody(now){
   updQuality(now-last);
   const dt=Math.max(0,Math.min(0.05,(now-last)/1000));last=now;frameN++;
   try{update(dt,now);}catch(e){window.__LOOP_STACK=(e&&e.stack)||'';LOOPERR.n++;console.error('update error',e);if(now-LOOPERR.shown>20000){LOOPERR.shown=now;try{toast('一時的な不具合を自動で回復しました','warn');}catch(_){}}} /* 更新で失敗しても描画は続ける */
+  /* v2.9.53：更新の途中で例外が出て updAudio() まで届かなかったフレームでも、必ず音の更新を行う（オンライン時に音が止まる／出なくなる不具合の対策） */
+  if(window.__AUD_FRAME!==frameN){ try{ window.__AUD_FRAME=frameN; updAudio(); audT+=dt; if(audT>0.1){updOTAudio();audT=0;} }catch(e){} }
   if (IS_ONLINE && typeof scene !== 'undefined') {
     try {
       const L = (typeof CFG !== 'undefined' && CFG && CFG.L) ? CFG.L : 72000;
@@ -26015,6 +26063,14 @@ function frameBody(now){
           if (!p) continue;
           if (nowMsTime - p.lastSeen > 15000) {
             removeRemotePlayer(pid);
+            continue;
+          }
+          /* v2.9.53：2人乗務の相方（同じ1編成を2人で共用）は別の他列車として描画しない。
+             相方の列車が二重に重なって見え、運転士の視界・運転操作の邪魔になっていた。 */
+          if (typeof onlineIsCrewShadow === 'function' && onlineIsCrewShadow(p)) {
+            if (p.tr) { try { disposeTrain(p.tr); } catch (e) {} p.tr = null; p.ai = null; }
+            if (p.snd) { try { stopRemotePlayerSound(p); } catch (e) {} }
+            if (p.paxG) p.paxG.visible = false;
             continue;
           }
           if (typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p)) {
@@ -26575,6 +26631,7 @@ window.__reloadOtherTrains=()=>{
     for (const pid in ONLINE_PLAYERS) {
       const p = ONLINE_PLAYERS[pid];
       if (!p || p.isPax || p.state === 'passenger' || p.s == null) continue;
+      if (typeof onlineIsCrewShadow === 'function' && onlineIsCrewShadow(p)) continue; /* v2.9.53：相方の列車は別に描画しない */
       if (p.tr) {
         if (p.tr.grp) p.tr.grp.visible = true;
         if (p.tr.cars) for (const c of p.tr.cars) c.visible = true;
@@ -27034,7 +27091,7 @@ window.__CREW={
   pump:(dt)=>{ try{ crewTick(dt||0.1); return true; }catch(e){ return false; } },
   mirror:(dt)=>{ try{ return crewMirrorTick(dt||0.05); }catch(e){ return false; } }
 };
-window.__CREW_IGNORE_EV=function(id){ try{ return !!(G.crewLinked&&G.crewLinked.role==='conductor'&&G.crewLinked.peerId===id); }catch(e){ return false; } };
+window.__CREW_IGNORE_EV=function(id){ try{ return !!(G.crewLinked&&G.crewLinked.peerId===id); }catch(e){ return false; } }; /* v2.9.53：2人乗務の相方のイベントは同じ編成で自分側が実行するため二重に鳴らさない */
 window.__crewOptionsForService=crewOptionsForService;
 /* v2.9.37 検証用：四嶺連絡高速線 緩行（旧型4両ワンマン）運転台 */
 window.__T.b5cab=()=>({old:typeof CABB5!=='undefined'&&CABB5,btns:(typeof B5BTN!=='undefined')?Object.keys(B5BTN):[],monL:(typeof MON!=='undefined'&&MON.L&&MON.L.screens)?MON.L.screens.length:0,monR:(typeof MON!=='undefined'&&MON.R&&MON.R.screens)?MON.R.screens.length:0,leanBtnVisible:!(document.getElementById('btnLeanOut')||{classList:{contains:()=>true}}).classList.contains('hide'),leanPanels:(typeof LEANP!=='undefined')?Object.keys(LEANP).length:-1,leanW:document.querySelectorAll('#leanUI').length,rtL:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='L').length:0,rtR:(typeof RT!=='undefined')?Object.keys(RT).filter(k=>k[0]==='R').length:0,mq:(typeof monQuads==='function')?monQuads().length:0});
@@ -28112,7 +28169,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (window.ONLINE_PLAYERS) {
     for (const pid in window.ONLINE_PLAYERS) {
       const p = window.ONLINE_PLAYERS[pid];
-      if (p.s != null && !p.isPax && p.state === 'driving' && (p.line || 'loop') === (cfg.id || 'loop') && (!p.lastSeen || (Date.now() - p.lastSeen <= 15000)) && !(typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p))) {
+      if (p.s != null && !p.isPax && p.state === 'driving' && (p.line || 'loop') === (cfg.id || 'loop') && (!p.lastSeen || (Date.now() - p.lastSeen <= 15000)) && !(typeof isIdleGhostPlayer === 'function' && isIdleGhostPlayer(p)) && !(typeof onlineIsCrewShadow === 'function' && onlineIsCrewShadow(p))) {
         const [a, b] = XY(p.s);
         const pulse = 1 + 0.3 * Math.sin(Date.now() / 180);
         x.save();
@@ -30599,6 +30656,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 109,
+        date: '2026/12/23',
+        sender: '名無し運転士さん',
+        q: '2人で運転する時2人目が一緒に出発できないあと、2人目が運転の邪魔になっているので反対に移して',
+        a: 'ご報告ありがとうございます！2人乗務で2人目が一緒に出発できない・2人目が運転の邪魔になる不具合を v2.9.53 で修正しました！\n【原因】2人乗務で同じ電車に乗っている相方のプレイヤーが、もう1本の列車として重なって表示され、発車しようとするとその列車を先行列車とみなしてATSの非常ブレーキがかかることがありました。また運転士の画面では、その重なった列車の乗務員が運転台に重なって見えていました。\n【修正】相方の列車は別に表示・判定せず、1本の電車を2人で共用するようにしました。相方（車掌）は運転士と反対側の端（後部乗務員室＝車掌側エンド）に、相方のアバターで表示され、一緒に発車・走行して次駅まで同じ位置を追従します。運転士の視界や操作の邪魔になりません。\nこれからもよろしくお願いします！'
+      },
+      {
+        id: 108,
+        date: '2026/12/23',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: '2人乗務の修正ありがとうございます！ また2人乗務についてなんですが、乗務はできるようになったものの、発車する際に緊急停車してしまいます。見た感じ列車が重なってしまっているようです。早めの修正をお願いします！これからも開発頑張ってください！',
+        a: 'ご報告ありがとうございます！2人乗務で発車しようとすると緊急停車してしまい、列車が重なって見える不具合を v2.9.53 で修正しました！\n【原因】2人乗務では同じ1編成の電車を運転士と車掌の2人で共用しますが、オンライン同期が相方（同じ電車に乗っている人）を「別のもう1本の列車」として二重に描画し、その重なった列車を先行列車とみなしてATSの非常ブレーキ（緊急停車）をかけていました。\n【修正】2人乗務の相方の列車は別の列車として描画も判定もしないようにしました（重複排除）。相方への接近・衝突のATS非常ブレーキや、信号・閉塞・先行列車の判定からも除外しています。\n【確認】2人乗務の両方の組み合わせ（運転士がホスト＋車掌が参加、車掌がホスト＋運転士が参加）で、発車→加速→走行→次駅到着まで緊急停車0・列車の重なり0を確認しました。これからもよろしくお願いします！'
+      },
       {
         id: 107,
         date: '2026/12/23',
