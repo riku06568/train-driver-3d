@@ -1609,7 +1609,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.56)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.57)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1675,7 +1675,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.56 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.57 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1943,7 +1943,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.56)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.57)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2047,6 +2047,19 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.57</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.57 (2026.12.23)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>💺 車内の背の低い乗客（子ども・小柄な人）の着席姿勢を修正しました</strong>：お尻が座面にちょうど乗り、太ももは座面に水平、膝は座面の端で自然に曲がって、足が床に届く身長の人は足裏を床へ付け、届かない子どもは足を自然にたらすようになりました。これまではお尻が座面より約9cm浮いていました。</li>
+            <li><strong>🧍 大人の乗客も座面に沿って座るように修正</strong>：太ももが座面に沈みすぎたり膝が下がりすぎたりしていたのを直し、背の高さ（大人・小柄・子ども）に合わせて座り方を合わせました。</li>
+            <li><strong>🚃 空港支線3・4号車の転換クロスシートの高さを修正</strong>：座面が低すぎて乗客が浮いて見えていたため、普通席と同じ高さ（床から約42cm）に上げ、お尻が座面に乗るようにしました。</li>
+            <li><strong>🪑 グリーン車（2階建て・平屋）の座席の高さを実寸に合わせて修正</strong>しました。</li>
+            <li><strong>🚉 ホームのベンチの着席位置も修正</strong>：ベンチの天板にお尻が乗るようにし、太ももがベンチに沈まないようにしました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.56</span>
@@ -5232,7 +5245,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223h', function () {});
+      loadScript('assets/js/game.js?v=20261223i', function () {});
     });
   });
 })();

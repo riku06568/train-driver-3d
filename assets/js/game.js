@@ -11824,14 +11824,15 @@ function xSeatSlots(front,rear){
     if(Math.abs(z)>7.05)continue;
     let bad=false;for(const d of DOORZ)if(Math.abs(z-d)<1.42){bad=true;break;}
     if(bad)continue;
-    for(const x of [-0.96,-0.50,0.50,0.96])out.push({x:x,z:+z.toFixed(2),yaw:Math.PI,h:1.66});
+    for(const x of [-0.96,-0.50,0.50,0.96])out.push({x:x,z:+z.toFixed(2),yaw:Math.PI,h:1.58}); /* v2.9.57：座面上面の実高さ */
   }
   XSEAT_SLOT[key]=out;return out;
 }
+const XSEAT_DY=0.225; /* v2.9.57：転換クロスシートを0.225m上げて座面上面=1.58m（床1.16＋0.42）に */
 function xSeatGeos(){
   if(XSEAT_GEO)return;
   const d=new THREE.Object3D(),list=[],frame=[];
-  const add=(arr,g,x,y,z,rx)=>{d.position.set(x,y,z);d.rotation.set(rx||0,0,0);d.scale.set(1,1,1);d.updateMatrix();arr.push([g,d.matrix.clone()]);};
+  const add=(arr,g,x,y,z,rx)=>{d.position.set(x,y+XSEAT_DY,z);d.rotation.set(rx||0,0,0);d.scale.set(1,1,1);d.updateMatrix();arr.push([g,d.matrix.clone()]);}; /* v2.9.57：座面の高さをロングシートとそろえる（+0.225でクッション上面1.58） */
   /* 座面・背もたれ・ヘッドレスト（-z＝進行方向を向く） */
   add(list,boxGeo(0.44,0.11,0.46),0,1.30,0.02);
   add(list,boxGeo(0.44,0.52,0.10),0,1.62,0.21,-0.12);
@@ -12941,7 +12942,7 @@ function stripesOn(add,n,r0,r1,yTop,h,w,col,off){for(let i=0;i<n;i++){const an=(
 const SKIRT_NAMES=['タイト','プリーツ','ティアード','フレア','チェックのプリーツ','キルト','ジャンパースカート','デニム','チュール','ラップ','サスペンダー付き','キュロット','裾フリル','ボーダー','アシンメトリー','ボックスプリーツ','ペンシル','ギャザー','ハイウエスト','セーラー服','ブレザー制服','マーメイド','ゴシック','スポーティ','ミニフレア','ロングタイト'];
 /* 座ったときのスカート：腰まわり＋太ももの上にかぶさる部分＋ひざ先と両脇に少し垂れる部分。形ごとの柄や広がりも */
 function skirtSit(D,add){const t=D.skirtType,c=D.skirtC,c2=D.skirtPleatC,h=D.skirtH,wy=D.child?0.985:0.93,r0=D.child?0.168:0.185,r1=D.skirtBot;
-  const flare=(t===3||t===8||t===2||t===12||t===14||t===17||t===21||t===22||t===24)?1:t===0||t===16||t===25?0:0.5,W=0.36+flare*0.12+(r1-0.26)*0.4,L=clamp(h*1.25,0.2,0.47),TY=0.905,hd=clamp(h-L*0.75,0.04,0.2);
+  const flare=(t===3||t===8||t===2||t===12||t===14||t===17||t===21||t===22||t===24)?1:t===0||t===16||t===25?0:0.5,W=0.36+flare*0.12+(r1-0.26)*0.4,L=clamp(h*1.25,0.2,0.47),TY=0.995,hd=clamp(h-L*0.75,0.04,0.2); /* v2.9.57：太もも上面(0.975)にスカートが乘るよう TY 0.905→0.995 */
   add(skirtGeo(r0,r0*1.1,Math.max(0.04,wy-TY),wy,{}),0,0,0,c);ringAt(add,r0*1.04,wy-0.02,0.05,c2);                                   /* 腰まわり */
   if(t===11){for(const sx of [-1,1])add(boxGeo(0.17,0.17,L),sx*0.095,0.82,L/2,c);return;}                                            /* キュロット：太ももを包む */
   add(boxGeo(W,0.045,L),0,TY,L/2-0.02,c);                                                                                             /* 太ももの上 */
@@ -13158,10 +13159,11 @@ function partsOf(vi,child,pose,staff){const D=(child?VDC:VD)[vi],style=staff?'lo
     {const _sc=(D.shoeC||0x2a2a2a),_sole=(D.shoeStyle===1)?0xf2f2f2:(D.shoeStyle===2)?0xe8e0d0:0x1c1c1e;add(boxGeo(0.134,0.014,0.235),x,0.007,0.03,_sole);if(D.shoeStyle===0||D.shoeStyle===3)add(boxGeo(0.10,0.04,0.05),x,0.03,0.126,_sc);}}
   if(pose==='sit')for(const x of [-0.095,0.095]){
     const isPants=style==='long'||style==='jeans'||style==='wide'||style==='cargo';
-    add(boxGeo(0.14,0.15,0.46),x,0.80,0.21,isPants?leg:(style==='shorts'?leg:skinUp));
-    add(boxGeo(0.13,0.42,0.14),x,0.53,0.40,isPants?leg:skinLo);
-    if(kidLike&&!isPants&&!tights&&(D.sock===2||D.sock===3))add(boxGeo(0.135,0.24,0.145),x,0.44,0.40,D.sockC);
-    add(boxGeo(0.13,0.06,0.23),x,0.31,0.45,shoe);}
+    /* v2.9.57：お尻の底(0.84)を座面に乘せたときに 太もも下面(0.825)・すね・足裏が床に合う高さへ（旧0.80/0.53/0.31は座面に約11cm沈んでいた） */
+    add(boxGeo(0.14,0.15,0.46),x,0.90,0.21,isPants?leg:(style==='shorts'?leg:skinUp));
+    add(boxGeo(0.13,0.42,0.14),x,0.635,0.42,isPants?leg:skinLo);
+    if(kidLike&&!isPants&&!tights&&(D.sock===2||D.sock===3))add(boxGeo(0.135,0.24,0.145),x,0.545,0.42,D.sockC);
+    add(boxGeo(0.13,0.06,0.23),x,0.452,0.42,shoe);}
   return P;}
 function legPartsOf(vi,child){const D=(child?VDC:VD)[vi],tights=(D.child||D.av)&&D.sock===4,skin=tights?D.sockC:D.skin,leg=D.leg,style=D.style;
   const P=[],add=(g,y,c)=>{dummy.position.set(0,y,0);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();P.push([g,dummy.matrix.clone(),c]);};
@@ -13465,7 +13467,11 @@ function paxRigFrame(rig,dt,opt){
     headY=-sw*0.05*w;
     skirtX=Math.sin(ph*2)*0.10*w;scarfX=Math.sin(ph+1.2)*0.25*w;tieX=Math.sin(ph+0.8)*0.22*w;
   }else if(pose==='sit'){
-    hx=0;hy=0;hz=0;thLx=-1.15;thRx=-1.15;shLx=1.15;shRx=1.15;ftLx=0.10;ftRx=0.10; /* v2.9.39：腰をクッションに載せ、膝を曲げて足を床へ（座面にめり込まない） */
+    /* v2.9.57：お尻の底(0.84)を座面にちょうど乗せ、太ももは座面に水平、すねは垂直に下ろす。
+       背の低い乗客（子ども・小柄）は足が床に届かない分だけ自然にたらし、\n       床に届く身長(scale>1)は すねを前に倒して足裏を床へ付ける（膝は座面端で自然に曲がる）。 */
+    const _sc=(rig.root&&rig.root.parent&&rig.root.parent.scale)?(rig.root.parent.scale.y||1):1;
+    const _phi=_sc>1.001?Math.acos(clamp((0.42+0.06*_sc)/(0.48*_sc),-1,1)):0;
+    hx=0;hy=0;hz=0;thLx=-1.5708;thRx=-1.5708;shLx=1.5708-_phi;shRx=1.5708-_phi;ftLx=_phi;ftRx=_phi;
     sx=0.10;sx+=breathe*0.5;
     aLx=-0.35;fLx=-1.05;aRx=-0.35;fRx=-1.05;aLz=-0.12;aRz=0.12;
     const v=opt.sitV||0;
@@ -13578,7 +13584,7 @@ function paxRigFrame(rig,dt,opt){
   if(opt.look!=null)headX+=clamp(opt.look,-0.6,0.6);
   /* v2.9.40：人間の関節可動域に制限（膝は後ろにしか曲がらない・肘は前にしか曲がらない・首や腰も過度に回らない） */
   const _cl=(v,a,b)=>v<a?a:(v>b?b:v);
-  thLx=_cl(thLx,-1.55,0.32);thRx=_cl(thRx,-1.55,0.32);
+  thLx=_cl(thLx,-1.62,0.32);thRx=_cl(thRx,-1.62,0.32);
   thLz=_cl(thLz,-0.42,0.42);thRz=_cl(thRz,-0.42,0.42);
   shLx=_cl(shLx,0.02,2.30);shRx=_cl(shRx,0.02,2.30);
   ftLx=_cl(ftLx,-0.58,0.62);ftRx=_cl(ftRx,-0.58,0.62);
@@ -14692,7 +14698,7 @@ try{window.__PAXTEST={
   holdOffCount:()=>{try{return active.filter(p=>p&&p.holdOff>Date.now()).length;}catch(e){return -1;}},
   reactInfo:()=>{try{return {ann:Object.assign({},PAXANN),last:window.__PAXANN_LAST||null,log:(window.__PAXANN_LOG||[]).slice(-5),hold:active.filter(p=>p&&p.holdOff>Date.now()).length,talk:PAXTALK.cur?1:0};}catch(e){return String(e);}},
   jointAudit:()=>{const bad=[];let n=0;try{for(const r of PAXRIG_POOL){if(!r.active)continue;n++;const b=r.bones;const chk=(name,v,lo,hi)=>{if(v<lo-0.04||v>hi+0.04)bad.push({pose:r.pose,name,v:+v.toFixed(2),lo,hi});};
-    chk('thighL.x',b.thighL.rotation.x,-1.55,0.32);chk('thighR.x',b.thighR.rotation.x,-1.55,0.32);
+    chk('thighL.x',b.thighL.rotation.x,-1.62,0.32);chk('thighR.x',b.thighR.rotation.x,-1.62,0.32);
     chk('thighL.z',b.thighL.rotation.z,-0.42,0.42);chk('thighR.z',b.thighR.rotation.z,-0.42,0.42);
     chk('shinL.x',b.shinL.rotation.x,0.02,2.30);chk('shinR.x',b.shinR.rotation.x,0.02,2.30);
     chk('footL.x',b.footL.rotation.x,-0.58,0.62);chk('footR.x',b.footR.rotation.x,-0.58,0.62);
@@ -15788,7 +15794,7 @@ function updAvatar(dt){if(!AVG||(!PAX&&G.crew!=='twoC'))return;const g=AVG,u=g.u
       const _apw=window.__AV_POS;
       const isUgWalk=!BRANCH&&(G.key==='G'||G.key==='H');
       if(_apw){g.position.copy(offsG(_apw.s,_apw.o,_apw.y));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
-      else if(W.bench){g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH+0.44-0.84*g.scale.y):offs(W.s,W.o,PH+0.44-0.84*g.scale.y));const tb=P(W.s)[2];g.rotation.set(0,-tb+(W.bench.dir>0?-Math.PI/2:Math.PI/2),0);personPose(g,'sit');}
+      else if(W.bench){g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH+0.475-0.84*g.scale.y):offs(W.s,W.o,PH+0.475-0.84*g.scale.y));const tb=P(W.s)[2];g.rotation.set(0,-tb+(W.bench.dir>0?-Math.PI/2:Math.PI/2),0);personPose(g,'sit');}
       else{g.position.copy(isUgWalk?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
       if(u.mode==='walk')u.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8.5+i*Math.PI)*0.5);
       g.visible=AV3P;
@@ -15808,7 +15814,7 @@ function updAvatar(dt){if(!AVG||(!PAX&&G.crew!=='twoC'))return;const g=AVG,u=g.u
     const _ap=window.__AV_POS;
     const isUgPlat=!BRANCH&&PX.plats&&PX.plats[PX.pi]&&PX.plats[PX.pi].keys&&(PX.plats[PX.pi].keys.includes('G')||PX.plats[PX.pi].keys.includes('H'));
     if(_ap){g.position.copy(offsG(_ap.s,_ap.o,_ap.y));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}
-    else if(W.bench){g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH+0.44-0.84*g.scale.y):offs(W.s,W.o,PH+0.44-0.84*g.scale.y));const tb=P(W.s)[2];g.rotation.set(0,-tb+(W.bench.dir>0?-Math.PI/2:Math.PI/2),0);personPose(g,'sit');}
+    else if(W.bench){g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH+0.475-0.84*g.scale.y):offs(W.s,W.o,PH+0.475-0.84*g.scale.y));const tb=P(W.s)[2];g.rotation.set(0,-tb+(W.bench.dir>0?-Math.PI/2:Math.PI/2),0);personPose(g,'sit');}
     else{g.position.copy(isUgPlat?offsG(W.s,W.o,LTD_DEPTH+PH):offs(W.s,W.o,PH));g.rotation.set(0,W.yaw+Math.PI,0);personPose(g,mvM>0.1?'walk':'stand');}}
   if(u.mode==='walk')u.legs.forEach((l,i)=>l.rotation.x=Math.sin(t*8.5+i*Math.PI)*0.5);
   g.visible=AV3P;
@@ -17674,7 +17680,7 @@ function posePerson(p,moving){let onPlat=true;
   if(p.trackO!==-99&&p.st>=0){const stP=STATIONS[p.st],prP=stP&&p.flow?platRange(stP,p.flow):null;
     if(prP){const loP=Math.min(prP[0],prP[1]),hiP=Math.max(prP[0],prP[1]);onPlat=(p.o>=loP-0.05&&p.o<=hiP+0.05);}}
   if(p.benchSit){const b=p.benchSit;const tb=P(p.s)[2];
-    p.g.position.copy(offs(b.s,b.o,PH+0.44-0.79*p.g.scale.y));
+    p.g.position.copy(offs(b.s,b.o,PH+0.475-0.84*p.g.scale.y)); /* v2.9.57：ベンチ天板(PH+0.475)にお尻の底が乘る（旧0.79は太ももがベンチに沈んでいた） */
     p.g.rotation.y=-tb+(b.dir>0?-Math.PI/2:Math.PI/2);
     const ub=p.g.userData;personPose(p.g,'sit');if(!ub.rig&&ub.legs)for(const l of ub.legs)l.visible=false;
     return;}
@@ -24709,11 +24715,11 @@ function intPerson(body){body=body||pickKind();let p=INTP.find(x=>!x.used&&x.bod
     /* プールの使い回し：別の人が入るので、前の人の声・記憶・好み・静かにを引き継がない */
     p.voiceId=null;p.mid=null;p.mem=null;p.pref=null;p.quiet=false;p.quietUntil=0;p.talkMode=0;p.talkT=0;p.chatSeen=false;p.coatMode=null;p.cmdPose=null;p.wantAlight=false;p.doorReady=false;}
   p.used=true;p.g.visible=true;p.path=null;p.sit=null;p.onDone=null;p.strapI=null;p.strapYaw=null;p.tgt=null;p.standYaw=null;return p;}
-const mkSeats=(front,rear)=>{const o=[];for(const sg of [-1,1])for(const [a,b] of salLayout(front,rear).seats)for(let z=a+0.35;z<b-0.2;z+=0.55)o.push({x:sg*1.02,z,yaw:sg<0?Math.PI/2:-Math.PI/2,h:1.67});return o;};
+const mkSeats=(front,rear)=>{const o=[];for(const sg of [-1,1])for(const [a,b] of salLayout(front,rear).seats)for(let z=a+0.35;z<b-0.2;z+=0.55)o.push({x:sg*1.02,z,yaw:sg<0?Math.PI/2:-Math.PI/2,h:1.58});return o;}; /* v2.9.57：h=クッション上面の実高さ（1.37+0.21）／以前の1.67はお尻の底から9cm上だった */
 const SEATS=mkSeats(false,false),SEATS_F=mkSeats(true,false),SEATS_R=mkSeats(false,true),SEATS_FR=mkSeats(true,true);
 const standRange=car=>{const u=car.userData;if(u.green)return [-8.6,8.6]; /* グリーン車は standGreen で別扱い */const [z0,z1]=salZRange(!!u.cabF,!!u.cabR);return [Math.max(-8.6,z0+0.45),Math.min(8.6,z1-0.45)];};
-const GSEATS=GSEATS2.map(s2=>({x:s2.x,z:s2.z-0.06,yaw:Math.PI,h:GFLOOR[s2.fl]+0.46,fl:s2.fl}));
-const GSEATS_FLAT=(()=>{const o=[];for(let z=-5.9;z<=5.95;z+=1.05)for(const x of [-1.00,-0.52,0.52,1.00])o.push({x,z:z-0.06,yaw:Math.PI,h:1.16+0.46});return o;})();
+const GSEATS=GSEATS2.map(s2=>({x:s2.x,z:s2.z-0.06,yaw:Math.PI,h:GFLOOR[s2.fl]+0.42,fl:s2.fl})); /* v2.9.57：座面上面=floor+0.42 */
+const GSEATS_FLAT=(()=>{const o=[];for(let z=-5.9;z<=5.95;z+=1.05)for(const x of [-1.00,-0.52,0.52,1.00])o.push({x,z:z-0.06,yaw:Math.PI,h:1.16+0.42});return o;})();
 const seatsOf=(a,k)=>{const c=a.tr.cars[k],u=c?c.userData:{};if(u.cross&&u.cross.slots)return u.cross.slots;if(u.green)return u.gflat?GSEATS_FLAT:GSEATS;return u.cabF&&u.cabR?SEATS_FR:u.cabF?SEATS_F:u.cabR?SEATS_R:SEATS;};
 const isPop=(a,k)=>!!(a.insideSet&&a.insideSet.has(k));
 function carSlots(a,k){a.slots=a.slots||{};return a.slots[k]||(a.slots[k]={seat:new Array(seatsOf(a,k).length).fill(null),stand:[]});}
