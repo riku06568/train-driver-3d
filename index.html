@@ -1630,7 +1630,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.59)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.60)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1696,7 +1696,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.59 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.60 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1982,7 +1982,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.59)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.60)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2086,6 +2086,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.60</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.60 (2026.12.24)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>⏱️ すべてのプレイヤーの画面で、電車が同じ位置・同じ時刻に表示されるようにしました</strong>：AI列車の走り方（走行・停車・戸開／戸閉・行先・種別・編成・列車番号）を、インターネット上の共通時刻（世界時刻）から決まるダイヤとして計算するようにしました。これにより、通信の遅れで最大25mほど後ろにズレて見えることがなくなり、環状線（4複線）・各支線・地下鉄のすべてのAI列車が、どの端末で見ても同じ時刻に同じ場所にいて、同じタイミングでドアが開閉します。</li>
+            <li><strong>🕒 端末の時計がズレていても大丈夫</strong>：起動時にサーバーの時刻で時計を校正するので、スマホ・PC・タブレットの時計がズレていても同じ世界時刻にそろいます（オフラインでは端末の時計でそのまま動きます）。</li>
+            <li><strong>🚃 車両も全端末で同じ</strong>：AI列車の車両（車種・両数・塗装色・旧型／新型・ツーマンの有無）は列車番号ごとに全端末で完全に同じ車両になりました。オンラインのほかのプレイヤーが運転している電車も、使用車両・両数・色・行先・クリスマスヘッドマークまで同じ見た目で表示されます。</li>
+            <li><strong>🚄 オンラインの運転士列車も遅れを吸収</strong>：ほかのプレイヤーの電車の位置を、最新の情報を受け取った時刻から経過した時間ぶん前へ進めて表示するようにしたので、通信の遅れによる後ろズレがなくなりました。</li>
+            <li><strong>🧑‍✈️ 駅員の出発合図・停止合図／指令所の操作</strong>：合図や指令は時刻つきの合図として全端末へ届き、どの画面でも同じ列車が同じタイミングで発車・停車します。</li>
+            <li><strong>🔊 複数音声の同時再生に対応しました</strong>：接近放送・発車メロディ・乗降促進（テクニカル含む）・駅員のホーム放送・ホイッスル・警笛・車内放送などを、種類ごとの独立した音声チャンネルで<strong>同時に再生</strong>できるようにしました。たとえば接近放送が流れている間に発車メロディや駅員のホイッスルが鳴っても、前の音が途切れずに重なって聞こえます（同じ放送の続きは従来どおり順番につながります。音ON/OFF・遠方の警笛カットはそのまま）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.59</span>
@@ -5323,7 +5337,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223k', function () {});
+      loadScript('assets/js/game.js?v=20261224a', function () {});
     });
   });
 })();
