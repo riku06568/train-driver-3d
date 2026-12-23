@@ -2144,7 +2144,7 @@ function initPeerClient() {
     const failT = setTimeout(function () { if (PEER_CLIENT === pc && !pc.connected) { peerConnecting = false; try { pc.end(true); } catch (e) {} if (PEER_CLIENT === pc) PEER_CLIENT = null; } }, 10500);
     pc.on('connect', function () {
       clearTimeout(failT); peerConnecting = false;
-      try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); } catch (e) {}
+      try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); } catch (e) {}
       try { publishPresence(true); } catch (e) {}
     });
     pc.on('error', function () { peerConnecting = false; });
@@ -2153,6 +2153,7 @@ function initPeerClient() {
       try {
         if (topic === 'shiomi3d/v1/events') { const ev = JSON.parse(message.toString()); if (ev && ev.type === 'devNotice') receiveDevNotice(ev); return; }
         if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/crew/') === 0) { try { crewHandleTopic(topic, message.toString()); } catch (e) {} return; }
+        if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/home/') === 0) { try { if (window.__MYHOME && window.__MYHOME.handleNet) window.__MYHOME.handleNet(topic, message.toString()); } catch (e) {} return; }
         if (!topic.startsWith('shiomi3d/v1/players/')) return;
         const data = JSON.parse(message.toString());
         if (!data || data.id === ONLINE_CLIENT_ID) return;
@@ -2244,6 +2245,7 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/share/state', { qos: 0 }); /* v2.9.41：画面共有ステータス */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/share/sig', { qos: 0 }); /* v2.9.41：画面共有WebRTCシグナリング */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); /* v2.9.48：2人乗務（申請・承認・状態同期・チャット） */
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/home/#', { qos: 0 }); /* v2.9.55：マイホーム招待（招待・承認・チャット・退室） */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/dispatch/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/ai/#', { qos: 0 });
       startOnlinePublishLoop();
@@ -2277,6 +2279,10 @@ function initOnlineClient() {
       try {
         if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/crew/') === 0) {
           try { crewHandleTopic(topic, message.toString()); } catch (_cr) {}
+          return;
+        }
+        if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/home/') === 0) {
+          try { if (window.__MYHOME && window.__MYHOME.handleNet) window.__MYHOME.handleNet(topic, message.toString()); } catch (_mh) {}
           return;
         }
         if (topic === 'shiomi3d/v1/chat') {
@@ -6025,7 +6031,7 @@ function crewJoinStart(o){
     crewChatRender(); crewUpdateBadge(); crewChatPartnerUpdate();
     try{ if(typeof window.toast==='function') window.toast('✅ 承認されました！'+(o.hostName||'相方')+'さんと'+(role==='conductor'?'車掌':'運転士')+'として乗務します…','ok'); else hToast('✅ 承認されました！','ok'); }catch(e){}
     try{ CREWSEL=(role==='conductor')?'twoC':'twoD'; }catch(e){}
-    try{ var ids=['home','stSel','avSel','crewSel','onlinePanel','chatTray','langModal','qualSheet','driverTabletModal','cabRouteMapModal','profilePromptModal','avatarModal','leanUI','crewReqModal']; for(var i=0;i<ids.length;i++){ var el=document.getElementById(ids[i]); if(el) el.classList.add('hide'); } }catch(e){}
+    try{ var ids=['home','myHome','stSel','avSel','crewSel','onlinePanel','chatTray','langModal','qualSheet','driverTabletModal','cabRouteMapModal','profilePromptModal','avatarModal','leanUI','crewReqModal']; for(var i=0;i<ids.length;i++){ var el=document.getElementById(ids[i]); if(el) el.classList.add('hide'); } }catch(e){}
     try{ var hm=document.getElementById('home'); if(hm){ hm.style.display=''; } }catch(e){}
     try{ var ld=document.getElementById('loading'); if(ld){ ld.classList.remove('hide'); ld.style.display=''; } }catch(e){}
     window.__PENDING_CREW={res:o, role:role};
@@ -6680,6 +6686,7 @@ window.__vehSelGet=vehSelGet;window.__vehSelSet=vehSelSet;window.vehSyncOptions=
 window.__PAX = false;
 function boot(LINE_ID,SVC,START_I){
 window.__CUR_LINE_ID = LINE_ID;
+try{ if(window.__MYHOME && window.__MYHOME.forceClose) window.__MYHOME.forceClose(); }catch(e){}
 /* v2.9.27：iPad/iPhone/Androidで環状線に乗るとき、画質設定を変えていなければ自動で「環状線超軽量」で起動 */
 try{
   window.__AUTO_LOOPX=false;
@@ -14008,48 +14015,6 @@ function paxAiSetOn(on){
 }
 window.paxAiSetOn=paxAiSetOn;
 /* ===== v2.9.43：AI乗客の性格タイプ（40種）。1人1人に固有の性格・口調を割り当て、無料AIプロンプトとローカル応答の両方に反映する ===== */
-const PAX_TRAITS=[
- {id:'relaxed',n:'のんびり屋',d:'のんびりしていて、ゆったりした口調。「〜だねぇ」「まあいいか」をよく使う。',bank:['まあ、いいんじゃないかなぁ。','のんびりいこうよぉ。','ふぁ〜、いい天気だねぇ。','あわてなくていいよぉ。']},
- {id:'hurried',n:'せっかち',d:'せっかちで早口。すぐ急ぎたがる。',bank:['いそがしいいそがしい！','はやくはやく！','時間ないから急ごう。','てきぱきいこう！']},
- {id:'polite',n:'礼儀正しい',d:'とても礼儀正しく、丁寧な言葉づかい。',bank:['はい、ありがとうございます。','恐れ入ります。','どうぞよろしくお願いします。','失礼いたします。']},
- {id:'energetic',n:'元気いっぱい',d:'元気いっぱいで明るい。声に張りがある。',bank:['よっしゃー！','元気いっぱいだよ！','いいねいいね！','やる気まんまんだよ！']},
- {id:'cool',n:'無口・クール',d:'無口でクール。短くそっけない返事。',bank:['……そうだね。','ふーん。','まあね。','別に。']},
- {id:'tetsu',n:'鉄オタ',d:'鉄道マニア。車両・路線・ダイヤに詳しく、話し出すと熱い。',bank:['この車両、なかなかいいですよ。','ダイヤがね、見どころなんです。','編成がねぇ、たまらないんですよ。','形式が気になりますね。']},
- {id:'reader',n:'読書好き',d:'読書好きで落ち着いた物知り。',bank:['本を読んでたところです。','落ち着く時間ですよね。','物語みたいな一日ですね。','静かなのがいいんです。']},
- {id:'talker',n:'おしゃべり',d:'おしゃべり好きで話が止まらない。',bank:['それでね、聞いてよ！','あのさあ、さっきね、','ほんとそれ！わかる！','もっと話したいなあ。']},
- {id:'worrier',n:'心配性',d:'心配性で慎重。ちょっとしたことでも不安がる。',bank:['大丈夫かなあ……。','ちょっと心配になってきちゃった。','確認しないと不安で。','うーん、気になるなあ。']},
- {id:'sleepy',n:'寝不足',d:'寝不足で眠そう。ぼーっとしている。',bank:['ふわぁ……眠い……。','昨夜あんまり寝てないんです……。','ぼーっとしちゃう……。','コーヒー飲みたい……。']},
- {id:'tourist',n:'観光客',d:'旅行中の観光客。もの珍しそうにしていて明るい。',bank:['ここ、初めて来ました！','観光に来たんですよ。','いい街ですね〜！','写真撮りたいなあ。']},
- {id:'kansai',n:'関西弁',d:'関西弁まじり。「〜やねん」「ほんま」など。',bank:['せやねん。','ほんまやで。','なんでやねん。','おおきに〜。']},
- {id:'tohoku',n:'東北弁',d:'東北なまり。「〜だべ」「んだ」など。',bank:['んだんだ。','そうだべ。','めんこいねぇ。','ありがてぇ。']},
- {id:'hakata',n:'博多弁',d:'博多弁。「〜とよ」「ばり」など。',bank:['そうたい。','ばりよかね。','なんしよっと？','おおきに。']},
- {id:'kindElder',n:'優しい年配',d:'やさしいお年寄り。ゆっくり温かい話し方。',elder:true,bank:['そうじゃのう。','ありがとう、うれしいよ。','ゆっくりでいいよ。','えらいねえ。']},
- {id:'housewife',n:'おっとり主婦',d:'おっとりした主婦。買い物や料理の話が好き。',bank:['お買い物ついでなんです。','今日のごはん何にしようかしら。','のんびりやっていきましょう。','あら、そうなのね。']},
- {id:'worker',n:'会社員',d:'仕事帰りの会社員。落ち着いた社会人らしい口調。',bank:['仕事帰りなんです。','お疲れさまです。','明日も早いので。','なかなか忙しいですね。']},
- {id:'student',n:'学生',d:'学生らしい元気で素直な言葉づかい。',bank:['学校帰りです。','テスト近いんですよ。','友だちと帰るところです。','実習つかれた〜。']},
- {id:'sports',n:'スポーツ好き',d:'スポーツ好きで活発。体を動かすのが好き。',bank:['部活帰りです！','体を動かすの好きなんです。','今日も走ってきました。','試合があるんですよ！']},
- {id:'music',n:'音楽好き',d:'音楽好き。いつもイヤホンをしている。',bank:['音楽聴いてたんです。','この曲いいんですよね。','ライブ行きたいなあ。','イヤホンで聴いてます。']},
- {id:'gourmet',n:'食いしん坊',d:'食べ物の話が大好き。',bank:['お腹すきましたね。','何かおいしいもの食べたい！','駅前にいい店あるんですよ。','おやつ買おうかなあ。']},
- {id:'mypace',n:'マイペース',d:'マイペース。自分のペースを崩さない。',bank:['ま、いっか。','マイペースでいきます。','気にせずいこう。','なるようになるよ。']},
- {id:'serious',n:'真面目',d:'真面目で几帳面。きちんとした話し方。',bank:['きちんとしないとですね。','時間は守りたいです。','ちゃんと確認しました。','きっちりやりましょう。']},
- {id:'clumsy',n:'おっちょこちょい',d:'少しうっかり屋。明るくごまかす。',bank:['あっ、やっちゃった。','えへへ、うっかりしました。','あれ？間違えたかな。','どんまいどんまい！']},
- {id:'nature',n:'自然好き',d:'自然や景色が好き。のどかな話し方。',bank:['景色がきれいですね。','空気が気持ちいい。','山とか海、好きなんです。','季節を感じますね。']},
- {id:'pet',n:'ペット好き',d:'猫や犬の話が大好き。',bank:['うちの猫がね、かわいくて。','犬飼いたいんですよ。','動物っていいですよね。','猫の話になっちゃう。']},
- {id:'cold',n:'風邪気味',d:'少し風邪気味で鼻声。',bank:['ちょっと風邪ぎみなんです。','鼻水が止まらなくて。','あったかくしないと。','だいじょうぶです、ありがとう。']},
- {id:'tired',n:'疲れ気味',d:'疲れていてため息まじり。',bank:['はあ、疲れたなあ。','今日はもう帰って寝たい。','ちょっとひと息つきたい。','がんばった一日でした。']},
- {id:'refined',n:'上品',d:'上品で落ち着いた物言い。',bank:['素敵ですね。','そうでいらっしゃいますか。','失礼いたします。','趣がありますわ。']},
- {id:'kyoto',n:'京都弁',d:'京都ことば。「〜どす」「おおきに」など。',bank:['そうどすえ。','おおきに。','よろしゅうな。','ほんに。']},
- {id:'kid_genki',n:'元気な子',d:'元気いっぱいの子ども。',kid:true,bank:['やっほー！','あそぼうよ！','はやくいきたいな！','えへへ、たのしい！']},
- {id:'kid_amae',n:'甘えん坊',d:'甘えん坊な子ども。',kid:true,bank:['ママ〜。','だっこして〜。','いっしょにいて〜。','えーん。']},
- {id:'kid_omase',n:'おませ',d:'おませで大人びた子ども。',kid:true,bank:['ふーん、そうなんだ。','あたし知ってるよ。','子どもじゃないもん。','へえ、たいしたことないね。']},
- {id:'kid_hitomishiri',n:'人見知り',d:'人見知りな子ども。',kid:true,bank:['……。','うん……。','ちょっとこわい……。','ママのところにいく……。']},
- {id:'kid_koukishin',n:'好奇心旺盛',d:'好奇心旺盛な子ども。',kid:true,bank:['なになに？','おもしろそう！','もっと見たい！','どうして？なんで？']},
- {id:'kid_shikkari',n:'しっかり者',d:'しっかり者の子ども。',kid:true,bank:['だいじょうぶだよ。','ぼくがやるよ。','ちゃんとわかるよ。','まかせて！']},
- {id:'owarai',n:'お笑い好き',d:'お笑いが大好きで冗談が好き。',bank:['いやあ、おもろいなあ。','それツボるわ。','笑ってまうわ。','お笑い好きなんですよ。']},
- {id:'gamer',n:'ゲーマー',d:'ゲーム好き。',bank:['ゲームの話しようよ。','昨日アップデートきたんですよ。','ラスボス倒したとこです。','協力プレイやりたいなあ。']},
- {id:'history',n:'歴史好き',d:'歴史や建築が好き。',bank:['この駅、歴史があるんですよ。','昔はここに線路があって。','建築もおもしろいんです。','年表を見るのが好きで。']},
- {id:'indecisive',n:'優柔不断',d:'優柔不断で迷いやすい。',bank:['うーん、どうしようかなあ。','AもBもいいですね。','決められないなあ……。','どっちでもいいかも。']}
-];
 const PAX_TRAIT_BY_ID={};PAX_TRAITS.forEach(t=>{PAX_TRAIT_BY_ID[t.id]=t;});
 /* プロフィール（persona）の言葉から性格タイプを対応づける（子ども／大人の区別つき）。合わないときは見た目で固定割り当て */
 const PAX_TRAIT_RULES=[
@@ -28445,7 +28410,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (id === 'viewLoop') {
       setTimeout(() => { if (typeof drawHomeMap === 'function') drawHomeMap(); }, 50);
     }
+    /* v2.9.55：ホーム画面（viewMain）は3Dのマイホームを開く。ほかの画面へ移るときは閉じる */
+    try { if (window.__MYHOME) { if (id === 'viewMain') window.__MYHOME.open(); else window.__MYHOME.close(); } } catch (e) {}
   }
+  window.__showHomeView = showHomeView;
   showHomeView('viewMain');
 
   const btnNavDuty = document.getElementById('btnNavDuty');
@@ -32913,6 +32881,1496 @@ window.__boot=boot;
       btn.style.background = 'rgba(15,23,42,0.92)';
     });
   } catch (e) {}
+})();
+
+
+/* v2.9.55：AI乗客の性格タイプ（PAX_TRAITS）は boot の外（共通スコープ）へ移し、家に呼ぶAI乗客でも同じデータを使う */
+const PAX_TRAITS=[
+ {id:'relaxed',n:'のんびり屋',d:'のんびりしていて、ゆったりした口調。「〜だねぇ」「まあいいか」をよく使う。',bank:['まあ、いいんじゃないかなぁ。','のんびりいこうよぉ。','ふぁ〜、いい天気だねぇ。','あわてなくていいよぉ。']},
+ {id:'hurried',n:'せっかち',d:'せっかちで早口。すぐ急ぎたがる。',bank:['いそがしいいそがしい！','はやくはやく！','時間ないから急ごう。','てきぱきいこう！']},
+ {id:'polite',n:'礼儀正しい',d:'とても礼儀正しく、丁寧な言葉づかい。',bank:['はい、ありがとうございます。','恐れ入ります。','どうぞよろしくお願いします。','失礼いたします。']},
+ {id:'energetic',n:'元気いっぱい',d:'元気いっぱいで明るい。声に張りがある。',bank:['よっしゃー！','元気いっぱいだよ！','いいねいいね！','やる気まんまんだよ！']},
+ {id:'cool',n:'無口・クール',d:'無口でクール。短くそっけない返事。',bank:['……そうだね。','ふーん。','まあね。','別に。']},
+ {id:'tetsu',n:'鉄オタ',d:'鉄道マニア。車両・路線・ダイヤに詳しく、話し出すと熱い。',bank:['この車両、なかなかいいですよ。','ダイヤがね、見どころなんです。','編成がねぇ、たまらないんですよ。','形式が気になりますね。']},
+ {id:'reader',n:'読書好き',d:'読書好きで落ち着いた物知り。',bank:['本を読んでたところです。','落ち着く時間ですよね。','物語みたいな一日ですね。','静かなのがいいんです。']},
+ {id:'talker',n:'おしゃべり',d:'おしゃべり好きで話が止まらない。',bank:['それでね、聞いてよ！','あのさあ、さっきね、','ほんとそれ！わかる！','もっと話したいなあ。']},
+ {id:'worrier',n:'心配性',d:'心配性で慎重。ちょっとしたことでも不安がる。',bank:['大丈夫かなあ……。','ちょっと心配になってきちゃった。','確認しないと不安で。','うーん、気になるなあ。']},
+ {id:'sleepy',n:'寝不足',d:'寝不足で眠そう。ぼーっとしている。',bank:['ふわぁ……眠い……。','昨夜あんまり寝てないんです……。','ぼーっとしちゃう……。','コーヒー飲みたい……。']},
+ {id:'tourist',n:'観光客',d:'旅行中の観光客。もの珍しそうにしていて明るい。',bank:['ここ、初めて来ました！','観光に来たんですよ。','いい街ですね〜！','写真撮りたいなあ。']},
+ {id:'kansai',n:'関西弁',d:'関西弁まじり。「〜やねん」「ほんま」など。',bank:['せやねん。','ほんまやで。','なんでやねん。','おおきに〜。']},
+ {id:'tohoku',n:'東北弁',d:'東北なまり。「〜だべ」「んだ」など。',bank:['んだんだ。','そうだべ。','めんこいねぇ。','ありがてぇ。']},
+ {id:'hakata',n:'博多弁',d:'博多弁。「〜とよ」「ばり」など。',bank:['そうたい。','ばりよかね。','なんしよっと？','おおきに。']},
+ {id:'kindElder',n:'優しい年配',d:'やさしいお年寄り。ゆっくり温かい話し方。',elder:true,bank:['そうじゃのう。','ありがとう、うれしいよ。','ゆっくりでいいよ。','えらいねえ。']},
+ {id:'housewife',n:'おっとり主婦',d:'おっとりした主婦。買い物や料理の話が好き。',bank:['お買い物ついでなんです。','今日のごはん何にしようかしら。','のんびりやっていきましょう。','あら、そうなのね。']},
+ {id:'worker',n:'会社員',d:'仕事帰りの会社員。落ち着いた社会人らしい口調。',bank:['仕事帰りなんです。','お疲れさまです。','明日も早いので。','なかなか忙しいですね。']},
+ {id:'student',n:'学生',d:'学生らしい元気で素直な言葉づかい。',bank:['学校帰りです。','テスト近いんですよ。','友だちと帰るところです。','実習つかれた〜。']},
+ {id:'sports',n:'スポーツ好き',d:'スポーツ好きで活発。体を動かすのが好き。',bank:['部活帰りです！','体を動かすの好きなんです。','今日も走ってきました。','試合があるんですよ！']},
+ {id:'music',n:'音楽好き',d:'音楽好き。いつもイヤホンをしている。',bank:['音楽聴いてたんです。','この曲いいんですよね。','ライブ行きたいなあ。','イヤホンで聴いてます。']},
+ {id:'gourmet',n:'食いしん坊',d:'食べ物の話が大好き。',bank:['お腹すきましたね。','何かおいしいもの食べたい！','駅前にいい店あるんですよ。','おやつ買おうかなあ。']},
+ {id:'mypace',n:'マイペース',d:'マイペース。自分のペースを崩さない。',bank:['ま、いっか。','マイペースでいきます。','気にせずいこう。','なるようになるよ。']},
+ {id:'serious',n:'真面目',d:'真面目で几帳面。きちんとした話し方。',bank:['きちんとしないとですね。','時間は守りたいです。','ちゃんと確認しました。','きっちりやりましょう。']},
+ {id:'clumsy',n:'おっちょこちょい',d:'少しうっかり屋。明るくごまかす。',bank:['あっ、やっちゃった。','えへへ、うっかりしました。','あれ？間違えたかな。','どんまいどんまい！']},
+ {id:'nature',n:'自然好き',d:'自然や景色が好き。のどかな話し方。',bank:['景色がきれいですね。','空気が気持ちいい。','山とか海、好きなんです。','季節を感じますね。']},
+ {id:'pet',n:'ペット好き',d:'猫や犬の話が大好き。',bank:['うちの猫がね、かわいくて。','犬飼いたいんですよ。','動物っていいですよね。','猫の話になっちゃう。']},
+ {id:'cold',n:'風邪気味',d:'少し風邪気味で鼻声。',bank:['ちょっと風邪ぎみなんです。','鼻水が止まらなくて。','あったかくしないと。','だいじょうぶです、ありがとう。']},
+ {id:'tired',n:'疲れ気味',d:'疲れていてため息まじり。',bank:['はあ、疲れたなあ。','今日はもう帰って寝たい。','ちょっとひと息つきたい。','がんばった一日でした。']},
+ {id:'refined',n:'上品',d:'上品で落ち着いた物言い。',bank:['素敵ですね。','そうでいらっしゃいますか。','失礼いたします。','趣がありますわ。']},
+ {id:'kyoto',n:'京都弁',d:'京都ことば。「〜どす」「おおきに」など。',bank:['そうどすえ。','おおきに。','よろしゅうな。','ほんに。']},
+ {id:'kid_genki',n:'元気な子',d:'元気いっぱいの子ども。',kid:true,bank:['やっほー！','あそぼうよ！','はやくいきたいな！','えへへ、たのしい！']},
+ {id:'kid_amae',n:'甘えん坊',d:'甘えん坊な子ども。',kid:true,bank:['ママ〜。','だっこして〜。','いっしょにいて〜。','えーん。']},
+ {id:'kid_omase',n:'おませ',d:'おませで大人びた子ども。',kid:true,bank:['ふーん、そうなんだ。','あたし知ってるよ。','子どもじゃないもん。','へえ、たいしたことないね。']},
+ {id:'kid_hitomishiri',n:'人見知り',d:'人見知りな子ども。',kid:true,bank:['……。','うん……。','ちょっとこわい……。','ママのところにいく……。']},
+ {id:'kid_koukishin',n:'好奇心旺盛',d:'好奇心旺盛な子ども。',kid:true,bank:['なになに？','おもしろそう！','もっと見たい！','どうして？なんで？']},
+ {id:'kid_shikkari',n:'しっかり者',d:'しっかり者の子ども。',kid:true,bank:['だいじょうぶだよ。','ぼくがやるよ。','ちゃんとわかるよ。','まかせて！']},
+ {id:'owarai',n:'お笑い好き',d:'お笑いが大好きで冗談が好き。',bank:['いやあ、おもろいなあ。','それツボるわ。','笑ってまうわ。','お笑い好きなんですよ。']},
+ {id:'gamer',n:'ゲーマー',d:'ゲーム好き。',bank:['ゲームの話しようよ。','昨日アップデートきたんですよ。','ラスボス倒したとこです。','協力プレイやりたいなあ。']},
+ {id:'history',n:'歴史好き',d:'歴史や建築が好き。',bank:['この駅、歴史があるんですよ。','昔はここに線路があって。','建築もおもしろいんです。','年表を見るのが好きで。']},
+ {id:'indecisive',n:'優柔不断',d:'優柔不断で迷いやすい。',bank:['うーん、どうしようかなあ。','AもBもいいですね。','決められないなあ……。','どっちでもいいかも。']}
+];
+
+/* =====================================================================
+   v2.9.55：🏠 マイホーム化（住まい選び＋3Dの自分の部屋）
+            ＋📱 マイスマホ（従来ホーム画面の全機能をアプリに集約）
+            ＋🤝 プレイヤー／AI乗客を家に呼ぶ（招待・部屋チャット・お見送り）
+   ===================================================================== */
+(function(){
+'use strict';
+var MH_HOME_KEY='td_myhome_v1';
+var MH_TOPIC='shiomi3d/v1/home/inv';
+var MH_LINES=[
+  {id:'loop',    name:'汐見環状線',           sub:'街・駅前',    emoji:'🟢', color:'#22c55e', station:'若葉野',   scenery:'city',        paxSvc:'pax',  sceneryLabel:'街と高架を走る電車'},
+  {id:'branch5', name:'四嶺連絡高速線',       sub:'山・高架',    emoji:'🟠', color:'#f97316', station:'四嶺',     scenery:'mountain',    paxSvc:'pax5', sceneryLabel:'山並みと高架橋を走る列車'},
+  {id:'branch6', name:'空港支線',             sub:'海・湾岸',    emoji:'🔵', color:'#38bdf8', station:'見浜空港', scenery:'sea',         paxSvc:'pax6', sceneryLabel:'海と斜張橋を走る空港列車'},
+  {id:'branch2', name:'紫雲地下線',           sub:'都会・地下',  emoji:'🟣', color:'#a855f7', station:'紫雲新都', scenery:'underground', paxSvc:'pax2', sceneryLabel:'地下のトンネルとホーム'},
+  {id:'branch',  name:'白峰・港見・その他支線', sub:'その他の支線', emoji:'🟡', color:'#eab308', station:'白峰',   scenery:'suburb',      paxSvc:'paxb', sceneryLabel:'住宅街と線路を走る電車'}
+];
+var MH_TYPES=[
+  {id:'house',     name:'一軒家',       sub:'庭・玄関あり',     emoji:'🏡', desc:'庭と玄関のあるあたたかい木の家。窓の外に沿線の景色が広がります', wall:0xf1e3c8, wall2:0xe8d5b0, floor:0xa9713f, ceil:0xf6f2e8, rug:0x3f8f5f, sofa:0x7c8b5a, door:0x7a4a24},
+  {id:'mansion',   name:'マンション',   sub:'ベランダから線路', emoji:'🏢', desc:'ベランダの手すり越しに線路が見える近代的なマンション', wall:0xe9eef5, wall2:0xd6e0ec, floor:0xc7b299, ceil:0xf4f6f9, rug:0x3b6ea5, sofa:0x50607a, door:0x5b4636},
+  {id:'apartment', name:'木造アパート', sub:'駅近レトロ',       emoji:'🏚️', desc:'駅の近くのレトロな木造アパート。どこか懐かしい部屋', wall:0xd9c9a3, wall2:0xc9b58c, floor:0x9a8a6a, ceil:0xe8dfc8, rug:0xb5651d, sofa:0x8a6f4d, door:0x6b4a2e},
+  {id:'tower',     name:'タワマン高層', sub:'夜景・俯瞰',       emoji:'🏙️', desc:'高層階から街を見下ろすタワーマンション。夜景がきれい', wall:0x2a3346, wall2:0x1f2738, floor:0x3a4254, ceil:0x2c3448, rug:0x475569, sofa:0x1e293b, door:0x3b4252},
+  {id:'dorm',      name:'駅ナカ寮',     sub:'乗務員スタイル',   emoji:'🛏️', desc:'駅のすぐそばの乗務員寮。コンパクトで機能的な部屋', wall:0xdbe7f2, wall2:0xc3d6e8, floor:0x8b9aa8, ceil:0xeef3f8, rug:0x1f5f99, sofa:0x64748b, door:0x475569}
+];
+var MH_WX_ICON={clear:'☀️',cloudy:'☁️',rain:'🌧️',snow:'❄️',fog:'🌫️'};
+var MH_WX_NAME={clear:'晴れ',cloudy:'曇り',rain:'雨',snow:'雪',fog:'霧'};
+var MH_QUICK_AI=['こんにちは','手を振って','窓の外は？','何してる？','座って','ありがとう','またね'];
+var MH_QUICK_PLAYER=['こんにちは！','よろしくね','いい部屋でしょ？','またね'];
+var MH_AI_SPOTS=[[-0.9,0,0.3],[0.1,0,-0.7],[-1.2,0,-1.55]];
+var MH_VIS_SPOTS=[[1.5,0,0.85],[0.55,0,1.35],[-1.5,0,1.35]];
+
+function mh$(id){ return document.getElementById(id); }
+function mhMyId(){ try{ return (typeof ONLINE_CLIENT_ID!=='undefined'&&ONLINE_CLIENT_ID)?ONLINE_CLIENT_ID:''; }catch(e){ return ''; } }
+function mhMyName(){ try{ return (typeof MY_PLAYER_NAME!=='undefined'&&MY_PLAYER_NAME)||(typeof CURRENT_DRIVER!=='undefined'&&CURRENT_DRIVER&&CURRENT_DRIVER.name)||'運転士'; }catch(e){ return '運転士'; } }
+function mhToast(msg,cls){ try{ if(typeof hToast==='function'){ hToast(msg,cls||'info'); return; } }catch(e){} try{ console.log('[myhome]',msg); }catch(e){} }
+function mhClick(id){ try{ var e=mh$(id); if(e) e.click(); }catch(e){} }
+
+/* ---------- 状態 ---------- */
+var MH={
+  home:null, listMode:false, isOpen:false, suppressedAuto:false, skipWizardSession:false,
+  guests:[], visitors:[], pchat:[],
+  invited:null, visiting:null, pendingIn:null,
+  chatWith:null, invTab:'players', selTraits:{}, _seen:{},
+  wiz:{open:false,step:1,line:null,type:null,first:false}
+};
+
+/* ---------- 住まいデータ ---------- */
+function mhLineOf(h){ var id=(h&&h.line)||'loop'; for(var i=0;i<MH_LINES.length;i++) if(MH_LINES[i].id===id) return MH_LINES[i]; return MH_LINES[0]; }
+function mhTypeOf(h){ var id=(h&&h.type)||'house'; for(var i=0;i<MH_TYPES.length;i++) if(MH_TYPES[i].id===id) return MH_TYPES[i]; return MH_TYPES[0]; }
+function mhHomeLabel(h){ var L=mhLineOf(h), T=mhTypeOf(h); return L.name+'・'+((h&&h.station)||L.station)+'駅ちかくの'+T.name; }
+function mhLoadHome(){ try{ var j=JSON.parse(localStorage.getItem(MH_HOME_KEY)||'null'); if(j&&j.line&&j.type){ var L=mhLineOf(j); var T=mhTypeOf(j); return {line:L.id, type:T.id, station:j.station||L.station}; } }catch(e){} return null; }
+function mhSaveHome(h){ try{ localStorage.setItem(MH_HOME_KEY, JSON.stringify(h)); }catch(e){} }
+function mhSetHome(h){
+  MH.home={line:mhLineOf(h).id, type:mhTypeOf(h).id, station:(h&&h.station)||mhLineOf(h).station};
+  mhSaveHome(MH.home);
+  mhBuildRoom(); mhUpdateInfoUI(); mhSyncGuests3D();
+  return MH.home;
+}
+
+/* ---------- 時刻・天気 ---------- */
+function mhNowInfo(){
+  var d=new Date(), hh=d.getHours(), mm=d.getMinutes();
+  var period='day', label='☀️ 昼';
+  if(hh>=5&&hh<8){ period='dawn'; label='🌅 朝'; }
+  else if(hh>=8&&hh<16){ period='day'; label='☀️ 昼'; }
+  else if(hh>=16&&hh<19){ period='evening'; label='🌇 夕'; }
+  else { period='night'; label='🌙 夜'; }
+  var wx='clear';
+  try{ var c=(typeof dailyCondition==='function')?dailyCondition():null; if(c&&c.wid) wx=c.wid; }catch(e){}
+  if(!MH_WX_NAME[wx]) wx='clear';
+  return {hh:hh, mm:mm, period:period, periodLabel:label, wx:wx, wxLabel:MH_WX_NAME[wx], wxIcon:MH_WX_ICON[wx]};
+}
+
+/* =====================================================================
+   3D：自分の部屋
+   ===================================================================== */
+var R=null;
+var mhLastWinDraw=0, mhWinDraws=0, mhTrainNext=0, mhTrainUntil=0, mhTrainDir=1;
+function mhHash(i){ var x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); }
+var MH_STARS=(function(){ var a=[],i; for(i=0;i<46;i++) a.push([Math.floor(mhHash(i*3+1)*512), Math.floor(mhHash(i*3+2)*118), mhHash(i*3+3)*1.4+0.5]); return a; })();
+
+function mhEnsure3D(){
+  if(R) return R;
+  var canvas=mh$('mhCanvas');
+  if(!canvas||typeof THREE==='undefined') return null;
+  var renderer=null;
+  try{ renderer=new THREE.WebGLRenderer({canvas:canvas, antialias:true, powerPreference:'default'}); }
+  catch(e){ try{ renderer=new THREE.WebGLRenderer({canvas:canvas}); }catch(e2){ return null; } }
+  try{ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.5)); }catch(e){}
+  var scene=new THREE.Scene(); scene.background=new THREE.Color(0x0a1220);
+  var camera=new THREE.PerspectiveCamera(52, 16/9, 0.1, 60);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+  var dl=new THREE.DirectionalLight(0xfff2dd, 0.5); dl.position.set(2.5,3.5,4); scene.add(dl);
+  var dl2=new THREE.DirectionalLight(0xbcd8ff, 0.3); dl2.position.set(-2,2,-3); scene.add(dl2);
+  R={renderer:renderer, scene:scene, camera:camera, yaw:0, pitch:0.06, raf:0, w:0, h:0,
+     winCanvas:document.createElement('canvas'), winCanvas2d:null, winTex:null,
+     room:null, guestsGroup:null, guestMeshes:{}, pickDoor:[], pickPhone:[]};
+  R.winCanvas.width=512; R.winCanvas.height=256;
+  R.winCanvas2d=R.winCanvas.getContext('2d');
+  R.winTex=new THREE.CanvasTexture(R.winCanvas); R.winTex.minFilter=THREE.LinearFilter;
+  R.guestsGroup=new THREE.Group(); scene.add(R.guestsGroup);
+  mhBindPointer(canvas);
+  mhBuildRoom();
+  mhSyncGuests3D();
+  mhUpdateCamera();
+  return R;
+}
+
+function mhResize(){
+  if(!R) return;
+  var canvas=R.renderer.domElement;
+  var w=canvas.clientWidth||window.innerWidth||960, h=canvas.clientHeight||window.innerHeight||600;
+  if(w<=0||h<=0) return;
+  R.renderer.setSize(w,h,false);
+  R.camera.aspect=w/Math.max(1,h); R.camera.updateProjectionMatrix();
+  R.w=w; R.h=h;
+  mhUpdateCamera();
+}
+
+function mhUpdateCamera(){
+  if(!R) return;
+  var yaw=R.yaw, pitch=R.pitch;
+  var asp=(R.camera&&R.camera.aspect)?R.camera.aspect:1.6;
+  var f=(asp<1.5)?Math.min(1.6, 1.5/asp):1;   /* 縦長のスマホでは少し下がって部屋全体を見せる */
+  var dist=4.7*f;
+  var px=Math.sin(yaw)*dist, pz=Math.cos(yaw)*dist - 0.4;
+  R.camera.position.set(px, 1.6+pitch*2.2, pz);
+  R.camera.lookAt(0, 1.22-pitch*0.4, -1.05);
+  R.camera.updateProjectionMatrix();
+}
+
+function mhBuildRoom(){
+  if(!R) return;
+  var L=mhLineOf(MH.home), T=mhTypeOf(MH.home);
+  if(R.room){ try{ R.scene.remove(R.room); }catch(e){} }
+  var grp=new THREE.Group(); R.room=grp; R.scene.add(grp);
+  R.pickDoor=[]; R.pickPhone=[];
+  var W=6.4, H=2.9, D=5.2;
+  function mat(c){ return new THREE.MeshLambertMaterial({color:c}); }
+  function addBox(w,h,d,x,y,z,m,parent){
+    var b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m||mat(0x4a3a2a));
+    b.position.set(x,y,z); (parent||grp).add(b); return b;
+  }
+  // 床・天井・壁
+  var floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D), mat(T.floor)); floor.rotation.x=-Math.PI/2; grp.add(floor);
+  var ceil=new THREE.Mesh(new THREE.PlaneGeometry(W,D), mat(T.ceil)); ceil.rotation.x=Math.PI/2; ceil.position.y=H; grp.add(ceil);
+  var back=new THREE.Mesh(new THREE.PlaneGeometry(W,H), mat(T.wall)); back.position.set(0,H/2,-D/2); grp.add(back);
+  var left=new THREE.Mesh(new THREE.PlaneGeometry(D,H), mat(T.wall2)); left.rotation.y=Math.PI/2; left.position.set(-W/2,H/2,0); grp.add(left);
+  var right=new THREE.Mesh(new THREE.PlaneGeometry(D,H), mat(T.wall2)); right.rotation.y=-Math.PI/2; right.position.set(W/2,H/2,0); grp.add(right);
+  // 窓（CanvasTexture で外の景色・時刻・天気・電車）
+  var winW=2.72, winH=1.22, wx=-0.5, wy=1.56, wz=-D/2+0.03;
+  var win=new THREE.Mesh(new THREE.PlaneGeometry(winW,winH), new THREE.MeshBasicMaterial({map:R.winTex}));
+  win.position.set(wx,wy,wz); grp.add(win);
+  var fr=mat(0x4a3a2a);
+  addBox(winW+0.16,0.09,0.12, wx, wy+winH/2+0.045, wz+0.05, fr);
+  addBox(winW+0.16,0.09,0.12, wx, wy-winH/2-0.045, wz+0.05, fr);
+  addBox(0.09,winH,0.12, wx-winW/2-0.045, wy, wz+0.05, fr);
+  addBox(0.09,winH,0.12, wx+winW/2+0.045, wy, wz+0.05, fr);
+  addBox(0.05,winH,0.07, wx, wy, wz+0.06, fr);
+  addBox(winW+0.3,0.05,0.24, wx, wy-winH/2-0.1, wz+0.12, fr);
+  // カーテン（一軒家・マンション）
+  if(T.id==='house'||T.id==='apartment'||T.id==='dorm'){
+    addBox(0.28,winH+0.12,0.05, wx-winW/2+0.1, wy, wz+0.09, mat(T.id==='house'?0xd8b98a:(T.id==='dorm'?0x9fc3e0:0xc8a97b)));
+    addBox(0.28,winH+0.12,0.05, wx+winW/2-0.1, wy, wz+0.09, mat(T.id==='house'?0xd8b98a:(T.id==='dorm'?0x9fc3e0:0xc8a97b)));
+  }
+  // ベランダの手すり（マンション）
+  if(T.id==='mansion'){
+    var rail=mat(0xaab6c4);
+    for(var bi=0;bi<8;bi++) addBox(0.03,0.5,0.03, wx-winW/2+0.2+bi*(winW-0.4)/7, wy-0.36, wz+0.13, rail);
+    addBox(winW-0.2,0.045,0.05, wx, wy-0.12, wz+0.13, rail);
+  }
+  // 玄関ドア（右の壁）
+  var doorZ=-0.35, doorW=1.0, doorH=2.12, dx=W/2-0.045;
+  var dgrp=new THREE.Group(); dgrp.userData.mhDoor=true; grp.add(dgrp);
+  var dm=addBox(0.08,doorH,doorW, dx, doorH/2, doorZ, mat(T.door), dgrp); dm.userData.mhDoor=true;
+  var dk=addBox(0.06,0.1,0.12, dx-0.06, 1.02, doorZ+doorW/2-0.16, mat(0xd4af37), dgrp); dk.userData.mhDoor=true;
+  var dfm=mat(0x2b2f3a);
+  var dft=addBox(0.1,0.1,doorW+0.2, dx, doorH+0.05, doorZ, dfm, dgrp); dft.userData.mhDoor=true;
+  var dfl=addBox(0.1,doorH+0.1,0.1, dx, doorH/2, doorZ-doorW/2-0.05, dfm, dgrp); dfl.userData.mhDoor=true;
+  var dfr=addBox(0.1,doorH+0.1,0.1, dx, doorH/2, doorZ+doorW/2+0.05, dfm, dgrp); dfr.userData.mhDoor=true;
+  R.pickDoor.push(dm,dk,dft,dfl,dfr);
+  // 机とスマホ（左側）
+  var deskM=mat(0x6b4a2e);
+  addBox(1.32,0.06,0.68, -2.35, 0.74, -1.2, deskM);
+  addBox(0.07,0.72,0.07, -2.96, 0.36, -1.5, deskM); addBox(0.07,0.72,0.07, -1.74, 0.36, -1.5, deskM);
+  addBox(0.07,0.72,0.07, -2.96, 0.36, -0.9, deskM); addBox(0.07,0.72,0.07, -1.74, 0.36, -0.9, deskM);
+  var phone=addBox(0.2,0.03,0.36, -2.15, 0.79, -1.12, new THREE.MeshBasicMaterial({color:0x38bdf8}));
+  phone.userData.mhPhone=true;
+  addBox(0.22,0.02,0.38, -2.15, 0.775, -1.12, mat(0x101826));
+  R.pickPhone.push(phone);
+  // ソファ（右奥）
+  var sofaM=mat(T.sofa);
+  addBox(1.2,0.42,1.5, 1.95, 0.21, -1.7, sofaM);
+  addBox(0.2,0.66,1.5, 2.48, 0.55, -1.7, sofaM);
+  addBox(1.2,0.26,0.16, 1.95, 0.52, -2.42, sofaM);
+  addBox(1.2,0.26,0.16, 1.95, 0.52, -0.98, sofaM);
+  // ラグ
+  var rug=new THREE.Mesh(new THREE.PlaneGeometry(2.6,2.2), mat(T.rug)); rug.rotation.x=-Math.PI/2; rug.position.set(0,0.012,0.3); grp.add(rug);
+  // 観葉植物
+  var pot=addBox(0.28,0.32,0.28, 2.78, 0.16, 1.95, mat(0x8a5a3c));
+  var leaf=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8), mat(0x2f7d4f)); leaf.position.set(2.78,0.68,1.95); leaf.scale.set(1,1.25,1); grp.add(leaf);
+  // 天井の照明
+  addBox(0.5,0.05,0.5, 0, H-0.05, -0.4, new THREE.MeshBasicMaterial({color:0xfff4cf}));
+  // タイプ別の家具
+  if(T.id==='apartment'){ // ちゃぶ台
+    addBox(0.95,0.06,0.72, -0.2, 0.32, 0.6, mat(0x8a5a2b));
+    addBox(0.07,0.3,0.07, -0.58, 0.15, 0.32, mat(0x6b4a2e)); addBox(0.07,0.3,0.07, 0.18, 0.15, 0.32, mat(0x6b4a2e));
+    addBox(0.07,0.3,0.07, -0.58, 0.15, 0.88, mat(0x6b4a2e)); addBox(0.07,0.3,0.07, 0.18, 0.15, 0.88, mat(0x6b4a2e));
+  } else if(T.id==='dorm'){ // 2段ベッド
+    addBox(0.95,0.08,1.9, -2.7, 0.5, 1.3, mat(0x9aa7b5));
+    addBox(0.95,0.07,1.9, -2.7, 1.45, 1.3, mat(0x9aa7b5));
+    addBox(0.08,2.0,0.08, -3.0, 1.0, 0.4, mat(0x64748b)); addBox(0.08,2.0,0.08, -2.4, 1.0, 0.4, mat(0x64748b));
+    addBox(0.08,2.0,0.08, -3.0, 1.0, 2.2, mat(0x64748b)); addBox(0.08,2.0,0.08, -2.4, 1.0, 2.2, mat(0x64748b));
+    addBox(0.85,0.14,1.8, -2.7, 0.6, 1.3, mat(0xdbeafe));
+    addBox(0.85,0.12,1.8, -2.7, 1.55, 1.3, mat(0xdbeafe));
+  } else if(T.id==='tower'){ // 観葉植物 + フロアランプ
+    addBox(0.09,1.6,0.09, -2.95, 0.8, 0.9, mat(0x475569));
+    var lamp=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8), new THREE.MeshBasicMaterial({color:0xffe9a8})); lamp.position.set(-2.95,1.66,0.9); grp.add(lamp);
+  } else if(T.id==='house'){ // 壁の額縁
+    addBox(0.62,0.46,0.04, 0.8, 1.9, -D/2+0.06, mat(0x6b4a2e));
+    addBox(0.5,0.34,0.05, 0.8, 1.9, -D/2+0.07, mat(0x9fd3e8));
+  }
+  R.winTex && (R.winTex.needsUpdate=true);
+}
+
+function mhBindPointer(canvas){
+  var down=null;
+  canvas.addEventListener('pointerdown', function(e){
+    if(!R) return;
+    down={x:e.clientX,y:e.clientY,t:performance.now(),moved:0,yaw:R.yaw,pitch:R.pitch};
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+  });
+  canvas.addEventListener('pointermove', function(e){
+    if(!down||!R) return;
+    var dx=e.clientX-down.x, dy=e.clientY-down.y;
+    down.moved=Math.max(down.moved, Math.abs(dx)+Math.abs(dy));
+    R.yaw=Math.max(-0.8, Math.min(0.8, down.yaw - dx*0.0035));
+    R.pitch=Math.max(-0.14, Math.min(0.5, down.pitch + dy*0.0025));
+    mhUpdateCamera();
+  });
+  var up=function(e){
+    if(!down) return;
+    var moved=down.moved, dt=performance.now()-down.t;
+    down=null;
+    if(moved<8 && dt<650){ mhPickAt(e.clientX, e.clientY); }
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', function(){ down=null; });
+  window.addEventListener('resize', function(){ if(R && MH.isOpen) mhResize(); });
+}
+
+function mhPickAt(cx,cy){
+  if(!R||typeof THREE==='undefined'||!R.camera) return;
+  try{
+    var rect=R.renderer.domElement.getBoundingClientRect();
+    if(!rect.width||!rect.height) return;
+    var nx=((cx-rect.left)/rect.width)*2-1, ny=-(((cy-rect.top)/rect.height)*2-1);
+    var ray=new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(nx,ny), R.camera);
+    var gobjs=[], id;
+    for(id in R.guestMeshes){ if(R.guestMeshes[id]&&R.guestMeshes[id].grp) gobjs.push(R.guestMeshes[id].grp); }
+    var hit=ray.intersectObjects(gobjs, true)[0];
+    if(hit){
+      var o=hit.object;
+      while(o && !(o.userData&&o.userData.mhGuestId)) o=o.parent;
+      if(o){ mhOpenGuestChat(o.userData.mhGuestId); return; }
+    }
+    hit=ray.intersectObjects(R.pickDoor, false)[0];
+    if(hit){ mhShowDoorMenu(true); return; }
+    hit=ray.intersectObjects(R.pickPhone, false)[0];
+    if(hit){ mhOpenPhone(true); return; }
+  }catch(e){}
+}
+
+/* ------ 窓の外の景色（Canvas 2D） ------ */
+function mhDrawTrain(c, y, h, prog, dir, bodyCol, stripeCol, W){
+  var len=168;
+  var x = (dir>0) ? (-len + prog*(W+len*2)) : (W+len - prog*(W+len*2));
+  var r=8;
+  c.fillStyle=bodyCol;
+  c.beginPath();
+  c.moveTo(x+r,y); c.lineTo(x+len-r,y); c.quadraticCurveTo(x+len,y,x+len,y+r);
+  c.lineTo(x+len,y+h-r); c.quadraticCurveTo(x+len,y+h,x+len-r,y+h);
+  c.lineTo(x+r,y+h); c.quadraticCurveTo(x,y+h,x,y+h-r);
+  c.lineTo(x,y+r); c.quadraticCurveTo(x,y,x+r,y); c.closePath(); c.fill();
+  c.fillStyle=stripeCol; c.fillRect(x+5, y+h*0.56, len-10, Math.max(2.5,h*0.14));
+  c.fillStyle='#e2f1ff';
+  for(var i=0;i<6;i++) c.fillRect(x+14+i*25, y+h*0.2, 15, h*0.32);
+  c.fillStyle='#fff6b0';
+  if(dir>0) c.fillRect(x+len-5, y+h*0.25, 5, h*0.26); else c.fillRect(x, y+h*0.25, 5, h*0.26);
+}
+function mhSceneryCity(c,W,H,info,t,trainActive,tp,L){
+  var base=170, i, x, y;
+  for(i=0;i<16;i++){
+    var bw=26+mhHash(i)*26, bh=30+mhHash(i+40)*78, bx=i*34-6-(i%2)*6, by=base-bh;
+    c.fillStyle=(info.period==='night')?'#1c2a45':'#8ea7c2';
+    c.globalAlpha=(info.period==='night')?0.95:0.62; c.fillRect(bx,by,bw,bh); c.globalAlpha=1;
+    if(info.period==='night'||info.period==='evening'){
+      c.fillStyle='rgba(255,220,130,0.9)';
+      for(var wy=by+6; wy<base-6; wy+=12) for(var wxp=bx+4; wxp<bx+bw-4; wxp+=9){ if(mhHash(wxp*3+wy)>0.55) c.fillRect(wxp,wy,4,5); }
+    }
+  }
+  c.fillStyle='#9aa6b5'; c.fillRect(0,base,W,16);
+  c.fillStyle='#6b7686'; c.fillRect(0,base+16,W,5);
+  for(i=0;i<7;i++){ c.fillStyle='#7a8697'; c.fillRect(20+i*76, base+21, 12, H-base-21); }
+  c.fillStyle=(info.period==='night')?'#16301f':'#4f9a5e'; c.fillRect(0,base+30,W,H-base-30);
+  c.fillStyle=(info.period==='night')?'#25324a':'#7c8794'; c.fillRect(0,H-26,W,26);
+  c.fillStyle='rgba(15,23,42,0.85)'; c.fillRect(24,base-40,96,22);
+  c.strokeStyle='#38bdf8'; c.lineWidth=1.5; c.strokeRect(24,base-40,96,22);
+  c.fillStyle='#e0f2fe'; c.font='bold 13px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText(L.station, 72, base-29); c.textAlign='left';
+  if(trainActive) mhDrawTrain(c, base-24, 24, tp, mhTrainDir, '#1f9d55', '#f8fafc', W);
+}
+function mhSceneryMountain(c,W,H,info,t,trainActive,tp,L){
+  var cols=['#5c7a5e','#42634a','#2f4a39'], bases=[150,168,184], k, x;
+  for(k=0;k<3;k++){
+    c.fillStyle=cols[k]; c.beginPath(); c.moveTo(0,H);
+    for(x=0;x<=W;x+=16){ var y=bases[k]-Math.sin(x*0.012+k*1.7)*28-Math.sin(x*0.03+k)*10; c.lineTo(x,y); }
+    c.lineTo(W,H); c.closePath(); c.fill();
+  }
+  var by=150;
+  c.fillStyle='#a7b2c0'; c.fillRect(0,by,W,14);
+  c.fillStyle='#7c8899'; for(k=0;k<5;k++) c.fillRect(40+k*100,by+14,14,H-by-14);
+  c.fillStyle='#8d99aa'; for(k=0;k<6;k++) c.fillRect(10+k*92,by+22,10,4);
+  if(trainActive) mhDrawTrain(c, by-24, 24, tp, mhTrainDir, '#f1f5f9', '#2563eb', W);
+}
+function mhScenerySea(c,W,H,info,t,trainActive,tp,L){
+  var sea=155, i, x;
+  var g=c.createLinearGradient(0,sea,0,H); g.addColorStop(0,'#2e7fb8'); g.addColorStop(1,'#12395e');
+  c.fillStyle=g; c.fillRect(0,sea,W,H-sea);
+  c.strokeStyle='rgba(255,255,255,0.25)'; c.lineWidth=1;
+  for(i=0;i<4;i++){ c.beginPath(); for(x=0;x<=W;x+=12) c.lineTo(x, sea+18+i*20+Math.sin(x*0.05+t*2+i)*2.5); c.stroke(); }
+  c.fillStyle='#cbd5e1'; c.fillRect(0,sea-4,W,10);
+  c.fillStyle='#e2e8f0'; c.fillRect(125,sea-70,10,66); c.fillRect(345,sea-70,10,66);
+  c.strokeStyle='rgba(226,232,240,0.8)'; c.lineWidth=1.5;
+  for(var ti=0;ti<2;ti++){ var px=ti?345:125; for(var k=0;k<5;k++){ c.beginPath(); c.moveTo(px,sea-68); c.lineTo(px+(k+1)*22,sea-5); c.stroke(); c.beginPath(); c.moveTo(px,sea-68); c.lineTo(px-(k+1)*22,sea-5); c.stroke(); } }
+  if(trainActive) mhDrawTrain(c, sea-28, 24, tp, mhTrainDir, '#e2e8f0', '#0ea5e9', W);
+}
+function mhScenerySuburb(c,W,H,info,t,trainActive,tp,L){
+  var ground=190, i;
+  c.fillStyle=(info.period==='night')?'#17301f':'#6fae62'; c.fillRect(0,ground,W,H-ground);
+  for(i=0;i<5;i++){
+    var hx=18+i*102, hw=64, hh=40+mhHash(i+7)*16, hy=ground-hh;
+    c.fillStyle=(info.period==='night')?'#243049':'#f1e3c8'; c.fillRect(hx,hy,hw,hh);
+    c.fillStyle=(info.period==='night')?'#3a2f3a':'#b5533c'; c.beginPath(); c.moveTo(hx-6,hy); c.lineTo(hx+hw/2,hy-18); c.lineTo(hx+hw+6,hy); c.closePath(); c.fill();
+    c.fillStyle=(info.period==='night')?'rgba(255,220,130,0.9)':'#7fb2d6'; c.fillRect(hx+10,hy+12,14,12); c.fillRect(hx+38,hy+12,14,12);
+    c.fillStyle=(info.period==='night')?'#1a2438':'#7a5a3a'; c.fillRect(hx+hw-20,hy+hh-18,12,18);
+  }
+  c.fillStyle='#7c8794'; c.fillRect(0,ground+36,W,6);
+  c.fillStyle='#5b6470'; for(i=0;i<20;i++) c.fillRect(i*28,ground+34,12,3);
+  if(trainActive) mhDrawTrain(c, ground+6, 26, tp, mhTrainDir, '#1f9d55', '#fde68a', W);
+  c.fillStyle='rgba(15,23,42,0.85)'; c.fillRect(W-130,ground-42,104,22);
+  c.strokeStyle='#22c55e'; c.lineWidth=1.5; c.strokeRect(W-130,ground-42,104,22);
+  c.fillStyle='#e0f2fe'; c.font='bold 13px sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  c.fillText(L.station, W-78, ground-31); c.textAlign='left';
+}
+
+function mhDrawWindow(nowPerf, force){
+  if(!R||!R.winCanvas2d) return false;
+  var wall=Date.now();
+  if(!force && (wall-mhLastWinDraw)<95) return false;
+  mhLastWinDraw=wall;
+  var c=R.winCanvas2d, W=512, H=256;
+  var info=mhNowInfo();
+  var L=mhLineOf(MH.home), sc=L.scenery, t=nowPerf/1000;
+  if(wall>=mhTrainNext && wall>=mhTrainUntil){
+    mhTrainUntil=wall+3400; mhTrainNext=wall+5600+Math.random()*2400; mhTrainDir=Math.random()<0.5?1:-1;
+  }
+  var trainActive=wall<mhTrainUntil;
+  var tp=trainActive?(1-(mhTrainUntil-wall)/3400):-1;
+  c.clearRect(0,0,W,H);
+  if(sc==='underground'){
+    c.fillStyle='#161c28'; c.fillRect(0,0,W,H);
+    c.strokeStyle='rgba(255,255,255,0.05)'; c.lineWidth=1;
+    for(var gy=20;gy<H;gy+=26){ c.beginPath(); c.moveTo(0,gy); c.lineTo(W,gy); c.stroke(); }
+    for(var gx=0;gx<W;gx+=34){ c.beginPath(); c.moveTo(gx,0); c.lineTo(gx,H); c.stroke(); }
+    for(var li=0;li<6;li++){ var lx=30+li*88; c.fillStyle=(li%2)?'#e8f4ff':'#c9e6ff'; c.fillRect(lx,14,54,5); c.fillStyle='rgba(180,230,255,0.12)'; c.fillRect(lx-8,19,70,28); }
+    c.fillStyle='#3b4352'; c.fillRect(0,206,W,50);
+    c.fillStyle='#eab308'; c.fillRect(0,200,W,5);
+    for(var pi=0;pi<3;pi++){ c.fillStyle='#4b5568'; c.fillRect(70+pi*180,60,16,146); }
+    c.fillStyle='rgba(15,23,42,0.9)'; c.fillRect(40,104,160,42);
+    c.strokeStyle='#a855f7'; c.lineWidth=2; c.strokeRect(40,104,160,42);
+    c.fillStyle='#f3e8ff'; c.font='bold 22px sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(L.station, 120, 126); c.textAlign='left';
+    if(trainActive) mhDrawTrain(c, 152, 30, tp, mhTrainDir, '#cbd5e1', '#a855f7', W);
+  } else {
+    var skyGrad={dawn:['#ff9e6d','#ffd9ad'], day:['#4fb3ff','#d9f1ff'], evening:['#5b3a8e','#ff8d63'], night:['#08152f','#1b3263']};
+    var sg=skyGrad[info.period]||skyGrad.day, top=sg[0], bot=sg[1];
+    if(info.wx==='cloudy'){ top='#7b8ba0'; bot='#cdd6e0'; }
+    else if(info.wx==='rain'){ top='#4e5d73'; bot='#93a2b5'; }
+    else if(info.wx==='snow'){ top='#aeb9c9'; bot='#eef2f7'; }
+    else if(info.wx==='fog'){ top='#9aa5b1'; bot='#dfe4ea'; }
+    var g=c.createLinearGradient(0,0,0,H); g.addColorStop(0,top); g.addColorStop(1,bot); c.fillStyle=g; c.fillRect(0,0,W,H);
+    if(info.period==='night' && info.wx!=='rain' && info.wx!=='snow' && info.wx!=='cloudy'){
+      for(var si=0;si<MH_STARS.length;si++){ var st=MH_STARS[si]; c.globalAlpha=0.5+0.4*Math.sin(t*1.5+st[0]); c.fillStyle='#fff'; c.beginPath(); c.arc(st[0],st[1],st[2],0,6.283); c.fill(); }
+      c.globalAlpha=1;
+    }
+    var hh=info.hh+info.mm/60;
+    if(info.period==='night'||hh<5||hh>=19){
+      c.fillStyle='#f1f5f9'; c.beginPath(); c.arc(392,58,22,0,6.283); c.fill();
+      c.fillStyle=top; c.beginPath(); c.arc(402,50,19,0,6.283); c.fill();
+    } else {
+      var f=(Math.min(19,Math.max(5,hh))-5)/14;
+      var sx=60+f*390, sy=120-Math.sin(f*Math.PI)*78;
+      c.fillStyle=(info.period==='day')?'#fff3a8':'#ffd08a';
+      c.beginPath(); c.arc(sx,sy, info.period==='day'?22:26, 0, 6.283); c.fill();
+    }
+    if(info.wx==='cloudy'||info.wx==='rain'||info.wx==='snow'||info.wx==='fog'){
+      c.fillStyle=(info.wx==='rain')?'rgba(60,70,86,0.85)':(info.wx==='snow'?'rgba(235,240,248,0.9)':'rgba(210,218,228,0.85)');
+      for(var ci=0;ci<4;ci++){
+        var cx=((ci*150+t*8)%560)-30, cy=40+ci*18;
+        c.beginPath(); c.ellipse(cx,cy,54,18,0,0,6.283); c.ellipse(cx+34,cy+6,40,15,0,0,6.283); c.ellipse(cx-32,cy+7,34,13,0,0,6.283); c.fill();
+      }
+    }
+    if(sc==='city') mhSceneryCity(c,W,H,info,t,trainActive,tp,L);
+    else if(sc==='mountain') mhSceneryMountain(c,W,H,info,t,trainActive,tp,L);
+    else if(sc==='sea') mhScenerySea(c,W,H,info,t,trainActive,tp,L);
+    else mhScenerySuburb(c,W,H,info,t,trainActive,tp,L);
+    if(info.wx==='rain'){
+      c.strokeStyle='rgba(180,210,255,0.55)'; c.lineWidth=1.2;
+      for(var ri=0;ri<70;ri++){
+        var rx=(mhHash(ri)*W + t*40)%W, ry=(mhHash(ri+100)*H + t*360 + ri*13)%H;
+        c.beginPath(); c.moveTo(rx,ry); c.lineTo(rx-2,ry+12); c.stroke();
+      }
+    } else if(info.wx==='snow'){
+      c.fillStyle='rgba(255,255,255,0.92)';
+      for(var ni=0;ni<70;ni++){
+        var nx=(mhHash(ni)*W + Math.sin(t*0.8+ni)*14 + W)%W, ny=(mhHash(ni+50)*H + t*46 + ni*3)%H;
+        c.beginPath(); c.arc(nx,ny,1.6+(ni%3)*0.5,0,6.283); c.fill();
+      }
+    } else if(info.wx==='fog'){
+      c.fillStyle='rgba(230,235,240,0.32)'; c.fillRect(0,60,W,H-60);
+    }
+  }
+  mhWinDraws++;
+  if(R.winTex) R.winTex.needsUpdate=true;
+  return true;
+}
+
+/* ------ 部屋のゲスト（AI乗客・訪問プレイヤー）の3Dボディ ------ */
+function mhTraitById(id){ try{ for(var i=0;i<PAX_TRAITS.length;i++) if(PAX_TRAITS[i].id===id) return PAX_TRAITS[i]; }catch(e){} return null; }
+function mhStrHash(s){ var h=0,i; s=String(s||''); for(i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return Math.abs(h); }
+function mhTraitColor(id){ var cols=[0x2563eb,0x16a34a,0xdb2777,0xd97706,0x7c3aed,0x0891b2,0xb91c1c,0x4d7c0f]; return cols[mhStrHash(id)%cols.length]; }
+function mhNameColor(name){ var cols=[0x0ea5e9,0x8b5cf6,0xf59e0b,0x10b981,0xef4444,0xec4899]; return cols[mhStrHash(name)%cols.length]; }
+function mhBuildGuestMesh(g){
+  var grp=new THREE.Group();
+  var col=(g.kind==='visitor')?mhNameColor(g.name):mhTraitColor(g.traitId||g.id);
+  var bodyM=new THREE.MeshLambertMaterial({color:col});
+  var legM=new THREE.MeshLambertMaterial({color:0x2b3242});
+  var skinM=new THREE.MeshLambertMaterial({color:0xf0cfa8});
+  var hairM=new THREE.MeshLambertMaterial({color:0x2a211c});
+  var body=new THREE.Group(); grp.add(body);
+  var lg1=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.72,0.15),legM); lg1.position.set(-0.1,0.36,0);
+  var lg2=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.72,0.15),legM); lg2.position.set(0.1,0.36,0);
+  body.add(lg1,lg2);
+  var upper=new THREE.Group(); body.add(upper);
+  var torso=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.24,0.62,10),bodyM); torso.position.y=1.02; upper.add(torso);
+  var head=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,12),skinM); head.position.y=1.53; upper.add(head);
+  var hair=new THREE.Mesh(new THREE.SphereGeometry(0.18,14,10,0,Math.PI*2,0,Math.PI*0.55),hairM); hair.position.y=1.55; upper.add(hair);
+  var armL=new THREE.Group(); armL.position.set(-0.27,1.3,0);
+  var amL=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.52,0.08),bodyM); amL.position.y=-0.26; armL.add(amL);
+  var armR=new THREE.Group(); armR.position.set(0.27,1.3,0);
+  var amR=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.52,0.08),bodyM); amR.position.y=-0.26; armR.add(amR);
+  upper.add(armL,armR);
+  // 名前タグ
+  try{
+    var cv=document.createElement('canvas'); cv.width=256; cv.height=64;
+    var x=cv.getContext('2d');
+    x.fillStyle='rgba(8,15,28,0.82)'; x.fillRect(4,8,248,48);
+    x.strokeStyle=(g.kind==='visitor')?'#4ade80':'#a5b4fc'; x.lineWidth=3; x.strokeRect(4,8,248,48);
+    x.fillStyle='#e0f2fe'; x.font='bold 26px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(String((g.kind==='visitor'?'🧑 ':'🤖 ')+g.name).slice(0,11),128,33);
+    var tx=new THREE.CanvasTexture(cv);
+    var spr=new THREE.Sprite(new THREE.SpriteMaterial({map:tx, transparent:true, depthTest:false}));
+    spr.position.y=2.02; spr.scale.set(1.02,0.255,1); grp.add(spr);
+  }catch(e){}
+  grp.userData.mhGuestId=g.id;
+  return {grp:grp, body:body, upper:upper, armL:armL, armR:armR, lg1:lg1, lg2:lg2};
+}
+
+function mhSyncGuests3D(){
+  if(!R) return;
+  var alive={}, i;
+  for(i=0;i<MH.guests.length;i++){
+    var g=MH.guests[i]; g.kind='ai'; alive[g.id]=1;
+    var gm=R.guestMeshes[g.id];
+    if(!gm){ gm=mhBuildGuestMesh(g); R.guestMeshes[g.id]=gm; }
+    if(gm.grp.parent!==R.guestsGroup) R.guestsGroup.add(gm.grp);
+    var sp=MH_AI_SPOTS[i%MH_AI_SPOTS.length];
+    gm.grp.position.set(sp[0],0,sp[2]);
+    gm.grp.rotation.y=Math.atan2(R.camera.position.x-sp[0], R.camera.position.z-sp[2]);
+  }
+  for(i=0;i<MH.visitors.length;i++){
+    var v=MH.visitors[i]; v.kind='visitor'; alive[v.id]=1;
+    var vm=R.guestMeshes[v.id];
+    if(!vm){ vm=mhBuildGuestMesh(v); R.guestMeshes[v.id]=vm; }
+    if(vm.grp.parent!==R.guestsGroup) R.guestsGroup.add(vm.grp);
+    var vsp=MH_VIS_SPOTS[i%MH_VIS_SPOTS.length];
+    vm.grp.position.set(vsp[0],0,vsp[2]);
+    vm.grp.rotation.y=Math.atan2(R.camera.position.x-vsp[0], R.camera.position.z-vsp[2]);
+  }
+  for(var id in R.guestMeshes){
+    if(!alive[id]){ var mesh=R.guestMeshes[id]; try{ if(mesh.grp.parent) mesh.grp.parent.remove(mesh.grp); }catch(e){} delete R.guestMeshes[id]; }
+  }
+}
+
+function mhAnimGuests(nowSec){
+  if(!R) return;
+  for(var id in R.guestMeshes){
+    var gm=R.guestMeshes[id];
+    var g=null, i;
+    for(i=0;i<MH.guests.length;i++) if(MH.guests[i].id===id){ g=MH.guests[i]; break; }
+    if(!g) for(i=0;i<MH.visitors.length;i++) if(MH.visitors[i].id===id){ g=MH.visitors[i]; break; }
+    if(!g||!gm) continue;
+    if(g.kind==='ai'){
+      if(!g._nextPoseAt) g._nextPoseAt=nowSec+1.6+Math.random()*3.5;
+      if(nowSec>=g._nextPoseAt){
+        g._nextPoseAt=nowSec+4+Math.random()*5;
+        var r=Math.random();
+        if(r<0.32){ g.sit=!g.sit; }
+        else if(r<0.58){ g.waveUntil=nowSec+1.8; }
+        else if(r<0.72){ g.sit=false; }
+      }
+    }
+    if(!g._ph) g._ph=Math.random()*6;
+    var sitting=!!g.sit;
+    gm.upper.position.y = sitting ? -0.4 : Math.sin(nowSec*1.7+g._ph)*0.014;
+    gm.lg1.visible=!sitting; gm.lg2.visible=!sitting;
+    var waving=(g.waveUntil&&nowSec<g.waveUntil);
+    if(waving){ gm.armR.rotation.z = -2.25 + Math.sin(nowSec*13)*0.38; }
+    else { gm.armR.rotation.z = Math.sin(nowSec*1.4+g._ph)*0.06; }
+    gm.armL.rotation.z = Math.sin(nowSec*1.4+g._ph+1.2)*0.06;
+  }
+}
+
+function mhFrame(ts){
+  if(!MH.isOpen || !R){ if(R) R.raf=0; return; }
+  R.raf=requestAnimationFrame(mhFrame);
+  if(!R.w) mhResize();
+  var nowSec=ts/1000;
+  try{ mhDrawWindow(ts,false); }catch(e){}
+  try{ mhAnimGuests(nowSec); }catch(e){}
+  try{ R.renderer.render(R.scene, R.camera); }catch(e){}
+}
+
+/* =====================================================================
+   画面（UI）
+   ===================================================================== */
+var MO_lang=null;
+function mhSuppressed(){ return !!(MH.listMode || MH.suppressedAuto); }
+function mhSetHomeChrome(hide){
+  var ids=['btnOnlineHud','qualFab','btnMobileMenu','btnChatFab','btnHomeChatFab'];
+  for(var i=0;i<ids.length;i++){ var e=mh$(ids[i]); if(e) e.style.visibility=hide?'hidden':''; }
+}
+function mhOpen(force){
+  if(!force && mhSuppressed()) return;
+  if(!MH.home) MH.home=mhLoadHome();
+  var el=mh$('myHome'); if(!el) return;
+  MH.isOpen=true;
+  el.classList.remove('hide');
+  var home=mh$('home'); if(home){ home.classList.remove('hide'); home.style.visibility='hidden'; }
+  mhSetHomeChrome(true);
+  mhEnsure3D();
+  mhResize();
+  mhUpdateInfoUI();
+  mhSyncGuests3D();
+  mhRefreshGuestsUI();
+  mhUpdateVisitBar();
+  if(R && !R.raf) R.raf=requestAnimationFrame(mhFrame);
+  var hint=mh$('mhHint'); if(hint){ hint.style.opacity='1'; setTimeout(function(){ try{ hint.style.opacity='0'; }catch(e){} }, 5200); }
+  if(!MH.home && !MH.skipWizardSession){ mhOpenWizard(true); }
+  else { var w=mh$('mhWizard'); if(w && MH.wiz.open && !MH.wiz.first) mhCloseWizard(); }
+  try{ if(typeof refreshDailyCond==='function') refreshDailyCond(); }catch(e){}
+  return true;
+}
+function mhClose(keepChrome){
+  MH.isOpen=false;
+  var el=mh$('myHome'); if(el) el.classList.add('hide');
+  var home=mh$('home'); if(home) home.style.visibility='';
+  mhSetHomeChrome(false);
+  try{ var p=mh$('mhPhone'); if(p) p.classList.add('hide'); }catch(e){}
+  try{ var d=mh$('mhDoorMenu'); if(d) d.classList.add('hide'); }catch(e){}
+  try{ var i=mh$('mhInvite'); if(i) i.classList.add('hide'); }catch(e){}
+  try{ var c=mh$('mhChat'); if(c) c.classList.add('hide'); MH.chatWith=null; }catch(e){}
+  if(MO_lang){ try{ MO_lang.disconnect(); }catch(e){} MO_lang=null; }
+  if(R && R.raf){ try{ cancelAnimationFrame(R.raf); }catch(e){} R.raf=0; }
+}
+function mhUpdateInfoUI(){
+  var info=mhNowInfo();
+  var h=MH.home||{line:'loop',type:'house'};
+  var el=mh$('mhInfoSub');
+  if(el) el.textContent=mhHomeLabel(MH.home||{line:'loop',type:'house',station:'若葉野'})+' ／ 窓の外: '+mhLineOf(h).sceneryLabel;
+  var ck=mh$('mhClock');
+  if(ck) ck.textContent='🕒 '+String(info.hh).padStart(2,'0')+':'+String(info.mm).padStart(2,'0')+' ・ '+info.wxIcon+' '+info.wxLabel+' ・ '+info.periodLabel;
+  var pt=mh$('mhPhTime'); if(pt) pt.textContent=String(info.hh).padStart(2,'0')+':'+String(info.mm).padStart(2,'0');
+  var po=mh$('mhPhOnline'); if(po) po.textContent=(mhMyId()?'ONLINE':'ONLINE');
+}
+function mhShowDoorMenu(on){ var d=mh$('mhDoorMenu'); if(d) d.classList.toggle('hide', !on); }
+function mhOpenPhone(on){
+  var p=mh$('mhPhone'); if(!p) return;
+  p.classList.toggle('hide', !on);
+  if(on){ mhShowSub(null); mhUpdateInfoUI(); var g=mh$('mhAppGrid'); }
+}
+function mhShowSub(name){
+  var ids=['mhDiaPanel','mhGiftPanel','mhTutPanel'];
+  for(var i=0;i<ids.length;i++){ var e=mh$(ids[i]); if(e) e.classList.toggle('hide', ids[i]!==name); }
+  var grid=mh$('mhAppGrid'); if(grid) grid.classList.toggle('hide', !!name);
+}
+function mhFillDaily(){
+  try{ if(typeof refreshDailyCond==='function') refreshDailyCond(); }catch(e){}
+  var long='';
+  try{ if(typeof dailyCondText==='function') long=dailyCondText().long; }catch(e){}
+  if(!long){ var a=mh$('dailyCondText'); long=(a&&a.textContent)||'—'; }
+  var el=mh$('mhDiaText'); if(el) el.textContent=long;
+}
+function mhPaintTut(){
+  var on=true; try{ on=localStorage.getItem('shiomi_tutorial')!=='0'; }catch(e){}
+  var a=mh$('mhTutOn'), b=mh$('mhTutOff');
+  if(a) a.classList.toggle('on', on);
+  if(b) b.classList.toggle('on', !on);
+}
+function mhOpenLangModal(){
+  var home=mh$('home'); if(home) home.style.visibility='';
+  var pb=mh$('langPickBtn'), mn=mh$('langModal');
+  if(mn && !mn.classList.contains('open') && pb){ try{ pb.click(); }catch(e){} }
+  if(mn && !MO_lang){
+    try{
+      MO_lang=new MutationObserver(function(){
+        if(!mn.classList.contains('open')){
+          try{ MO_lang.disconnect(); }catch(e){} MO_lang=null;
+          if(MH.isOpen && home) home.style.visibility='hidden';
+        }
+      });
+      MO_lang.observe(mn,{attributes:true,attributeFilter:['class']});
+    }catch(e){}
+  }
+}
+function mhOpenAudioOffer(){
+  var home=mh$('home'); if(home) home.style.visibility='';
+  mhClick('btnNavAudioOffer');
+  var m=mh$('audioOfferModal');
+  if(m){
+    var done=false;
+    var fin=function(){ if(done) return; done=true; try{ mo && mo.disconnect(); }catch(e){} if(MH.isOpen && home) home.style.visibility='hidden'; };
+    var mo=null;
+    try{
+      mo=new MutationObserver(function(){
+        var shown=m.classList.contains('show') || (m.style.display && m.style.display!=='none');
+        if(!shown) fin();
+      });
+      mo.observe(m,{attributes:true,attributeFilter:['class','style']});
+    }catch(e){}
+    setTimeout(fin, 1000*60*5);
+  }
+}
+function mhAppAction(app){
+  var S=window.__SOCIAL;
+  switch(app){
+    case 'chat_all': mhOpenPhone(false); try{ if(S&&S.openChatPanel) S.openChatPanel({tab:'all'}); }catch(e){} break;
+    case 'chat_friends': mhOpenPhone(false); try{ if(S&&S.openChatPanel) S.openChatPanel({tab:'friends'}); }catch(e){} break;
+    case 'share': mhClose(); mhClick('btnNavSettings'); setTimeout(function(){ var r=mh$('shareRow'); if(r&&r.scrollIntoView) try{ r.scrollIntoView({block:'start'}); }catch(e){} },130); break;
+    case 'routemap': mhOpenPhone(false); try{ if(typeof window.openRouteMapModal==='function') window.openRouteMapModal('all'); }catch(e){} break;
+    case 'vehicle': mhClose(); mhClick('btnNavDuty'); setTimeout(function(){ var r=mh$('vehRow'); if(r&&r.scrollIntoView) try{ r.scrollIntoView({block:'center'}); }catch(e){} },130); break;
+    case 'daily': mhShowSub('mhDiaPanel'); mhFillDaily(); break;
+    case 'settings': mhClose(); mhClick('btnNavSettings'); break;
+    case 'lang': mhOpenLangModal(); break;
+    case 'feedback': mhClose(); mhClick('btnNavFeedback'); break;
+    case 'changelog': mhClose(); mhClick('btnNavChangelog'); break;
+    case 'news': mhClose(); mhClick('btnNavNews'); break;
+    case 'move': mhOpenPhone(false); mhOpenWizard(false); break;
+    case 'invite': mhOpenPhone(false); mhOpenInvite(); break;
+    case 'faq': mhClose(); mhClick('btnNavFaq'); break;
+    case 'credits': mhClose(); mhClick('btnNavCredits'); break;
+    case 'privatefb': mhClose(); mhClick('btnNavPrivateFb'); break;
+    case 'audiooffer': mhOpenPhone(false); mhOpenAudioOffer(); break;
+    case 'sharex': mhOpenPhone(false); mhClick('btnShareX'); break;
+    case 'youtube': { var a=mh$('btnNavYoutube'); var href=(a&&a.getAttribute)?a.getAttribute('href'):'https://www.youtube.com/'; try{ window.open(href,'_blank','noopener'); }catch(e){} break; }
+    case 'gift': mhShowSub('mhGiftPanel'); break;
+    case 'tutorial': mhShowSub('mhTutPanel'); mhPaintTut(); break;
+    case 'reload': mhOpenPhone(false); mhClick('btnForceReload'); break;
+  }
+}
+function mhSwitchToList(){
+  MH.listMode=true;
+  mhClose();
+  try{ if(typeof window.__showHomeView==='function') window.__showHomeView('viewMain'); }catch(e){}
+}
+function mhBackTo3D(){
+  MH.listMode=false;
+  mhOpen(true);
+}
+function mhGoDuty(){
+  mhClose();
+  var h=mh$('home'); if(h){ h.classList.remove('hide'); h.style.visibility=''; }
+  mhClick('btnNavDuty');
+}
+function mhGoWalk(){
+  var h=MH.home||{line:'loop',type:'house'};
+  var L=mhLineOf(h);
+  var svc=L.paxSvc||'pax';
+  if(typeof SERVICES==='undefined'||!SERVICES[svc]) svc='pax';
+  var lineId=(SERVICES[svc]&&SERVICES[svc].line)?SERVICES[svc].line:'loop';
+  var idx=0;
+  try{ var sts=layoutStations(lineConfig(lineId)); for(var i=0;i<sts.length;i++){ if(sts[i].name===L.station){ idx=i; break; } } }catch(e){}
+  mhClose();
+  var hm=mh$('home'); if(hm){ hm.classList.add('hide'); hm.style.visibility=''; }
+  try{ window.__TROUBLE_MODE=false; }catch(e){}
+  try{ if(typeof unlockMedia==='function') unlockMedia(true); }catch(e){}
+  var ld=mh$('loading'); if(ld) ld.classList.remove('hide');
+  setTimeout(function(){
+    try{
+      boot(lineId, svc, idx);
+      if(ld) ld.classList.add('hide');
+      try{ if(typeof hToast==='function') hToast('🚶 '+L.name+'・'+L.station+'駅から街を歩きます（乗客モード）','info'); }catch(e){}
+    }catch(err){
+      try{ console.error('myhome walk', err); window.__BOOT_STACK=(err&&err.stack)||String(err); var l2=mh$('loading'); if(l2) l2.classList.add('hide'); }catch(_){}
+    }
+  }, 60);
+}
+
+/* ------ 住まい選びウィザード ------ */
+function mhOpenWizard(first){
+  var w=mh$('mhWizard'); if(!w) return;
+  MH.wiz.open=true; MH.wiz.first=!!first;
+  MH.wiz.line=(MH.home&&MH.home.line)||null;
+  MH.wiz.type=(MH.home&&MH.home.type)||null;
+  MH.wiz.step=1;
+  mhRenderWizard();
+  w.classList.remove('hide');
+  var sk=mh$('mhWizSkip'); if(sk) sk.textContent=first?'スキップ':'やめる';
+}
+function mhCloseWizard(){
+  MH.wiz.open=false;
+  var w=mh$('mhWizard'); if(w) w.classList.add('hide');
+}
+function mhRenderWizard(){
+  var L=MH.wiz.line, T=MH.wiz.type, i;
+  var ll=mh$('mhLineList');
+  if(ll){
+    var h='';
+    for(i=0;i<MH_LINES.length;i++){
+      var x=MH_LINES[i];
+      h+='<button type="button" class="mh-opt'+(L===x.id?' on':'')+'" data-mhline="'+x.id+'"><span class="oe">'+x.emoji+'</span><span><span class="on-name">'+escapeHtml(x.name)+'（'+escapeHtml(x.sub)+'）</span><span class="on-sub">最寄り駅: '+escapeHtml(x.station)+'駅 ／ 窓の外: '+escapeHtml(x.sceneryLabel)+'</span></span><span class="chk">'+(L===x.id?'選択中':'')+'</span></button>';
+    }
+    ll.innerHTML=h;
+  }
+  var tl=mh$('mhTypeList');
+  if(tl){
+    var h2='';
+    for(i=0;i<MH_TYPES.length;i++){
+      var t=MH_TYPES[i];
+      h2+='<button type="button" class="mh-opt'+(T===t.id?' on':'')+'" data-mhtype="'+t.id+'"><span class="oe">'+t.emoji+'</span><span><span class="on-name">'+escapeHtml(t.name)+'（'+escapeHtml(t.sub)+'）</span><span class="on-sub">'+escapeHtml(t.desc)+'</span></span><span class="chk">'+(T===t.id?'選択中':'')+'</span></button>';
+    }
+    tl.innerHTML=h2;
+  }
+  var s1=mh$('mhWizStep1'), s2=mh$('mhWizStep2');
+  if(s1) s1.classList.toggle('hide', MH.wiz.step!==1);
+  if(s2) s2.classList.toggle('hide', MH.wiz.step!==2);
+  var pv=mh$('mhWizPreview');
+  if(pv){
+    if(L&&T){
+      var l=mhLineOf({line:L}), tt=mhTypeOf({type:T});
+      pv.innerHTML='🏠 <b>'+escapeHtml(l.name)+'・'+escapeHtml(l.station)+'駅ちかくの'+escapeHtml(tt.name)+'</b> が完成します！<br>窓の外には<b>'+escapeHtml(l.sceneryLabel)+'</b>と、リアルタイムの時刻（朝・昼・夕・夜）・天気（晴・雨・雪）・走る電車が映ります。';
+    } else {
+      pv.textContent='沿線と家のタイプをえらぶと、ここに完成イメージが表示されます。';
+    }
+  }
+}
+function mhConfirmHome(){
+  if(!MH.wiz.line||!MH.wiz.type){ mhToast('沿線と家のタイプをえらんでください','info'); return; }
+  var first=MH.wiz.first;
+  mhSetHome({line:MH.wiz.line, type:MH.wiz.type, station:mhLineOf({line:MH.wiz.line}).station});
+  mhCloseWizard();
+  mhToast((first?'🏡 マイホームが完成しました！ ':'🏡 お引っ越し完了！ ')+mhHomeLabel(MH.home),'ok');
+}
+
+/* ------ 家に呼ぶ（招待パネル） ------ */
+function mhIsFriend(code){
+  try{ var s=(typeof mySocial==='function')?mySocial():null; var c=(typeof socialCodeNorm==='function'&&code)?socialCodeNorm(code):code; return !!(s&&s.friends&&c&&s.friends[c]); }catch(e){ return false; }
+}
+function mhOnlineRows(){
+  var rows=[], now=Date.now();
+  try{
+    var ids=(typeof orderedOnlinePlayerIds==='function')?orderedOnlinePlayerIds():Object.keys(ONLINE_PLAYERS||{});
+    for(var i=0;i<ids.length;i++){
+      var pid=ids[i]; var p=(typeof ONLINE_PLAYERS!=='undefined'&&ONLINE_PLAYERS)?ONLINE_PLAYERS[pid]:null;
+      if(!p) continue;
+      if(pid===mhMyId()) continue;
+      if(p.lastSeen && (now-p.lastSeen>15000)) continue;
+      try{ if(typeof isIdleGhostPlayer==='function' && isIdleGhostPlayer(p)) continue; }catch(e){}
+      rows.push({id:pid, name:p.name||'運転士', code:p.code||'', friend:mhIsFriend(p.code)});
+    }
+  }catch(e){}
+  return rows;
+}
+function mhRenderInvitePlayers(){
+  var box=mh$('mhInvOnlineList'); if(!box) return;
+  var rows=mhOnlineRows();
+  if(!rows.length){ box.innerHTML='<div style="font-size:12px;color:#64748b;padding:10px 4px;">いまオンラインのプレイヤーはいません（フレンドがログインするとここに表示されます）</div>'; }
+  else{
+    var h='';
+    for(var i=0;i<rows.length;i++){
+      var r=rows[i];
+      var st='';
+      if(MH.invited && MH.invited.to===r.id){
+        var age=Date.now()-(MH.invited.ts||0);
+        if(age<45000) st='<span class="pend">⏳ 承認待ち</span>';
+        else st='<span class="pend">（時間切れ）</span>';
+      }
+      if(MH.visitors.some(function(v){return v.id===r.id;})) st='<span class="pend">🏠 訪問中</span>';
+      if(MH.visiting && MH.visiting.id===r.id) st='<span class="pend">🏠 訪問中</span>';
+      h+='<div class="mh-ord" data-pid="'+escapeHtml(r.id)+'"><span class="nm">'+escapeHtml(r.name)+(r.friend?'<span class="tag">フレンド</span>':'')+'</span>'+ (st||'<button type="button" data-mhinvite="'+escapeHtml(r.id)+'">🤝 招待する</button>') +'</div>';
+    }
+    box.innerHTML=h;
+  }
+  mhRenderOutbox();
+}
+function mhRenderOutbox(){
+  var box=mh$('mhInvOutBox'); if(!box) return;
+  var h='';
+  if(MH.invited){
+    var age=Date.now()-(MH.invited.ts||0);
+    h+='<div class="mh-inv-note" style="margin-top:8px;color:#fbbf24;">⏳ '+escapeHtml(MH.invited.name||'相手')+'さんに招待を送信中…（承認待ち ' + Math.max(0,Math.ceil((45000-age)/1000)) + '秒）</div>';
+  }
+  if(MH.visiting) h+='<div class="mh-inv-note" style="color:#86efac;">🏠 '+escapeHtml(MH.visiting.name||'ホスト')+'さんのおうちに訪問中です</div>';
+  if(MH.visitors.length){
+    h+='<div class="mh-inv-note" style="color:#86efac;margin-top:6px;">🏠 いま遊びに来ている人：'+MH.visitors.map(function(v){return escapeHtml(v.name||'お客さん');}).join('、')+'</div>';
+  }
+  box.innerHTML=h;
+}
+function mhRenderTraits(){
+  var box=mh$('mhInvTraits'); if(!box) return;
+  var list=PAX_TRAITS||[], h='', i;
+  var selN=Object.keys(MH.selTraits).length;
+  for(i=0;i<list.length;i++){
+    var t=list[i];
+    var on=!!MH.selTraits[t.id];
+    var dis=!on && selN>=3;
+    h+='<button type="button" class="mh-trait'+(on?' on':'')+'" data-mhtrait="'+t.id+'"'+(dis?' disabled':'')+'><div class="tn">'+(on?'✅ ':'')+escapeHtml(t.n)+'</div><div class="td">'+escapeHtml(t.d)+'</div></button>';
+  }
+  box.innerHTML=h;
+  var cnt=mh$('mhInvSelCount'); if(cnt) cnt.textContent='選択 '+selN+' / 3';
+  mhRenderInvGuestList();
+}
+function mhRenderInvGuestList(){
+  var box=mh$('mhInvGuestList'); if(!box) return;
+  var h='', i;
+  if(MH.guests.length){
+    h+='<div class="mh-inv-note" style="margin-top:8px;color:#c4b5fd;">🤖 いま部屋にいるAI乗客</div>';
+    for(i=0;i<MH.guests.length;i++){
+      var g=MH.guests[i];
+      h+='<div class="mh-ord" data-gid="'+escapeHtml(g.id)+'"><span class="nm">🤖 '+escapeHtml(g.name)+'</span><button type="button" data-mhguestchat="'+escapeHtml(g.id)+'" style="background:#2563eb;">💬 話す</button><button type="button" data-mhguestbye="'+escapeHtml(g.id)+'" style="background:#b91c1c;">👋 お見送り</button></div>';
+    }
+  }
+  if(MH.visitors.length){
+    h+='<div class="mh-inv-note" style="margin-top:8px;color:#86efac;">🏠 遊びに来ているプレイヤー</div>';
+    for(i=0;i<MH.visitors.length;i++){
+      var v=MH.visitors[i];
+      h+='<div class="mh-ord" data-vid="'+escapeHtml(v.id)+'"><span class="nm">🧑 '+escapeHtml(v.name)+'</span><button type="button" data-mhvchat="'+escapeHtml(v.id)+'" style="background:#2563eb;">💬 話す</button><button type="button" data-mhvbye="'+escapeHtml(v.id)+'" style="background:#b91c1c;">👋 お見送り</button></div>';
+    }
+  }
+  box.innerHTML=h;
+}
+function mhOpenInvite(){
+  var p=mh$('mhInvite'); if(!p) return;
+  p.classList.remove('hide');
+  mhShowInvTab(MH.invTab||'players');
+  mhRenderInvitePlayers();
+  mhRenderTraits();
+  mhRefreshGuestsUI();
+}
+function mhShowInvTab(tab){
+  MH.invTab=tab;
+  var a=mh$('mhInvPlayers'), b=mh$('mhInvAI');
+  if(a) a.classList.toggle('hide', tab!=='players');
+  if(b) b.classList.toggle('hide', tab!=='ai');
+  var ta=mh$('mhInvTabPlayers'), tb=mh$('mhInvTabAI');
+  if(ta) ta.classList.toggle('on', tab==='players');
+  if(tb) tb.classList.toggle('on', tab==='ai');
+  if(tab==='players') mhRenderInvitePlayers(); else mhRenderTraits();
+}
+function mhCloseInvite(){ var p=mh$('mhInvite'); if(p) p.classList.add('hide'); }
+function mhInvitePlayer(pid){
+  var p=(typeof ONLINE_PLAYERS!=='undefined'&&ONLINE_PLAYERS)?ONLINE_PLAYERS[pid]:null;
+  if(!p){ mhToast('そのプレイヤーはいまオンラインではありません','warn'); return false; }
+  if(MH.visitors.some(function(v){return v.id===pid;})){ mhToast('すでに部屋に来ています','info'); return false; }
+  if(MH.visiting && MH.visiting.id===pid){ mhToast('すでに訪問中です','info'); return false; }
+  if(MH.invited && MH.invited.to===pid && Date.now()-(MH.invited.ts||0)<45000){ mhToast('すでに招待中です（承認待ち）','info'); return false; }
+  MH.invited={to:pid, name:p.name||'運転士', ts:Date.now()};
+  mhSend({t:'req', to:pid, name:p.name||'運転士', home:mhHomePayload()});
+  mhToast('🤝 '+(p.name||'運転士')+'さんに招待を送りました（承認待ち）','info');
+  mhRenderInvitePlayers();
+  return true;
+}
+function mhHomePayload(){
+  var h=MH.home||{line:'loop',type:'house'};
+  return {line:h.line, type:h.type, station:(h.station||mhLineOf(h).station), label:mhHomeLabel(h)};
+}
+function mhInviteAI(ids){
+  if(!ids||!ids.length) ids=Object.keys(MH.selTraits);
+  var added=[];
+  for(var i=0;i<ids.length;i++){
+    if(MH.guests.length>=3){ mhToast('部屋に呼べるAI乗客は最大3人までです','warn'); break; }
+    var tid=ids[i];
+    if(MH.guests.some(function(g){ return g.traitId===tid; })) continue;
+    var tr=mhTraitById(tid); if(!tr) continue;
+    var g={id:'ai_'+tid+'_'+Date.now().toString(36)+'_'+i, kind:'ai', traitId:tid, name:tr.n, sit:false,
+      log:[{who:'sys', text:'（'+tr.n+'が遊びに来ました）'}], _seq:0};
+    MH.guests.push(g); added.push(g);
+  }
+  MH.selTraits={};
+  if(added.length){
+    mhSyncGuests3D(); mhRefreshGuestsUI(); mhRenderTraits();
+    mhToast('🤖 '+added.map(function(g){return g.name;}).join('・')+' が遊びに来ました！タップでお話しできます','ok');
+    mhCloseInvite();
+    mhOpenGuestChat(added[0].id);
+  } else {
+    mhToast('AI乗客をえらんでください（最大3人）','info');
+  }
+  return added.map(function(g){ return g.id; });
+}
+function mhSendGuestOff(id){
+  var idx=-1;
+  for(var i=0;i<MH.guests.length;i++) if(MH.guests[i].id===id){ idx=i; break; }
+  if(idx<0) return;
+  var g=MH.guests[idx];
+  MH.guests.splice(idx,1);
+  if(MH.chatWith && MH.chatWith.kind==='ai' && MH.chatWith.id===id) mhCloseChat();
+  mhSyncGuests3D(); mhRefreshGuestsUI(); mhRenderInvGuestList();
+  mhToast('👋 '+g.name+'をお見送りしました','info');
+}
+function mhRefreshGuestsUI(){
+  var box=mh$('mhGuests'); if(!box) return;
+  var h='', i;
+  for(i=0;i<MH.guests.length;i++){
+    var g=MH.guests[i];
+    h+='<div class="mh-gchip" data-gid="'+escapeHtml(g.id)+'"><span class="nm">🤖 '+escapeHtml(g.name)+'</span><button type="button" class="talk" data-mhguestchat="'+escapeHtml(g.id)+'">💬 話す</button><button type="button" class="bye" data-mhguestbye="'+escapeHtml(g.id)+'">👋 お見送り</button></div>';
+  }
+  for(i=0;i<MH.visitors.length;i++){
+    var v=MH.visitors[i];
+    h+='<div class="mh-gchip" data-vid="'+escapeHtml(v.id)+'"><span class="nm">🧑 '+escapeHtml(v.name)+'（訪問中）</span><button type="button" class="talk" data-mhvchat="'+escapeHtml(v.id)+'">💬 話す</button><button type="button" class="bye" data-mhvbye="'+escapeHtml(v.id)+'">👋 お見送り</button></div>';
+  }
+  box.innerHTML=h;
+}
+
+/* ------ 部屋のチャット ------ */
+function mhChatIsOpen(){ var c=mh$('mhChat'); return !!(c && !c.classList.contains('hide')); }
+function mhOpenChatWith(target){
+  if(!target) return;
+  MH.chatWith={kind:target.kind, id:target.id, name:target.name||'相手'};
+  var c=mh$('mhChat'); if(c) c.classList.remove('hide');
+  var who=mh$('mhChatWho');
+  if(who) who.textContent=(target.kind==='ai'?'🤖 ':target.kind==='host'?'🏠 ':'🧑 ')+(target.name||'相手')+(target.kind==='visitor'?'（訪問中）':target.kind==='host'?'さんのおうち':'');
+  mhRenderQuick();
+  mhRenderChat();
+}
+function mhOpenGuestChat(id){
+  var g=null; for(var i=0;i<MH.guests.length;i++) if(MH.guests[i].id===id) g=MH.guests[i];
+  if(!g) return;
+  mhOpenChatWith({kind:'ai', id:g.id, name:g.name});
+}
+function mhOpenVisitorChat(id){
+  var v=null; for(var i=0;i<MH.visitors.length;i++) if(MH.visitors[i].id===id) v=MH.visitors[i];
+  if(!v) return;
+  mhOpenChatWith({kind:'visitor', id:v.id, name:v.name});
+}
+function mhOpenHostChat(){
+  if(!MH.visiting) return;
+  mhOpenChatWith({kind:'host', id:MH.visiting.id, name:MH.visiting.name});
+}
+function mhCloseChat(){ MH.chatWith=null; var c=mh$('mhChat'); if(c) c.classList.add('hide'); }
+function mhRenderQuick(){
+  var q=mh$('mhChatQuick'); if(!q) return;
+  var arr=(MH.chatWith&&MH.chatWith.kind==='ai')?MH_QUICK_AI:MH_QUICK_PLAYER;
+  var h=''; for(var i=0;i<arr.length;i++) h+='<button type="button" data-mhq="'+escapeHtml(arr[i])+'">'+escapeHtml(arr[i])+'</button>';
+  q.innerHTML=h;
+}
+function mhRenderChat(){
+  var log=mh$('mhChatLog'); if(!log) return;
+  var rows=[], cw=MH.chatWith;
+  if(!cw){ rows.push({cls:'sys', text:'話す相手をえらんでください'}); }
+  else if(cw.kind==='ai'){
+    var g=null; for(var i=0;i<MH.guests.length;i++) if(MH.guests[i].id===cw.id) g=MH.guests[i];
+    if(!g){ mhCloseChat(); return; }
+    var gl=g.log||[];
+    for(var j=0;j<gl.length;j++) rows.push({cls: gl[j].who==='me'?'me':(gl[j].who==='sys'?'sys':'them'), text:gl[j].text});
+  } else {
+    for(var k=0;k<MH.pchat.length;k++){
+      var m=MH.pchat[k];
+      if(m.sys) rows.push({cls:'sys', text:m.text});
+      else rows.push({cls: m.me?'me':'them', text:(m.me?'':'')+m.text});
+    }
+  }
+  var h='';
+  for(var r=0;r<rows.length;r++) h+='<div class="m '+rows[r].cls+'">'+escapeHtml(rows[r].text)+'</div>';
+  log.innerHTML=h; log.scrollTop=log.scrollHeight;
+}
+function mhPushGuestLog(guest, who, text){
+  guest.log=guest.log||[];
+  guest.log.push({who:who, text:String(text).slice(0,200), ts:Date.now()});
+  if(guest.log.length>60) guest.log.shift();
+  if(MH.chatWith && MH.chatWith.kind==='ai' && MH.chatWith.id===guest.id) mhRenderChat();
+}
+function mhChatSendText(text){
+  var t=String(text==null?'':text).trim(); if(!t) return false;
+  t=t.slice(0,80);
+  var cw=MH.chatWith;
+  if(!cw){ mhToast('話す相手をえらんでください','info'); return false; }
+  if(cw.kind==='ai'){
+    var g=null; for(var i=0;i<MH.guests.length;i++) if(MH.guests[i].id===cw.id) g=MH.guests[i];
+    if(!g) return false;
+    g.log.push({who:'me', text:t, ts:Date.now()});
+    /* 動作の指示（手を振る・座る・立つ）はその場で部屋のゲストにも反映する */
+    try{
+      if(/手を振|てをふ|バイバイ/.test(t)) g.waveUntil=(performance.now()/1000)+2.6;
+      if(/座って|すわって/.test(t)){ g.sit=true; g._nextPoseAt=(performance.now()/1000)+9; }
+      if(/立って|たって|立て/.test(t)){ g.sit=false; g._nextPoseAt=(performance.now()/1000)+9; }
+    }catch(e){}
+    mhRenderChat();
+    mhGuestReply(g, t);
+    return true;
+  }
+  // プレイヤー（訪問者／ホスト）
+  var toId=(cw.kind==='host')?MH.visiting.id:cw.id;
+  MH.pchat.push({from:mhMyId(), name:mhMyName(), text:t, ts:Date.now(), me:true});
+  if(MH.pchat.length>80) MH.pchat.shift();
+  mhRenderChat();
+  mhSend({t:'chat', to:toId, text:t});
+  return true;
+}
+function mhLocalGuestReply(guest, text){
+  var t=String(text||'');
+  var tr=mhTraitById(guest.traitId);
+  var bank=(tr&&tr.bank)||[];
+  var pick=function(a){ return a[Math.floor(Math.random()*a.length)]; };
+  var info=mhNowInfo(), L=mhLineOf(MH.home);
+  if(/こんにちは|こんちわ|おはよう|こんばんは|やあ|どうも/.test(t)) return pick([(bank[0]||'こんにちは。'),'こんにちは！おじゃましています。','いいお部屋ですね！']);
+  if(/手を振|てをふ|バイバイ|さよなら/.test(t)) return '（👋 手を振っています）えへへ！';
+  if(/座って|すわって/.test(t)) return 'はい、座りますね〜。';
+  if(/立って|たって/.test(t)) return 'わかりました、立ちますね。';
+  if(/窓|まど|外/.test(t)) return '窓の外、'+L.sceneryLabel+'が見えますね。いまは'+info.periodLabel+'で、天気は'+info.wxLabel+'ですよ。';
+  if(/天気|雨|雪|晴/.test(t)) return '今日は'+info.wxLabel+'みたいですね。';
+  if(/何して|なにして|どうしてる|何をして/.test(t)) return guest.sit?'座ってくつろいでいますよ。':'お部屋を見せてもらっています。落ち着きますね。';
+  if(/ありがと/.test(t)) return pick(['いえいえ、こちらこそ呼んでくれてありがとう！','とんでもないです〜。']);
+  if(/またね|じゃあね|またあとで/.test(t)) return pick(['また呼んでくださいね！','またおじゃまします〜。']);
+  if(/好き|すき|きれい|素敵|すごい/.test(t)) return pick(['わあ、ありがとうございます！','そう言ってもらえると嬉しいです。']);
+  if(/名前|だれ|誰/.test(t)) return '私は'+(tr?tr.n:'乗客')+'ですよ。';
+  if(bank.length) return pick(bank);
+  return 'そうですね。';
+}
+function mhAIPrompt(guest, text){
+  var tr=mhTraitById(guest.traitId); var info=mhNowInfo();
+  var L=mhLineOf(MH.home), T=mhTypeOf(MH.home);
+  var hist='', i;
+  var lg=guest.log||[];
+  for(i=Math.max(0,lg.length-5);i<lg.length;i++){ if(lg[i].who==='sys') continue; hist+=(lg[i].who==='me'?'運転士: ':'あなた: ')+lg[i].text+'\n'; }
+  return 'あなたは「汐見環状線 3D」という電車ゲームの乗客「'+(tr?tr.n:'乗客')+'」です。'+
+    'プレイヤー（運転士）の家（'+L.name+'・'+L.station+'駅ちかくの'+T.name+'）に招かれて遊びに来ています。'+
+    '性格: '+(tr?(tr.n+'。'+tr.d):'のんびりしている')+'。'+
+    'いまの時間帯: '+info.periodLabel+' / 天気: '+info.wxLabel+'。部屋の窓の外には'+L.sceneryLabel+'が見えます。'+
+    'ルール: 日本語で1〜2文・40文字以内の自然な返事。「手を振って」「座って」などの動作指示には、うなずく一言だけ返す（動作はシステムが行います）。'+
+    (hist?('\nこれまでの会話:\n'+hist):'')+
+    '\n運転士の発言: '+text+
+    '\n必ずJSONだけを返す: {"say":"返事"}';
+}
+/* 家に呼んだAI乗客の会話用：無料AI（登録・課金・APIキー不要）Kilo → Pollinations → ローカル応答。
+   boot() の中のPAXAIと同じ公開エンドポイントをこのモジュールから直接呼ぶ（ホーム画面でも動くように）。 */
+var MH_AI={kiloCdUntil:0, pollCdUntil:0, count:{kilo:0,poll:0,local:0,fail:0}, last:null, lastErr:''};
+function mhFetchTimeout(url,opt,ms){
+  try{ var ac=new AbortController(); var tm=setTimeout(function(){ try{ ac.abort(); }catch(e){} }, ms||3500); return fetch(url,Object.assign({},opt,{signal:ac.signal})).finally(function(){ clearTimeout(tm); }); }catch(e){ return fetch(url,opt); }
+}
+function mhKiloCall(prompt){
+  var sys='あなたは「汐見環状線 3D」という電車ゲームの乗客です。プレイヤー（運転士）の家に招かれて遊びに来ています。日本語で話します。返事は必ずJSONだけ（前置き・説明・コードブロック禁止）。';
+  return mhFetchTimeout('https://ai-gateway.kilo.ai/api/v1/chat/completions',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:'upstage/solar-mini-4-5-free',messages:[{role:'system',content:sys},{role:'user',content:prompt}],max_tokens:220,temperature:0.9})},3500)
+    .then(function(r){
+      if(!r.ok){ var ra=parseInt(r.headers.get('retry-after')||'0',10); MH_AI.kiloCdUntil=Date.now()+(r.status===429?Math.max(20000,(isFinite(ra)?ra:0)*1000||60000):20000); throw new Error('kilo '+r.status); }
+      return r.json();
+    })
+    .then(function(j){ var t=''; try{ t=(((j.choices||[])[0]||{}).message||{}).content||''; }catch(e){} if(!String(t).trim()) throw new Error('kilo empty'); MH_AI.count.kilo++; MH_AI.last={src:'kilo',t:Date.now()}; return String(t); });
+}
+function mhPollCall(prompt){
+  var q=encodeURIComponent(prompt);
+  return mhFetchTimeout('https://text.pollinations.ai/'+q+'?model=openai-fast',{cache:'no-store'},3500)
+    .then(function(r){
+      if(!r.ok){ var ra=parseInt(r.headers.get('retry-after')||'0',10); MH_AI.pollCdUntil=Date.now()+(r.status===402?Math.max(45000,(isFinite(ra)?ra:0)*1000):15000); throw new Error('pollinations '+r.status); }
+      return r.text();
+    })
+    .then(function(t){ if(!t||!String(t).trim()) throw new Error('pollinations empty'); MH_AI.count.poll++; MH_AI.last={src:'poll',t:Date.now()}; return String(t); });
+}
+function mhParseAI(txt, sayFallback){
+  var say=String(txt||'').trim();
+  var m=say.match(/\{[\s\S]*\}/);
+  if(m){ try{ var j=JSON.parse(m[0]); if(j.say) say=String(j.say); }catch(e){} }
+  say=say.replace(/^```[a-z]*|```$/g,'').replace(/^["「]|["」]$/g,'').trim();
+  if(!say||say.length>120) say=sayFallback||'うん。';
+  return say;
+}
+function mhGuestReply(guest, text){
+  var seq=(guest._seq=(guest._seq||0)+1);
+  var settled=false;
+  var finish=function(say){ if(settled || guest._seq!==seq) return; settled=true; guest._busy=false; mhPushGuestLog(guest,'them', say||mhLocalGuestReply(guest,text)); };
+  var fallback=function(){ finish(mhLocalGuestReply(guest,text)); };
+  guest._busy=true;
+  try{
+    var prompt=mhAIPrompt(guest,text);
+    var now=Date.now(), steps=[];
+    if(now>=MH_AI.kiloCdUntil) steps.push(function(){ return mhKiloCall(prompt); });
+    if(now>=MH_AI.pollCdUntil) steps.push(function(){ return mhPollCall(prompt); });
+    if(!steps.length){ MH_AI.count.local++; fallback(); return; }
+    var run=function(i){
+      if(i>=steps.length) return Promise.reject(new Error('no provider'));
+      return steps[i]().catch(function(e){ try{ MH_AI.count.fail++; MH_AI.lastErr=String(e&&e.message||e); }catch(_){} return run(i+1); });
+    };
+    run(0).then(function(raw){
+      if(settled) return;
+      var say=mhParseAI(raw,'');
+      if(!say){ MH_AI.count.local++; say=mhLocalGuestReply(guest,text); }
+      finish(say);
+    }).catch(function(){ MH_AI.count.local++; fallback(); });
+    setTimeout(function(){ if(!settled){ MH_AI.count.local++; fallback(); } }, 4200);
+  }catch(e){ MH_AI.count.local++; fallback(); }
+}
+
+/* ------ プレイヤー訪問（ネットワーク） ------ */
+function mhSend(obj){
+  try{
+    obj.from=mhMyId(); obj.fromName=mhMyName(); if(!obj.ts) obj.ts=Date.now();
+    var str=JSON.stringify(obj);
+    if(window.__MOCK_HUB&&typeof window.__MOCK_HUB.publish==='function') window.__MOCK_HUB.publish(MH_TOPIC,str);
+    if(typeof ONLINE_CLIENT!=='undefined'&&ONLINE_CLIENT&&ONLINE_CLIENT.connected) ONLINE_CLIENT.publish(MH_TOPIC,str,{qos:0});
+    if(typeof PEER_CLIENT!=='undefined'&&PEER_CLIENT&&PEER_CLIENT.connected) PEER_CLIENT.publish(MH_TOPIC,str,{qos:0});
+    return true;
+  }catch(e){ return false; }
+}
+function mhUpdateVisitBar(){
+  var bar=mh$('mhVisitBar'); if(!bar) return;
+  if(MH.visiting){
+    var txt=mh$('mhVisitText');
+    if(txt) txt.textContent='🏠 '+MH.visiting.name+'さんのおうちに訪問中'+(MH.visiting.home&&MH.visiting.home.label?'（'+MH.visiting.home.label+'）':'');
+    bar.classList.remove('hide');
+  } else bar.classList.add('hide');
+}
+function mhVisitLeave(){
+  if(!MH.visiting) return;
+  var v=MH.visiting;
+  mhSend({t:'bye', to:v.id});
+  MH.visiting=null;
+  mhUpdateVisitBar();
+  mhCloseChat();
+  mhToast('👋 おいとましました','info');
+}
+function mhSendVisitorOff(id){
+  var idx=-1; for(var i=0;i<MH.visitors.length;i++) if(MH.visitors[i].id===id){ idx=i; break; }
+  if(idx<0) return;
+  var v=MH.visitors[idx];
+  mhSend({t:'bye', to:v.id});
+  MH.visitors.splice(idx,1);
+  MH.pchat.push({sys:true, text:'（'+v.name+'さんをお見送りしました）'});
+  if(MH.chatWith && MH.chatWith.kind==='visitor' && MH.chatWith.id===id) mhCloseChat();
+  mhSyncGuests3D(); mhRefreshGuestsUI(); mhRenderInvGuestList(); mhRenderInvitePlayers();
+  mhToast('👋 '+v.name+'さんをお見送りしました','info');
+}
+function mhHandleNet(topic, raw){
+  if(topic!==MH_TOPIC) return;
+  var o=null; try{ o=(typeof raw==='string')?JSON.parse(raw):raw; }catch(e){ return; }
+  if(!o||!o.from||o.from===mhMyId()) return;
+  if(o.to && o.to!==mhMyId()) return;
+  var key=(o.t||'')+'|'+o.from+'|'+(o.ts||0);
+  if(MH._seen[key]) return;
+  MH._seen[key]=1;
+  if(o.t==='req'){
+    if(MH.visiting && MH.visiting.id===o.from){ mhSend({t:'res', to:o.from, ok:true}); return; }
+    if(MH.visitors.some(function(v){return v.id===o.from;})){ mhSend({t:'res', to:o.from, ok:true}); return; }
+    MH.pendingIn={from:o.from, fromName:o.fromName||'運転士', home:o.home||null, ts:o.ts||Date.now()};
+    var txt=mh$('mhInviteInText');
+    if(txt) txt.innerHTML='<b>'+escapeHtml(o.fromName||'運転士')+'</b>さんから、あなたのおうちに招待が届きました！<br><span style="color:#7dd3fc;font-weight:800;">'+escapeHtml((o.home&&o.home.label)||'おうち')+'</span> へおじゃましますか？';
+    var md=mh$('mhInviteModal'); if(md) md.classList.remove('hide');
+    return;
+  }
+  if(o.t==='res'){
+    var inv=MH.invited;
+    if(!inv || inv.to!==o.from) return;
+    if(o.ok){
+      MH.invited=null;
+      var nm=o.fromName||inv.name||'お客さん';
+      if(!MH.visitors.some(function(v){return v.id===o.from;})) MH.visitors.push({id:o.from, name:nm, kind:'visitor', arrivedAt:Date.now()});
+      MH.pchat.push({sys:true, text:'（'+nm+'さんが遊びに来ました）'});
+      mhSyncGuests3D(); mhRefreshGuestsUI(); mhRenderInvitePlayers(); mhRenderInvGuestList();
+      mhToast('🏠 '+nm+'さんが遊びに来ました！','ok');
+      mhOpenChatWith({kind:'visitor', id:o.from, name:nm});
+    } else {
+      MH.invited=null;
+      mhRenderInvitePlayers();
+      mhToast('🤝 '+(o.fromName||inv.name||'相手')+'さんは今は来られないみたいです','info');
+    }
+    return;
+  }
+  if(o.t==='chat'){
+    var text=String(o.text||'').slice(0,200); if(!text) return;
+    var fn=o.fromName||'相手';
+    MH.pchat.push({from:o.from, name:fn, text:text, ts:o.ts||Date.now(), me:false});
+    if(MH.pchat.length>80) MH.pchat.shift();
+    var openForThem=mhChatIsOpen() && MH.chatWith && ((MH.chatWith.kind==='visitor'&&MH.chatWith.id===o.from)||(MH.chatWith.kind==='host'&&MH.chatWith.id===o.from));
+    if(openForThem) mhRenderChat();
+    else mhToast('💬 '+fn+': '+text,'info');
+    return;
+  }
+  if(o.t==='bye'||o.t==='end'){
+    var nm2=o.fromName||'相手';
+    if(MH.visiting && MH.visiting.id===o.from){
+      MH.visiting=null; mhUpdateVisitBar();
+      if(MH.chatWith && MH.chatWith.kind==='host') mhCloseChat();
+      mhToast('🏠 '+nm2+'さんがお見送りしてくれました（訪問終了）','info');
+    }
+    var vi=-1; for(var i=0;i<MH.visitors.length;i++) if(MH.visitors[i].id===o.from){ vi=i; break; }
+    if(vi>=0){
+      var vname=MH.visitors[vi].name||nm2;
+      MH.visitors.splice(vi,1);
+      MH.pchat.push({sys:true, text:'（'+vname+'さんが帰りました）'});
+      if(MH.chatWith && MH.chatWith.kind==='visitor' && MH.chatWith.id===o.from) mhCloseChat();
+      mhSyncGuests3D(); mhRefreshGuestsUI(); mhRenderInvGuestList(); mhRenderInvitePlayers();
+      mhToast('👋 '+vname+'さんがお帰りになりました','info');
+    }
+    return;
+  }
+}
+function mhAcceptIn(){
+  var o=MH.pendingIn; if(!o) return;
+  MH.pendingIn=null; var md=mh$('mhInviteModal'); if(md) md.classList.add('hide');
+  MH.visiting={id:o.from, name:o.fromName||'ホスト', home:o.home||null, ts:Date.now()};
+  mhSend({t:'res', to:o.from, ok:true});
+  if(!MH.isOpen){ MH.listMode=false; mhOpen(true); }
+  mhUpdateVisitBar();
+  mhOpenChatWith({kind:'host', id:o.from, name:o.fromName||'ホスト'});
+  mhToast('🏠 '+(o.fromName||'ホスト')+'さんのおうちにおじゃまします！','ok');
+}
+function mhDeclineIn(){
+  var o=MH.pendingIn; if(!o) return;
+  MH.pendingIn=null; var md=mh$('mhInviteModal'); if(md) md.classList.add('hide');
+  mhSend({t:'res', to:o.from, ok:false});
+  mhToast('招待をことわりました','info');
+}
+
+/* =====================================================================
+   イベントバインド・初期化
+   ===================================================================== */
+function mhBind(){
+  function on(id, ev, fn){ var e=mh$(id); if(e) e.addEventListener(ev, fn); }
+  // 部屋HUD
+  on('mhHudDuty','click', mhGoDuty);
+  on('mhHudWalk','click', mhGoWalk);
+  on('mhHudInvite','click', mhOpenInvite);
+  on('mhPhoneBtn','click', function(){ mhOpenPhone(true); });
+  on('mhDutyBtn','click', function(){ mhShowDoorMenu(false); mhGoDuty(); });
+  on('mhWalkBtn','click', function(){ mhShowDoorMenu(false); mhGoWalk(); });
+  on('mhDoorClose','click', function(){ mhShowDoorMenu(false); });
+  on('mhListBtn','click', mhSwitchToList);
+  on('mhListBtn2','click', function(){ mhOpenPhone(false); mhSwitchToList(); });
+  on('mhPhoneClose','click', function(){ mhOpenPhone(false); });
+  on('btnGoMyHome3D','click', mhBackTo3D);
+  // 電話アプリ
+  var grid=mh$('mhAppGrid');
+  if(grid) grid.addEventListener('click', function(e){
+    var b=e.target&&e.target.closest?e.target.closest('[data-mhapp]'):null;
+    if(b) mhAppAction(b.getAttribute('data-mhapp'));
+  });
+  var phBody=mh$('mhPhBody');
+  if(phBody) phBody.addEventListener('click', function(e){
+    var b=e.target&&e.target.closest?e.target.closest('[data-mhback]'):null;
+    if(b) mhShowSub(null);
+  });
+  on('mhGiftGo','click', function(){
+    var gi=mh$('mhGiftInput'), orig=mh$('giftCodeInput'), btn=mh$('btnGiftCodeSubmit');
+    if(gi&&orig&&btn){ orig.value=gi.value; try{ btn.click(); }catch(e){} setTimeout(function(){ var msg=mh$('giftCodeMsg'), o=mh$('mhGiftMsg'); if(o) o.textContent=(msg&&msg.textContent)||''; }, 700); }
+  });
+  on('mhTutOn','click', function(){ mhClick('btnTitleTutOn'); mhPaintTut(); });
+  on('mhTutOff','click', function(){ mhClick('btnTitleTutOff'); mhPaintTut(); });
+  // ウィザード
+  var ll=mh$('mhLineList');
+  if(ll) ll.addEventListener('click', function(e){
+    var b=e.target&&e.target.closest?e.target.closest('[data-mhline]'):null;
+    if(!b) return;
+    MH.wiz.line=b.getAttribute('data-mhline'); mhRenderWizard();
+  });
+  var tl=mh$('mhTypeList');
+  if(tl) tl.addEventListener('click', function(e){
+    var b=e.target&&e.target.closest?e.target.closest('[data-mhtype]'):null;
+    if(!b) return;
+    MH.wiz.type=b.getAttribute('data-mhtype'); mhRenderWizard();
+  });
+  on('mhWizNext1','click', function(){ if(!MH.wiz.line){ mhToast('沿線をえらんでください','info'); return; } MH.wiz.step=2; mhRenderWizard(); });
+  on('mhWizBack2','click', function(){ MH.wiz.step=1; mhRenderWizard(); });
+  on('mhWizConfirm','click', mhConfirmHome);
+  on('mhWizSkip','click', function(){ if(MH.wiz.first) MH.skipWizardSession=true; mhCloseWizard(); });
+  // 招待パネル
+  on('mhInvClose','click', mhCloseInvite);
+  on('mhInvTabPlayers','click', function(){ mhShowInvTab('players'); });
+  on('mhInvTabAI','click', function(){ mhShowInvTab('ai'); });
+  var il=mh$('mhInvite');
+  if(il) il.addEventListener('click', function(e){
+    var t=e.target; if(!t||!t.closest) return;
+    var b=t.closest('[data-mhinvite]'); if(b){ mhInvitePlayer(b.getAttribute('data-mhinvite')); return; }
+    var tr=t.closest('[data-mhtrait]'); if(tr){
+      var id=tr.getAttribute('data-mhtrait');
+      if(MH.selTraits[id]) delete MH.selTraits[id];
+      else{ if(Object.keys(MH.selTraits).length>=3){ mhToast('えらべるのは最大3人までです','info'); return; } MH.selTraits[id]=true; }
+      mhRenderTraits(); return;
+    }
+    var gc=t.closest('[data-mhguestchat]'); if(gc){ mhOpenGuestChat(gc.getAttribute('data-mhguestchat')); return; }
+    var gb=t.closest('[data-mhguestbye]'); if(gb){ mhSendGuestOff(gb.getAttribute('data-mhguestbye')); return; }
+    var vc=t.closest('[data-mhvchat]'); if(vc){ mhOpenVisitorChat(vc.getAttribute('data-mhvchat')); return; }
+    var vb=t.closest('[data-mhvbye]'); if(vb){ mhSendVisitorOff(vb.getAttribute('data-mhvbye')); return; }
+  });
+  on('mhInvAIGo','click', function(){ mhInviteAI(null); });
+  // 部屋のゲストチップ
+  var gu=mh$('mhGuests');
+  if(gu) gu.addEventListener('click', function(e){
+    var t=e.target; if(!t||!t.closest) return;
+    var gc=t.closest('[data-mhguestchat]'); if(gc){ mhOpenGuestChat(gc.getAttribute('data-mhguestchat')); return; }
+    var gb=t.closest('[data-mhguestbye]'); if(gb){ mhSendGuestOff(gb.getAttribute('data-mhguestbye')); return; }
+    var vc=t.closest('[data-mhvchat]'); if(vc){ mhOpenVisitorChat(vc.getAttribute('data-mhvchat')); return; }
+    var vb=t.closest('[data-mhvbye]'); if(vb){ mhSendVisitorOff(vb.getAttribute('data-mhvbye')); return; }
+  });
+  // チャット
+  on('mhChatClose','click', mhCloseChat);
+  var form=mh$('mhChatForm');
+  if(form) form.addEventListener('submit', function(e){ e.preventDefault(); var inp=mh$('mhChatIn'); if(!inp) return; var t=inp.value.trim(); if(!t) return; inp.value=''; mhChatSendText(t); });
+  var qk=mh$('mhChatQuick');
+  if(qk) qk.addEventListener('click', function(e){
+    var b=e.target&&e.target.closest?e.target.closest('[data-mhq]'):null; if(b) mhChatSendText(b.getAttribute('data-mhq'));
+  });
+  // 訪問バー
+  on('mhVisitChat','click', mhOpenHostChat);
+  on('mhVisitLeave','click', mhVisitLeave);
+  // 招待確認
+  on('mhInviteInYes','click', mhAcceptIn);
+  on('mhInviteInNo','click', mhDeclineIn);
+  // 離脱時：訪問中・訪問者へ通知
+  var byeAll=function(){
+    try{ if(MH.visiting) mhSend({t:'bye', to:MH.visiting.id}); }catch(e){}
+    try{ for(var i=0;i<MH.visitors.length;i++) mhSend({t:'bye', to:MH.visitors[i].id}); }catch(e){}
+  };
+  try{ window.addEventListener('pagehide', byeAll); window.addEventListener('beforeunload', byeAll); }catch(e){}
+}
+function mhDebug(){
+  var info=mhNowInfo();
+  var trainActive=false; try{ trainActive=Date.now()<mhTrainUntil; }catch(e){}
+  var L=mhLineOf(MH.home);
+  var out={
+    isOpen:MH.isOpen, listMode:MH.listMode, home:MH.home,
+    label: MH.home?mhHomeLabel(MH.home):null,
+    info:{hh:info.hh, mm:info.mm, period:info.period, periodLabel:info.periodLabel, wx:info.wx, wxLabel:info.wxLabel, wxIcon:info.wxIcon},
+    scenery:L.scenery, sceneryLabel:L.sceneryLabel,
+    trainActive:trainActive, trainDir:mhTrainDir,
+    windowDrawn:mhWinDraws|0, three:!!R,
+    traits:(typeof PAX_TRAITS!=='undefined')?PAX_TRAITS.length:0, ai:{kilo:MH_AI.count.kilo, poll:MH_AI.count.poll, local:MH_AI.count.local, fail:MH_AI.count.fail},
+    yaw: R?+R.yaw.toFixed(3):0, pitch: R?+R.pitch.toFixed(3):0,
+    guests:MH.guests.map(function(g){ return {id:g.id, name:g.name, traitId:g.traitId, sit:!!g.sit, wave:!!(g.waveUntil&&(performance.now()/1000)<g.waveUntil), busy:!!g._busy, log:(g.log||[]).length, lastLog:(g.log&&g.log.length)?g.log[g.log.length-1]:null, mesh:!!(R&&R.guestMeshes&&R.guestMeshes[g.id])}; }),
+    visitors:MH.visitors.map(function(v){ return {id:v.id, name:v.name, mesh:!!(R&&R.guestMeshes&&R.guestMeshes[v.id])}; }),
+    guestMeshes: R?Object.keys(R.guestMeshes):[],
+    invited:MH.invited?{to:MH.invited.to,name:MH.invited.name}:null,
+    visiting:MH.visiting?{id:MH.visiting.id,name:MH.visiting.name}:null,
+    pendingIn:MH.pendingIn?{from:MH.pendingIn.fromName}:null,
+    chatWith:MH.chatWith,
+    pchat:MH.pchat.slice(-10),
+    phoneOpen: !!(mh$('mhPhone')&&!mh$('mhPhone').classList.contains('hide')),
+    inviteOpen: !!(mh$('mhInvite')&&!mh$('mhInvite').classList.contains('hide')),
+    wizardOpen: !!(mh$('mhWizard')&&!mh$('mhWizard').classList.contains('hide')),
+    chatOpen: mhChatIsOpen(),
+    doorMenuOpen: !!(mh$('mhDoorMenu')&&!mh$('mhDoorMenu').classList.contains('hide')),
+    myId: mhMyId(), myName: mhMyName()
+  };
+  return out;
+}
+
+MH.suppressed=function(){ return mhSuppressed(); };
+window.__MYHOME={
+  open:function(){ return mhOpen(false); },
+  forceOpen:function(){ MH.listMode=false; return mhOpen(true); },
+  close:function(){ mhClose(); },
+  forceClose:function(){ mhClose(); },
+  suppressed:function(){ return mhSuppressed(); },
+  setListMode:function(v){ MH.listMode=!!v; },
+  isListMode:function(){ return !!MH.listMode; },
+  get state(){ return mhDebug(); },
+  debug:mhDebug,
+  handleNet:mhHandleNet,
+  chooseHome:function(line,type){ MH.listMode=false; var h=mhSetHome({line:line||'loop', type:type||'house'}); if(!MH.wiz.open) mhOpen(true); return h; },
+  openWizard:function(first){ mhOpenWizard(!!first); },
+  confirmWizard:function(line,type){ if(line) MH.wiz.line=line; if(type) MH.wiz.type=type; mhConfirmHome(); },
+  closeWizard:mhCloseWizard,
+  openPhone:function(o){ mhOpenPhone(o!==false); },
+  openInvite:mhOpenInvite,
+  closeInvite:mhCloseInvite,
+  invitePlayer:mhInvitePlayer,
+  inviteAI:mhInviteAI,
+  selectTrait:function(id){ if(MH.selTraits[id]) delete MH.selTraits[id]; else if(Object.keys(MH.selTraits).length<3) MH.selTraits[id]=true; mhRenderTraits(); },
+  sendGuestOff:mhSendGuestOff,
+  openGuestChat:mhOpenGuestChat,
+  openVisitorChat:mhOpenVisitorChat,
+  openHostChat:mhOpenHostChat,
+  sendChat:mhChatSendText,
+  closeChat:mhCloseChat,
+  leaveVisit:mhVisitLeave,
+  visitorOff:mhSendVisitorOff,
+  acceptIncoming:mhAcceptIn,
+  declineIncoming:mhDeclineIn,
+  walk:mhGoWalk,
+  duty:mhGoDuty,
+  toList:mhSwitchToList,
+  backTo3D:mhBackTo3D,
+  triggerTrain:function(){ mhTrainNext=0; mhTrainUntil=0; mhLastWinDraw=0; try{ mhDrawWindow(performance.now(), true); }catch(e){} return true; },
+  screenOf:function(kind){
+    if(!R||typeof THREE==='undefined') return null;
+    var v=null;
+    if(kind==='door') v=new THREE.Vector3(3.155,1.06,-0.35);
+    else if(kind==='phone') v=new THREE.Vector3(-2.15,0.79,-1.12);
+    else if(kind==='window') v=new THREE.Vector3(-0.5,1.56,-2.57);
+    if(!v) return null;
+    v.project(R.camera);
+    var rect=R.renderer.domElement.getBoundingClientRect();
+    return {x:rect.left+(v.x*0.5+0.5)*rect.width, y:rect.top+(-v.y*0.5+0.5)*rect.height};
+  }
+};
+try{ window.__MYHOME_DEBUG=mhDebug; }catch(e){}
+
+function mhInit(){
+  mhBind();
+  /* テスト用 MQTT 中継（window.__MOCK_HUB：BroadcastChannel）にも対応 */
+  try{
+    if(window.__MOCK_HUB && typeof window.__MOCK_HUB.onMessage==='function'){
+      window.__MOCK_HUB.onMessage(function(topic,payload){
+        try{ if(typeof topic==='string' && topic.indexOf('shiomi3d/v1/home/')===0) mhHandleNet(topic,payload); }catch(e){}
+      });
+    }
+  }catch(e){}
+  // 初回（#home の title 表示中）は自動でマイホームを開く
+  try{
+    var home=mh$('home'), vm=mh$('viewMain');
+    if(home && !home.classList.contains('hide') && vm && !vm.classList.contains('hide')) mhOpen(true);
+  }catch(e){}
+  try{ setInterval(function(){ if(MH.isOpen) mhUpdateInfoUI(); }, 15000); }catch(e){}
+  try{ setInterval(function(){ var p=mh$('mhInvite'); if(MH.isOpen && p && !p.classList.contains('hide') && MH.invTab==='players'){ mhRenderInvitePlayers(); } }, 2500); }catch(e){}
+}
+mhInit();
 })();
 })();
 

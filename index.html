@@ -1107,6 +1107,317 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
   <button id="qKbHelpBtn" type="button">⌨️ キーボード操作一覧を開く</button>
 </div>
 <button class="qclose" id="qualClose">閉じる</button></div></div>
+<style id="myhome-css">
+/* ===== v2.9.55：🏠 マイホーム（3Dの部屋）＋📱 マイスマホ＋🤝 家に呼ぶ ===== */
+#myHome{position:fixed;inset:0;z-index:30;overflow:hidden;background:#0a1220;color:#e2e8f0;touch-action:none;-webkit-user-select:none;user-select:none}
+#myHome.hide{display:none!important}
+#mhCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#mhCanvas:active{cursor:grabbing}
+#mhTop{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;z-index:5;display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;pointer-events:none}
+#mhInfo{background:rgba(8,15,28,.74);border:1px solid rgba(56,189,248,.5);border-radius:12px;padding:8px 12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:auto;max-width:min(62vw,440px)}
+#mhInfoTitle{font-size:14px;font-weight:800;color:#7dd3fc;letter-spacing:.02em}
+#mhInfoSub{font-size:11.5px;color:#cbd5e1;margin-top:2px;line-height:1.4}
+#mhClock{background:rgba(8,15,28,.74);border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:8px 12px;font-size:12.5px;font-weight:700;pointer-events:auto;white-space:nowrap}
+#mhListBtn{margin-left:auto;background:rgba(8,15,28,.8);border:1px solid rgba(148,163,184,.5);color:#cbd5e1;border-radius:10px;padding:8px 11px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;pointer-events:auto;white-space:nowrap}
+#mhListBtn:active{transform:scale(.97)}
+#mhHint{position:absolute;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top,0px));z-index:4;font-size:11px;color:#cbd5e1;background:rgba(8,15,28,.55);padding:4px 12px;border-radius:999px;pointer-events:none;white-space:nowrap;transition:opacity .8s}
+#mhBottomBar{position:absolute;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mh-bb-left{display:flex;gap:6px;flex-wrap:wrap}
+.mh-btn{border:none;border-radius:12px;padding:10px 13px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.4);touch-action:manipulation}
+.mh-btn:active{transform:scale(.97)}
+.mh-duty{background:linear-gradient(135deg,#0284c7,#0369a1);border:1px solid #38bdf8}
+.mh-walk{background:linear-gradient(135deg,#16a34a,#15803d);border:1px solid #4ade80}
+.mh-invite{background:linear-gradient(135deg,#d97706,#b45309);border:1px solid #fbbf24}
+.mh-ghost{background:rgba(30,41,59,.9);border:1px solid rgba(148,163,184,.5)}
+.mh-leave{background:linear-gradient(135deg,#dc2626,#991b1b);border:1px solid #f87171}
+.mh-phone-btn{background:linear-gradient(135deg,#0ea5e9,#6366f1);border:1.5px solid #7dd3fc;color:#fff;border-radius:16px;padding:13px 18px;font:inherit;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 6px 20px rgba(56,189,248,.45);touch-action:manipulation}
+.mh-phone-btn:active{transform:scale(.97)}
+#mhDoorMenu{position:absolute;right:5%;top:30%;z-index:7;background:rgba(10,18,32,.95);border:1.5px solid rgba(251,191,36,.65);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:150px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+#mhDoorMenu.hide{display:none!important}
+.mh-dm-title{font-size:12px;font-weight:800;color:#fde68a;text-align:center;margin-bottom:2px}
+.mh-dm-close{align-self:center;background:transparent;border:none;color:#94a3b8;font-size:14px;cursor:pointer;padding:2px 8px}
+#mhGuests{position:absolute;left:10px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;flex-direction:column;gap:5px;max-width:min(92vw,520px)}
+.mh-gchip{display:flex;align-items:center;gap:6px;background:rgba(8,15,28,.82);border:1px solid rgba(196,181,253,.55);border-radius:12px;padding:5px 8px;font-size:12px;font-weight:700;flex-wrap:wrap}
+.mh-gchip .nm{color:#e9d5ff}
+.mh-gchip button{border:none;border-radius:8px;padding:4px 8px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;color:#fff;background:#4f46e5}
+.mh-gchip button.bye{background:#b91c1c}
+.mh-gchip button.talk{background:#2563eb}
+#mhPhone{position:absolute;z-index:12;right:12px;top:50%;transform:translateY(-50%);width:min(350px,94vw);max-height:92dvh;background:linear-gradient(165deg,#0b1426 0%,#131f38 100%);border:2px solid #3b4c68;border-radius:26px;box-shadow:0 18px 55px rgba(0,0,0,.65),inset 0 0 0 1px rgba(125,211,252,.12);display:flex;flex-direction:column;overflow:hidden;padding:10px 10px 8px}
+#mhPhone.hide{display:none!important}
+.mh-ph-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px;font-size:11.5px;font-weight:800;color:#94a3b8}
+.mh-ph-title{color:#7dd3fc;font-size:13px}
+#mhPhOnline{color:#4ade80}
+#mhPhBody{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.mh-app-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:2px}
+.mh-app{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:74px;background:rgba(30,48,80,.72);border:1px solid rgba(96,165,250,.35);border-radius:14px;color:#e2e8f0;font:inherit;font-size:10.5px;font-weight:700;cursor:pointer;padding:6px 3px;line-height:1.25;text-align:center;touch-action:manipulation}
+.mh-app:active{transform:scale(.96);background:rgba(37,99,235,.55)}
+.mh-app .ai{font-size:22px;line-height:1}
+.mh-app.hot{border-color:#fbbf24;background:rgba(180,83,9,.35)}
+.mh-ph-bottom{display:flex;gap:6px;padding-top:8px}
+#mhListBtn2{flex:1;background:rgba(30,41,59,.9);border:1px solid rgba(148,163,184,.5);color:#cbd5e1;border-radius:10px;padding:9px 8px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+#mhPhoneClose{flex:1;background:rgba(30,41,59,.9);border:1px solid rgba(248,113,113,.5);color:#fca5a5;border-radius:10px;padding:9px 8px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.mh-subpanel{padding:6px 4px}
+.mh-sub-title{font-size:14px;font-weight:800;color:#7dd3fc;margin-bottom:8px}
+#mhDiaText{font-size:13px;line-height:1.8;background:rgba(8,15,28,.8);border:1px solid rgba(148,163,184,.35);border-radius:12px;padding:10px 12px;white-space:pre-line}
+.mh-back-btn{margin-top:10px;background:rgba(30,41,59,.9);border:1px solid rgba(148,163,184,.5);color:#cbd5e1;border-radius:10px;padding:9px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.mh-gift-row{display:flex;gap:6px}
+.mh-gift-row input{flex:1;min-width:0;background:#0b1324;border:1px solid rgba(148,163,184,.4);border-radius:10px;padding:9px 10px;color:#f8fafc;font:inherit;font-size:13px;font-weight:700;outline:none}
+.mh-gift-row button{background:linear-gradient(135deg,#f59e0b,#d97706);border:none;border-radius:10px;padding:9px 14px;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.mh-seg{display:flex;gap:6px}
+.mh-seg button{flex:1;border:1px solid rgba(148,163,184,.45);border-radius:10px;padding:9px;background:rgba(30,41,59,.9);color:#e2e8f0;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.mh-seg button.on{background:#0284c7;border-color:#7dd3fc;color:#fff}
+#mhInvite{position:absolute;z-index:13;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,94vw);max-height:88dvh;background:linear-gradient(165deg,#0b1426,#111c33);border:2px solid rgba(251,191,36,.6);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.65);display:flex;flex-direction:column;overflow:hidden}
+#mhInvite.hide{display:none!important}
+.mh-inv-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,.25)}
+.mh-inv-title{font-size:15px;font-weight:800;color:#fde68a}
+.mh-x{background:transparent;border:none;color:#cbd5e1;font-size:18px;cursor:pointer;padding:2px 8px}
+.mh-inv-tabs{display:flex;gap:6px;padding:8px 10px 0}
+.mh-inv-tab{flex:1;border:1px solid rgba(148,163,184,.4);background:rgba(30,41,59,.8);color:#cbd5e1;border-radius:10px;padding:8px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+.mh-inv-tab.on{background:rgba(217,119,6,.4);border-color:#fbbf24;color:#fff}
+#mhInvPlayers,#mhInvAI{padding:8px 10px 10px;overflow-y:auto;flex:1;min-height:0;touch-action:pan-y}
+#mhInvAI.hide{display:none!important}
+.mh-inv-note{font-size:11.5px;color:#94a3b8;line-height:1.5;margin-bottom:6px}
+.mh-ord{display:flex;align-items:center;gap:8px;background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.3);border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.mh-ord .nm{flex:1;min-width:0;font-size:13px;font-weight:700;color:#e2f1ff;word-break:break-word}
+.mh-ord .tag{font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:6px;background:#0e7490;color:#a5f3fc;margin-left:4px}
+.mh-ord button{border:none;border-radius:9px;padding:7px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;color:#fff;background:#d97706}
+.mh-ord button:disabled{opacity:.55;cursor:default}
+.mh-ord .pend{font-size:11.5px;color:#fbbf24;font-weight:700}
+.mh-trait-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;max-height:36dvh;overflow-y:auto;touch-action:pan-y;padding-right:2px}
+.mh-trait{text-align:left;background:rgba(30,41,59,.75);border:1px solid rgba(148,163,184,.32);border-radius:10px;padding:6px 8px;color:#e2e8f0;font:inherit;cursor:pointer}
+.mh-trait .tn{font-size:12px;font-weight:800}
+.mh-trait .td{font-size:10px;color:#94a3b8;line-height:1.35;margin-top:2px}
+.mh-trait.on{background:rgba(22,163,74,.35);border-color:#4ade80}
+.mh-trait:disabled{opacity:.4;cursor:default}
+.mh-inv-ai-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+#mhInvSelCount{font-size:12px;font-weight:800;color:#a5f3fc}
+#mhInvGuestList{margin-top:6px}
+#mhChat{position:absolute;z-index:14;left:10px;bottom:calc(64px + env(safe-area-inset-bottom,0px));width:min(340px,94vw);max-height:60dvh;background:rgba(10,16,28,.97);border:1.5px solid rgba(96,165,250,.6);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.7);display:flex;flex-direction:column;overflow:hidden}
+#mhChat.hide{display:none!important}
+.mh-chat-head{display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(30,58,138,.55);color:#eaf4ff;font-size:12.5px;font-weight:800}
+.mh-chat-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mhChatLog{max-height:220px;overflow-y:auto;padding:9px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.5;touch-action:pan-y}
+#mhChatLog .m{max-width:86%;padding:6px 10px;border-radius:11px;word-break:break-word;white-space:pre-wrap}
+#mhChatLog .m.them{background:rgba(51,65,85,.9);color:#e8f1ff;align-self:flex-start}
+#mhChatLog .m.me{background:rgba(37,99,235,.9);color:#fff;align-self:flex-end}
+#mhChatLog .m.sys{background:transparent;color:#94a3b8;font-size:11px;align-self:center;text-align:center}
+#mhChatQuick{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 6px}
+#mhChatQuick button{background:rgba(51,65,85,.9);border:1px solid rgba(148,163,184,.3);border-radius:8px;color:#e2e8f0;font:inherit;font-size:11px;padding:4px 7px;cursor:pointer}
+#mhChatForm{display:flex;gap:6px;padding:8px;border-top:1px solid rgba(148,163,184,.25)}
+#mhChatIn{flex:1;min-width:0;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.35);border-radius:9px;color:#fff;font:inherit;font-size:13px;padding:8px 10px;-webkit-user-select:text;user-select:text}
+#mhChatSend{background:#2563eb;border:none;border-radius:9px;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer}
+#mhWizard{z-index:50}
+.mh-wiz-box{width:min(720px,95vw);max-height:90dvh;overflow-y:auto;background:linear-gradient(165deg,#0b1426,#111c33);border:2px solid rgba(56,189,248,.6);border-radius:18px;padding:16px 18px;box-shadow:0 16px 48px rgba(0,0,0,.7);touch-action:pan-y}
+.mh-wiz-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
+.mh-wiz-title{font-size:18px;font-weight:900;color:#e0f2fe}
+.mh-wiz-sub{font-size:11.5px;color:#94a3b8;line-height:1.55;margin-top:4px}
+.mh-wiz-skip{margin-left:auto;background:rgba(30,41,59,.9);border:1px solid rgba(148,163,184,.5);color:#cbd5e1;border-radius:9px;padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.mh-step-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:900;color:#fff;margin:6px 0 8px}
+.mh-step-badge{background:#0ea5e9;color:#04263c;font-size:10.5px;font-weight:900;padding:2px 8px;border-radius:999px;letter-spacing:.05em}
+.mh-step-badge.green{background:#22c55e;color:#052e16}
+.mh-opt-list{display:flex;flex-direction:column;gap:6px}
+.mh-opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:rgba(15,23,42,.85);border:1.5px solid rgba(148,163,184,.35);border-radius:12px;padding:10px 12px;color:#e2e8f0;font:inherit;cursor:pointer}
+.mh-opt .oe{font-size:20px;line-height:1}
+.mh-opt .on-name{font-size:13.5px;font-weight:800}
+.mh-opt .on-sub{font-size:11px;color:#94a3b8;margin-top:1px}
+.mh-opt .chk{margin-left:auto;font-size:11.5px;font-weight:800;color:#7dd3fc}
+.mh-opt.on{border-color:#38bdf8;background:rgba(14,116,144,.35)}
+.mh-opt.on .chk{color:#a5f3fc}
+.mh-wiz-preview{margin-top:10px;font-size:12.5px;line-height:1.6;background:rgba(15,23,42,.8);border:1px dashed rgba(56,189,248,.4);border-radius:12px;padding:10px 12px;color:#cbd5e1}
+.mh-wiz-preview b{color:#7dd3fc}
+#mhVisitBar{position:absolute;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top,0px));z-index:8;display:flex;align-items:center;gap:8px;background:rgba(8,15,28,.9);border:1.5px solid rgba(74,222,128,.6);border-radius:14px;padding:7px 10px;font-size:12.5px;font-weight:800;color:#d1fae5;flex-wrap:wrap;max-width:94vw}
+#mhVisitBar.hide{display:none!important}
+#mhVisitBar button{border:none;border-radius:9px;padding:6px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;color:#fff;background:#2563eb}
+#mhVisitBar button.mh-leave{background:#b91c1c}
+#btnGoMyHome3D{margin:0 auto 12px;display:block;background:linear-gradient(135deg,rgba(14,165,233,.28),rgba(99,102,241,.28));border:1.5px solid #7dd3fc;color:#e0f2fe;border-radius:12px;padding:10px 16px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+@media (max-width:820px){
+  #mhPhone{left:3vw;right:3vw;width:auto;top:7vh;transform:none;max-height:84dvh}
+  #mhInfo{max-width:58vw}
+  #mhHint{top:calc(118px + env(safe-area-inset-top,0px))}
+  .mh-app{min-height:68px;font-size:10px}
+  #mhChat{left:3vw;width:94vw}
+  #mhDoorMenu{right:3%;top:26%}
+}
+@media (max-width:420px){
+  .mh-btn{padding:9px 10px;font-size:12px}
+  .mh-phone-btn{padding:11px 14px;font-size:14px}
+}
+</style>
+
+<!-- v2.9.55：🏠 マイホーム（3Dの自分の部屋）＋📱 マイスマホ（全機能集約）＋🤝 家に呼ぶ -->
+<div id="myHome" class="hide" aria-label="マイホーム">
+  <canvas id="mhCanvas"></canvas>
+  <div id="mhTop">
+    <div id="mhInfo">
+      <div id="mhInfoTitle">🏠 マイホーム</div>
+      <div id="mhInfoSub">住まいを選んでください</div>
+    </div>
+    <div id="mhClock">🕒 --:-- ・ ☀️ 晴れ</div>
+    <button type="button" id="mhListBtn" title="今までの一覧ホームへ切り替えます">📋 一覧ホームに切替</button>
+  </div>
+  <div id="mhHint">🖐 ドラッグで視点を動かせます ／ 玄関ドア・机のスマホをタップでもOK</div>
+  <div id="mhDoorMenu" class="hide">
+    <div class="mh-dm-title">🚪 玄関ドア</div>
+    <button type="button" id="mhDutyBtn" class="mh-btn mh-duty">🚆 乗務に出る</button>
+    <button type="button" id="mhWalkBtn" class="mh-btn mh-walk">🚶 街を歩く</button>
+    <button type="button" id="mhDoorClose" class="mh-dm-close">✕ 閉じる</button>
+  </div>
+  <div id="mhVisitBar" class="hide">
+    <span id="mhVisitText">🏠 訪問中</span>
+    <button type="button" id="mhVisitChat">💬 話す</button>
+    <button type="button" id="mhVisitLeave" class="mh-leave">👋 退室する</button>
+  </div>
+  <div id="mhGuests"></div>
+  <div id="mhBottomBar">
+    <div class="mh-bb-left">
+      <button type="button" id="mhHudDuty" class="mh-btn mh-duty">🚆 乗務に出る</button>
+      <button type="button" id="mhHudWalk" class="mh-btn mh-walk">🚶 街を歩く</button>
+      <button type="button" id="mhHudInvite" class="mh-btn mh-invite">🤝 家に呼ぶ</button>
+    </div>
+    <button type="button" id="mhPhoneBtn" class="mh-phone-btn">📱 マイスマホ</button>
+  </div>
+
+  <!-- 📱 マイスマホ（これまでのホーム画面の全機能をアプリに集約） -->
+  <div id="mhPhone" class="hide" role="dialog" aria-label="マイスマホ">
+    <div class="mh-ph-top">
+      <span id="mhPhTime">--:--</span>
+      <span class="mh-ph-title">📱 マイスマホ</span>
+      <span id="mhPhOnline">ONLINE</span>
+    </div>
+    <div id="mhPhBody">
+      <div id="mhAppGrid" class="mh-app-grid">
+        <button type="button" class="mh-app" data-mhapp="chat_all"><span class="ai">💬</span><span class="al">全体チャット</span></button>
+        <button type="button" class="mh-app" data-mhapp="chat_friends"><span class="ai">👥</span><span class="al">フレンド / DM</span></button>
+        <button type="button" class="mh-app" data-mhapp="share"><span class="ai">📡</span><span class="al">画面共有</span></button>
+        <button type="button" class="mh-app" data-mhapp="routemap"><span class="ai">🗺️</span><span class="al">路線図</span></button>
+        <button type="button" class="mh-app" data-mhapp="vehicle"><span class="ai">🚆</span><span class="al">車両変更</span></button>
+        <button type="button" class="mh-app" data-mhapp="daily"><span class="ai">🗓️</span><span class="al">ダイヤ・天気</span></button>
+        <button type="button" class="mh-app" data-mhapp="settings"><span class="ai">⚙️</span><span class="al">設定・音・画質</span></button>
+        <button type="button" class="mh-app" data-mhapp="lang"><span class="ai">🌐</span><span class="al">30言語切替</span></button>
+        <button type="button" class="mh-app" data-mhapp="feedback"><span class="ai">📮</span><span class="al">ご意見箱</span></button>
+        <button type="button" class="mh-app" data-mhapp="changelog"><span class="ai">📜</span><span class="al">アプデ履歴</span></button>
+        <button type="button" class="mh-app" data-mhapp="news"><span class="ai">📢</span><span class="al">お知らせ</span></button>
+        <button type="button" class="mh-app" data-mhapp="move"><span class="ai">🚚</span><span class="al">引っ越し</span></button>
+        <button type="button" class="mh-app hot" data-mhapp="invite"><span class="ai">🤝</span><span class="al">家に呼ぶ</span></button>
+        <button type="button" class="mh-app" data-mhapp="faq"><span class="ai">❓</span><span class="al">FAQ</span></button>
+        <button type="button" class="mh-app" data-mhapp="credits"><span class="ai">ℹ️</span><span class="al">クレジット</span></button>
+        <button type="button" class="mh-app" data-mhapp="privatefb"><span class="ai">🤫</span><span class="al">非公開ご意見箱</span></button>
+        <button type="button" class="mh-app" data-mhapp="audiooffer"><span class="ai">🎙️</span><span class="al">音声提供</span></button>
+        <button type="button" class="mh-app" data-mhapp="sharex"><span class="ai">𝕏</span><span class="al">Xでシェア</span></button>
+        <button type="button" class="mh-app" data-mhapp="youtube"><span class="ai">▶</span><span class="al">公式YouTube</span></button>
+        <button type="button" class="mh-app" data-mhapp="gift"><span class="ai">🎁</span><span class="al">ギフトコード</span></button>
+        <button type="button" class="mh-app" data-mhapp="tutorial"><span class="ai">🎓</span><span class="al">チュートリアル</span></button>
+        <button type="button" class="mh-app" data-mhapp="reload"><span class="ai">🔄</span><span class="al">最新版に更新</span></button>
+      </div>
+      <div id="mhDiaPanel" class="mh-subpanel hide">
+        <div class="mh-sub-title">🗓️ 今日のダイヤ・天気</div>
+        <div id="mhDiaText">読み込み中…</div>
+        <button type="button" class="mh-back-btn" data-mhback>← アプリ一覧にもどる</button>
+      </div>
+      <div id="mhGiftPanel" class="mh-subpanel hide">
+        <div class="mh-sub-title">🎁 ギフトコード</div>
+        <div class="mh-inv-note">特別なコードを入力すると何かが起こります</div>
+        <div class="mh-gift-row">
+          <input id="mhGiftInput" type="text" inputmode="numeric" autocomplete="off" placeholder="ギフトコードを入力...">
+          <button type="button" id="mhGiftGo">入力</button>
+        </div>
+        <div id="mhGiftMsg" style="font-size:12px;color:#fca5a5;margin-top:6px;min-height:16px;"></div>
+        <button type="button" class="mh-back-btn" data-mhback>← アプリ一覧にもどる</button>
+      </div>
+      <div id="mhTutPanel" class="mh-subpanel hide">
+        <div class="mh-sub-title">🎓 チュートリアル表示</div>
+        <div class="mh-inv-note">ONにすると、ゲーム中やメニュー画面に運転手順や操作説明が表示されます</div>
+        <div class="mh-seg">
+          <button type="button" id="mhTutOn">ON</button>
+          <button type="button" id="mhTutOff">OFF</button>
+        </div>
+        <button type="button" class="mh-back-btn" data-mhback>← アプリ一覧にもどる</button>
+      </div>
+    </div>
+    <div class="mh-ph-bottom">
+      <button type="button" id="mhListBtn2">📋 一覧ホームに切替</button>
+      <button type="button" id="mhPhoneClose">✕ 閉じる</button>
+    </div>
+  </div>
+
+  <!-- 🤝 家に呼ぶ（招待パネル） -->
+  <div id="mhInvite" class="hide" role="dialog" aria-label="家に呼ぶ">
+    <div class="mh-inv-head">
+      <div class="mh-inv-title">🤝 家に呼ぶ</div>
+      <button type="button" id="mhInvClose" class="mh-x">✕</button>
+    </div>
+    <div class="mh-inv-tabs">
+      <button type="button" id="mhInvTabPlayers" class="mh-inv-tab on">👥 プレイヤー／フレンド</button>
+      <button type="button" id="mhInvTabAI" class="mh-inv-tab">🤖 AI乗客</button>
+    </div>
+    <div id="mhInvPlayers">
+      <div class="mh-inv-note">オンライン中のフレンド・プレイヤーへ招待を送れます（相手が承認するとこの部屋に遊びに来ます）</div>
+      <div id="mhInvOnlineList"><div style="font-size:12px;color:#64748b;padding:10px 4px;">オンラインのプレイヤーを確認しています…</div></div>
+      <div id="mhInvOutBox"></div>
+    </div>
+    <div id="mhInvAI" class="hide">
+      <div class="mh-inv-note">性格をえらんで最大3人まで部屋に呼べます（部屋の中でタップすると会話できます）</div>
+      <div id="mhInvTraits" class="mh-trait-grid"></div>
+      <div class="mh-inv-ai-foot">
+        <span id="mhInvSelCount">選択 0 / 3</span>
+        <button type="button" id="mhInvAIGo" class="mh-btn mh-walk">🤖 選んだ人を呼ぶ</button>
+      </div>
+      <div id="mhInvGuestList"></div>
+    </div>
+  </div>
+
+  <!-- 💬 部屋のチャット（AI乗客・訪問プレイヤー） -->
+  <div id="mhChat" class="hide" role="dialog" aria-label="部屋のチャット">
+    <div class="mh-chat-head"><span id="mhChatWho">💬 お話し</span><button type="button" id="mhChatClose" class="mh-x">✕</button></div>
+    <div id="mhChatLog"></div>
+    <div id="mhChatQuick"></div>
+    <form id="mhChatForm" autocomplete="off">
+      <input id="mhChatIn" type="text" maxlength="80" placeholder="話しかける（例：こんにちは / 手を振って）">
+      <button type="submit" id="mhChatSend">送信</button>
+    </form>
+  </div>
+
+  <!-- 🏠 住まい選びウィザード（初回＋引っ越し） -->
+  <div id="mhWizard" class="home-modal hide" role="dialog" aria-modal="true" aria-label="住まい選び">
+    <div class="mh-wiz-box">
+      <div class="mh-wiz-head">
+        <div>
+          <div class="mh-wiz-title">🏠 マイホーム化 — 住まい選び</div>
+          <div class="mh-wiz-sub">ゲーム開始時に「どの沿線の・どんな家か」を答えるだけで、あなた専用の家が誕生！あとから「🚚 引っ越し」でもいつでも変えられます</div>
+        </div>
+        <button type="button" id="mhWizSkip" class="mh-wiz-skip">スキップ</button>
+      </div>
+      <div id="mhWizStep1">
+        <div class="mh-step-title"><span class="mh-step-badge">STEP 1</span>沿線をえらぶ</div>
+        <div id="mhLineList" class="mh-opt-list"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button type="button" id="mhWizNext1" class="mh-btn mh-duty">次へ →</button></div>
+      </div>
+      <div id="mhWizStep2" class="hide">
+        <div class="mh-step-title"><span class="mh-step-badge green">STEP 2</span>家のタイプをえらぶ</div>
+        <div id="mhTypeList" class="mh-opt-list"></div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;">
+          <button type="button" id="mhWizBack2" class="mh-btn mh-ghost">← 沿線選択に戻る</button>
+          <button type="button" id="mhWizConfirm" class="mh-btn mh-walk">🏠 この家にする</button>
+        </div>
+      </div>
+      <div id="mhWizPreview" class="mh-wiz-preview"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- おうちに招待が届いたときの確認（マイホームを閉じていても表示できるよう body 直下） -->
+<div id="mhInviteModal" class="home-modal hide" role="dialog" aria-modal="true" aria-label="おうちに招待が届きました" style="z-index:56;">
+  <div class="home-modal-box" style="max-width:420px">
+    <div class="home-modal-header"><h3>🏠 おうちに招待が届きました</h3></div>
+    <div id="mhInviteInText" style="font-size:13.5px;line-height:1.7;"></div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button type="button" id="mhInviteInNo" class="modal-btn" style="background:#334155;color:#e2e8f0">ことわる</button>
+      <button type="button" id="mhInviteInYes" class="modal-btn" style="background:#16a34a;color:#fff">🏠 おじゃまする</button>
+    </div>
+  </div>
+</div>
+
 <!-- v20261219k：プレイ中のDMお知らせバナー（ホーム画面以外＝運転中・車掌中・乗客中などにも表示） -->
 <div id="dmInPlayBanner" class="hide" role="alert" aria-live="assertive">
   <span class="dipb-ic">✉️</span>
@@ -1157,6 +1468,8 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <span class="led" style="display:inline-block;">汐見環状線 3D</span>
         <span class="sub" style="display:block;margin-top:10px;">ブラウザで遊べる本格3D電車ゲーム（全85駅・四複線）</span>
       </h1>
+
+      <button type="button" id="btnGoMyHome3D" title="3Dの自分の部屋（マイホーム）にもどる">🏠 マイホーム（3D）にもどる</button>
 
       <!-- v20261220a：全30言語・方言ピッカー（現在の言語を表示するボタンは1タップで一覧が開く） -->
       <div id="langSwitch" data-i18n-skip>
@@ -1296,7 +1609,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.54)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.55)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1362,7 +1675,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.54 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.55 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1630,7 +1943,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.54)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.55)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -1734,6 +2047,17 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.55</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.55 (2026.12.23)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🏠 マイホーム化（住まい選び＆3Dの自分の部屋）</strong>：初回に「どの沿線の・どんな家に住みたいか」をえらぶと、最寄り駅ちかくにあなた専用の家が誕生します。ホーム画面が自分の3Dの部屋になり、ドラッグで視点を動かせます。窓の外には選んだ沿線の景色（街・高架・山・海・地下）とリアルタイムの時刻（朝・昼・夕・夜）・天気（晴・雨・雪）・走る電車。玄関ドア（3Dクリックまたはボタン）から「🚆 乗務に出る（路線・種別・車庫入出庫選択へ）」「🚶 街を歩く（最寄り駅から乗客モード）」。住まいはあとから「🚚 引っ越し」でいつでも変更できます（保存）。</li>
+            <li><strong>📱 マイスマホに全機能を集約</strong>：これまでのホーム画面にあった機能（全体チャット／フレンド・DM／画面共有／路線図／車両変更／ダイヤ・天気／設定・音・画質／30言語切替／ご意見箱／アプデ履歴／お知らせ／引っ越し／家に呼ぶ ほか）を、1つのスマホの中のアプリにまとめました。小さく「📋 一覧ホームに切替」ボタンも残し、従来の一覧ホームへもワンタップで戻れます。</li>
+            <li><strong>🤝 プレイヤーやAI乗客を家に呼ぶ（招待）</strong>：マイスマホの「🤝 家に呼ぶ」から、オンライン中のフレンド・プレイヤーに招待を送れます（相手が承認すると自分の部屋に相手アバターが訪問し、同じ部屋でチャット・会話・挨拶ができます／「お見送り・退室」ボタンあり）。AI乗客は性格タイプから最大3人まで選んで招け、部屋の中で立ったり座ったり手を振ったり自然に動き、タップで無料・無制限のテキスト会話ができます。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.54</span>
@@ -4896,7 +5220,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261223f', function () {});
+      loadScript('assets/js/game.js?v=20261223g', function () {});
     });
   });
 })();
