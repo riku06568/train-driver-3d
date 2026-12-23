@@ -21000,25 +21000,187 @@ function playEmergencyStopAnn(){
     setTimeout(()=>playRecordedAnn('assets/audio/ann/emergency_stop.mp3',1.1),520);
   }catch(e){}
 }
+/* ===== v2.9.56：駅接近アナウンス（録音音声・日英韓中／地下鉄は4点チャイム＋4言語／環状線・地下鉄は前倒し） =====
+   - 環状線: 日→英→韓→中。まもなく、○番線に、種別、方面行きが参ります。危ないですから黄色い点字ブロックまでお下がりください。この電車は○両です。（快速特急のみ グリーン車）この電車には男性専用車両と女性専用車両があります。
+   - 支線（地下鉄以外）: 日→英。○番線に、○○行きが参ります。ホームドアから離れてください。×2
+   - 支線（地下鉄: branch2/branch8/branch9）: 4点チャイム＋日→英→韓→中。○番線に、○○行きが到着します。ホーム柵から身を乗り出したり物を立て掛けたりしないでください。
+   パーツは assets/audio/ann/parts/ap_*.mp3 を事前結合せず順番にスケジュール再生（軽量・途切れ防止）。 */
 const _apCool=new Map();
+const _apLatch=new Map();
+const AP_PART='assets/audio/ann/parts/';
+const AP_KIND_SLUG={local:'local',rapid:'rapid',ltd:'ltd'};
+const AP_LOOP_NUMS=[1,2,3,4,5,6,7,8,13,14];
+const AP_BR_NUMS=[1,2,3,4];
+const AP_SUB_NUMS=[1,2];
+/* 文末のパーツ（次へ0.16秒間隔） */
+const AP_SENT_END=(()=>{const s=new Set();const A=(...a)=>a.forEach(x=>s.add(x));
+  ['ja','en','ko','zh'].forEach(l=>{
+    A('ap_loop_'+l+'_dir_outer.mp3','ap_loop_'+l+'_dir_inner.mp3','ap_loop_'+l+'_safety.mp3','ap_loop_'+l+'_green.mp3','ap_loop_'+l+'_gender.mp3');
+    [6,8,12].forEach(c=>s.add('ap_loop_'+l+'_cars_'+c+'.mp3'));
+  });
+  ['1','2','3','4','5','6','7','8','13','14'].forEach(n=>{A('ap_loop_en_plat_'+n+'.mp3','ap_loop_zh_plat_'+n+'.mp3');});
+  ['1','2','3','4'].forEach(n=>{A('ap_br_en_plat_'+n+'.mp3');});
+  ['1','2'].forEach(n=>{A('ap_sub_en_plat_'+n+'.mp3','ap_sub_zh_plat_'+n+'.mp3');});
+  A('ap_br_ja_door.mp3','ap_br_en_door.mp3','ap_sub_ja_warn.mp3','ap_sub_en_warn.mp3','ap_sub_ko_warn.mp3','ap_sub_zh_warn.mp3');
+  for(const sl of ['shiramine','okumine','amamiya','hogetsu','minatomi','okuminato','outer','inner','hatobaguchi','terminal2','marina','tomine','saihoku']){A('ap_br_ja_dest_'+sl+'.mp3');}
+  for(const sl of ['shiunshinto','miyuki','suiko','amamiya','shiramine']){A('ap_sub_ja_dest_'+sl+'.mp3','ap_sub_ko_dest_'+sl+'.mp3');}
+  return s;})();
+function apIsSubway(){try{return (typeof snowIsSubwayLine==='function')?!!snowIsSubwayLine(LINE_ID):(LINE_ID==='branch2'||LINE_ID==='branch8'||LINE_ID==='branch9');}catch(e){return false;}}
+/* 接近放送を鳴らし始める距離（停車位置手前・メートル）。環状線と地下鉄は従来260mから前倒し */
+function apLimit(){if(!BRANCH)return 650;return apIsSubway()?480:300;}
+function apPlatNo(st,k){
+  if(BRANCH){
+    const pk=platKey(st,k);
+    if(MINI)return 1;
+    if(B6Q&&(pk==='M'||pk==='N'))return 1;
+    return gatePlatformNo(st,pk);
+  }
+  return PLATNO[k]||gatePlatformNo(st,k);
+}
+function apDestSlug(k){
+  const N=NST;
+  if(B5Q)return (TK[k].dir>0)?'outer':'inner';
+  let term=null;try{term=b6term(k,TK[k].dir);}catch(e){}
+  if(!term)return '';
+  const map={
+    branch:{0:'shiramine',[N-1]:'okumine'},
+    branch2:{0:'shiunshinto',[N-1]:'miyuki'},
+    branch3:{0:'amamiya',[N-1]:'hogetsu'},
+    branch4:{0:'minatomi',[N-1]:'okuminato'},
+    branch6:{0:'hatobaguchi',13:'terminal2',16:'marina'},
+    branch7:{0:'tomine',[N-1]:'saihoku'},
+    branch8:{0:'shiunshinto',[N-1]:'suiko'},
+    branch9:{0:'amamiya',[N-1]:'shiramine'}
+  }[LINE_ID]||{};
+  return map[term.i]||'';
+}
+function approachAnnSeq(st,k){
+  const P=AP_PART;if(!st||!k||!TK[k])return [];
+  const no=apPlatNo(st,k),seq=[];
+  if(!BRANCH){
+    const kd=AP_KIND_SLUG[KIND[k]];if(!kd)return [];
+    const dir=(TK[k].dir>0)?'outer':'inner',cars=carsFor(k),hasGreen=(KIND[k]==='ltd');
+    seq.push(P+'ap_loop_ja_intro.mp3',P+'ap_loop_ja_plat_'+no+'.mp3',P+'ap_loop_ja_kind_'+kd+'.mp3',P+'ap_loop_ja_dir_'+dir+'.mp3',P+'ap_loop_ja_safety.mp3',P+'ap_loop_ja_cars_'+cars+'.mp3');
+    if(hasGreen)seq.push(P+'ap_loop_ja_green.mp3');
+    seq.push(P+'ap_loop_ja_gender.mp3');
+    seq.push(P+'ap_loop_en_kind_'+kd+'.mp3',P+'ap_loop_en_dir_'+dir+'.mp3',P+'ap_loop_en_plat_'+no+'.mp3',P+'ap_loop_en_safety.mp3',P+'ap_loop_en_cars_'+cars+'.mp3');
+    if(hasGreen)seq.push(P+'ap_loop_en_green.mp3');
+    seq.push(P+'ap_loop_en_gender.mp3');
+    seq.push(P+'ap_loop_ko_intro.mp3',P+'ap_loop_ko_plat_'+no+'.mp3',P+'ap_loop_ko_kind_'+kd+'.mp3',P+'ap_loop_ko_dir_'+dir+'.mp3',P+'ap_loop_ko_safety.mp3',P+'ap_loop_ko_cars_'+cars+'.mp3');
+    if(hasGreen)seq.push(P+'ap_loop_ko_green.mp3');
+    seq.push(P+'ap_loop_ko_gender.mp3');
+    seq.push(P+'ap_loop_zh_intro.mp3',P+'ap_loop_zh_dir_'+dir+'.mp3',P+'ap_loop_zh_kind_'+kd+'.mp3',P+'ap_loop_zh_plat_'+no+'.mp3',P+'ap_loop_zh_safety.mp3',P+'ap_loop_zh_cars_'+cars+'.mp3');
+    if(hasGreen)seq.push(P+'ap_loop_zh_green.mp3');
+    seq.push(P+'ap_loop_zh_gender.mp3');
+    return seq;
+  }
+  const slug=apDestSlug(k);if(!slug)return [];
+  if(apIsSubway()){
+    seq.push(P+'ap_chime4.mp3');
+    seq.push(P+'ap_sub_ja_plat_'+no+'.mp3',P+'ap_sub_ja_dest_'+slug+'.mp3',P+'ap_sub_ja_warn.mp3');
+    seq.push(P+'ap_sub_en_intro.mp3',P+'ap_sub_en_dest_'+slug+'.mp3',P+'ap_sub_en_plat_'+no+'.mp3',P+'ap_sub_en_warn.mp3');
+    seq.push(P+'ap_sub_ko_intro.mp3',P+'ap_sub_ko_plat_'+no+'.mp3',P+'ap_sub_ko_dest_'+slug+'.mp3',P+'ap_sub_ko_warn.mp3');
+    seq.push(P+'ap_sub_zh_intro.mp3',P+'ap_sub_zh_dest_'+slug+'.mp3',P+'ap_sub_zh_plat_'+no+'.mp3',P+'ap_sub_zh_warn.mp3');
+    return seq;
+  }
+  seq.push(P+'ap_br_ja_plat_'+no+'.mp3',P+'ap_br_ja_dest_'+slug+'.mp3',P+'ap_br_ja_door.mp3',P+'ap_br_ja_door.mp3');
+  seq.push(P+'ap_br_en_intro.mp3',P+'ap_br_en_dest_'+slug+'.mp3',P+'ap_br_en_plat_'+no+'.mp3',P+'ap_br_en_door.mp3',P+'ap_br_en_door.mp3');
+  return seq;
+}
+function approachAnnText(st,k){
+  if(!st||!k||!TK[k])return '';
+  const no=apPlatNo(st,k);
+  if(!BRANCH){
+    const kd=AP_KIND_SLUG[KIND[k]];if(!kd)return '';
+    const kdJa={local:'各停',rapid:'快速',ltd:'快速特急'}[kd],dirJa=(TK[k].dir>0)?'外回り':'内回り',cars=carsFor(k);
+    return 'まもなく、'+no+'番線に、'+kdJa+'、'+dirJa+'方面行きが参ります。危ないですから、黄色い点字ブロックまでお下がりください。この電車は'+cars+'両です。'+(KIND[k]==='ltd'?'グリーン車が付いております。':'')+'この電車には男性専用車両と女性専用車両があります。（English・한국어・中文）';
+  }
+  const slug=apDestSlug(k);if(!slug)return '';
+  const jaNames={shiramine:'白峰',okumine:'奥峰',amamiya:'天宮',hogetsu:'峰月',minatomi:'港見',okuminato:'奥港',outer:'外回り',inner:'内回り',hatobaguchi:'波止場口',terminal2:'汐見空港第2ターミナル',marina:'汐見マリーナ',tomine:'遠峰',saihoku:'最北',shiunshinto:'紫雲新都',miyuki:'深雪',suiko:'翠湖'};
+  const nm=jaNames[slug]||slug;
+  if(apIsSubway())return '（4点チャイム）'+no+'番線に、'+nm+'行きが到着します。危険ですので、ホーム柵から身を乗り出したり、物を立て掛けたりしないでください。（English・한국어・中文）';
+  return no+'番線に、'+nm+'行きが参ります。ホームドアから離れてください。ホームドアから離れてください。（English）';
+}
+let _apSrcs=[];
+function apPlaySeq(seq,gainVal){
+  if(!AC||!seq||!seq.length)return Promise.resolve(0);
+  if(typeof G!=='undefined'&&G.sound===false)return Promise.resolve(0);
+  if(typeof audioMuted==='function'&&audioMuted())return Promise.resolve(0);
+  return Promise.all(seq.map(u=>loadAnnBuffer(u).catch(()=>null))).then(list=>{
+    if(!AC||(typeof G!=='undefined'&&G.sound===false)||(typeof audioMuted==='function'&&audioMuted()))return 0;
+    const dest=getExtBus()||master||AC.destination;
+    const t0=AC.currentTime+0.05;
+    let cur=t0,prev=null,missing=[];
+    try{for(const s of _apSrcs){try{s.stop();}catch(e){}}}catch(e){}
+    _apSrcs=[];
+    for(let i=0;i<seq.length;i++){
+      const buf=list[i];if(!buf){missing.push(seq[i]);continue;}
+      const tb=getAnnTrimBounds(seq[i],buf);
+      const sr=buf.sampleRate||AC.sampleRate;
+      const dur=Math.max(0.02,(tb.end-tb.start)/sr);
+      if(prev!=null)cur+=getAnnGapSec(prev,seq[i]);
+      if(cur<t0)cur=t0;
+      let g=(gainVal==null?0.9:gainVal);
+      if(tb.rms>1e-4)g*=clamp(ANN_TARGET_RMS/tb.rms,0.7,1.7);
+      const src=AC.createBufferSource(),gn=AC.createGain();
+      src.buffer=buf;gn.gain.value=g;
+      src.connect(gn);gn.connect(dest);
+      try{src.start(cur,tb.start/sr,dur);}catch(e){try{src.start(0);}catch(_){}}
+      _apSrcs.push(src);
+      cur+=dur;prev=seq[i];
+    }
+    if(missing.length)console.warn('approach ann parts missing',missing.length,missing.slice(0,3));
+    if(window.__LAST_APPROACH&&window.__LAST_APPROACH._seqKey===seq.join('|')){window.__LAST_APPROACH.played=true;window.__LAST_APPROACH.dur=+(cur-t0).toFixed(2);window.__LAST_APPROACH.missing=missing.length;}
+    return cur-t0;
+  }).catch(()=>0);
+}
+/* 接近検知：ds（停車位置手前の距離m）が 45 < ds <= 上限 で1回だけ鳴らす（同じ列車では1回・ホーム通過/駅に着いたら解除）
+   上限の約2倍の距離に来たらパーツを事前読み込みして鳴り始めを遅らせない */
+const _apPre=new Set();
+function apTry(st,k,ds,tid){
+  if(!st||!k||!TK[k]||!isFinite(ds))return false;
+  const key=st.i+':'+k+':'+(tid||'x'),lim=apLimit();
+  if(ds>45&&ds<=lim){
+    if(_apLatch.has(key))return false;
+    _apLatch.set(key,Date.now());
+    playApproachAnn(st,k);
+    return true;
+  }
+  if(ds>lim&&ds<=lim*2.2){
+    const pk=st.i+':'+k;
+    if(!_apPre.has(pk)&&AC){_apPre.add(pk);try{preloadAnnUrls(approachAnnSeq(st,k));}catch(e){}}
+    return false;
+  }
+  if(ds<=10||ds>lim+120){if(_apLatch.has(key))_apLatch.delete(key);}
+  return false;
+}
 function playApproachAnn(st,k){
   if(window.__DISP_MONITOR||(typeof G!=='undefined'&&G.sound===false))return;
+  if(typeof audioMuted==='function'&&audioMuted())return;
   const onPlatform=(typeof PAX!=='undefined'&&PAX)?!(typeof RIDE!=='undefined'&&RIDE):(typeof G!=='undefined'&&G&&G.walkOn&&G.walkArea!=='train');
   if(!onPlatform)return;
   if(typeof listenerSealed==='function'&&listenerSealed())return;
+  /* 貨物・回送・試運転・ラッセル車など旅客でない列車は案内しない */
+  if(typeof PAX!=='undefined'&&!PAX&&typeof annDeadhead==='function'&&annDeadhead())return;
+  if(typeof PAX!=='undefined'&&!PAX&&typeof VEH!=='undefined'&&VEH==='russell')return;
   initAudio();
   const key=st.i+':'+k,now=Date.now();
-  if((_apCool.get(key)||0)>now-35000)return;
+  if((_apCool.get(key)||0)>now-15000)return;
+  const seq=approachAnnSeq(st,k);
+  if(!seq.length)return;
   _apCool.set(key,now);
   try{
-    const ext=getExtBus()||master;
-    if(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'){
-      /* v20261216e：空港支線の接近メロディは5音音階の伝統楽器風オリジナル（伽耶琴・竹笛・鐘のWeb Audio合成） */
+    const isSub=BRANCH&&apIsSubway();
+    const isAirport=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6');
+    window.__LAST_APPROACH={st:st.i,stName:st.name,k:k,platNo:apPlatNo(st,k),limit:apLimit(),mode:(!BRANCH?'loop':(isSub?'subway':'branch')),seq:seq.slice(),_seqKey:seq.join('|'),text:approachAnnText(st,k),t:now,played:false,dur:0,missing:0};
+    let delay=450;
+    if(isAirport){
+      /* 空港支線：従来の5音音階の伝統楽器風アプローチメロディに続けて接近放送 */
       setTimeout(()=>{try{if(typeof listenerSealed==='function'&&listenerSealed())return;playB6Gugak('approach',getExtBus()||master,0.95);}catch(e){}},180);
-      return;
-    }
-    if(AC){
-      const t0=AC.currentTime;
+      delay=4200;
+    } else if(!isSub&&AC){
+      /* 環状線・地下鉄以外の支線：ピンポン音（地下鉄は4点チャイムを音声先頭に含む） */
+      const t0=AC.currentTime,ext=getExtBus()||master;
       [[880,0,0.18],[659.25,0.19,0.28]].forEach(([f,dt0,dur])=>{
         const o=AC.createOscillator(),g=AC.createGain();
         o.type='sine';o.frequency.value=f;
@@ -21029,13 +21191,12 @@ function playApproachAnn(st,k){
         o.start(t0+dt0);o.stop(t0+dt0+dur+0.02);
       });
     }
-    const isOuter=!(TK[k]&&TK[k].dir<0);
-    /* 支線は基準駅を汐見駅として、汐見方面＝上り／反対＝下り */
-    const file=BRANCH?((TK[k]&&TK[k].dir<0)?'assets/audio/ann/approach_up.mp3':'assets/audio/ann/approach_down.mp3'):(isOuter?'assets/audio/ann/approach_outer.mp3':'assets/audio/ann/approach_inner.mp3');
     setTimeout(()=>{
       if(typeof listenerSealed==='function'&&listenerSealed())return;
-      playRecordedAnn(file,0.75,getExtBus()||master);
-    },450);
+      if(typeof G!=='undefined'&&G.sound===false)return;
+      if(typeof audioMuted==='function'&&audioMuted())return;
+      apPlaySeq(seq,0.9);
+    },delay);
   }catch(e){}
 }
 function updHomeDoors(dt){
@@ -21043,11 +21204,11 @@ function updHomeDoors(dt){
   const obsS = (typeof PAX !== 'undefined' && PAX) ? ((typeof RIDE !== 'undefined' && RIDE && RIDE.a) ? RIDE.a.s : (typeof W !== 'undefined' ? W.s : 0)) : ((typeof G !== 'undefined' && G && G.s != null) ? G.s : 0);
   for(const st of STATIONS){
     if(Math.abs(sdiff(obsS,st.s))<280){
-      if(!PAX&&G.phase==='play'&&G.v>2&&serves(st,G.key)){const ds=TK[G.key].dir*sdiff(G.s,st.s+b6OwnSo(G.key));if(ds>45&&ds<260)playApproachAnn(st,G.key);}
-      for(const a of OT){if(a.state==='run'&&a.v>2&&a.key&&serves(st,a.key)){const ds=a.dir*sdiff(a.s,st.s+TK[a.key].so);if(ds>45&&ds<260)playApproachAnn(st,a.key);}}
+      if(!PAX&&G.phase==='play'&&G.v>2&&serves(st,G.key)){const ds=TK[G.key].dir*sdiff(G.s,st.s+b6OwnSo(G.key));apTry(st,G.key,ds,'own');}
+      {let _oi=-1;for(const a of OT){_oi++;if(a.state==='run'&&a.v>2&&a.key&&serves(st,a.key)){const ds=a.dir*sdiff(a.s,st.s+TK[a.key].so);apTry(st,a.key,ds,'ot'+_oi);}}}
       if(IS_ONLINE&&window.ONLINE_PLAYERS){
         for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key||(p.v||0)<=2||!serves(st,p.key)||onlineIsCrewShadow(p))continue; /* v2.9.53：相方は同じ編成なので別扱いしない */
-          const ps=p.smoothS!=null?p.smoothS:p.s;if(ps==null)continue;const ds=TK[p.key].dir*sdiff(ps,st.s+TK[p.key].so);if(ds>45&&ds<260)playApproachAnn(st,p.key);}
+          const ps=p.smoothS!=null?p.smoothS:p.s;if(ps==null)continue;const ds=TK[p.key].dir*sdiff(ps,st.s+TK[p.key].so);apTry(st,p.key,ds,'on'+pid);}
       }
     }
     if(!st.hd)continue;if(Math.abs(sdiff(obsS,st.s))>850)continue;
@@ -21692,12 +21853,21 @@ function loadAnnBuffer(url){
     if(!r.ok) throw new Error('HTTP '+r.status);
     return r.arrayBuffer();
   });
-  const p=fetchAnn(url).catch(err=>{
-    const base=String(url).split('?')[0].split('/').pop();
-    const q=String(url).indexOf('?')>=0?String(url).slice(String(url).indexOf('?')):'';
-    if(base&&base!==url&&!/^https?:/i.test(url)) return fetchAnn(base+q);
-    throw err;
-  }).then(b=>AC.decodeAudioData(b)).then(buf=>{
+  /* v2.9.56：別ホスト（学校版p5.jsなど）で置かれている場合に備え、ファイル名のみ→公式Web版(GitHub Pages)URLの順にフォールバック */
+  const p=(()=>{
+    const cands=[url];
+    if(!/^https?:/i.test(url)){
+      const base=String(url).split('?')[0].split('/').pop();
+      const q=String(url).indexOf('?')>=0?String(url).slice(String(url).indexOf('?')):'';
+      if(base&&base!==url) cands.push(base+q);
+      cands.push('https://riku06568.github.io/train-driver-3d/'+String(url).replace(/^\.?\//,''));
+    }
+    const tryOne=i=>fetchAnn(cands[i]).then(b=>AC.decodeAudioData(b)).catch(err=>{
+      if(i+1<cands.length) return tryOne(i+1);
+      throw err;
+    });
+    return tryOne(0);
+  })().then(buf=>{
     annBufCache.set(url, buf);
     getAnnTrimBounds(url, buf);
     annLoadPromises.delete(url);
@@ -21762,6 +21932,12 @@ function getAnnGapSec(prevUrl, nextUrl){
      if(brn(p)) return 0.19;                          /* 文のあと、次の文へ */
      return 0.28;                                     /* 駅名のあと、次の文へ */
    }}
+  /* v2.9.56：駅接近アナウンス（ap_）の継ぎ目 */
+  if(p.indexOf('ap_')===0){
+    if(p==='ap_chime4.mp3') return 0.30;
+    if(AP_SENT_END.has(p)) return 0.16;
+    return -0.018;
+  }
   if(p==='ainu_dep_intro.mp3'||p==='ainu_arr_intro.mp3'||p==='oki_dep_intro.mp3'||p==='oki_arr_intro.mp3') return 0.0;
   if(n==='ainu_dep_end.mp3'||n==='ainu_arr_end.mp3'||n==='oki_dep_end.mp3'||n==='oki_arr_end.mp3') return -0.015;
   const lp=annLangOf(p), ln=annLangOf(n);
@@ -26929,6 +27105,15 @@ window.__T={
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;window.__T.vap=(line,ms)=>virtualAiPositions(line||'loop',ms);window.__T.keys=KEYS;window.__T.PLATNO=PLATNO;
+/* v2.9.56 検証用（読み取り＋テスト発火）: 駅接近アナウンス */
+window.__T.approachSeq=(sti,k)=>approachAnnSeq(STATIONS[sti],k);
+window.__T.approachInfo=(sti,k)=>approachAnnInfoObj(sti,k);
+window.__T.apTest=(sti,k,ds,tid)=>apTry(STATIONS[sti],k,ds,tid);
+window.__T.apState=()=>({last:window.__LAST_APPROACH||null,srcs:_apSrcs.length,latch:_apLatch.size,cool:_apCool.size});
+window.__T.apText=(sti,k)=>approachAnnText(STATIONS[sti],k);
+window.__T.apPlaySeq=(seq)=>apPlaySeq(seq,0.9);
+window.__T.updHomeDoors=(dt)=>updHomeDoors(dt||0.02);
+function approachAnnInfoObj(sti,k){const st=STATIONS[sti];if(!st||!TK[k])return null;return {st:sti,stName:st.name,k:k,platNo:apPlatNo(st,k),dest:BRANCH?apDestSlug(k):(TK[k].dir>0?'outer':'inner'),kind:KIND[k],cars:carsFor(k),green:!BRANCH&&KIND[k]==='ltd',limit:apLimit(),mode:(!BRANCH?'loop':(apIsSubway()?'subway':'branch')),text:approachAnnText(st,k),seq:approachAnnSeq(st,k)};}
 /* v2.9.43 検証用（読み取りのみ）：駅構造・改札外スポーン・混雑・子ども比率・性格 */
 window.__T.structInfo=()=>STATIONS.map(s=>({i:s.i,name:s.name,cls:s.cls,struct:s.struct||null,y:+(Yat(s.s).toFixed(1)),concY:+(s.concY!=null?s.concY:0).toFixed(1),stairO:s.stairO||null,wc:s.wc?{m:+s.wc.m.s.toFixed(1),f:+s.wc.f.s.toFixed(1),k:+s.wc.k.s.toFixed(1)}:null,crossBridge:s.crossBridge||null}));
 window.__T.groundSmallBridge=(i)=>groundSmallBridge(STATIONS[i]); /* v2.9.45 検証用：地上小駅の跨線橋・階段の位置関係 */
