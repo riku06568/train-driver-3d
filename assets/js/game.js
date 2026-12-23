@@ -2437,6 +2437,7 @@ function handleRemotePlayerUpdate(data) {
       smoothV: (typeof data.v === 'number' && isFinite(data.v)) ? Math.max(0, data.v) : 0,
       state: data.state || 'driving',
       isPax: !!data.isPax,
+      vis: data.vis !== false,
       lastSeen: now,
       firstSeen: now,
       lastMoveTs: now,
@@ -2570,6 +2571,7 @@ function handleRemotePlayerUpdate(data) {
     const prevS = p.s, prevPaxS = p.paxS;
     p.state = data.state || p.state;
     p.isPax = data.isPax !== undefined ? !!data.isPax : p.isPax;
+    if (data.vis !== undefined) p.vis = data.vis !== false;
     p.lastSeen = now;
     try { if (socialTouchFriendSeen(p.code, p.name, now)) socialFriendOrderMayChanged(); } catch (e) {} /* v2.9.32：フレンドの最終ログイン時刻を更新 */
     /* v2.9.30：デッドレコニング用に「受信した位置・速度・向き・受信時刻」をパケット受信ごとに記録。
@@ -2678,6 +2680,10 @@ function playRemoteTrainSound(p, type, opt) {
   const _AC = A.AC, _master = A.master, _camera = A.camera;
   if (_AC.state === 'suspended' || _AC.state === 'interrupted') { try { const _p=_AC.resume(); if(_p&&_p.catch)_p.catch(function(){}); } catch(e) {} }
   try {
+    /* v2.9.58：別路線のプレイヤーの音は、こちらの路線の座標に当てはめると距離が狂うため鳴らさない */
+    const _myLine = (window.CFG && window.CFG.id) ? window.CFG.id : 'loop';
+    const _pLine = p.line || null;
+    if (_pLine && _pLine !== _myLine) return;
     /* v1.9.8：位置は「線路上の実座標」を優先する。3Dモデルの位置は遠方で
        プール・間引きされることがあり、遠くの列車が近くにいるように誤判定されて
        警笛が聞こえてしまっていた。 */
@@ -2694,10 +2700,19 @@ function playRemoteTrainSound(p, type, opt) {
     if (!isFinite(d)) return;
 
     const isHorn = (type === 'horn' || type === 'mhorn');
-    /* 警笛は車内にいても300m、ホームでも360mまで。それ以上は絶対に鳴らさない */
-    const sealed = (typeof A.listenerSealed === 'function') ? A.listenerSealed() : false;
-    const maxD = isHorn ? (sealed ? 300 : 380) : (type === 'promo' ? 240 : 200);
-    if (d > maxD) return;
+    /* v2.9.58：警笛は近くだけ鳴らす。0〜40m は自然な音量、40〜250m は滑らかに減衰、250m 以上は完全に無音。
+       以前は車内300m・ホーム380mまで聞こえていた。 */
+    const HORN_NEAR = 40, HORN_MAX = 250;
+    let distGain;
+    if (isHorn) {
+      if (d >= HORN_MAX) return;
+      distGain = d <= HORN_NEAR ? 3.6 : 3.6 * Math.pow(Math.max(0, 1 - (d - HORN_NEAR) / (HORN_MAX - HORN_NEAR)), 1.7);
+    } else {
+      const maxD = (type === 'promo' ? 240 : 200);
+      if (d > maxD) return;
+      const refD = 45;
+      distGain = Math.min(3.8, 4.6 / (1 + Math.pow(d / refD, 1.6))) * clamp(1 - Math.pow(d / maxD, 2), 0, 1);
+    }
     if (p.isPax || p.state === 'passenger' || p.state === 'title' || p.state === 'dispatch') return;
 
     // 運転室内・客室内にいる場合の音響減衰（窓ガラス越しにリアルに響かせる）
@@ -2707,8 +2722,6 @@ function playRemoteTrainSound(p, type, opt) {
     const cabFilter = inCab ? 3400 : 18000;
     const cabVolMult = inCab ? (isHorn ? 0.65 : 0.48) : 1.0;
 
-    const refD = isHorn ? 70 : 45;
-    const distGain = Math.min(3.8, 4.6 / (1 + Math.pow(d / refD, 1.6))) * clamp(1 - Math.pow(d / maxD, 2), 0, 1);
     const totalGain = distGain * cabVolMult;
 
     const g = _AC.createGain();
@@ -2820,6 +2833,7 @@ function broadcastEvent(type, extra) {
         type: type,
         s: (curG && curG.s != null) ? curG.s : null,
         key: (curG && curG.key) ? curG.key : 'A',
+        line: (window.CFG && window.CFG.id) ? window.CFG.id : 'loop',
         t: Date.now()
       }, extra || {});
       ONLINE_CLIENT.publish('shiomi3d/v1/events', JSON.stringify(payload), { qos: 0 });
@@ -5642,7 +5656,7 @@ function handleIncomingEvent(ev) {
     }
     return;
   }
-  const p = ONLINE_PLAYERS[ev.id] || { s: ev.s, key: ev.key };
+  const p = ONLINE_PLAYERS[ev.id] || { s: ev.s, key: ev.key, line: ev.line || null };
   if (ev.type === 'horn') {
     const et = ev.t || Date.now();
     if (p.lastHornT && et <= p.lastHornT) return;
@@ -6457,6 +6471,7 @@ function publishPresence(force) {
     accSig: getDriverSessionSig(),
     sessionTs: ONLINE_SESSION_TS,
     isDev: !!window.IS_DEV,
+    vis: (typeof document !== 'undefined') ? (document.visibilityState === 'visible') : true,
     state: isDisp ? 'dispatch' : (isDriving ? 'driving' : (isPax ? 'passenger' : 'title')),
     isPax: isPax,
     line: curLine,
@@ -6514,7 +6529,7 @@ function publishPresence(force) {
     share: (typeof sharePresenceField === 'function' ? sharePresenceField() : undefined),
     paxRide: (isPax && window.__T && typeof window.__T.getRide === 'function' && window.__T.getRide()) ? (() => {
       const r = window.__T.getRide();
-      return { pid: (r.a && r.a.p) ? r.a.p.id : null, isAi: !(r.a && r.a.p), k: r.k, lx: r.lx, lz: r.lz, fl: r.fl, seat: r.seat, s: r.a ? r.a.s : null };
+      return { pid: (r.a && r.a.p) ? r.a.p.id : null, isAi: !(r.a && r.a.p), n: (r.a && !r.a.p && r.a.name) ? r.a.name : null, k: r.k, lx: r.lx, lz: r.lz, fl: r.fl, seat: r.seat, s: r.a ? r.a.s : null };
     })() : null,
     ts: Date.now()
   };
@@ -15843,6 +15858,9 @@ function updRemotePassengers(dt){
   for(const pid in ONLINE_PLAYERS){
     const p=ONLINE_PLAYERS[pid];if(!p)continue;
     if(typeof onlineIsCrewShadow==='function'&&onlineIsCrewShadow(p)){if(p.paxG)p.paxG.visible=false;continue;} /* v2.9.53：2人乗務の相方は同じ編成（別の車内アバターを重ねない） */
+    /* v2.9.58：別路線のプレイヤーはこちらの路線の座標に置くと別の場所に現れるため表示しない */
+    const _myLn=(typeof CFG!=='undefined'&&CFG)?(CFG.id||'loop'):((window.CFG&&window.CFG.id)||'loop');
+    if((p.line||'loop')!==_myLn){if(p.paxG)p.paxG.visible=false;continue;}
     const isPaxP=!!(p.isPax||p.state==='passenger');
     const isCrewWalk=!!(!isPaxP&&p.state==='driving'&&p.crewWalk);
     if((!isPaxP&&!isCrewWalk)||(isPaxP&&p.paxS==null)){if(p.paxG)p.paxG.visible=false;if(p.tr&&p.tr.crew&&p.tr.crew[1])p.tr.crew[1].visible=true;continue;}
@@ -15871,6 +15889,11 @@ function updRemotePassengers(dt){
         targetCar=ownTrain.cars[r.k||0]||ownTrain.cars[0];
       }else if(r.pid===null&&r.isAi===false&&!PAX&&typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars){
         targetCar=ownTrain.cars[r.k||0]||ownTrain.cars[0];
+      }else if(r.pid===null&&(r.isAi||r.n)){
+        /* v2.9.58：AI列車に乗っている乗客は、そのAI列車（名前一致）の車内に表示する */
+        let _aiObj=null;
+        if(r.n){try{_aiObj=OT.find(x=>x&&x.name===r.n&&x.state!=='off');}catch(e){}}
+        if(_aiObj&&_aiObj.tr&&_aiObj.tr.cars&&_aiObj.tr.cars.length)targetCar=_aiObj.tr.cars[r.k||0]||_aiObj.tr.cars[0];
       }
       if(targetCar){
         if(g.parent!==targetCar)targetCar.add(g);
@@ -15880,6 +15903,8 @@ function updRemotePassengers(dt){
         personPose(g,r.seat!=null?'sit':(p.paxWalk?'walk':'stand'));
       }else if(r.pid&&r.pid!==ONLINE_CLIENT_ID&&ONLINE_PLAYERS[r.pid]){
         g.visible=false;
+      }else if(r.pid===null&&(r.isAi||r.n)){
+        g.visible=false; /* v2.9.58：AI列車がまだ同期されていない時は違う場所に立たせず隠す（届き次第、車内に表示） */
       }else{
         if(g.parent!==scene)scene.add(g);
         g.position.copy(offs(p.paxS,p.paxO||0,PH));
@@ -18202,9 +18227,12 @@ for(const k of ALLK){POOL[k]=[];TR_POOL[k]=[];const nP=B6Q?((k==='M'||k==='N')?2
       setLook(tr,k);addCrew(tr,TWO);
     }
     const ai=mkAI('P'+k+i,tr,{key:k,dir:TK[k].dir,vmax:BRANCH?(LINE_ID==='branch5'?55.6:(KIND[k]==='rapid'?22:18)):VMAX[k],old:isOld});
-    ai.twoMan=TWO;POOL[k].push(ai);
+    ai._slot=i;ai.twoMan=TWO;POOL[k].push(ai);
   }
 }
+/* v2.9.58：プール外の臨時列車（乗客モードの「接続列車」・他クライアントが配信するプール外列車の写し）。
+   プールのスロット（列車名 P{k}{i}）を流用すると、他プレイヤーの同期列車と名前が衝突して同期が崩れるため分ける。 */
+const DYN=[];let DYNSEQ=0;
 /* 臨時・団体列車ダイヤ：汐見の前後から臨時列車を増発し、13・14番線に団体列車を停車させる。
    開始直後はどの列車も走っている（空きがない）ため、空きが出るまで数秒おきに再試行する。 */
 function charterCount(){let n=0;for(const a of OT)if(a.charter)n++;return n;}
@@ -18591,11 +18619,13 @@ function initSyncedAiTrains(){
         }
       }
     }
+    const _kseen={};
     for(const v of _vps){
       if(_sub4&&_subSpawned>=_subCap)break;
       if(B5Q){ /* v2.9.39：四嶺連絡高速線は環状4線すべてにAI列車を配置（プレイヤーと同じ線路の列車だけ安全距離までずらす） */
         const pool5=POOL[v.key];if(!pool5)continue;
-        const a5=pool5.find(x=>x.state==='off');if(!a5)continue;
+        const _vi5=(_kseen[v.key]||0);_kseen[v.key]=_vi5+1;
+        const a5=(pool5[_vi5]&&pool5[_vi5].state==='off')?pool5[_vi5]:pool5.find(x=>x.state==='off');if(!a5)continue;
         const d5=TK[v.key].dir;let pos5=mod(v.s,L);
         if(!PAX&&G.phase==='play'&&v.key===G.key){let sd5=Math.abs(sdiff(pos5,G.s));if(sd5<1500)pos5=mod(pos5+d5*(2300+ (sd5<400?1200:0)),L);}
         let tries5=0;
@@ -18606,7 +18636,8 @@ function initSyncedAiTrains(){
       }
       if(!PAX&&G.phase==='play'&&sameTrack({key:v.key,dir:TK[v.key].dir},G.key,v.s,G.dir))continue; /* プレイヤーと同じ線はプレイヤー専用にし、反対線をAI列車専用にする */
       const pool=POOL[v.key];if(!pool)continue;
-      const a=pool.find(x=>x.state==='off');if(!a)continue;
+      const _vi=(_kseen[v.key]||0);_kseen[v.key]=_vi+1;
+      const a=(pool[_vi]&&pool[_vi].state==='off')?pool[_vi]:pool.find(x=>x.state==='off');if(!a)continue;
       if(_sub4&&v._dwell){ /* 地下鉄線：地下区間の駅から運転開始（地上区間の0番駅には置かない）。大混雑 */
         try{aiSpawnAtStation(a,v.key,v._dwell,false,2);a.load=Math.round(maxLoadFor(a.key)*rand(0.92,1.0));_subSpawned++;}catch(e){}
         continue;
@@ -18627,6 +18658,11 @@ function initSyncedAiTrains(){
   }
   const nowL=nowMs();
   const vpsL=virtualAiPositions((CFG&&CFG.id)||'loop',nowL);
+  /* v2.9.58：全プレイヤーで同じAI列車を同じ位置・同じ時刻に揃える。
+     ・POOL[k][i]（列車名 P{k}{i}）と仮想列車 list[i] を固定で対応づけ、全端末で同じ列車名＝同じ便にする
+     ・視界の目の前（_viewSep）を除き、仮想列車の位置から配置する（全スロット＝その路線の全便を走らせる）
+     ・リーダー（1台）が全便を走らせ、その状態を他のプレイヤーがそのまま写す（handleAiPacket） */
+  const _refS=(PAX?(typeof W!=='undefined'&&W&&W.s!=null?W.s:0):G.s);
   for(const k of ALLK){
     const pool=POOL[k];if(!pool||!pool.length)continue;
     if(SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine()))continue; /* v2.9.28：大雪で地上・高架線は運転見合わせ（v2.9.33：除雪完了した路線は再開） */
@@ -18637,34 +18673,26 @@ function initSyncedAiTrains(){
     const list=vpsL.filter(v=>v.key===k);
     /* 23時台の減便：運用を終えた電車（減便・終電）は補充しない */
     const target=Math.max(0,list.length-(TT_ENDED[k]||0));
-    const act=pool.filter(x=>x.state!=='off');
-    if(act.length>=target)continue;
-    /* v2.9.45：補充（オフ→再配置）はプレイヤーの視界外・他のAIと重ならない仮想位置に限る。
-       置ける場所がなければ次のフレームに回す（駅間や目の前で急に現れない）。 */
+    let actN=0;for(let i=0;i<pool.length;i++)if(pool[i].state!=='off')actN++;
+    if(actN>=target)continue;
     const _viewSep=PAX?1300:(window.__DISP_MONITOR?1500:Math.max(2200,Math.min(3600,((typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600)+300)));
-    const used=[];const minSep=carsFor(k)*CARL+400;
-    for(const a of pool){
-      if(a.state!=='off')continue;
-      if(act.length>=target)break;
-      let v=null;
-      for(const cand of list){
-        if(used.some(u=>u===cand))continue;
-        const p2=mod(cand.s,L);
-        if(Math.abs(sdiff((PAX?(typeof W!=='undefined'&&W&&W.s!=null?W.s:0):G.s),p2))<_viewSep)continue;
-        if(act.some(o=>o!==a&&o.state!=='off'&&Math.abs(sdiff(o.s,p2))<minSep))continue;
-        v=cand;break;
-      }
-      if(!v)break;
-      used.push(v);
-      let pos=mod(v.s,L);
+    const minSep=carsFor(k)*CARL+400;
+    for(let i=0;i<pool.length;i++){
+      const a=pool[i];
+      if(!a||a.state!=='off')continue;
+      if(actN>=target)break;
+      const v=list[(a._slot!=null)?a._slot:i];if(!v)continue;
+      const p2=mod(v.s,L);
+      if(Math.abs(sdiff(_refS,p2))<_viewSep)continue; /* 目の前には突然出さない（離れてから配置） */
+      if(pool.some(o=>o!==a&&o.state!=='off'&&Math.abs(sdiff(o.s,p2))<minSep))continue;
       a.key=k;a.dir=TK[k].dir;
-      if(isNearPlayerSpawn(a,pos))continue; /* プレイヤーの真近は避ける */
-      const st=stationNear(pos+TK[k].so);
-      const atSt=!!(st&&Math.abs(sdiff(pos+TK[k].so,st.s+TK[k].so))<90&&ttMajorStations(k).some(m=>m.i===st.i));
-      if(atSt&&ttFirstWave(k,nowL)&&!PAX&&G.phase==='play'&&Math.abs(sdiff(G.s,pos))<_viewSep)continue;
+      if(isNearPlayerSpawn(a,p2))continue; /* プレイヤーの真近は避ける */
+      const st=stationNear(p2+TK[k].so);
+      const atSt=!!(st&&Math.abs(sdiff(p2+TK[k].so,st.s+TK[k].so))<90&&ttMajorStations(k).some(m=>m.i===st.i));
+      if(atSt&&ttFirstWave(k,nowL)&&!PAX&&G.phase==='play'&&Math.abs(sdiff(G.s,p2))<_viewSep)continue;
       if(atSt&&ttFirstWave(k,nowL))aiSpawnAtStation(a,k,st,true);   /* 始発：主要駅に乗客0で一斉出現 */
-      else aiSpawn(a,pos);
-      act.push(a);
+      else aiSpawn(a,p2);
+      actN++;
     }
   }
 }
@@ -18676,21 +18704,36 @@ function isAiSyncLeader(){
   const meHidden=(typeof document!=='undefined'&&document.visibilityState==='hidden');
   const vd=document.getElementById('viewDispatch');
   const meDisp=!!(vd&&!vd.classList.contains('hide'))||window.__DISP_MONITOR===true;
-  const dispIds=meDisp?[ONLINE_CLIENT_ID]:[];
-  const activeIds=[];
-  if(!meHidden)activeIds.push(ONLINE_CLIENT_ID);
+  /* v2.9.58：路線ごとのAI列車の正本（リーダー）選び。
+     ・画面を隠している端末はリーダーにしない（ほかの端末からも候補から外す）
+     ・司令所 ＞ AI列車に乗っている乗客 ＞ 乗客モード ＞ 運転士 の順に優先する
+       （運転士は自分が走る線路にAI列車を出さないため、乗客モードの端末がリーダーになると
+         全線路のAI列車が全プレイヤーに同じ位置で同期される） */
+  const cand=[];
+  const _myRide=!!(typeof RIDE!=='undefined'&&RIDE&&RIDE.a&&!RIDE.a.p);
+  if(!meHidden)cand.push({id:ONLINE_CLIENT_ID,pc:meDisp?0:(_myRide?1:(PAX?2:3))});
   for(const pid in ONLINE_PLAYERS){
     const p=ONLINE_PLAYERS[pid];
     if(!p||!p.id||p.state==='title')continue;
     if((p.line||'loop')!==myLine)continue;
+    if(p.hidden||p.vis===false)continue;
     if(p.lastSeen&&(nowT-p.lastSeen)>5000)continue;
-    activeIds.push(p.id);
-    if(p.state==='dispatch')dispIds.push(p.id);
+    const _r=!!(p.paxRide&&p.paxRide.isAi&&p.paxRide.n);
+    const pc=(p.state==='dispatch')?0:(_r?1:((p.isPax||p.state==='passenger')?2:3));
+    cand.push({id:p.id,pc:pc});
   }
-  if(!activeIds.length&&!dispIds.length)return true;
-  const pool=dispIds.length?dispIds:activeIds;
-  pool.sort();
-  return pool[0]===ONLINE_CLIENT_ID;
+  if(!cand.length)return true;
+  cand.sort((a,b)=>(a.pc-b.pc)||(a.id<b.id?-1:(a.id>b.id?1:0)));
+  return cand[0].id===ONLINE_CLIENT_ID;
+}
+function aiPoolEnsure(a,k){
+  try{
+    if(!a||!k||!POOL[k]||!TK[k])return;
+    if(a.key===k&&POOL[k].indexOf(a)>=0)return;
+    if(a.key&&POOL[a.key]){const i=POOL[a.key].indexOf(a);if(i>=0)POOL[a.key].splice(i,1);}
+    a.key=k;
+    if(POOL[k].indexOf(a)<0)POOL[k].push(a);
+  }catch(e){}
 }
 window.handleAiPacket=(topic,ap)=>{
   if(!ap)return;
@@ -18711,12 +18754,20 @@ window.handleAiPacket=(topic,ap)=>{
   if(topic==='shiomi3d/v1/ai/state'&&ap.leader&&ap.leader!==ONLINE_CLIENT_ID&&Array.isArray(ap.trains)){
     const rxMs=Date.now();
     _aiLastRx=rxMs;_aiLeaderId=ap.leader;
+    const _myOwnKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key]&&!BRANCH)?physKey(G.key):null;
     for(const t of ap.trains){
-      const a=OT.find(x=>x&&x.name===t.n);if(!a)continue;
+      let a=OT.find(x=>x&&x.name===t.n);
+      if(!a){
+        /* v2.9.58：リーダー側のプール外列車（接続列車など）は、同名の臨時列車（DYN）を作って写す */
+        if(!t.n||!t.k||!TK[t.k])continue;
+        try{a=mkAI(t.n,null,{key:t.k,dir:t.d||1,vmax:VMAX[t.k]||22});a._kind='dyn';DYN.push(a);}catch(e){continue;}
+      }
       /* v20261215e：駅で待たせた接続列車（paxConn）と、いま自分が乗っている列車は、他所の状態で上書きしない。
          乗客モードで駅に呼び出した列車が別の位置へ飛ばされると乗れなくなり、乗車中の列車が飛ばされると
          停車中でもドアが閉じたまま扱いになり「降車する」が出なくなるため。 */
       if(a.paxConn||(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a))continue;
+      if(_myOwnKey&&t.k&&physKey(t.k)===_myOwnKey)continue; /* v2.9.58：自分が運転中の線路のAI列車は受け取らない（自列車と重なるため） */
+      if(t.k&&TK[t.k])aiPoolEnsure(a,t.k);                   /* v2.9.58：リーダー側の折り返し・種別変更に合わせて路線キーを合わせる */
       const cmdLock=(a._cmdTs&&(rxMs-a._cmdTs)<5000);
       if(!PAX&&G.phase==='play'&&G.v<1.0&&(nowMs()-(G._spawnMs||0))<15000&&isNearPlayerSpawn(a,t.s)){
         const ownLen=(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars?ownTrain.cars.length:carsFor(G.key))*CARL;
@@ -18747,9 +18798,15 @@ window.handleAiPacket=(topic,ap)=>{
       if(t.dd!=null&&isFinite(t.dd))a.doorDelay=t.dd; /* v2.9.42：戸開待ち（追従側も同じ時刻に戸を開ける） */
       if(t.st==='dwell'){a.stSt=stationNear(t.s);if(a.stSt)a.last=a.stSt.i;if(prevSt!=='dwell'&&!a.dwellTot)a.dwellTot=dwellSec(a,a.stSt);}else{a.stSt=null;}
     }
-    if(BRANCH){
+    {
       const activeNames=new Set(ap.trains.map(t=>t.n));
-      for(const a of OT){if(a&&a.state!=='off'&&!activeNames.has(a.name)&&!(RIDE&&RIDE.a===a)&&!a.paxConn)aiHide(a,0);} /* v20261213c：駅で待つ乗客用の接続列車は残す */
+      if(BRANCH){
+        for(const a of OT){if(a&&a.state!=='off'&&!activeNames.has(a.name)&&!(RIDE&&RIDE.a===a)&&!a.paxConn)aiHide(a,0);} /* v20261213c：駅で待つ乗客用の接続列車は残す */
+      }else{
+        /* v2.9.58：リーダーの一覧にない列車はこちらでも止める（全プレイヤーで同じ編成に揃える） */
+        for(const k of KEYS)for(const a of POOL[k]){if(a&&a.state!=='off'&&!activeNames.has(a.name)&&!(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a)&&!a.paxConn)aiHide(a,0);}
+        for(const a of DYN){if(a&&a._kind==='dyn'&&a.state!=='off'&&!activeNames.has(a.name)&&!(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a))aiHide(a,0);}
+      }
     }
   }
 };
@@ -18757,7 +18814,9 @@ let _aiInitCleared=false;
 let _acqBudget=0;
 function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONITOR;
   if(!BRANCH&&!MINI&&on){
-    initSyncedAiTrains();
+    /* v2.9.58：ほかの端末がリーダーとして配信している間は、自分では新しくAI列車を出さずにその状態を写す */
+    const _aiFollow=!!(ONLINE_CLIENT&&ONLINE_CLIENT.connected&&!isAiSyncLeader()&&_aiLastRx&&(Date.now()-_aiLastRx)<3500);
+    if(!_aiFollow)initSyncedAiTrains();
     if(!_aiInitCleared&&G.phase==='play'&&!PAX){_aiInitCleared=true;clearAiAroundPlayerSpawn();}
     const camS=PAX?(RIDE?RIDE.a.s:W.s):(window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null?window.__DISP.focusS:G.s);
     const dispSel=(window.__DISP&&window.__DISP.on)?window.__DISP.sel:null;
@@ -18780,6 +18839,18 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
       /* 画面に出る距離に入ってから車両モデルを作り、遠ざかったら片付ける。
          1フレームに作るのは2本までにして、作るときの引っかかりも抑える。 */
       if(isRide||isSel||dist<aiShowDist)a._visIn=true;
+      else if(dist>aiHideDist)a._visIn=false;
+      if(a._visIn&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
+      a.vis=!!a.tr&&!!a._visIn;
+      if(a.tr&&!a._visIn&&dist>aiRelDist)releaseAiTr(a);
+      aiRun(a,dt);
+    }
+    /* v2.9.58：プール外の臨時列車（接続列車・他クライアント配信のプール外列車）も同じように表示・走行させる */
+    for(const a of DYN){
+      if(!a||a.state==='off'){if(a&&a.tr&&!(RIDE&&RIDE.a===a))releaseAiTr(a);continue;}
+      const dist=Math.abs(sdiff(camS,a.s));
+      const isRide=!!(RIDE&&RIDE.a===a);
+      if(isRide||dist<aiShowDist)a._visIn=true;
       else if(dist>aiHideDist)a._visIn=false;
       if(a._visIn&&!a.tr&&_acqBudget>0){acquireAiTr(a);_acqBudget--;}
       a.vis=!!a.tr&&!!a._visIn;
@@ -23769,16 +23840,26 @@ function paxEnsureTrain(st){
   for(const a of OT){if(!a||a.state!=='run'||!a.key||!keys.includes(a.key))continue;
     if(typeof serves==='function'&&!serves(st,a.key))continue;
     const so=TK[a.key]?TK[a.key].so:0;const d=a.dir*sdiff(st.s+so,a.s);if(d>0&&d<900){paxHoldTrain(a,45);return;}}
+  /* v2.9.58：別の駅へ移ったら前の駅の接続列車は片付ける */
+  for(const a0 of DYN){if(a0&&a0._kind==='conn'&&a0.state!=='off'&&a0._connSt&&a0._connSt!==st&&!(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a0)){try{aiHide(a0,0);}catch(e){}}}
   for(const k of keys){
-    const pool=POOL[k];if(!pool)continue;
+    if(!BRANCH){if(!POOL[k])continue;}
     if(!spawnPointClear(k,st))continue;
     const T=TK[k];if(!T)continue;
-    const a=pool.find(x=>x.state==='off');if(!a)continue;
+    let a=null;
+    if(!BRANCH){
+      /* v2.9.58：環状線では予定のAI列車（プール）とは別の専用の接続列車（DYN）を呼ぶ */
+      a=DYN.find(x=>x&&x._kind==='conn'&&x.state==='off');
+      if(!a){try{a=mkAI('PX'+(ONLINE_CLIENT_ID||'x').slice(-4)+(++DYNSEQ),null,{key:k,dir:T.dir,vmax:VMAX[k]||22});a._kind='conn';DYN.push(a);}catch(e){a=null;}}
+      if(!a)continue;
+    }else{
+      const pool=POOL[k];a=pool.find(x=>x.state==='off');if(!a)continue;
+    }
     /* v2.9.28：駅に突然出現させない。視界（約1.8km）より十分手前から走ってくる列車を出す */
     const approach=1850+Math.random()*450;
     let pos=mod(st.s+T.so-T.dir*approach,L),tries=0;
     while((!hasTrack(pos)||Math.abs(sdiff(pos,st.s))<1600)&&tries++<4)pos=mod(st.s+T.so-T.dir*(approach+tries*220),L);
-    try{ a.key=k;a.dir=T.dir; aiSpawn(a,pos,Math.min(a.vmax*0.72,15)); a.paxConn=true; a._paxApproach=true; a.last=-1; a.vis=false; if(a.tr)a.tr.grp.visible=false; }catch(e){}
+    try{ a.key=k;a.dir=T.dir; aiSpawn(a,pos,Math.min(a.vmax*0.72,15)); a.paxConn=true; a._paxApproach=true; a.last=-1; a.vis=false; a._connSt=st; if(a.tr)a.tr.grp.visible=false; }catch(e){}
     return;
   }
 }
@@ -24501,6 +24582,7 @@ function alightTrain(force){stopGuide();stopAdBroadcast();if(annSeqTimer){clearT
   if (camera.parent !== scene) { scene.add(camera); }
   const carS = a.s - (a.dir || 1) * (CARHALF + RIDE.k * CARL) - (a.dir || 1) * (RIDE.lz || 0) * (a.tr ? trSgn(a.tr) : 1);
   RIDE = null;
+  if (a && a._kind === 'conn') { try { setTimeout(function () { try { if (a && !(typeof RIDE !== 'undefined' && RIDE && RIDE.a === a)) aiHide(a, 0); } catch (e) {} }, 12000); } catch (e) {} } /* v2.9.58：降りた接続列車は12秒後に片付ける */
   if(st){
     const plats=platformsOf(st),pi=Math.max(0,plats.findIndex(p=>p.keys.includes(a.key)));paxPlace(st,pi,false);
     const T = (typeof TK !== 'undefined' && a.key && TK[a.key]) ? TK[a.key] : Object.values(TK)[0];
