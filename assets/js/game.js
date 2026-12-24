@@ -25025,7 +25025,7 @@ function exitWalk(){if(!G.walkOn)return;
   }
   const wasPlat=G.walkArea==='plat',wS=W.s;
   G.walkOn=false;G.walkArea=null;W.bench=null;if(camera.parent)camera.parent.remove(camera);rig.add(camera);camera.layers.disable(1);camera.layers.enable(2);camera.position.copy(EYE_L.p);G.lookY=0;G.lookP=0;
-  document.getElementById('walkUI').classList.add('hide');W.ptr.clear();W.mv.x=W.mv.y=0;
+  document.getElementById('walkUI').classList.add('hide');W.ptr.clear();W.mv.x=W.mv.y=0;try{document.body.classList.remove('exgo-on');}catch(e){}
   /* 終点・2面4線駅の折り返し：反対側の先頭車両の運転室の近くで長押し → 折り返して反対の運転室へ */
   let turned=false;
   const b3turnStop=!!(B3&&G.b3&&G.b3.turn&&!G.b3.turned&&G.atStation!==null&&stOf(G.atStation)===STATIONS[G.b3.q]);
@@ -25096,6 +25096,8 @@ function setWalkAreaUI(){
       else if(W.area==='exit'||W.area==='street'){btn.textContent='🚪 改札口へ';btn.classList.remove('hide');}
       else btn.classList.add('hide');
     }
+    /* v2.9.63：改札階などで「地上の出口へ」ボタンが出ている間は、クリスマスバッジをボタンと重ならない位置（上）へ移す */
+    try{ document.body.classList.toggle('exgo-on', !!(btn && !btn.classList.contains('hide'))); }catch(e){}
   }catch(e){}
 }
 function yawToDir(dx,dz){return Math.atan2(-dx,-dz);}
@@ -29116,7 +29118,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (a.rsManual === '快速') return '快速';
     if (a.rsManual === '快特') return '快速特急';
     if (l === 'loop') return ({A:'各停①',B:'各停①',A2:'各停②',B2:'各停②',C:'快速',D:'快速',E:'快速特急',F:'快速特急',G:'特急',H:'特急',I:'臨時',J:'臨時'})[k] || '各駅停車';
-    if (l === 'branch6') return (k === 'C' || k === 'D') ? '空港快速' : '各駅停車';
+    if (l === 'branch6') return (k === 'C' || k === 'D' || k === 'M' || k === 'N') ? '空港快速' : '各駅停車'; /* v2.9.63：臨海支線(M/N)も空港快速として表示 */
     if (l === 'branch5') return (k === 'C' || k === 'D') ? '快速' : '各駅停車';
     return '各駅停車';
   }
@@ -29335,12 +29337,221 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     }
     return out;
   }
-  function rmLiveCollect(){
+  /* ===== v2.9.63：路線図の決定論ダイヤ（世界時刻 worldNowMs だけの純関数・全路線／全種別） =====
+     ・乗務中（3Dワールド起動中）の路線は、v2.9.60 の決定論ダイヤ __DET.snapshot(worldNowMs()) をそのまま使う
+       （3D世界を走るAI列車と完全に同じ位置・同じ状態）。
+     ・それ以外の路線は、路線データ（lineConfig / layoutStations）から作った軽量な決定論ダイヤで、
+       世界時刻だけから位置・状態を計算する（端末の時計がズレていても、2クライアントでも同じ位置）。
+     ・0.5秒ごとに全10路線・全種別（計152本＋他プレイヤー）を計算するだけの軽い処理。タブレット／路線図が開いている間だけ動く。 */
+  const RM_SIM = { plans:{}, ringC:{} };
+  const RM_KIND_COL = {
+    '各停①':'#34d399', '各停②':'#2dd4bf', '快速':'#f59e0b', '快速特急':'#ef4444', '特急':'#3b82f6',
+    '各駅停車':'#34d399', '空港快速':'#fb923c',
+    '試運転':'#94a3b8', '回送':'#94a3b8', '臨時':'#a78bfa', '団体':'#a78bfa', '団体・臨時':'#a78bfa',
+    '貨物':'#b45309', 'SL':'#a78bfa', 'ディーゼル':'#d9823b', 'ラッセル車':'#bae6fd'
+  };
+  function rmKindColor(kind){ return RM_KIND_COL[kind] || '#94a3b8'; }
+  function rmKindTextCol(kind){ return (kind === '快速特急' || kind === '特急' || kind === '貨物' || kind === 'SL' || kind === '試運転' || kind === '回送' || kind === '臨時' || kind === '団体' || kind === '団体・臨時') ? '#ffffff' : '#081120'; }
+  function rmDirTxtOf(t){
+    const line = t.line || 'loop', dir = (t.dir >= 0 ? 1 : -1);
+    if (line === 'loop' || line === 'branch5') return dir > 0 ? '外回り' : '内回り';
+    if (line === 'branch6'){
+      if (t.key === 'M' || t.key === 'N') return dir > 0 ? '汐見マリーナ方面' : '青葉新都方面';
+      return dir > 0 ? '汐見空港第2ターミナル方面' : '波止場口方面';
+    }
+    const D = rmData(); const sts = D[line] ? D[line].sts : null;
+    if (!sts || !sts.length) return dir > 0 ? '下り' : '上り';
+    return dir > 0 ? (sts[sts.length - 1].name + '方面') : (sts[0].name + '方面');
+  }
+  function rmSimKeys(lineId){
+    if (lineId === 'loop') return [['A',10],['A2',10],['C',10],['E',10],['F',10],['D',10],['B2',10],['B',10]];
+    if (lineId === 'branch6') return [['A',4],['B',4],['C',4],['D',4],['M',2],['N',2]];
+    if (lineId === 'branch5') return [['A',4],['B',4],['C',4],['D',4]];
+    if (lineId === 'branch8' || lineId === 'branch9' || lineId === 'branch2') return [['A',4],['B',4]];
+    if (lineId === 'branch3' || lineId === 'branch') return [['A',2],['B',2]];
+    return [['A',1],['B',1]];
+  }
+  function rmSimDir(lineId, key){ return (key === 'B' || key === 'B2' || key === 'D' || key === 'F' || key === 'N') ? -1 : 1; }
+  function rmSimVmax(lineId, key){
+    if (lineId === 'loop') return ({ A:22, A2:22, B:22, B2:22, C:31, D:31, E:34, F:34 })[key] || 22;
+    if (lineId === 'branch5') return 55.6;
+    if (lineId === 'branch6') return (key === 'C' || key === 'D' || key === 'M' || key === 'N') ? 22 : 18;
+    return 18;
+  }
+  function rmSimLimitKmh(lineId){
+    if (lineId === 'loop') return 90;
+    if (lineId === 'branch5') return 200;
+    if (lineId === 'branch6') return 110;
+    if (lineId === 'branch8' || lineId === 'branch9') return 75;
+    return 80;
+  }
+  function rmSimStops(lineId, key, D){
+    const dd = D[lineId], sts = dd.sts, cfg = dd.cfg;
+    const dir = rmSimDir(lineId, key);
+    let list = sts.slice();
+    if (lineId === 'loop'){
+      if (key === 'C' || key === 'D') list = sts.filter(function(st){ return st.cls !== 'L'; });
+      else if (key === 'E' || key === 'F') list = sts.filter(function(st){ return st.cls === 'M' || st.cls === 'X'; });
+    } else if (lineId === 'branch5'){
+      if (key === 'C' || key === 'D'){ const rs = cfg.rapidStops || []; list = sts.filter(function(st){ return rs.indexOf(st.i) >= 0; }); }
+    } else if (lineId === 'branch6'){
+      if (key === 'M' || key === 'N'){ const ms = cfg.marineStops || [0,5,8,14,15,16]; list = sts.filter(function(st){ return st.i >= 14 && ms.indexOf(st.i) >= 0; }); }
+      else if (key === 'C' || key === 'D'){ const rs = cfg.rapidStops || []; list = sts.filter(function(st){ return st.i <= 13 && rs.indexOf(st.i) >= 0; }); }
+      else list = sts.filter(function(st){ return st.i <= 13; });
+    }
+    list = list.slice().sort(function(a, b){ return dir > 0 ? (a.s - b.s) : (b.s - a.s); });
+    return list.map(function(st){ return { i:st.i, name:st.name, s:st.s, cls:st.cls }; });
+  }
+  function rmSimDwell(lineId, key, st){
+    const major = !!(st && (st.cls === 'M' || st.cls === 'X' || st.cls === 'J' || st.cls === 'Q' || st.big));
+    if (major) return 25;
+    if (lineId === 'loop'){
+      const kd = (key === 'C' || key === 'D') ? 'rapid' : (key === 'E' || key === 'F') ? 'ltd' : 'local';
+      return kd === 'ltd' ? 19.5 : kd === 'rapid' ? 19.2 : 17.1;
+    }
+    if (lineId === 'branch5') return (key === 'C' || key === 'D') ? 19.2 : 17.1;
+    if (lineId === 'branch6') return (key === 'C' || key === 'D' || key === 'M' || key === 'N') ? 15.0 : 16.9;
+    if (lineId === 'branch8' || lineId === 'branch9') return 17.1;
+    return 16.9;
+  }
+  function rmSimRunT(d, V){
+    const ACC = 0.8, DEC = 0.7;
+    if (!(d > 0.0001)) return { T:0.05, V:0.1, mode:'tri' };
+    const da = V * V / (2 * ACC), dd = V * V / (2 * DEC);
+    if (d >= da + dd) return { T: V / ACC + (d - da - dd) / V + V / DEC, V: V, mode:'trap' };
+    const Vp = Math.sqrt(2 * d * ACC * DEC / (ACC + DEC));
+    return { T: Vp / ACC + Vp / DEC, V: Vp, mode:'tri' };
+  }
+  function rmSimRunX(leg, tau){
+    const ACC = 0.8, DEC = 0.7;
+    const T = leg.T, V = leg.V;
+    if (tau <= 0) return { x:0, v:0 };
+    if (tau >= T) return { x:leg.d, v:0 };
+    const ta = V / ACC;
+    if (leg.mode === 'trap'){
+      const td = V / DEC, tc = Math.max(0, T - ta - td);
+      if (tau < ta) return { x:0.5 * ACC * tau * tau, v:ACC * tau };
+      if (tau < ta + tc) return { x:0.5 * ACC * ta * ta + V * (tau - ta), v:V };
+      const tt = T - tau; return { x:leg.d - 0.5 * DEC * tt * tt, v:DEC * tt };
+    }
+    if (tau < ta) return { x:0.5 * ACC * tau * tau, v:ACC * tau };
+    const tt = T - tau; return { x:leg.d - 0.5 * DEC * tt * tt, v:DEC * tt };
+  }
+  function rmSimZones(lineId, D){
+    const dd = D[lineId], cfg = dd.cfg, sts = dd.sts, L = cfg.L || 1;
+    const out = [];
+    if (lineId !== 'loop') return out;
+    const lim = cfg.limits || [];
+    for (let z = 0; z < lim.length; z++){
+      const a = sts[lim[z][0]].s, b = sts[lim[z][1]].s;
+      let dl = b - a; dl = ((dl % L) + L) % L; if (dl > L / 2) dl -= L;
+      const m = a + dl / 2;
+      out.push({ a:((m - 220) % L + L) % L, b:((m + 220) % L + L) % L, v:lim[z][2] });
+    }
+    return out;
+  }
+  function rmSimLegV(lineId, key, D, zones, s0, dir, d){
+    const vm = rmSimVmax(lineId, key);
+    let kmh = rmSimLimitKmh(lineId);
+    if (lineId === 'loop'){
+      const L = D[lineId].cfg.L || 1;
+      const n = Math.max(2, Math.min(240, Math.ceil(d / 40)));
+      for (let i = 0; i <= n; i++){
+        const ss = ((s0 + dir * d * i / n) % L + L) % L;
+        for (let z = 0; z < zones.length; z++){
+          const zo = zones[z];
+          const inz = zo.a <= zo.b ? (ss >= zo.a && ss <= zo.b) : (ss >= zo.a || ss <= zo.b);
+          if (inz && zo.v < kmh) kmh = zo.v;
+        }
+      }
+    }
+    return Math.min(vm, kmh / 3.6);
+  }
+  function rmSimPlan(lineId){
+    if (RM_SIM.plans[lineId]) return RM_SIM.plans[lineId];
+    const D = rmData(), dd = D[lineId]; if (!dd) return null;
+    const cfg = dd.cfg, L = cfg.L || 1;
+    const isLoop = (lineId === 'loop' || lineId === 'branch5');
+    const defs = rmSimKeys(lineId);
+    const pairOf = { A:'B', B:'A', A2:'B2', B2:'A2', C:'D', D:'C', E:'F', F:'E', M:'N', N:'M' };
+    const zones = rmSimZones(lineId, D);
+    const stopsCache = {};
+    function stopsOf(k){ if (!stopsCache[k]) stopsCache[k] = rmSimStops(lineId, k, D); return stopsCache[k]; }
+    function buildLegs(kStart){
+      const legs = []; let t = 0;
+      const addDwell = function(k, st){ const dur = rmSimDwell(lineId, k, st); legs.push({ kind:'dwell', t0:t, t1:t + dur, key:k, dir:rmSimDir(lineId, k), st:st, dur:dur, s:st.s }); t += dur; };
+      const addRun = function(k, s0, s1){
+        const dir = rmSimDir(lineId, k); let d = dir > 0 ? (s1 - s0) : (s0 - s1); d = ((d % L) + L) % L; if (d < 0.001) d = 0.001;
+        const V = rmSimLegV(lineId, k, D, zones, s0, dir, d); const kin = rmSimRunT(d, V);
+        legs.push({ kind:'run', t0:t, t1:t + kin.T, key:k, dir:dir, s0:s0, d:d, T:kin.T, V:kin.V, mode:kin.mode }); t += kin.T;
+      };
+      if (isLoop){
+        const list = stopsOf(kStart); if (!list.length) return null;
+        for (let i = 0; i < list.length; i++){ const cur = list[i], nx = list[(i + 1) % list.length]; addDwell(kStart, cur); addRun(kStart, cur.s, nx.s); }
+      } else {
+        const nk = pairOf[kStart] || kStart; const la = stopsOf(kStart), lb = stopsOf(nk);
+        if (!la.length || !lb.length) return null;
+        for (let i = 0; i < la.length; i++){
+          const cur = la[i]; addDwell(kStart, cur);
+          if (i + 1 < la.length) addRun(kStart, cur.s, la[i + 1].s);
+          else {
+            addDwell(nk, lb[0]);
+            if (lb.length > 1) addRun(nk, lb[0].s, lb[1].s);
+            for (let j = 1; j < lb.length; j++){ const c2 = lb[j]; addDwell(nk, c2); if (j + 1 < lb.length) addRun(nk, c2.s, lb[j + 1].s); }
+          }
+        }
+      }
+      return { legs:legs, P:t };
+    }
+    const trains = [];
+    for (let di = 0; di < defs.length; di++){
+      const k = defs[di][0], n = defs[di][1];
+      const cyc = buildLegs(k); if (!cyc || !cyc.legs.length) continue;
+      const P = cyc.P, Pms = P * 1000;
+      const second = !isLoop && rmSimDir(lineId, k) < 0;
+      for (let i = 0; i < n; i++){
+        let frac = i / n; if (second) frac = (i + 0.5) / n;
+        trains.push({ name:'P' + k + i, key0:k, slot:i, phaseMs:Math.round(frac * Pms), legs:cyc.legs, P:P, Pms:Pms });
+      }
+    }
+    const plan = { line:lineId, isLoop:isLoop, L:L, trains:trains };
+    RM_SIM.plans[lineId] = plan;
+    return plan;
+  }
+  function rmSimEval(plan, tr, wms){
+    const Pms = tr.Pms; const abs0 = wms - tr.phaseMs;
+    const u = ((abs0 % Pms) + Pms) % Pms / 1000;
+    const legs = tr.legs; let lo = 0, hi = legs.length - 1;
+    while (lo < hi){ const mid = (lo + hi) >> 1; if (u < legs[mid].t1) hi = mid; else lo = mid + 1; }
+    const leg = legs[lo];
+    if (leg.kind === 'run'){
+      const r = rmSimRunX(leg, u - leg.t0);
+      return { s:((leg.s0 + leg.dir * r.x) % plan.L + plan.L) % plan.L, v:r.v, state:'run', key:leg.key, dir:leg.dir, st:null };
+    }
+    return { s:leg.s, v:0, state:'dwell', key:leg.key, dir:leg.dir, st:leg.st };
+  }
+  function rmSimTrains(lineId, wms){
+    const plan = rmSimPlan(lineId); if (!plan) return [];
+    const h = ttHourOf(wms);
+    const out = [];
+    for (let ti = 0; ti < plan.trains.length; ti++){
+      const tr = plan.trains[ti];
+      const p = rmSimEval(plan, tr, wms);
+      const kd = (lineId === 'loop') ? ttKindOfKey(p.key) : 'branch';
+      if (!svcOpenAt(kd, h)) continue;
+      out.push({ src:'ai', line:lineId, key:p.key, dir:p.dir, s:p.s, v:p.v, name:tr.name,
+        a:{ test:false, charter:false, snowSusp:false, turn:false, state:p.state, stSt:(p.st || null) }, veh:'' });
+    }
+    return out;
+  }
+  function rmLiveCollect(msArg){
     const out = [], D = rmData();
+    const wms = (msArg != null ? msArg : worldNowMs());
     const T = window.__T, op = window.ONLINE_PLAYERS || {};
     const pax = !!window.__PAX;
-    let curLine = null;
+    let curLine = null, inWorld = false;
     try { if (T && T.CFG && T.CFG.id) curLine = T.CFG.id; } catch (e) {}
+    try { inWorld = !!(T && T.G && T.G.phase === 'play' && curLine); } catch (e) {}
     /* 自分の列車（運転中） */
     try {
       if (T && T.G && T.CFG && T.G.phase === 'play' && !pax && T.G.s != null){
@@ -29351,38 +29562,40 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           veh:(T.ownTrain && T.ownTrain.veh) || '' });
       }
     } catch (e) {}
-    /* AI列車：起動中の路線は3D世界の実AI列車、ほかの全路線は他クライアントの実スナップショットか路線図用シミュレーション */
+    /* 乗務中の路線：v2.9.60 の決定論ダイヤ（3D世界と完全一致）をそのまま使う */
+    let detForCur = false;
     try {
-      if (T && T.OT && curLine){
-        const r0 = (typeof T.getRide === 'function') ? T.getRide() : null;
-        for (const a of T.OT){
-          if (!a || a.state === 'off' || a.s == null || !a.key) continue;
-          out.push({ src:'ai', line:curLine, key:a.key, dir:a.dir || 1, s:a.s, v:a.v || 0,
-            name:'AI列車' + (a.name ? ' ' + a.name : ''), isRide:!!(r0 && r0.a === a),
-            a:{ test:!!a.test, charter:!!a.charter, snowSusp:!!a.snowSusp, turn:(a.state === 'dwell' && a.stSt && a.stSt.i === 1 && (curLine === 'branch8' || curLine === 'branch9') && typeof SNOW_EVT !== 'undefined' && SNOW_EVT.phase >= 4), state:a.state, stSt:a.stSt || null, terminate:!!a.terminate, _snowStopNext:!!a._snowStopNext },
-            veh:a.veh || '' });
+      if (window.__DET_ACTIVE && window.__DET && inWorld){
+        const sn = window.__DET.snapshot(wms);
+        if (sn && sn.length){
+          detForCur = true;
+          for (let i = 0; i < sn.length; i++){
+            const p = sn[i]; if (!p || p.off) continue;
+            out.push({ src:'ai', line:curLine, key:p.key, dir:p.dir, s:p.s, v:p.v, name:p.name,
+              a:{ test:false, charter:false, snowSusp:false, turn:false, state:p.state, stSt:(p.st != null ? { i:p.st, name:p.stName } : null), hold:!!p.hold }, veh:'' });
+          }
         }
       }
     } catch (e) {}
+    /* プール外の臨時列車（DYN）＝乗務中の路線 */
     try {
-      const snaps = window.__ONLINE_AI_SNAPSHOTS || {};
-      const nowSnap = Date.now();
-      for (const l of RM_LINES){
-        const lid = l.id;
-        if (curLine && lid === curLine && T && T.OT) continue;
-        const sn = snaps[lid];
-        if (sn && Array.isArray(sn.trains) && (nowSnap - (sn.ts || 0) < 12000)){
-          const tmp = [];
-          for (const tr of sn.trains){
-            if (!tr || tr.st === 'off' || tr.s == null || !tr.k) continue;
-            tmp.push({ src:'ai', line:lid, key:tr.k, dir:tr.d || 1, s:tr.s, v:tr.v || 0,
-              name:'AI列車 ' + (tr.n || tr.k),
-              a:{ test:false, charter:false, snowSusp:false, turn:false, state:(tr.st || 'run'), stSt:null },
-              veh:'' });
-          }
-          if (tmp.length){ for (const x of tmp) out.push(x); continue; }
+      if (inWorld && typeof DYN !== 'undefined'){
+        const r0 = (typeof T.getRide === 'function') ? T.getRide() : null;
+        for (let i = 0; i < DYN.length; i++){
+          const a = DYN[i]; if (!a || a.state === 'off' || a.s == null || !a.key) continue;
+          out.push({ src:'ai', line:curLine, key:a.key, dir:a.dir || 1, s:a.s, v:a.v || 0,
+            name:a.name || ('PX' + i), isRide:!!(r0 && r0.a === a),
+            a:{ test:!!a.test, charter:!!a.charter, snowSusp:!!a.snowSusp, turn:false, state:(a.state || 'run'), stSt:a.stSt || null }, veh:a.veh || '' });
         }
-        for (const x of rmAiVirtualTrains(lid)) out.push(x);
+      }
+    } catch (e) {}
+    /* 乗務中以外の全路線：世界時刻から決まる決定論ダイヤ（全種別・全列車・全端末で同じ位置） */
+    try {
+      for (let li = 0; li < RM_LINES.length; li++){
+        const lid = RM_LINES[li].id;
+        if (detForCur && lid === curLine) continue;
+        const arr = rmSimTrains(lid, wms);
+        for (let i = 0; i < arr.length; i++) out.push(arr[i]);
       }
     } catch (e) {}
     /* オンラインの他プレイヤー列車（全路線） */
@@ -29400,9 +29613,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           veh:p.veh || '' });
       }
     } catch (e) {}
-    /* 種別・現在地・状況を付与 */
+    /* 種別・方向・現在地・状況を付与 */
     for (const t of out){
-      try { t.kind = rmKindOf(t); t._pos = rmPosOf(t, D); t._stat = rmStatusOf(t); } catch (e) { t._pos = { txt:'—' }; t._stat = { txt:'', col:'#94a3b8' }; }
+      try { t.kind = rmKindOf(t); t._pos = rmPosOf(t, D); t._stat = rmStatusOf(t); t._dir = rmDirTxtOf(t); }
+      catch (e) { t._pos = { txt:'—' }; t._stat = { txt:'', col:'#94a3b8' }; t._dir = ''; }
     }
     return out;
   }
@@ -29440,60 +29654,96 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     }
     return pts[N - 1];
   }
+  function rmMarkerPos(line, s, P, D, key, dir, off){
+    const base = rmPointAt(line, s, P, D, key); if (!base) return null;
+    const isRing = (line === 'loop' || line === 'branch5');
+    const o = (off == null ? 11 : off) * (dir >= 0 ? 1 : -1);
+    let nx = 0, ny = 0;
+    if (isRing){
+      let c = RM_SIM.ringC[line];
+      if (!c){ let sx = 0, sy = 0; const pts = P[line]; for (let i = 0; i < pts.length; i++){ sx += pts[i][0]; sy += pts[i][1]; } c = RM_SIM.ringC[line] = [sx / pts.length, sy / pts.length]; }
+      nx = base[0] - c[0]; ny = base[1] - c[1];
+    } else {
+      const pA = rmPointAt(line, s - 300, P, D, key) || base;
+      const pB = rmPointAt(line, s + 300, P, D, key) || base;
+      const tx = pB[0] - pA[0], ty = pB[1] - pA[1];
+      nx = -ty; ny = tx;
+      if (!nx && !ny){ nx = 1; ny = 0; }
+    }
+    const n = Math.hypot(nx, ny) || 1;
+    return [base[0] + nx / n * o, base[1] + ny / n * o];
+  }
   function rmLiveRow(t){
-    const l = RM_BY_ID[t.line] || { color:'#94a3b8' };
+    const kc = rmKindColor(t.kind);
     const icon = t.isMe ? '👤 ' : (t.src === 'player' ? '🧑‍✈️ ' : '🤖 ');
-    return '<div class="rm-live-row">'
-      + '<span class="rm-live-kind" style="background:' + l.color + '">' + escapeHtml(t.kind || '') + '</span>'
-      + '<b class="rm-live-name">' + icon + escapeHtml(t.name || '') + (t.isRide ? ' <span class="rm-live-ride">🚃 乗車中</span>' : '') + '</b>'
+    return '<div class="rm-live-row' + (t.isMe ? ' me' : '') + '">'
+      + '<span class="rm-live-kind" style="background:' + kc + ';color:' + rmKindTextCol(t.kind) + '">' + escapeHtml(t.kind || '') + '</span>'
+      + '<b class="rm-live-name">' + icon + escapeHtml(t.name || '') + (t.isMe ? ' <span class="rm-live-me">あなた</span>' : '') + (t.isRide ? ' <span class="rm-live-ride">🚃 乗車中</span>' : '') + '</b>'
+      + '<span class="rm-live-dir">' + escapeHtml(t._dir || '') + '</span>'
       + '<span class="rm-live-pos">📍 ' + escapeHtml(t._pos ? t._pos.txt : '—') + '</span>'
       + '<span class="rm-live-stat" style="color:' + ((t._stat && t._stat.col) || '#94a3b8') + '">' + escapeHtml(t._stat ? t._stat.txt : '') + '</span>'
       + '</div>';
   }
+  function rmKindLegendHtml(){
+    const ks = ['各停①','各停②','快速','快速特急','特急','各駅停車','空港快速','貨物','SL','試運転'];
+    let h = '<div class="rm-klangend"><b>🚃 種別の色：</b>';
+    for (let i = 0; i < ks.length; i++) h += '<span class="rm-kc"><i style="background:' + rmKindColor(ks[i]) + '"></i>' + ks[i] + '</span>';
+    h += '<span class="rm-kc"><i style="background:#ffd23f"></i>自＝あなた</span><span class="rm-kc"><i style="background:#38bdf8"></i>人＝他プレイヤー</span></div>';
+    return h;
+  }
   function rmLiveUpdate(){
     const modal = document.getElementById('cabRouteMapModal');
-    if (!modal || modal.classList.contains('hide')) return;
+    const mapOpen = !!modal && !modal.classList.contains('hide');
+    const dtm = document.getElementById('driverTabletModal');
+    const dtOpen = !!dtm && !dtm.classList.contains('hide') && DT_MAP.tab === 'map';
+    if (!mapOpen && !dtOpen) return;
     const trains = rmLiveCollect(), D = rmData(), P = rmPaths();
     const nowTxt = (function () { try { const d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2); } catch (e) { return ''; } })();
-    const panel = document.getElementById('rmLivePanel');
-    if (panel){
-      let h = '<div class="rm-live-head">🚃 在線中の列車（リアルタイム）<span class="rm-live-n">' + trains.length + '本</span><span class="rm-live-time">' + nowTxt + ' 更新</span></div>';
-      if (!trains.length) h += '<div class="rm-live-empty">いま表示できる列車はありません</div>';
-      else {
-        for (const l of RM_LINES){
-          const ts = trains.filter(t => t.line === l.id); if (!ts.length) continue;
-          h += '<div class="rm-live-group"><div class="rm-live-lname"><i style="background:' + l.color + '"></i>' + escapeHtml(l.name) + '（' + ts.length + '本）</div>' + ts.map(rmLiveRow).join('') + '</div>';
+    if (mapOpen){
+      const panel = document.getElementById('rmLivePanel');
+      if (panel){
+        let h = '<div class="rm-live-head">🚃 在線中の列車（リアルタイム）<span class="rm-live-n">' + trains.length + '本</span><span class="rm-live-time">' + nowTxt + ' 更新</span></div>';
+        if (!trains.length) h += '<div class="rm-live-empty">いま表示できる列車はありません</div>';
+        else {
+          for (const l of RM_LINES){
+            const ts = trains.filter(t => t.line === l.id); if (!ts.length) continue;
+            h += '<div class="rm-live-group"><div class="rm-live-lname"><i style="background:' + l.color + '"></i>' + escapeHtml(l.name) + '（' + ts.length + '本）</div>' + ts.map(rmLiveRow).join('') + '</div>';
+          }
         }
+        panel.innerHTML = h;
       }
-      panel.innerHTML = h;
-    }
-    const lb = document.getElementById('rmLiveLineBox');
-    if (lb){
-      const lid = lb.getAttribute('data-rm-live-line');
-      const ts = trains.filter(t => t.line === lid);
-      lb.innerHTML = '<div class="rm-live-head">🚃 この路線の在線列車（リアルタイム）<span class="rm-live-n">' + ts.length + '本</span><span class="rm-live-time">' + nowTxt + ' 更新</span></div>'
-        + (ts.length ? ts.map(rmLiveRow).join('') : '<div class="rm-live-empty">いまこの路線に在線中の列車はありません</div>');
-    }
-    document.querySelectorAll('[data-rm-live-card]').forEach(function (el){
-      const lid = el.getAttribute('data-rm-live-card');
-      const ts = trains.filter(t => t.line === lid);
-      el.innerHTML = ts.length ? ('<div class="rm-live-cardhead">🚃 在線 ' + ts.length + '本</div>' + ts.map(rmLiveRow).join('')) : '<div class="rm-live-empty">在線中の列車なし</div>';
-    });
-    const layer = document.getElementById('rmLiveLayer');
-    if (layer){
-      let h = '';
-      for (const t of trains){
-        const pt = rmPointAt(t.line, t.s, P, D, t.key); if (!pt) continue;
-        const col = t.src === 'me' ? '#ffd23f' : (t.src === 'player' ? '#38bdf8' : '#e2e8f0');
-        const ring = t.isRide ? '#f472b6' : (t.src === 'ai' ? '#081120' : '#0ea5e9');
-        const sc = rmKindShort(t);
-        const title = t.name + ' / ' + t.kind + ' / ' + (t._pos ? t._pos.txt : '') + ' / ' + (t._stat ? t._stat.txt : '');
-        h += '<g data-rm-marker="' + escapeHtml(t.line) + '"><title>' + escapeHtml(title) + '</title>'
-          + '<circle cx="' + pt[0].toFixed(1) + '" cy="' + pt[1].toFixed(1) + '" r="' + (t.src === 'me' ? 9.5 : 7.5) + '" fill="' + col + '" stroke="' + ring + '" stroke-width="2.2"/>'
-          + '<text x="' + pt[0].toFixed(1) + '" y="' + (pt[1] + 3.4).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="900" fill="#081120">' + escapeHtml(sc) + '</text></g>';
+      const lb = document.getElementById('rmLiveLineBox');
+      if (lb){
+        const lid = lb.getAttribute('data-rm-live-line');
+        const ts = trains.filter(t => t.line === lid);
+        lb.innerHTML = '<div class="rm-live-head">🚃 この路線の在線列車（リアルタイム）<span class="rm-live-n">' + ts.length + '本</span><span class="rm-live-time">' + nowTxt + ' 更新</span></div>'
+          + (ts.length ? ts.map(rmLiveRow).join('') : '<div class="rm-live-empty">いまこの路線に在線中の列車はありません</div>');
       }
-      layer.innerHTML = h;
+      document.querySelectorAll('[data-rm-live-card]').forEach(function (el){
+        const lid = el.getAttribute('data-rm-live-card');
+        const ts = trains.filter(t => t.line === lid);
+        el.innerHTML = ts.length ? ('<div class="rm-live-cardhead">🚃 在線 ' + ts.length + '本</div>' + ts.map(rmLiveRow).join('')) : '<div class="rm-live-empty">在線中の列車なし</div>';
+      });
+      const layer = document.getElementById('rmLiveLayer');
+      if (layer){
+        let h = '';
+        for (const t of trains){
+          const pt = rmMarkerPos(t.line, t.s, P, D, t.key, t.dir || 1, 11); if (!pt) continue;
+          const own = t.src === 'me', pl = t.src === 'player';
+          const col = own ? '#ffd23f' : (pl ? '#38bdf8' : rmKindColor(t.kind));
+          const ring = t.isRide ? '#f472b6' : (own ? '#ffffff' : (pl ? '#0c4a6e' : '#081120'));
+          const tc = own ? '#081120' : (pl ? '#082f49' : rmKindTextCol(t.kind));
+          const sc = own ? '自' : (pl ? '人' : rmKindShort(t));
+          const title = (own ? '👤 ' : (pl ? '🧑‍✈️ ' : '🤖 ')) + t.name + ' / ' + t.kind + ' / ' + (t._dir || '') + ' / ' + (t._pos ? t._pos.txt : '') + ' / ' + (t._stat ? t._stat.txt : '');
+          h += '<g data-rm-marker="' + escapeHtml(t.line) + '"><title>' + escapeHtml(title) + '</title>'
+            + (own ? '<circle cx="' + pt[0].toFixed(1) + '" cy="' + pt[1].toFixed(1) + '" r="13" fill="none" stroke="#ffd23f" stroke-width="2"><animate attributeName="r" values="11;20;11" dur="1.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.95;0.15;0.95" dur="1.5s" repeatCount="indefinite"/></circle>' : '')
+            + '<circle cx="' + pt[0].toFixed(1) + '" cy="' + pt[1].toFixed(1) + '" r="' + (own ? 9.5 : 7.5) + '" fill="' + col + '" stroke="' + ring + '" stroke-width="2.2"/>'
+            + '<text x="' + pt[0].toFixed(1) + '" y="' + (pt[1] + 3.4).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="900" fill="' + tc + '">' + escapeHtml(sc) + '</text></g>';
+        }
+        layer.innerHTML = h;
+      }
     }
+    if (dtOpen){ try { dtMapLiveUpdate(trains, nowTxt); } catch (e) {} }
   }
 
   function rmAllHtml(){
@@ -29504,6 +29754,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     h += '<div class="rm-topbar"><div class="rm-map-hint">🗺️ 全10路線の路線図です。<b style="color:#7dd3fc;">🚃 線路上の全列車（AI・自分・オンライン他プレイヤー）の現在地・種別・状況をリアルタイム表示中</b>／路線や駅をタップすると駅一覧に切り替わります</div>'
        + '<div class="rm-zoomctl"><button type="button" id="rmZoomOut" title="縮小">−</button><span id="rmZoomVal">' + z + '%</span><button type="button" id="rmZoomIn" title="拡大">＋</button><button type="button" id="rmZoomReset">全体</button></div></div>';
     h += '<div id="rmLivePanel" class="rm-live-panel"></div>'; /* v2.9.29：全列車リアルタイム一覧 */
+    h += rmKindLegendHtml(); /* v2.9.63：種別ごとの色の凡例 */
     h += '<div class="rm-scroll" id="rmScroll"><div class="rm-svgwrap" id="rmSvgWrap" style="width:' + z + '%">' + svg + '</div></div>';
     h += '<div class="rm-legend-row">' + RM_LINES.map(l => '<button type="button" class="rm-chip" data-rm-tab="' + l.id + '"><i style="background:' + l.color + '"></i>' + l.name + '（' + D[l.id].sts.length + '）</button>').join('') + '</div>';
     h += '<div class="rm-cards">';
@@ -29600,6 +29851,295 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     }
     try { rmLiveUpdate(); } catch(e) {}
   }
+  /* ===== v2.9.63：📲 運転士タブレット「🗺️ 路線図」タブ（乗務中の路線の全種別 走行位置） ===== */
+  const DT_MAP = { tab:'main', line:null, zoom:1, sel:null, rows:[], renderedLine:null, autoLine:false, lastUpdate:'' };
+  const RM_FOCUS = {};
+  function rmKindsForLine(lineId){
+    if (lineId === 'loop') return ['各停①','各停②','快速','快速特急','特急'];
+    if (lineId === 'branch5') return ['各駅停車','快速'];
+    if (lineId === 'branch6') return ['各駅停車','空港快速'];
+    return ['各駅停車'];
+  }
+  function rmCurrentWorldLine(){
+    try { const T = window.__T; if (T && T.CFG && T.CFG.id && T.G && T.G.phase === 'play') return T.CFG.id; } catch (e) {}
+    return null;
+  }
+  function rmFocusBuild(lineId){
+    const D = rmData(), P = rmPaths(), dd = D[lineId]; if (!dd) return null;
+    const sts = dd.sts, pts = P[lineId];
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (let i = 0; i < pts.length; i++){ const p = pts[i]; if (p[0] < minx) minx = p[0]; if (p[0] > maxx) maxx = p[0]; if (p[1] < miny) miny = p[1]; if (p[1] > maxy) maxy = p[1]; }
+    const VBW = 640, VBH = 420, PAD = 46;
+    const bw = Math.max(1, maxx - minx), bh = Math.max(1, maxy - miny);
+    const k = Math.min((VBW - 2 * PAD) / bw, (VBH - 2 * PAD) / bh);
+    const ox = VBW / 2 - (minx + maxx) / 2 * k, oy = VBH / 2 - (miny + maxy) / 2 * k;
+    const tf = function(p){ return [p[0] * k + ox, p[1] * k + oy]; };
+    const isRing = (lineId === 'loop' || lineId === 'branch5');
+    let cx = 0, cy = 0;
+    if (lineId === 'loop'){ cx = 640; cy = 560; }
+    else { for (let i = 0; i < pts.length; i++){ cx += pts[i][0]; cy += pts[i][1]; } cx /= pts.length; cy /= pts.length; }
+    const F = { line:lineId, tf:tf, k:k, center:tf([cx, cy]), isRing:isRing, orient:(bw > bh * 1.15 ? 'h' : 'v') };
+    F.svg = rmFocusSvg(F, lineId, D, P);
+    return F;
+  }
+  function rmFocusSvg(F, lineId, D, P){
+    const dd = D[lineId], sts = dd.sts, cfg = dd.cfg;
+    const lineCol = (RM_BY_ID[lineId] || {}).color || '#38bdf8';
+    const tf = F.tf, isRing = F.isRing;
+    const pts = P[lineId];
+    const TH = 640, TV = 420;
+    let g = '';
+    const STROKE = ' paint-order="stroke" stroke="#081120" stroke-width="3.2" stroke-linejoin="round"';
+    const poly = function(idxs, close){
+      const p = idxs.map(function(i){ return tf(pts[i]); });
+      const d = p.map(function(q){ return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ');
+      if (close) return '<polygon points="' + d + '" fill="none" stroke="#081120" stroke-width="11" stroke-linejoin="round"/><polygon points="' + d + '" fill="none" stroke="' + lineCol + '" stroke-width="5.5" stroke-linejoin="round"/>';
+      return '<polyline points="' + d + '" fill="none" stroke="#081120" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><polyline points="' + d + '" fill="none" stroke="' + lineCol + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    };
+    if (lineId === 'branch6'){
+      let main = []; for (let i = 0; i <= 13; i++) main.push(i);
+      g += poly(main, false);
+      g += poly([8, 14, 15, 16], false);
+    } else {
+      let all = []; for (let i = 0; i < pts.length; i++) all.push(i);
+      g += poly(all, isRing);
+    }
+    /* 駅の点とラベル */
+    const connKeys = RM_ST_CONN[lineId] || {};
+    const labelSet = {};
+    const addLabel = function(i){ labelSet[i] = 1; };
+    addLabel(0); addLabel(sts.length - 1);
+    Object.keys(connKeys).forEach(function(k){ addLabel(+k); });
+    if (sts.length <= 12){ for (let i = 0; i < sts.length; i++) addLabel(i); }
+    else {
+      for (let i = 0; i < sts.length; i++){
+        const c = sts[i].cls;
+        if (c === 'M' || c === 'X' || c === 'J') addLabel(i);
+      }
+      if (lineId !== 'branch5') for (let i = 0; i < sts.length; i++){ if (sts[i].cls === 'Q') addLabel(i); }
+      if (lineId === 'loop'){ const ms = [4,13,21,30,38,47,55,64,72,81]; for (let i = 0; i < ms.length; i++) addLabel(ms[i]); addLabel(17); addLabel(41); }
+    }
+    const dots = [];
+    for (let i = 0; i < sts.length; i++){
+      const fb = tf(pts[i]); const st = sts[i];
+      const isConn = connKeys[i] != null;
+      const major = (st.cls === 'M' || st.cls === 'X' || st.cls === 'J' || st.cls === 'Q');
+      dots.push('<circle cx="' + fb[0].toFixed(1) + '" cy="' + fb[1].toFixed(1) + '" r="' + (isConn ? 4.6 : (major ? 3.6 : 2.4)) + '" fill="' + (isConn ? '#ffd23f' : (major ? '#ffe08a' : '#f8fafc')) + '" stroke="#081120" stroke-width="1.2"/>');
+    }
+    const labels = [];
+    for (let i = 0; i < sts.length; i++){
+      if (!labelSet[i]) continue;
+      const fb = tf(pts[i]); const st = sts[i];
+      let x = fb[0], y = fb[1], anchor = 'middle';
+      if (isRing){
+        let dx = fb[0] - F.center[0], dy = fb[1] - F.center[1];
+        const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+        x = fb[0] + dx * 15; y = fb[1] + dy * 15 + 4;
+        anchor = (dx > 0.28) ? 'start' : (dx < -0.28 ? 'end' : 'middle');
+      } else if (F.orient === 'h'){
+        y = (i % 2 ? fb[1] + 15 : fb[1] - 9); anchor = 'middle';
+      } else {
+        x = fb[0] + (i % 2 ? 9 : -9); y = fb[1] + 4; anchor = (i % 2 ? 'start' : 'end');
+      }
+      labels.push('<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" font-weight="800" fill="' + (st.cls === 'M' || st.cls === 'X' ? '#ffe08a' : '#dbe7f5') + '"' + STROKE + '>' + escapeHtml(st.name) + '</text>');
+    }
+    const lg = (RM_BY_ID[lineId] || {});
+    g += dots.join('') + labels.join('');
+    g += '<text x="12" y="20" font-size="14" font-weight="900" fill="' + lineCol + '">' + escapeHtml(lg.name || '') + '</text>'
+       + '<text x="12" y="36" font-size="10.5" font-weight="600" fill="#94a3b8">' + escapeHtml((lg.route || '') + '　' + (sts.length) + '駅') + '</text>';
+    g += '<g id="dtMapLiveLayer" pointer-events="auto"></g>';
+    return g;
+  }
+  function dtMapSetZoom(z){
+    DT_MAP.zoom = Math.max(1, Math.min(3, z));
+    const wrap = document.getElementById('dtMapSvgWrap'); const zv = document.getElementById('dtMapZoomVal');
+    const svg = document.getElementById('dtMapSvg');
+    const w = Math.round(DT_MAP.zoom * 100);
+    if (wrap) wrap.style.width = w + '%';
+    if (zv) zv.textContent = w + '%';
+    if (svg){
+      if (DT_MAP.zoom <= 1.001){ svg.style.width = '100%'; svg.style.height = '100%'; }
+      else { svg.style.width = '100%'; svg.style.height = 'auto'; }
+    }
+  }
+  function dtMapRenderShell(){
+    const lineId = DT_MAP.line, D = rmData();
+    const cl = rmCurrentWorldLine();
+    const bar = document.getElementById('dtMapLineBar');
+    if (bar){
+      bar.innerHTML = RM_LINES.map(function(l){ return '<button type="button" class="dt-map-chip' + (l.id === lineId ? ' on' : '') + '" data-dt-line="' + l.id + '"><i style="background:' + l.color + '"></i>' + (l.id === cl ? '🚆 ' : '') + l.name + '</button>'; }).join('');
+    }
+    const lg = document.getElementById('dtMapLegend');
+    if (lg){
+      const kinds = rmKindsForLine(lineId);
+      lg.innerHTML = '<span class="dt-map-lgt">種別の色：</span>'
+        + kinds.map(function(k){ return '<span class="dt-map-kc"><i style="background:' + rmKindColor(k) + '"></i>' + k + '</span>'; }).join('')
+        + '<span class="dt-map-kc"><i style="background:#ffd23f"></i>自＝あなた</span><span class="dt-map-kc"><i style="background:#38bdf8"></i>人＝他プレイヤー</span>';
+    }
+    const F = RM_FOCUS[lineId] || (RM_FOCUS[lineId] = rmFocusBuild(lineId));
+    const svg = document.getElementById('dtMapSvg');
+    if (svg && F && DT_MAP.renderedLine !== lineId){ svg.innerHTML = F.svg; DT_MAP.renderedLine = lineId; }
+    dtMapSetZoom(DT_MAP.zoom);
+    const info = document.getElementById('dtMapInfo');
+    if (info && !DT_MAP.sel) info.textContent = '列車のマーカーや下の一覧をタップすると、種別・現在位置（駅間／停車中）・方向・状況を表示します。';
+  }
+  function dtMapRowBtn(t, i){
+    const kc = rmKindColor(t.kind);
+    const icon = t.isMe ? '👤 ' : (t.src === 'player' ? '🧑‍✈️ ' : '🤖 ');
+    return '<button type="button" class="dt-live-row' + (t.isMe ? ' me' : '') + (DT_MAP.sel === i ? ' sel' : '') + '" data-dt-tr="' + i + '">'
+      + '<span class="rm-live-kind" style="background:' + kc + ';color:' + rmKindTextCol(t.kind) + '">' + escapeHtml(t.kind || '') + '</span>'
+      + '<b class="rm-live-name">' + icon + escapeHtml(t.name || '') + (t.isMe ? ' <span class="rm-live-me">あなた</span>' : '') + '</b>'
+      + '<span class="dt-live-dir" data-f="dir">' + escapeHtml(t._dir || '') + '</span>'
+      + '<span class="rm-live-pos" data-f="pos">📍 ' + escapeHtml(t._pos ? t._pos.txt : '—') + '</span>'
+      + '<span class="rm-live-stat" data-f="stat" style="color:' + ((t._stat && t._stat.col) || '#94a3b8') + '">' + escapeHtml(t._stat ? t._stat.txt : '') + '</span>'
+      + '</button>';
+  }
+  function dtMapLiveUpdate(trains, nowTxt){
+    const lineId = DT_MAP.line; if (!lineId) return;
+    const D = rmData(), P = rmPaths();
+    const F = RM_FOCUS[lineId] || (RM_FOCUS[lineId] = rmFocusBuild(lineId)); if (!F) return;
+    const list = trains.filter(function(t){ return t.line === lineId; });
+    const kord = { '各停①':1, '各停②':2, '快速':3, '快速特急':4, '特急':5, '空港快速':6, '各駅停車':7 };
+    list.sort(function(a, b){
+      const am = a.isMe ? 0 : (a.src === 'player' ? 1 : 2), bm = b.isMe ? 0 : (b.src === 'player' ? 1 : 2);
+      if (am !== bm) return am - bm;
+      const ka = kord[a.kind] || 9, kb = kord[b.kind] || 9; if (ka !== kb) return ka - kb;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    DT_MAP.rows = list;
+    /* 各列車の描画位置を計算（路線図＝進行方向で上下線をずらす） */
+    const pos = [];
+    for (let i = 0; i < list.length; i++){
+      const t = list[i];
+      const base = rmPointAt(lineId, t.s, P, D, t.key); if (!base){ pos.push(null); continue; }
+      const fb = F.tf(base);
+      let nx = 0, ny = 0;
+      if (F.isRing){ nx = fb[0] - F.center[0]; ny = fb[1] - F.center[1]; }
+      else {
+        const pA = rmPointAt(lineId, t.s - 250, P, D, t.key) || base;
+        const pB = rmPointAt(lineId, t.s + 250, P, D, t.key) || base;
+        const fA = F.tf(pA), fB = F.tf(pB);
+        nx = -(fB[1] - fA[1]); ny = (fB[0] - fA[0]);
+        if (!nx && !ny){ nx = 1; ny = 0; }
+      }
+      const n = Math.hypot(nx, ny) || 1;
+      const off = 12 * ((t.dir || 1) >= 0 ? 1 : -1);
+      pos.push([fb[0] + nx / n * off, fb[1] + ny / n * off]);
+    }
+    const sig = list.map(function(t){ return (t.isMe ? 'm' : t.src === 'player' ? 'p' : 'a') + ':' + t.name + ':' + (t.kind || ''); }).join('|');
+    const layer = document.getElementById('dtMapLiveLayer');
+    if (layer){
+      const sameSet = (DT_MAP.sig === sig && DT_MAP.markLine === lineId && layer.querySelectorAll('[data-dt-tr]').length === list.length);
+      if (!sameSet){
+        let h = '';
+        for (let i = 0; i < list.length; i++){
+          const t = list[i], q = pos[i]; if (!q) continue;
+          const own = !!t.isMe, pl = t.src === 'player';
+          const col = own ? '#ffd23f' : (pl ? '#38bdf8' : rmKindColor(t.kind));
+          const ring = own ? '#ffffff' : (pl ? '#0c4a6e' : '#081120');
+          const tc = own ? '#081120' : (pl ? '#082f49' : rmKindTextCol(t.kind));
+          const sc = own ? '自' : (pl ? '人' : rmKindShort(t));
+          const rr = own ? 15 : 12;
+          const title = (own ? '👤 ' : (pl ? '🧑‍✈️ ' : '🤖 ')) + t.name + ' / ' + t.kind + ' / ' + (t._dir || '') + ' / ' + (t._pos ? t._pos.txt : '') + ' / ' + (t._stat ? t._stat.txt : '');
+          h += '<g data-dt-tr="' + i + '" style="cursor:pointer"><title>' + escapeHtml(title) + '</title>'
+            + (own ? '<circle class="mk-p" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="18" fill="none" stroke="#ffd23f" stroke-width="2.3"><animate attributeName="r" values="15;25;15" dur="1.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.95;0.12;0.95" dur="1.5s" repeatCount="indefinite"/></circle>' : '')
+            + '<circle class="mk-c" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="' + rr + '" fill="' + col + '" data-ring="' + ring + '" stroke="' + (DT_MAP.sel === i ? '#fff' : ring) + '" stroke-width="' + (DT_MAP.sel === i ? 3 : 2) + '"/>'
+            + '<text class="mk-t" x="' + q[0].toFixed(1) + '" y="' + (q[1] + 4).toFixed(1) + '" text-anchor="middle" font-size="' + (own ? 13 : 10.5) + '" font-weight="900" fill="' + tc + '">' + escapeHtml(sc) + '</text></g>';
+        }
+        if (!list.length) h = '<text x="320" y="210" text-anchor="middle" font-size="13" fill="#94a3b8">いまこの路線に在線中の列車はありません</text>';
+        layer.innerHTML = h;
+        DT_MAP.sig = sig; DT_MAP.markLine = lineId;
+      } else {
+        const gs = layer.querySelectorAll('[data-dt-tr]');
+        for (let k = 0; k < gs.length; k++){
+          const gg = gs[k]; const i = +gg.getAttribute('data-dt-tr'); const q = pos[i]; if (!q) continue;
+          const x = q[0].toFixed(1), y = q[1].toFixed(1);
+          const pc = gg.querySelector('.mk-p'); if (pc){ pc.setAttribute('cx', x); pc.setAttribute('cy', y); }
+          const cc = gg.querySelector('.mk-c'); if (cc){ cc.setAttribute('cx', x); cc.setAttribute('cy', y); cc.setAttribute('stroke', (DT_MAP.sel === i ? '#fff' : (cc.getAttribute('data-ring') || '#081120'))); cc.setAttribute('stroke-width', (DT_MAP.sel === i ? 3 : 2)); }
+          const tt = gg.querySelector('.mk-t'); if (tt){ tt.setAttribute('x', x); tt.setAttribute('y', (q[1] + 4).toFixed(1)); }
+          const ti = gg.querySelector('title'); if (ti && list[i]){ const t = list[i]; ti.textContent = (t.isMe ? '👤 ' : (t.src === 'player' ? '🧑‍✈️ ' : '🤖 ')) + t.name + ' / ' + t.kind + ' / ' + (t._dir || '') + ' / ' + (t._pos ? t._pos.txt : '') + ' / ' + (t._stat ? t._stat.txt : ''); }
+        }
+      }
+    }
+    const head = document.getElementById('dtMapLiveHead');
+    if (head){
+      const own = list.filter(function(t){ return t.isMe; }).length, pl = list.filter(function(t){ return t.src === 'player'; }).length, ai = list.length - own - pl;
+      head.innerHTML = '🚃 在線中の列車（リアルタイム）<span class="rm-live-n">' + list.length + '本</span><span class="rm-live-dir2">あなた' + own + '・他プレイヤー' + pl + '・AI ' + ai + '</span><span class="rm-live-time">' + (nowTxt || '') + ' 更新</span>';
+    }
+    const listEl = document.getElementById('dtMapList');
+    if (listEl){
+      const sameRows = (DT_MAP.listSig === sig && listEl.querySelectorAll('.dt-live-row').length === list.length);
+      if (!sameRows){
+        const sc0 = listEl.scrollTop;
+        listEl.innerHTML = list.length ? list.map(dtMapRowBtn).join('') : '<div class="rm-live-empty">いまこの路線に在線中の列車はありません</div>';
+        listEl.scrollTop = sc0;
+        DT_MAP.listSig = sig;
+      } else {
+        for (let i = 0; i < list.length; i++){
+          const t = list[i];
+          const row = listEl.querySelector('.dt-live-row[data-dt-tr="' + i + '"]'); if (!row) continue;
+          const ed = row.querySelector('[data-f="dir"]'); if (ed) ed.textContent = t._dir || '';
+          const ep = row.querySelector('[data-f="pos"]'); if (ep) ep.textContent = '📍 ' + (t._pos ? t._pos.txt : '—');
+          const es = row.querySelector('[data-f="stat"]'); if (es){ es.textContent = t._stat ? t._stat.txt : ''; es.style.color = (t._stat && t._stat.col) || '#94a3b8'; }
+          row.classList.toggle('sel', DT_MAP.sel === i);
+        }
+      }
+    }
+    if (DT_MAP.sel != null && DT_MAP.sel < list.length){
+      const t = list[DT_MAP.sel];
+      const info = document.getElementById('dtMapInfo');
+      if (info) info.innerHTML = '<b>' + (t.isMe ? '👤 ' : (t.src === 'player' ? '🧑‍✈️ ' : '🤖 ')) + escapeHtml(t.name || '') + '</b>　<span class="rm-live-kind" style="background:' + rmKindColor(t.kind) + ';color:' + rmKindTextCol(t.kind) + '">' + escapeHtml(t.kind || '') + '</span>　' + escapeHtml(t._dir || '') + '　📍 ' + escapeHtml(t._pos ? t._pos.txt : '—') + '　<span style="color:' + ((t._stat && t._stat.col) || '#94a3b8') + '">' + escapeHtml(t._stat ? t._stat.txt : '') + '</span>';
+    }
+    DT_MAP.lastUpdate = nowTxt || '';
+  }
+  function dtMapSelect(i){
+    const t = DT_MAP.rows && DT_MAP.rows[i]; if (!t) return;
+    DT_MAP.sel = i; DT_MAP.sig = null;
+    const info = document.getElementById('dtMapInfo');
+    if (info) info.innerHTML = '<b>' + (t.isMe ? '👤 ' : (t.src === 'player' ? '🧑‍✈️ ' : '🤖 ')) + escapeHtml(t.name || '') + '</b>　<span class="rm-live-kind" style="background:' + rmKindColor(t.kind) + ';color:' + rmKindTextCol(t.kind) + '">' + escapeHtml(t.kind || '') + '</span>　' + escapeHtml(t._dir || '') + '　📍 ' + escapeHtml(t._pos ? t._pos.txt : '—') + '　<span style="color:' + ((t._stat && t._stat.col) || '#94a3b8') + '">' + escapeHtml(t._stat ? t._stat.txt : '') + '</span>';
+    document.querySelectorAll('#dtMapList .dt-live-row').forEach(function(b){ b.classList.toggle('sel', +b.getAttribute('data-dt-tr') === i); });
+    try { rmLiveUpdate(); } catch (e) {}
+  }
+  function dtMapOpen(){
+    const cl = rmCurrentWorldLine();
+    if (DT_MAP.autoLine || !DT_MAP.line || !RM_BY_ID[DT_MAP.line]){ DT_MAP.line = cl || DT_MAP.line || 'loop'; DT_MAP.autoLine = false; }
+    DT_MAP.sel = null;
+    dtMapRenderShell();
+    try { rmLiveUpdate(); } catch (e) {}
+    rmStartLive();
+  }
+  function dtSwitchTab(tab){
+    DT_MAP.tab = (tab === 'map') ? 'map' : 'main';
+    const card = document.querySelector('#driverTabletModal .dt-card');
+    if (card) card.classList.toggle('dt-wide', DT_MAP.tab === 'map');
+    const pm = document.getElementById('dtPaneMain'), pmp = document.getElementById('dtPaneMap');
+    if (pm) pm.classList.toggle('hide', DT_MAP.tab !== 'main');
+    if (pmp) pmp.classList.toggle('hide', DT_MAP.tab !== 'map');
+    document.querySelectorAll('#dtTabs .dt-tab').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-dt-tab') === DT_MAP.tab); });
+    if (DT_MAP.tab === 'map') dtMapOpen();
+  }
+  (function bindDtMapUi(){
+    document.addEventListener('click', function(e){
+      const t = e.target; if (!t || !t.closest) return;
+      const chip = t.closest('#dtMapLineBar [data-dt-line]');
+      if (chip){ DT_MAP.line = chip.getAttribute('data-dt-line'); DT_MAP.sel = null; DT_MAP.sig = null; DT_MAP.listSig = null; DT_MAP.autoLine = false; dtMapRenderShell(); try { rmLiveUpdate(); } catch (er) {} return; }
+      const row = t.closest('#dtMapList [data-dt-tr]');
+      if (row){ dtMapSelect(+row.getAttribute('data-dt-tr')); return; }
+      const mk = t.closest('#dtMapSvg [data-dt-tr]');
+      if (mk){ dtMapSelect(+mk.getAttribute('data-dt-tr')); return; }
+      const tb = t.closest('#dtTabs [data-dt-tab]');
+      if (tb){ dtSwitchTab(tb.getAttribute('data-dt-tab')); return; }
+      if (t.closest('#btnDriverTablet')){ DT_MAP.autoLine = true; dtSwitchTab('main'); return; }
+      if (t.closest('#dtMapZoomIn')){ dtMapSetZoom(Math.round((DT_MAP.zoom + 0.35) * 100) / 100); return; }
+      if (t.closest('#dtMapZoomOut')){ dtMapSetZoom(Math.round((DT_MAP.zoom - 0.35) * 100) / 100); return; }
+      if (t.closest('#dtMapZoomReset')){ dtMapSetZoom(1); return; }
+    }, false);
+  })();
+  window.__dtMap = {
+    state: function(){ return { tab:DT_MAP.tab, line:DT_MAP.line, zoom:DT_MAP.zoom, sel:DT_MAP.sel, rows:(DT_MAP.rows || []).length, update:DT_MAP.lastUpdate }; },
+    switchTab: dtSwitchTab, open: dtMapOpen
+  };
+  window.__RM_LIVE = { collect: rmLiveCollect, simAt: rmSimTrains, simPlanKeys: rmSimKeys, kindColor: rmKindColor, simPlans: function(){ const o = {}; for (const k in RM_SIM.plans){ const p = RM_SIM.plans[k]; o[k] = { n: p.trains.length, P: p.trains.length ? +p.trains[0].P.toFixed(1) : 0 }; } return o; } };
   let RM_LIVE_TIMER = null;
   function rmStartLive(){
     try { rmLiveUpdate(); } catch(e) {}
@@ -29607,7 +30147,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     RM_LIVE_TIMER = setInterval(function(){
       try {
         const mm = document.getElementById('cabRouteMapModal');
-        if (!mm || mm.classList.contains('hide')){ clearInterval(RM_LIVE_TIMER); RM_LIVE_TIMER = null; return; }
+        const dtm = document.getElementById('driverTabletModal');
+        const mapOpen = !!mm && !mm.classList.contains('hide');
+        const dtOpen = !!dtm && !dtm.classList.contains('hide') && DT_MAP.tab === 'map';
+        if (!mapOpen && !dtOpen){ clearInterval(RM_LIVE_TIMER); RM_LIVE_TIMER = null; return; }
         rmLiveUpdate();
       } catch(e) {}
     }, 500);
@@ -29651,7 +30194,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rmBindOnce); else rmBindOnce();
   window.openRouteMapModal = openRouteMapModal;
-  window.__routeMapState = function(){ const m = document.getElementById('cabRouteMapModal'); return { open: !!m && !m.classList.contains('hide'), tab: rmCurTab, zoom: rmZoom }; };
+  window.__routeMapState = function(){ const m = document.getElementById('cabRouteMapModal'); return { open: !!m && !m.classList.contains('hide'), tab: rmCurTab, zoom: rmZoom, dt: (window.__dtMap ? window.__dtMap.state() : null) }; };
   window.__RM = { lines: RM_LINES.map(l => ({ id:l.id, name:l.name })), live: function(){ return rmLiveCollect(); }, update: function(){ try{ rmLiveUpdate(); }catch(e){} }, liveOpen: function(){ return RM_LIVE_TIMER != null; } };
 })();
 
@@ -32202,6 +32745,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 113,
+        date: '2026/12/24',
+        sender: '名無し運転士さん',
+        q: '乗務中のタブレットで列車走行位置（できれば全種別）を路線図に反映してほしいです。',
+        a: 'ご提案ありがとうございます！乗務中の「📲 運転士タブレット」に「🗺️ 路線図」タブを追加しました。いま乗務中の路線の路線図に、全種別の列車走行位置（自列車・ほかの列車・オンラインの他プレイヤー）がリアルタイムに表示されます！\n【見られるもの】各停①・各停②・快速・快速特急・特急など、種別ごとに色分けしたマーカーが路線図の上を走ります。自分の列車は金色の大きな「自」マーカー（点滅リング付き）、ほかのプレイヤーの列車は水色の「人」マーカーです。\n【現在位置がパッと読める】マーカーや下の一覧をタップすると、種別・列車名・方向（外回り／内回り・方面）・現在位置（駅名・駅間・停車中）・状況（走行中◯km/h・停車中 など）が表示されます。\n【ほかの路線も】上の路線チップで、乗務中以外の路線（全10路線）の列車位置も見られます。列車の位置はみんなの世界時計から計算するので、どの端末で見ても同じ位置・同じタイミングです。ぜひ乗務中に使ってみてください！'
+      },
       {
         id: 112,
         date: '2026/12/23',

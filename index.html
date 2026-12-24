@@ -480,6 +480,53 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 .dt-btn.warn{background:rgba(180,83,9,0.85);border-color:#fbbf24}
 .dt-log{background:rgba(4,9,18,0.75);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:8px 10px;height:150px;overflow-y:auto;font-size:12.5px;line-height:1.5;display:flex;flex-direction:column;gap:5px}
 
+/* ===== v2.9.63：📲 運転士タブレット「🗺️ 路線図」タブ（全種別 走行位置） ===== */
+#driverTabletModal .dt-card.dt-wide{width:min(980px,96vw);max-height:94vh}
+.dt-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:8px}
+.dt-tab{flex:1 1 auto;min-width:120px;padding:7px 10px;border-radius:999px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+.dt-tab.on{background:#2563eb;border-color:#60a5fa;color:#fff}
+.dt-pane{display:flex;flex-direction:column;gap:12px;min-height:0;flex:0 0 auto}
+.dt-pane.hide{display:none!important}
+.dt-map-linebar{display:flex;gap:5px;overflow-x:auto;padding-bottom:3px;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.dt-map-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;border:1px solid #334155;background:#111d33;color:#dbe7f5;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.dt-map-chip i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.dt-map-chip.on{background:#2563eb;border-color:#60a5fa;color:#fff}
+.dt-map-legend{display:flex;flex-wrap:wrap;gap:4px 9px;font-size:11px;color:#cbd5e1;align-items:center;line-height:1.4}
+.dt-map-lgt{font-weight:800;color:#94a3b8}
+.dt-map-kc{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.dt-map-kc i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #081120}
+.dt-map-info{font-size:12px;color:#dbeafe;background:rgba(8,17,32,.8);border:1px solid rgba(56,189,248,.3);border-radius:10px;padding:6px 10px;line-height:1.55;min-height:30px}
+.dt-map-scroll{width:100%;height:min(42vh,420px);flex:0 0 auto;overflow:auto;border:1px solid #1e293b;border-radius:12px;background:#081120;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+#dtMapSvg{display:block;width:100%;height:100%}
+#dtMapSvgWrap{margin:0 auto;min-width:100%;height:100%}
+.dt-map-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dt-map-zoom{display:flex;align-items:center;gap:5px}
+.dt-map-zoom button{min-width:32px;height:30px;padding:0 9px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font:inherit;font-weight:800;font-size:12.5px;cursor:pointer}
+.dt-map-zoom button:hover{background:#334155;border-color:#60a5fa}
+#dtMapZoomVal{min-width:42px;text-align:center;font-size:11.5px;font-weight:700;color:#93c5fd}
+.dt-map-hint2{font-size:10.5px;color:#94a3b8}
+.dt-map-livehead{font-size:12px;font-weight:900;color:#7dd3fc;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dt-map-list{max-height:20vh;overflow-y:auto;border:1px solid rgba(56,189,248,.28);border-radius:10px;background:rgba(8,17,32,.72);padding:2px 8px;-webkit-overflow-scrolling:touch}
+.dt-live-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;line-height:1.5;padding:6px 2px;border:none;border-top:1px dashed rgba(148,163,184,.16);width:100%;background:none;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
+.dt-live-row:first-child{border-top:none}
+.dt-live-row.me{background:rgba(255,210,63,.10);border-radius:6px}
+.dt-live-row.sel{outline:1px solid #ffd23f;border-radius:6px}
+.dt-live-dir{color:#93c5fd;font-weight:700;font-size:10.5px}
+.rm-live-dir{color:#93c5fd;font-weight:700;font-size:10.5px}
+.rm-live-me{background:#ffd23f;color:#081120;border-radius:6px;padding:0 5px;font-size:10px;font-weight:900}
+.rm-live-row.me{background:rgba(255,210,63,.08)}
+.rm-live-dir2{font-size:10.5px;color:#cbd5e1;font-weight:700}
+.rm-klangend{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:11px;color:#cbd5e1;margin:2px 0 8px;line-height:1.4}
+.rm-kc{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.rm-kc i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #081120}
+@media (max-width:600px){
+  .dt-map-scroll{height:34vh}
+  .dt-map-list{max-height:18vh}
+  #driverTabletModal{padding:8px}
+  .dt-card{padding:12px}
+}
+@media (max-height:500px){.dt-map-scroll{height:56vh} .dt-map-list{max-height:22vh} .dt-map-legend{font-size:10px} .dt-map-info{font-size:11px;padding:4px 8px;min-height:24px}}
+
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
 body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnCabWalk,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
@@ -544,6 +591,9 @@ body.disp-monitor #gl{display:none!important}
   color:#ffe9b0;font:inherit;font-weight:800;font-size:11px;box-shadow:0 4px 14px rgba(0,0,0,0.45);pointer-events:none;letter-spacing:.02em}
 #xmasBadge.hide{display:none!important}
 body.disp-monitor #xmasBadge{display:none!important}
+/* v2.9.63：改札階などで「地上の出口へ」ボタンが出ている間は、バッジをボタンの上へ（重なり解消・PC/スマホ/横向き共通） */
+body.exgo-on #xmasBadge{bottom:calc(130px + env(safe-area-inset-bottom,0px))}
+@media (max-width:480px){body.exgo-on #xmasBadge{font-size:10px;padding:0 8px;gap:4px;height:26px;letter-spacing:0}}
 #xmasTitleBanner{margin:0 0 12px;padding:12px 16px;border-radius:14px;text-align:left;color:#fff;
   background:linear-gradient(135deg,rgba(140,12,21,0.92),rgba(12,86,50,0.92));border:1px solid rgba(244,201,93,0.75);
   box-shadow:0 6px 20px rgba(0,0,0,0.35),inset 0 1px 0 rgba(255,255,255,0.18)}
@@ -1632,7 +1682,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.62)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.63)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1698,7 +1748,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.62 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.63 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1984,7 +2034,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.62)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.63)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2088,6 +2138,20 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.63</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.63 (2026.12.24)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🗺️ 乗務中タブレットに「路線図」タブを追加（全種別の列車走行位置をリアルタイム表示）</strong>：運転中の「📲 運転士タブレット」に「🗺️ 路線図（全種別 走行位置）」タブを追加しました。いま乗務中の路線の路線図の上に、各停①・各停②・快速・快速特急・特急など全種別の列車が、種別ごとの色マーカーでリアルタイムに動きます。</li>
+            <li><strong>👤 自分の列車は金色の大きな「自」マーカー</strong>：点滅するリング付きで目立ちます。ほかのプレイヤーの列車は水色の「人」マーカーです。列車のマーカーや一覧をタップすると、種別・列車名・方向（外回り／内回り・方面）・現在位置（駅名・駅間・停車中）・状況（走行中◯km/h・停車中 など）が表示されます。</li>
+            <li><strong>⏱️ 世界時計から決まるので全端末で同じ位置</strong>：列車の位置はみんなの世界時刻から計算するので、端末の時計がズレていても、開き直しても、どの端末でも同じ位置・同じタイミングです。乗務中以外の路線（全10路線）も上の路線チップで切り替えて見られます。軽く動くよう、タブレットや路線図を開いている間だけ更新します。</li>
+            <li><strong>🗺️ 全体路線図も種別ごとに色分け＋凡例</strong>：全列車マーカーを種別の色にそろえ、種別の色の凡例と進行方向（外回り／内回り）の表示を追加しました。上下線の列車が重ならないよう、線路の内側・外側に分けて表示します。</li>
+            <li><strong>🎄 改札階のクリスマスバッジの重なりを修正</strong>：改札階（コンコース）で「🏙️ 地上の出口へ」ボタンと重ならず、駅名表示とも重ならないよう、ボタンが出ている間はバッジを上に移動しました（PC幅・スマホ幅・横向きとも）。</li>
+            <li><strong>💬 ご意見箱の公開返信を1件追加</strong>（乗務中タブレットの路線図に全種別の走行位置）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.62</span>
@@ -4776,6 +4840,11 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
       </div>
       <button id="dtClose" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
     </div>
+    <div class="dt-tabs" id="dtTabs">
+      <button type="button" class="dt-tab on" data-dt-tab="main">📋 運行・指令</button>
+      <button type="button" class="dt-tab" data-dt-tab="map">🗺️ 路線図（全種別 走行位置）</button>
+    </div>
+    <div class="dt-pane" id="dtPaneMain">
     <div id="dtTroubleBanner" class="hide" style="background:rgba(185,28,28,0.28);border:2px solid #ef4444;border-radius:12px;padding:10px 12px;color:#fecaca;">
       <div style="font-size:13.5px;font-weight:800;color:#f87171;">🚨 緊急停止・異常発生</div>
       <div id="dtTroubleText" style="font-size:13px;font-weight:700;margin-top:3px;line-height:1.5;"></div>
@@ -4812,6 +4881,16 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
       <input id="dtInput" type="text" maxlength="80" placeholder="指令室へメッセージ..." style="flex:1;min-width:0;background:#111d33;border:1px solid rgba(56,189,248,0.35);border-radius:9px;padding:8px 10px;color:#fff;font:inherit;font-size:13px;">
       <button type="submit" class="dt-btn ok" style="padding:8px 14px;">送信</button>
     </form>
+    </div>
+    <div class="dt-pane hide" id="dtPaneMap">
+      <div class="dt-map-linebar" id="dtMapLineBar"></div>
+      <div class="dt-map-legend" id="dtMapLegend"></div>
+      <div class="dt-map-info" id="dtMapInfo">列車のマーカーや下の一覧をタップすると、種別・現在位置（駅間／停車中）・方向・状況を表示します。</div>
+      <div class="dt-map-scroll" id="dtMapScroll"><div id="dtMapSvgWrap" style="width:100%"><svg id="dtMapSvg" viewBox="0 0 640 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="乗務中タブレット 路線図"></svg></div></div>
+      <div class="dt-map-foot"><div class="dt-map-zoom"><button type="button" id="dtMapZoomOut" title="縮小">−</button><span id="dtMapZoomVal">100%</span><button type="button" id="dtMapZoomIn" title="拡大">＋</button><button type="button" id="dtMapZoomReset">全体</button></div><span class="dt-map-hint2">種別の色で走行位置をリアルタイム表示／列車をタップで詳細</span></div>
+      <div class="dt-map-livehead" id="dtMapLiveHead">🚃 在線中の列車（リアルタイム）</div>
+      <div class="dt-map-list" id="dtMapList"></div>
+    </div>
   </div>
 </div>
 
@@ -5365,7 +5444,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261224c', function () {});
+      loadScript('assets/js/game.js?v=20261224d', function () {});
     });
   });
 })();
