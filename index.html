@@ -1682,7 +1682,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.63)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.64)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1748,7 +1748,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.63 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.64 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1826,6 +1826,8 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
             <option value="diesel">1両ディーゼル気動車</option>
             <option value="freight">貨物列車（電気機関車＋コンテナ）</option>
             <option value="steam">蒸気機関車（SL）</option>
+            <option value="nextgen">🚄 最新通勤電車（次世代ステンレス）</option>
+            <option value="liner">🚅 新型特急・有料ライナー風（流線型）</option>
             <option value="russell" hidden disabled>❄️ ラッセル車（雪運休時のみ）</option>
           </select>
         </div>
@@ -2034,7 +2036,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.63)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.64)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2138,6 +2140,26 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.64</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.64 (2026.12.24)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚄 新型車両①「最新通勤電車」を追加</strong>：次世代ステンレス／アルミのシャープな流線形、LEDフルカラー行先表示＆ヘッドライト、大型ガラス面、側面ワイドドア、屋上クーラー＆最新パンタグラフ、床下スッキリ機器。車内はワイドなグラスコクピット、大型トレインビジョン複数画面、間接照明・LEDライン照明、大型ガラス袖仕切り、モダン配色シート。ホーム画面の「🚆 使用車両」から選べます。</li>
+            <li><strong>🚅 新型車両②「新型特急・有料ライナー風」を追加</strong>：ロングノーズの流線形先頭、専用メタリックカラー＋ゴールド／ブルーのアクセント帯、LEDデイライト、大型展望側窓、スッキリしたスカート。車内はリクライニング風クロスシート（ヘッドレスト・テーブル・肘掛け）、暖色間接照明、荷物棚、専用運転台。ホーム画面の「🚆 使用車両」から選べます。</li>
+            <li><strong>🪞 使用車両を変えたとき、運転席の後ろの仕切りが消える不具合を修正</strong>：使用車両（既存車・新車2種・貨物・SL・ラッセル）を問わず、運転席の後ろの仕切り壁・ガラス窓・乗務員扉・背面パネルが、後ろ振り返り・車内歩行・ほかの人から見たときも表示されるようにしました。</li>
+            <li><strong>🪑 車内の乗客の座り方を修正</strong>：ロングシート・転換クロスシート・グリーン車・新車の専用シートまで、お尻の位置・膝と脚の角度・向き・床への接地・シートへのめり込みを徹底点検。大人は足裏が床に自然に届き、背の低い子どもは自然に足をたらすように調整しました。</li>
+            <li><strong>🚆 AI列車ごとに加速・減速・最高速度へ個体差（最大±5km/h）</strong>：列車IDから決まる個体差を加速度・減速度・巡航最高速度へつけました。どの端末・どの時刻でも同じ列車は同じ動き（決定論・世界時刻同期を維持）で、駅の停止位置や信号・閉塞に安全に収まる範囲に調整しています。</li>
+            <li><strong>📢 駅の接近アナウンスで列車が同時に来たとき、すべての列車の放送が流れるように修正</strong>：複数の列車がほぼ同時に接近しても、あとから来た放送が前の放送を打ち消さず、順番に最後まで流れるようにしました（同じ番線の重複発火は防止）。</li>
+            <li><strong>🚂 SL（蒸気機関車）の機関車の側面に人がくっつく不具合を修正</strong>：SLの機関車（ボイラー・キャブ・テンダー）に乗客・乗務員が表示されないようにし、乗客は客車内だけに乗るようにしました。</li>
+            <li><strong>👕 乗客の服装を全種類で大幅に増やしました</strong>：長ズボン（チノ・スラックス・ジーンズ・ワイド・ジョガー）、短パン（デニム・スポーツ・カーゴ・チノ）、スカート（プリーツ・フレア・タイト・ロング・チェック等）、トップス（Tシャツ・ポロ・シャツ・ブラウス・パーカー・ニット・セーター・カーディガン・ジャケット・コート・ダウン・ベスト・制服ブレザー／セーラー等）と柄（無地・ボーダー・チェック・ツートン）、髪型・帽子・小物・靴も増やしました。同じ人物はどの端末から見ても同じ見た目です。</li>
+            <li><strong>🏠 一覧ホームの記憶＆乗客モードのボタン整理</strong>：一度「一覧ホーム」に切り替えると、乗務・乗客・駅員モードを終えても一覧ホームに戻るようにしました（「マイホームに戻る」を押すと解除）。乗客モードの常設ボタンを整理し、「改札口へ行く」「乗り換え」は階段付近のときだけ表示、「表示を消す」で画面のUIをすべて非表示（タップで復帰）、「🚶 歩く／🏃 走る」切り替えを追加。「ホーム画面へ」は右上に移動し、確認画面を表示するようにしました。</li>
+            <li><strong>⏱️ 快速特急の到着前放送・接近放送が間に合うように前倒し</strong>：快速特急の速度と放送の長さに合わせて、到着前放送・接近放送をより手前から流すようにしました。</li>
+            <li><strong>🎵 環状線の主要駅に接近メロディを追加</strong>：主要駅だけに、接近放送の前に流れる短いオリジナルメロディと、接近放送が終わってから停車するまで流れるオリジナルメロディの2種類を追加しました（停車すると自然にフェードアウト）。</li>
+            <li><strong>💬 ご意見箱の公開返信を1件追加</strong>（新車両の追加）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.63</span>
@@ -4905,7 +4927,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <div id="stSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="stSelTitle">開始駅</div></div><div class="sub" id="stSelSub">開始する駅を選んでください</div>
   <div class="menu-tut-tip" style="max-width:720px;margin:0 auto 12px;">💡【チュートリアル】他列車から1km以上離れている駅をタップして乗務を開始します！</div>
   <div id="stGrid"></div><button id="stBack" class="backbtn">← 路線選択に戻る</button></div></div>
-<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="stfDepart" class="hide" style="background:#b91c1c">🚩 出発合図</button><button id="stfStop" class="hide" style="background:#7f1d1d">🛑 停止合図</button><button id="stfAnn" class="hide" style="background:#0e7490">📢 ホーム放送</button><button id="stfSafe" class="hide" style="background:#1f7a4a">🛡 安全確認</button><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxCross" class="hide" style="background:#1d4ed8">🔄 座席を転換</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxQuit">ホーム画面へ</button></div><div id="paxWhere"></div></div>
+<div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="stfDepart" class="hide" style="background:#b91c1c">🚩 出発合図</button><button id="stfStop" class="hide" style="background:#7f1d1d">🛑 停止合図</button><button id="stfAnn" class="hide" style="background:#0e7490">📢 ホーム放送</button><button id="stfSafe" class="hide" style="background:#1f7a4a">🛡 安全確認</button><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxCross" class="hide" style="background:#1d4ed8">🔄 座席を転換</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxRun" class="hide" style="background:#34445e">🏃 走る</button></div><button id="paxQuit">ホーム画面へ</button><div id="paxWhere"></div></div>
 <div id="paxSel" class="hide"><div class="wrap"><div class="brand"><div class="led">駅を移動</div></div><div class="sub">見学する駅を選んでください</div><div id="paxGrid"></div><button id="paxClose" class="backbtn">← もどる</button></div></div>
 <div id="ask" class="hide"><div class="box"><h3 id="askText"></h3><p id="askMsg"></p><div id="askBtns"></div></div></div>
 <button id="waitEnd" class="hide">待ち合わせを終わる</button>
@@ -4925,6 +4947,12 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #atoStaffUI #asMelo{background:#0b4f4a;color:#99f6e4;}
 #atoStaffUI .as-toggles button{height:32px;font-size:11.5px;}
 @media (max-width:420px){#atoStaffUI .as-row button{min-width:56px;height:36px;font-size:12px;}}
+
+/* v2.9.64：乗客モード「ホーム画面へ」を右上の操作エリアへ（JSで右の列の下に位置合わせ）／表示を消すで全UIを隠す */
+#paxQuit{pointer-events:auto;position:absolute;right:14px;top:calc(10px + env(safe-area-inset-top,0px));height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--edge);background:rgba(12,20,34,.88);color:#fff;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;white-space:nowrap;z-index:4;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+@media (max-width:600px),(max-height:500px){#paxQuit{right:8px;height:40px;padding:0 11px;font-size:12.5px}}
+body.pax-uihide #walkUI,body.pax-uihide #rightFabCol,body.pax-uihide #btnOnlineHud,body.pax-uihide #xmasBadge,body.pax-uihide #condBadge,body.pax-uihide #sidingHud,body.pax-uihide #gameTutorialHUD,body.pax-uihide #powerOffHud,body.pax-uihide #btnMobileMenu,body.pax-uihide #btnXSeat,body.pax-uihide #condUI,body.pax-uihide #leanUI,body.pax-uihide #dev,body.pax-uihide #ask,body.pax-uihide #paxSel,body.pax-uihide #waitEnd,body.pax-uihide #home,body.pax-uihide #myHome{display:none!important}
+body.pax-uihide #walkUI *{display:none!important}
 </style>
 <div id="atoStaffUI" class="hide">
   <div class="as-head"><span id="asState">🤖 係員付き自動運転（ATO）</span><span id="asSpd">0 km/h</span></div>
@@ -5444,7 +5472,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261224d', function () {});
+      loadScript('assets/js/game.js?v=20261224e', function () {});
     });
   });
 })();
