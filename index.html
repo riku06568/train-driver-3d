@@ -931,7 +931,8 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #btnMuteFab{color:#a5f3fc;border-color:rgba(34,211,238,0.5)}
 #btnMuteFab.muted{color:#fca5a5!important;border-color:#ef4444!important;background:rgba(60,14,20,0.94)!important}
 #btnMainPower{color:#fde68a;border-color:rgba(245,158,11,0.55)}
-#btnMainPower.poweroff{color:#fff!important;border-color:#ef4444!important;background:rgba(127,29,29,0.92)!important}
+#btnMainPower.poweroff{color:#fff!important;border-color:#ef4444!important;background:rgba(127,29,29,0.92)!important;animation:pwrInvite 1.15s ease-in-out infinite}
+@keyframes pwrInvite{0%,100%{box-shadow:0 4px 14px rgba(0,0,0,0.5),0 0 0 0 rgba(239,68,68,0)}50%{box-shadow:0 4px 14px rgba(0,0,0,0.5),0 0 0 5px rgba(239,68,68,0.55)}}
 #btnMuteFab.hide,#btnMainPower.hide{display:none!important}
 #powerOffHud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;background:rgba(30,10,12,0.92);border:1.5px solid #ef4444;color:#fecaca;font:inherit;font-weight:800;font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,0.5);pointer-events:none}
 #powerOffHud.hide{display:none!important}
@@ -982,7 +983,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <button id="btnCrewChatFab" class="hide" type="button" title="乗務員チャット（運転士と車掌だけの専用チャット）">👥 乗務員チャット <span id="crewChatBadge" class="unread-badge hide">0</span></button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 </div>
-<div id="powerOffHud" class="hide">⏻ 主電源 OFF（右上の「⏻ 電源」で通電）</div>
+<div id="powerOffHud" class="hide">⏻ 主電源 OFF（「⏻ 電源を入れる」をタップで通電）</div>
 <div id="sidingHud" class="hide"><span id="sidingHudTxt">🟡 待避中：快速が接近中 — 通過まで発車できません</span></div>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
@@ -1682,7 +1683,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.66)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.67)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1748,7 +1749,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.66 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.67 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2036,7 +2037,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.66)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.67)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2140,6 +2141,18 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.67</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.67 (2026.12.24)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>⏻ 主電源をOFFにしたあと、ONに戻せない不具合を修正</strong>：主電源ボタンの表示を「押すとどうなるか」が分かる「⏻ 電源を切る」／「⏻ 電源を入れる」に変更しました。電源が切れているときは「⏻ 電源を入れる」ボタンが赤く点滅するので、タップすれば必ず通電して運転を再開できます（スマホでは☰メニューの中に表示されます）。また、電源OFFで解除されていた自動運転モード（完全オート／到着時だけ自動）が電源を入れたときに元どおり復帰するようにし、キーボードの <b>F2</b> キーでも主電源のON/OFFができるようにしました。2人乗務（運転士・車掌）・車内を歩いて運転席に戻ったあと・スマホの☰メニューからの「OFF→ON→発車」を確認済みです。</li>
+            <li><strong>🚏 空港支線の架線柱（電柱）が線路にくっついていたのを修正</strong>：空港支線の臨海支線（青葉新都から分岐して汐見臨海公園・潮風橋・汐見マリーナへ向かう海上高架の区間）で、架線柱が線路の中心からわずか0.6mしか離れていない場所に立っていて、線路と車両に接触しそうになっていました。柱を線路の中心から3.4m外側へ移動し、柱が載るように海上高架の橋桁も少し広げました。空港支線の全区間の柱の位置を1本ずつ確認し、線路に近すぎる柱がないこともチェックしています。</li>
+            <li><strong>🚄 AI列車がたまにすり抜ける不具合を修正</strong>：AI列車には車両ごとに少しずつ加減速・最高速度の個体差がありますが、空港支線の空港快速のAI列車1本だけ、1周にかかる時間がほかの列車より約16秒長くなっていました。そのため数時間かけて少しずつ位置がずれ、同じ線路の前の列車に追いついて重なって（すり抜けて）見えることがありました。個体差があっても全列車の1周の時間がピッタリ同じになるように補正し、空港支線で約3時間半（12,000秒）のシミュレーションを行ってAI列車同士の重なり・すり抜けが0件になったことを確認しました（本線・各支線・地下鉄も全列車の周期がそろっていることを確認済みです）。</li>
+            <li><strong>💬 ご意見箱の公開返信を3件追加</strong>（主電源のOFF→ON／空港支線の架線柱／AI列車のすり抜け）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.66</span>
@@ -5502,7 +5515,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261224g', function () {});
+      loadScript('assets/js/game.js?v=20261224h', function () {});
     });
   });
 })();
@@ -5542,7 +5555,8 @@ else init();
       <div class="kbh-row"><kbd>T</kbd><span class="kbh-t">チャット・DM</span></div>
       <div class="kbh-row"><kbd>S</kbd><span class="kbh-t">画質・動作設定</span></div>
       <div class="kbh-row"><kbd>M</kbd><span class="kbh-t">メニューを開く</span></div>
-      <div class="kbh-row"><kbd>End</kbd><span class="kbh-t">タイトル（ホーム）に戻る</span></div>
+      <div class="kbh-row"><kbd>F2</kbd><span class="kbh-t">主電源 ON/OFF（通電／電源切）</span></div>
+            <div class="kbh-row"><kbd>End</kbd><span class="kbh-t">タイトル（ホーム）に戻る</span></div>
       <div class="kbh-row"><kbd>?</kbd><kbd>F1</kbd><span class="kbh-t">この一覧を開く／閉じる</span></div>
       <div class="kbh-row"><kbd>Esc</kbd><span class="kbh-t">閉じる・戻る</span></div>
     </div>

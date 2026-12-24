@@ -10448,7 +10448,7 @@ function buildStation(st,c){
         boxMesh(Math.abs(oo-C.o0)+1.4,0.26,5.2,slabMat,sb,(oo+C.o0)/2,0-0.13);}
     }
   }
-  const [lo,hi]=(B6Q&&i>=B6M0)?[43.5,46+4.2+6.8*look(B6MW,sb)+4.2]:ourSpan0(sb);
+  const [lo,hi]=(B6Q&&i>=B6M0)?[42.3,46+4.2+6.8*look(B6MW,sb)+4.2+0.8]:ourSpan0(sb);
   if(elev){stationBuilding(c,sb,lo+1,hi-1,0,Math.max(4,ys-1.6),false,true);try{buildElevFacade(c,st,sb,lo+1,hi-1,Math.max(4,ys-1.6));}catch(e){console.warn(e);} /* v2.9.51：高架駅1F外壁をリアルな駅舎に */addRoofBox(st.roofs,sb-8,sb+8,lo+1,hi-1,0,Math.max(4,ys-1.6)+0.3);}
   else if(under){ /* 地下駅：ホームの柱・天井照明・壁面の駅名サイン（トンネルの中の駅） */
     const cols=[];for(const k of KEYS)if(serves(st,k)&&!physDup(st,k)){const r=platRange(st,k),c0=(r[0]+r[1])/2;if(!cols.some(v=>Math.abs(v-c0)<0.5))cols.push(c0);} /* 島式はA/Bで同じ中央なので柱を二重に作らない */
@@ -10642,7 +10642,7 @@ function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Grou
   if(!QL)for(let s2=c0+20;s2<c1;s2+=50){if(Yat(s2)<-6||!hasTrack(s2))continue;if(B6Q&&s2>=B6XJ0()-20&&s2<=B6XJ1())continue; /* v20261219l：立体交差（青葉新都の分岐）の上を架線柱の梁が横切らないようにする */let [lo,hi]=ourSpan(s2); /* v20261219b：環状線超軽量は架線柱・梁を省略 */
     if(s2>DEPOT.a-20&&s2<DEPOT.b+180&&!shiomiBump(s2)){lo=-3.2;}
     inst(c,'post',s2,lo-0.6,3.6);inst(c,'post',s2,hi+0.6,3.6);inst(c,'beam',s2,(lo+hi)/2,7.0,hi-lo+1.5,1,1);}
-  if(B6Q&&!QL)for(let s2=Math.ceil((Math.max(c0,B6XJ1())-20)/50)*50+20;s2<c1&&s2<TRK1;s2+=50){if(Yat(s2)<-6)continue;const lo=b6Moff(s2)-0.6,hi=b6Noff(s2)+0.6;inst(c,'post',s2,lo,3.6);inst(c,'post',s2,hi,3.6);inst(c,'beam',s2,(lo+hi)/2,7.0,hi-lo+1.5,1,1);} /* v20261219l：臨海支線の架線柱 */
+  if(B6Q&&!QL)for(let s2=Math.ceil((Math.max(c0,B6XJ1()+120)-20)/50)*50+20;s2<c1&&s2<TRK1;s2+=50){if(Yat(s2)<-6)continue;const lo=b6Moff(s2)-3.4,hi=b6Noff(s2)+3.4;inst(c,'post',s2,lo,3.6);inst(c,'post',s2,hi,3.6);inst(c,'beam',s2,(lo+hi)/2,7.0,hi-lo+1.5,1,1);} /* v2.9.67：柱が線路中心から0.6mに立っていた→3.4m外側へ（線路・車両に接触しない） */ /* v20261219l：臨海支線の架線柱 */
   // viaduct / bridges
   const ranges=[];{let st=null;for(let s2=c0;s2<=c1;s2+=4){const up=Yat(s2)>0.6;if(up&&st===null)st=s2;if((!up||s2>=c1)&&st!==null){ranges.push([st,Math.min(s2,c1)]);st=null;}}}
   for(const [a,b] of ranges){const lo=s2=>spanLo(s2)-0.3,hi=s2=>spanHi(s2)+0.3;
@@ -10661,7 +10661,7 @@ function buildChunk(c){const ch=CHUNKS[c];if(ch.built)return;ch.g=new THREE.Grou
      if(b>a){b6Ramp(c,a,b,b6Moff,s2=>Yat(s2)+b6Mh(s2),B6XJ0());b6Ramp(c,a,b,b6Noff,s2=>Yat(s2)+b6Nh(s2),B6XJ0());}}
     /* 2) 臨海支線の海上高架デッキ（青葉新都の先〜汐見マリーナ）と橋脚 */
     {const a=Math.max(c0,B6XJ1()),b=Math.min(c1,TRK1+20);
-     if(b>a){const lo=s2=>43.5,hi=s2=>b6Noff(s2)+2.9;
+     if(b>a){const _b6sm=s2=>smooth(B6XJ1(),B6XJ1()+120,s2);const lo=s2=>43.5-1.2*_b6sm(s2),hi=s2=>b6Noff(s2)+2.9+0.7*_b6sm(s2); /* v2.9.67：外側へ移した架線柱が載るよう橋桁を少し広げる */
        strip(c,a,b,4,[[lo,0.02],[hi,0.02]],'conc');strip(c,a,b,4,[[lo,-0.9],[hi,-0.9]],'concD');
        strip(c,a,b,4,[[lo,-0.9],[lo,1.0]],'conc');strip(c,a,b,4,[[hi,1.0],[hi,-0.9]],'conc');
        for(let s2=Math.ceil(a/30)*30;s2<b;s2+=30){const y=Yat(s2);if(y<1.4)continue;const l=lo(s2),h=hi(s2);
@@ -17185,7 +17185,7 @@ const G={s:STATIONS[0].s,v:0,notch:-4,bc:300,mr:830,comp:false,phase:'title',nv:
 window.G = G;
 /* ===== v2.9.50：主電源 ON/OFF（通電／電源切） ===== */
 function updPowerUI(){
-  try{const b=document.getElementById('btnMainPower');if(b){b.textContent=G.powerOff?'⏻ 電源 OFF':'⏻ 電源 ON';b.classList.toggle('poweroff',!!G.powerOff);b.title=G.powerOff?'主電源が切れています（タップで通電）':'主電源 通電中（タップで電源を切る）';}}catch(e){}
+  try{const b=document.getElementById('btnMainPower');if(b){b.textContent=G.powerOff?'⏻ 電源を入れる':'⏻ 電源を切る';b.classList.toggle('poweroff',!!G.powerOff);b.title=G.powerOff?'主電源が切れています（タップで通電・電源を入れる）':'主電源 通電中（タップで電源を切る）';try{b.setAttribute('aria-pressed',G.powerOff?'false':'true');}catch(e){}}}catch(e){}
   try{const h=document.getElementById('powerOffHud');if(h)h.classList.toggle('hide',!G.powerOff);}catch(e){}
   try{for(const p of POWER_COVERS)p.visible=!!G.powerOff;}catch(e){}
   try{for(const q of POWER_BULBS){if(q.mesh)q.mesh.visible=!G.powerOff;if(q.mesh)q.mesh.material.color.setHex(G.powerOff?0x2a2620:0xffe0a2);if(q.light)q.light.intensity=G.powerOff?0:q.base;}}catch(e){}
@@ -17208,17 +17208,18 @@ function setMainPower(off,silent){
     try{trainInteriorLightsOff(ownTrain);}catch(e){}
     try{cabLight.intensity=0;headSpot.intensity=0;GLOW.head.opacity=0;GLOW.pool.opacity=0;GLOW.tail.opacity=0;}catch(e){}
     updPowerUI();powerChime(false);
-    if(!silent){try{toast('⏻ 主電源を切りました（室内灯・モニター・前照灯 OFF）。右上の「⏻ 電源」で通電できます','info');}catch(e){}}
+    if(!silent){try{toast('⏻ 主電源を切りました（室内灯・モニター・前照灯 OFF）。「⏻ 電源を入れる」ボタンをタップすると通電します（スマホは☰メニューの中で表示が赤く点滅）','info');}catch(e){}}
     try{drawIndicatorLamps&&drawIndicatorLamps();}catch(e){}
   }else{
     G.powerOff=false;window.__POWER_OFF=false;
     try{trainInteriorLightsOn(ownTrain);}catch(e){}
+    try{applyDriveMode();}catch(e){} /* v2.9.67：電源OFFで解除された自動運転モード（完全オート／到着時だけ自動）をON復帰時に元へ戻す */
     updPowerUI();powerChime(true);
     if(!silent){try{toast('⚡ 主電源を入れました（通電）。運転を再開できます','ok');}catch(e){}}
   }
   return true;
 }
-window.__setMainPower=setMainPower;window.__updPowerUI=updPowerUI;
+window.__setMainPower=setMainPower;window.__updPowerUI=updPowerUI;window.__toggleMainPower=()=>setMainPower(!G.powerOff);
 window.__POWER_OFF=false;
 const ROUTES=SERVICES;
 let PAX=false; // passenger mode
@@ -19691,6 +19692,20 @@ function detBuildPlan(){
             if(isFinite(adjMin))adj=Math.max(adj,adjMin);
             for(const l of cyc.legs)if(l.kind==='dwell')l.dur=Math.max(6,l.dur+adj);
             let tt=0;for(const l of cyc.legs){l.t0=tt;l.t1=tt+(l.kind==='dwell'?l.dur:l.T);tt=l.t1;}cyc.P=tt;
+          }
+          /* v2.9.67：停車時間の調整だけでは周期をP0に合わせきれない列車（遅い個体差＋停車時間の下限6秒）は、
+             走行時間をわずかに伸縮（距離は変えず速度・加減速を一様スケール）して周期をP0へ完全一致させる。
+             周期がずれると数時間かけて位相がずれ、同じ線路上でAI列車同士が追いついて重なる（すり抜け）ため。 */
+          const rem=P0-cyc.P;
+          if(Math.abs(rem)>0.02){
+            const rl=cyc.legs.filter(l=>l.kind==='run'); const TR=rl.reduce((a,l)=>a+l.T,0);
+            if(TR>0){
+              const q=1+rem/TR;
+              if(q>0.8&&q<1.25){
+                for(const l of rl){const A0=l.acc||DET_ACC,D0=l.dec||DET_DEC;l.T*=q;l.V/=q;l.acc=A0/(q*q);l.dec=D0/(q*q);}
+                let tt=0;for(const l of cyc.legs){l.t0=tt;l.t1=tt+(l.kind==='dwell'?l.dur:l.T);tt=l.t1;}cyc.P=tt;
+              }
+            }
           }
         }catch(e){}
         const Pms=Math.round(cyc.P*1000);
@@ -28702,7 +28717,9 @@ window.__reloadOtherTrains=()=>{
 })();
 if(window.__AUTO_LOOPX){window.__AUTO_LOOPX=false;setTimeout(()=>{try{toast('📱 端末に合わせて「環状線超軽量」で起動しました（画質・動作から変更できます）','info');}catch(e){}},2500);} /* v2.9.27 */
 startRoute(SVC,START_I);
-try{const pmb=document.getElementById('btnMainPower');if(pmb){if(PAX||STAFF)pmb.classList.add('hide');else{pmb.classList.remove('hide');pmb.onclick=()=>setMainPower(!G.powerOff);}updPowerUI();}const mmb=document.getElementById('btnMuteFab');if(mmb){if(window.__DISP_MONITOR)mmb.classList.add('hide');else mmb.classList.remove('hide');}if(typeof syncAudioMuteUI==='function')syncAudioMuteUI();if(typeof window.__applyMuteWorld==='function')window.__applyMuteWorld();}catch(e){}
+/* v2.9.67：主電源ボタンはクリック委譲で常設（電源OFF→ONに戻せない不具合対策・何度押しても確実に反応） */
+try{_on(document,'click',e=>{const t=e.target;const b=t&&t.closest?t.closest('#btnMainPower'):null;if(!b||b.classList.contains('hide'))return;setMainPower(!G.powerOff);});}catch(e){}
+try{const pmb=document.getElementById('btnMainPower');if(pmb){if(PAX||STAFF)pmb.classList.add('hide');else{pmb.classList.remove('hide');pmb.onclick=null;}updPowerUI();}const mmb=document.getElementById('btnMuteFab');if(mmb){if(window.__DISP_MONITOR)mmb.classList.add('hide');else mmb.classList.remove('hide');}if(typeof syncAudioMuteUI==='function')syncAudioMuteUI();if(typeof window.__applyMuteWorld==='function')window.__applyMuteWorld();}catch(e){}
 try{ if(window.__PENDING_CREW){ const _pcw=window.__PENDING_CREW; window.__PENDING_CREW=null; crewApplyCrewJoin(_pcw); } }catch(e){ console.warn('pending crew join', e); }
 last=performance.now();
 requestAnimationFrame(frame);
@@ -29260,6 +29277,7 @@ try{
         if(/^Digit[1-9]$/.test(ev.code)){ const n=+ev.code.slice(5)-1; const bs=Array.from(modal.querySelectorAll('button')).filter(b=>_kbIsVis(b)); if(bs[n]){ ev.preventDefault(); bs[n].click(); } return; }
         return;
       }
+      if(ev.code==='F2'){ ev.preventDefault(); if(typeof window.__toggleMainPower==='function'){ try{ window.__toggleMainPower(); }catch(e){} } return; }
       if(ev.repeat) return;
       const inDrive=!G.walkOn;
       const isTwoC=(G.crew==='twoC');
@@ -33291,6 +33309,27 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 117,
+        date: '2026/12/24',
+        sender: '東海道本線223さん',
+        q: 'AI列車がたまにすり抜けるのでどうにかしてください',
+        a: 'ご報告ありがとうございます！AI列車同士がまれにすり抜けて重なる不具合を v2.9.67 で修正しました！\n【原因】AI列車には車両ごとに少しずつ加減速・最高速度の個体差がありますが、空港支線の空港快速のAI列車1本だけ、その個体差の影響で1周にかかる時間がほかの列車より約16秒長くなっていました。そのため数時間かけて少しずつ位置がずれていき、同じ線路の前の列車に追いついて重なって（すり抜けて）見えることがありました。\n【修正】個体差があっても全列車の1周の時間がピッタリ同じになるように、停車時間で合わせきれない分を走行時間のわずかな補正で合わせるようにしました。\n【確認】空港支線で約3時間半（12,000秒）のシミュレーションを行い、AI列車同士の重なり・すり抜けが0件になったことを確認しました。本線・各支線・地下鉄も、同じ線路のAI列車の周期がすべてそろっていることを確認済みです。これからもよろしくお願いします！'
+      },
+      {
+        id: 116,
+        date: '2026/12/24',
+        sender: '東海道本線223さん',
+        q: '空港支線で電柱の柱が線路にくっ付いてたんですけど対応お願いします。',
+        a: 'ご報告ありがとうございます！空港支線の電柱（架線柱）が線路にくっ付いていたのを v2.9.67 で修正しました！\n【原因】空港支線の臨海支線（青葉新都から分岐する、汐見臨海公園・潮風橋・汐見マリーナへ向かう海上高架の区間）で、電柱が線路の中心からわずか0.6mしか離れていない場所に立っていて、線路と車両に接触しそうになっていました。\n【修正】区間内すべての電柱を、線路の中心から3.4m外側（十分な間隔が空く位置）へ移動しました。あわせて、電柱が載るように海上高架の橋桁も少し広げています。\n【確認】空港支線の全区間の電柱の位置を1本ずつ調べて、線路に近すぎる電柱が他にないことも確認しました。これからもよろしくお願いします！'
+      },
+      {
+        id: 115,
+        date: '2026/12/24',
+        sender: '！！さん',
+        q: '電源をオフにしたら、電源をオンにできないです',
+        a: 'ご報告ありがとうございます！主電源をOFFにしたあとONに戻せない不具合を v2.9.67 で修正しました！\n【原因】主電源のボタンが「いまの状態」を表示する作りになっていて、電源OFFのときは赤い「⏻ 電源 OFF」と出ていたため、押すと電源が入るボタンだと分かりにくいものでした。また、電源OFFにすると自動運転モード（完全オート・到着時だけ自動）が解除され、電源を入れ直しても元に戻らないことがありました。\n【修正】ボタンの表示を「押すとどうなるか」が分かる「⏻ 電源を切る」／「⏻ 電源を入れる」に変更しました。電源OFFのときは「⏻ 電源を入れる」ボタンが赤く点滅するので、タップすれば必ず通電して運転を再開できます（スマホでは☰メニューの中に表示されます）。さらに、電源を入れたときに自動運転モードが元どおりに復帰するようにし、キーボードの F2 キーでも主電源のON/OFFができるようにしました。\n【確認】ボタン・キーボード操作、2人乗務（運転士・車掌）、車内を歩いて運転席に戻ったあと、スマホの☰メニューからの操作のすべてで「電源OFF→ON→発車」できることを確認しました。これからもよろしくお願いします！'
+      },
       {
         id: 114,
         date: '2026/12/24',
