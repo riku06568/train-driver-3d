@@ -18563,6 +18563,19 @@ function aiSpawn(a,s,v){if(!isFinite(a.t))a.t=0;if(!isFinite(a.frac))a.frac=0;co
 function aiHide(a,wait){a.state='off';a.vis=false;if(a.tr)a.tr.grp.visible=false;a.timer=wait;try{if(a.sndF&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;}}catch(e){}}
 /* 前の電車と同じ線路か：支線は同じ方向なら同じ線路。ただし待避駅の中では各停（副本線）と快速（本線）は別の線路 */
 function sameTrack(a,k2,s2,d2){if(!BRANCH)return physKey(k2)===physKey(a.key);if(d2!==a.dir)return false;if(B5Q)return a.key===k2;const la=KIND[a.key]!=='rapid',lb=KIND[k2]!=='rapid';return !(la!==lb&&sidDev(s2)>0.3);}
+/* v2.9.68：支線の単線区間（起終点で上り下りの線路が1本に合流する区間＝終点・起点のホーム付近）の判定。
+   A線とB線の線路の位置（オフセット）が同じ場所を単線とみなす。複線区間では上下線が別の線路なので対象外。 */
+function brSingleAt(s){if(!BRANCH||MINI||B6Q||B5Q)return false;try{return Math.abs(TK.A.off(s)-TK.B.off(s))<2.6;}catch(e){return false;}}
+/* v2.9.68：単線区間で、向きが逆のAI列車がプレイヤーの列車と同じ線路に重なるのを防ぐ（この端末の描画だけ隠す・ヒステリシス付き）。
+   単線支線（翠雲線・天峰線など）の終点・起点では上り下りが同じ線路を使うため、対向のAI列車が重なって見えていた不具合の修正。 */
+function brSingleOppHide(a){
+  if(!BRANCH||MINI||B6Q||B5Q)return false;
+  if(!a||a.state==='off'||!a.key||!TK[a.key]||a.dir===G.dir)return false;
+  if(!brSingleAt(G.s)&&!brSingleAt(a.s))return false;
+  const d=Math.abs(sdiff(G.s,a.s));
+  if(d<600)a._ownHidS=true;else if(d>760)a._ownHidS=false;
+  return !!a._ownHidS;
+}
 /* 各停：待避駅で後ろから快速が来ていれば、快速が通過（発車）するまで待つ */
 function rapidComing(a){const st=a.stSt;if(!st)return false;const chk=(k,s,d)=>{if(KIND[k]!=='rapid'||d!==a.dir)return false;const D=d*sdiff(s,st.s+TK[k].so);return D>-5&&D<3200;};
   for(const o of OT)if(o!==a&&o.state!=='off'&&o.key&&chk(o.key,o.s,o.dir))return true;
@@ -19901,7 +19914,8 @@ function detUpdPools(dt,on){
           const rel=G.dir*sdiff(G.s,a.s);
           if(rel>-450&&rel<1800) a._ownHid=true; else if(rel<=-650||rel>=2100) a._ownHid=false;
           hidden=!!a._ownHid;
-        } else a._ownHid=false;
+        } else if(brSingleOppHide(a)){ hidden=true; a._ownHid=false; }
+        else a._ownHid=false;
       } else a._ownHid=false;
       if(hidden){
         a.vis=false; a._visIn=false;
@@ -21986,7 +22000,7 @@ function b3Update(dt){
   if((b.state==='depart'||b.state==='at')&&Math.abs(sdiff(G.s,st.s))>720){b.state='done';G.trackKey=null;G.b3=null;G.b3Asked=null;}
 }
 
-function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&!G.lean&&!window.__CREW_SYS_EXEC){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
+function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.backRun){toast('⏪ バック（後退）中は扉を開けられません。停車して「⏩ 前進にもどす」で戻ってから開けてください','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&!G.lean&&!window.__CREW_SYS_EXEC){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
   if(G.phase!=='play')return;const D=G.door;
   if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
   if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
@@ -22908,8 +22922,147 @@ function turnaround(){
   if(b3t){b3t.turned=true;b3t.depFrom=b3t.arrKey;b3t.depTo=(G.dir>0?'C':'D');b3t.state='depart';}
   const b=boundFor();toast('折り返し → '+b.jn+'（発車メロディを鳴らして発車できます）','ok');brWelcomeIfOrigin(4500);setTimeout(()=>sayJE('折り返し、'+b.ja+'です。','This train is now '+b.en+'.'),300);
 }
+/* ===== v2.9.68：🔄 折り返し運転ボタン（終点に停車中・運転席に表示） =====
+   ご意見箱（名無し運転士さん）「終点についたら「折り返し運転」を押して折り返し運転可能にしてほしい」。
+   支線の終点（天宮高架線の2面4線駅の折り返し番線も含む）に停車中、運転席（ワンマン・ツーマン運転士）の画面に
+   ボタンを表示し、押すと turnaround() で同じ編成のまま進行方向・行先・方向幕・ドア側を反対へ切り替える。 */
+function turnbackB3Stop(){ return !!(typeof B3!=='undefined'&&B3&&G.b3&&G.b3.turn&&!G.b3.turned&&G.atStation!==null&&stOf(G.atStation)===STATIONS[G.b3.q]); }
+function turnbackTermNow(){
+  if(typeof G==='undefined'||!G||G.phase!=='play'||PAX) return false;
+  if(G.v>0.05||G.dispatchHold||G.slowMode||G.ebValve||G.backRun) return false;
+  if(G.crew!=='one'&&G.crew!=='twoD') return false;
+  if(G.atoStaff||G.walkOn||G.lean||G.depotRun) return false;
+  if(!BRANCH||!G.list) return false;
+  const ls=lastStop();
+  if(G.atStation!==null&&G.atStation>=ls) return true;
+  if(G.atStation===null&&G.depCheck!==null&&G.depCheck>=ls&&G.v<=0.05) return true;
+  return turnbackB3Stop();
+}
+function doTurnback(){
+  if(!turnbackTermNow()){ try{toast('折り返し運転は、終点に停車中（運転席）のときに使えます','info');}catch(e){} return false; }
+  try{
+    const wasClosed=!!(G.door&&G.door.state==='closed');
+    turnaround();
+    /* 扉が閉まっている状態で折り返したときの整合：
+       ・ワンマン／2人乗務（本物の車掌）→ 車掌（運転士）が depCheck からそのまま戸開できる
+       ・2人乗務（運転士ひとり・自動車掌）→ 自動車掌が停車位置を検知して戸開するよう atStation/depCheck を空に */
+    if(wasClosed&&G.list){
+      G.atStation=null;
+      if(G.crew==='twoD'&&!(G.crewLinked&&G.crewLinked.role==='driver')){ G.depCheck=null; }
+      else { G.depCheck=0; G.nv=1; G.flowV=-1; }
+    }
+    /* 2人乗務（オンライン）：車掌側の画面にも折り返しを通知 */
+    if(G.crew==='twoD'&&G.crewLinked&&G.crewLinked.role==='driver'){
+      try{ crewNetSend(CREW_TOPIC.cmd,{t:'cmd',from:crewMyId(),to:G.crewLinked.peerId,cmd:'turn',dest:boundFor().jn,ts:Date.now()}); }catch(e){}
+    }
+    try{ const b=boundFor(); toast('🔄 折り返し運転：'+b.jn+'へ方向幕・進行方向を切り替えました（このまま発車できます）','ok'); }catch(e){}
+    try{ if(typeof updMascon==='function') updMascon(); }catch(e){}
+    return true;
+  }catch(e){ try{console.warn('turnback',e);}catch(_){} return false; }
+}
+/* ===== v2.9.68：⏪ バック（後退）機能 =====
+   ご意見箱（東海道本線223さん）「バック機能つけて欲しいです」。
+   停車中（扉閉）に切り替えると、マスコン操作で後ろ向きに動ける。速度は自動で20km/h上限。
+   停車後に「⏩ 前進にもどす」で通常の前進運転へ復帰（オーバーラン復帰などに使える）。 */
+const BACK_MAX_V = 20/3.6;
+function toggleBackMode(){
+  if(PAX||G.phase!=='play'||G.walkOn||G.lean||G.atoStaff) return false;
+  if(G.crew!=='one'&&G.crew!=='twoD'){ try{toast('バック（後退）は運転士の画面から使えます','info');}catch(e){} return false; }
+  if(G.dispatchHold||G.slowMode||G.ebValve){ try{toast('いまはバックに切り替えられません','warn');}catch(e){} return false; }
+  if(!G.backRun){
+    if(G.v>0.05){ try{toast('⏪ バックに切り替えるには停車してください','warn');}catch(e){} return false; }
+    if(G.door&&G.door.state!=='closed'){ try{toast('扉を閉めてからバックに切り替えてください','warn');}catch(e){} return false; }
+    if(G.powerOff){ try{toast('⏻ 主電源が切れています。先に「⏻ 電源を入れる」で通電してください','warn');}catch(e){} return false; }
+    if(G.atStation!==null){ try{toast('扉を閉めて発車準備を整えてから「⏪ バック」に切り替えてください','warn');}catch(e){} return false; }
+    G._backPrev={ato:!!G.ato,auto:!!G.auto,arriveAuto:!!G.arriveAuto};
+    G.ato=false;G.auto=false;G.arriveAuto=false;G.autoPh='';G.autoT=0;
+    if(!G.manual){ G.manualOverride=true; if(!(G.mnotch<=0)) G.mnotch=clamp(G.notch||0,-8,0); if(G.mnotch>0)G.mnotch=0; }
+    else if(G.mnotch>0) G.mnotch=0;
+    G.backRun=true; G.sig=null; G.ovrT=0;
+    try{ if(typeof updMascon==='function') updMascon(); }catch(e){}
+    try{ if(typeof syncDriveModeUI==='function') syncDriveModeUI(); }catch(e){}
+    try{ toast('⏪ バック（後退）モードに切り替えました：後ろ向きに動きます（上限 20km/h）。停車後「⏩ 前進にもどす」で通常運転に戻ります','info'); }catch(e){}
+    return true;
+  } else {
+    if(G.v>0.05){ try{toast('⏩ 前進にもどすには停車してください','warn');}catch(e){} return false; }
+    G.backRun=false;
+    const p=G._backPrev||{}; G._backPrev=null;
+    if(p.ato){ G.ato=true; G.atoErr=0; G.manualOverride=false; }
+    else if(p.auto){ G.auto=true; G.manualOverride=false; }
+    else if(p.arriveAuto){ G.arriveAuto=true; }
+    if(G.mnotch===-8||G.mnotch<0)G.mnotch=-4; else if(G.mnotch>0)G.mnotch=0;
+    if(!(p.ato)){ G.notch=G.mnotch; }
+    try{ if(typeof updMascon ==='function') updMascon(); }catch(e){}
+    try{ if(typeof syncDriveModeUI==='function') syncDriveModeUI(); }catch(e){}
+    try{ toast('⏩ 前進にもどしました（通常運転に復帰）','ok'); }catch(e){}
+    return true;
+  }
+}
+/* ===== v2.9.68：🚨 車掌の非常弁 =====
+   ご意見箱（ブレーキ練習中ウテシさん）「実際のよう非常弁が欲しいです」。
+   車掌モード（ひとり車掌・2人乗務の車掌）の画面の「🚨 非常弁」で非常ブレーキ（EB）＋空気抜け／非常ブザー音。
+   完全停車後に「🔓 非常弁を戻す」で復帰。2人乗務では運転士側の画面にも通知を表示する。 */
+function valveAlarmSnd(){
+  try{ if(typeof AC==='undefined'||!AC) return; }catch(e){ return; }
+  try{ airHiss(0.5,1.7); }catch(e){}
+  try{
+    const dest=(typeof master!=='undefined'&&master)?master:AC.destination;
+    const t0=AC.currentTime+0.05;
+    for(let i=0;i<6;i++){
+      const t=t0+i*0.3; const o=AC.createOscillator(),g=AC.createGain();
+      o.type='square'; o.frequency.setValueAtTime(i%2?620:880,t);
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.13,t+0.012); g.gain.setValueAtTime(0.13,t+0.24); g.gain.linearRampToValueAtTime(0,t+0.28);
+      const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=2200;
+      o.connect(f); f.connect(g); g.connect(dest); o.start(t); o.stop(t+0.3);
+    }
+  }catch(e){}
+  try{ window.__VALVE_SND_AT=Date.now(); window.__VALVE_SND_N=(window.__VALVE_SND_N||0)+1; }catch(e){}
+}
+function condValveState(on){
+  if(on){
+    if(G.ebValve) return;
+    G._ebValvePrev={auto:!!G.auto,ato:!!G.ato,arriveAuto:!!G.arriveAuto};
+    G.ebValve=true;
+    G.ato=false;G.auto=false;G.arriveAuto=false;G.autoPh='';G.autoT=0;
+    if(G.crew!=='twoC'&&!G.manual)G.manualOverride=true;
+    G.mnotch=-8;G.notch=-8;
+    try{ if(typeof updMascon==='function') updMascon(); }catch(e){}
+  } else {
+    if(!G.ebValve) return;
+    G.ebValve=false;
+    const p=G._ebValvePrev||{}; G._ebValvePrev=null;
+    if(G.crew==='twoC'){ if(p.auto){ G.auto=true; G.manualOverride=false; } else if(p.ato){ G.ato=true; } }
+    if(G.mnotch<=0)G.mnotch=-4; else G.mnotch=0;
+    if(!(G.crew==='twoC'&&(p.auto||p.ato)))G.notch=G.mnotch;
+    try{ if(typeof updMascon==='function') updMascon(); }catch(e){}
+  }
+}
+function condValvePull(){
+  if(typeof G==='undefined'||!G||PAX||G.phase!=='play'||G.crew!=='twoC') return false;
+  if(G.ebValve){ try{toast('🚨 すでに非常弁が引かれています','info');}catch(e){} return false; }
+  condValveState(true);
+  try{ initAudio(); }catch(e){}
+  try{ valveAlarmSnd(); }catch(e){}
+  const linked=!!(G.crewLinked&&G.crewLinked.role==='conductor');
+  if(linked){ try{ crewNetSend(CREW_TOPIC.cmd,{t:'cmd',from:crewMyId(),to:G.crewLinked.peerId,cmd:'valve',on:true,ts:Date.now()}); }catch(e){} }
+  try{ toast(linked?'🚨 非常弁を引きました！非常ブレーキ作動 — 運転士に通知しました。停車後「🔓 非常弁を戻す」で復帰できます':'🚨 非常弁を引きました！非常ブレーキ作動。停車後「🔓 非常弁を戻す」で復帰できます','bad'); }catch(e){}
+  try{ if(typeof publishPresence==='function') publishPresence(true); }catch(e){}
+  return true;
+}
+function condValveRelease(){
+  if(typeof G==='undefined'||!G||G.crew!=='twoC'||G.phase!=='play') return false;
+  if(!G.ebValve) return false;
+  if(G.v>0.05){ try{toast('⚠️ 列車が完全に停止してから非常弁を戻してください','warn');}catch(e){} return false; }
+  condValveState(false);
+  try{ airHiss(0.3,0.8); }catch(e){}
+  const linked=!!(G.crewLinked&&G.crewLinked.role==='conductor');
+  if(linked){ try{ crewNetSend(CREW_TOPIC.cmd,{t:'cmd',from:crewMyId(),to:G.crewLinked.peerId,cmd:'valve',on:false,ts:Date.now()}); }catch(e){} }
+  try{ toast('✅ 非常弁を戻しました。ブレーキを緩めて運転を再開できます','ok'); }catch(e){}
+  try{ if(typeof publishPresence==='function') publishPresence(true); }catch(e){}
+  return true;
+}
 /* 手動運転（港見支線・手動切替）：マスコン・ブレーキ。停止信号の直前で止まらないとATSの非常ブレーキ */
-function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg.dist<6&&G.v>0.3&&G.mnotch>-8){G.mnotch=-8;toast('ATS 動作：非常ブレーキ（停止信号）','warn');beepATS();updMascon();return;}
+function manualSafety(){if(G.backRun){updMascon();return;}const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg.dist<6&&G.v>0.3&&G.mnotch>-8){G.mnotch=-8;toast('ATS 動作：非常ブレーキ（停止信号）','warn');beepATS();updMascon();return;}
   if(!PAX&&G.phase==='play'&&G.v>0.3&&G.mnotch>-8){
     for(const o of OT){
       if(!o||o.state==='off'||!o.key||!sameTrack(o,G.key,G.s,G.dir))continue;
@@ -22953,12 +23106,14 @@ function manualSafety(){const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg
   }
   const lim=(limitFor(G.key,G.s)||99);if(G.v*3.6>lim+5){if(!G.ovT||nowMs()-G.ovT>4000){G.ovT=nowMs();toast('速度超過（制限 '+lim+'km/h）','warn');}}updMascon();}
 function beepATS(){if(!AC)return;const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=880;g.gain.setValueAtTime(0.15,t);g.gain.setValueAtTime(0,t+0.6);o.connect(g);g.connect(master);o.start(t);o.stop(t+0.65);}
-function setMNotch(n){if(!G.manual&&!G.manualOverride)return;if(G.powerOff&&n>0){toast('⏻ 主電源が切れています。「⏻ 電源」を押して通電してから加速してください','warn');return;}if(n>0&&G.sidingWait){toast('🟡 待避中：快速が通過するまで発車できません','warn');return;} /* v2.9.51：環状線 待避線 */if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}if(n>0&&G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}G.mnotch=clamp(n,-8,5);if(G.door&&G.door.state!=='closed'&&G.mnotch>0){G.mnotch=0;toast('扉を閉めてから発車してください','warn');}updMascon();}
+function setMNotch(n){if(!G.manual&&!G.manualOverride)return;if(G.ebValve&&n>-8){toast('🚨 非常弁が引かれています。停車後、車掌が「🔓 非常弁を戻す」までブレーキは緩められません','warn');return;}if(G.powerOff&&n>0){toast('⏻ 主電源が切れています。「⏻ 電源」を押して通電してから加速してください','warn');return;}if(n>0&&G.sidingWait){toast('🟡 待避中：快速が通過するまで発車できません','warn');return;} /* v2.9.51：環状線 待避線 */if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}if(n>0&&G.list&&G.nv>lastStop()){toast('終点です。ホームに出て、反対の先頭車両の運転室へ移動してください','warn');return;}G.mnotch=clamp(n,-8,5);if(G.door&&G.door.state!=='closed'&&G.mnotch>0){G.mnotch=0;toast('扉を閉めてから発車してください','warn');}updMascon();}
 function updMascon(){const e=document.getElementById('mascon');if(!e)return;e.classList.toggle('hide',(!G.manual&&!G.manualOverride)||G.walkOn||G.lean||G.phase!=='play');const n=G.mnotch;
   const lb=document.getElementById('mcVal');if(lb){lb.textContent=n>0?'P'+n:n===0?'N':n===-8?'EB':'B'+(-n);lb.style.color=n>0?'#7fe3a0':n===0?'#fff':'#ff8a80';}
   const sp=document.getElementById('mcSpd');if(sp)sp.textContent=Math.round(G.v*3.6)+' km/h';}
 function toggleATO(){
   if(G.phase!=='play')return;
+  if(G.ebValve){toast('🚨 非常弁が引かれています（停車後、車掌が「🔓 非常弁を戻す」まで運転できません）','warn');return;}
+  if(G.backRun){toast('⏪ バック（後退）中です。「⏩ 前進にもどす」で戻ってから使ってください','warn');return;}
   if(G.powerOff){toast('⏻ 主電源が切れています。先に「⏻ 電源」で通電してください','warn');return;}
   if(B3&&G.b3&&G.b3.state==='at'&&G.b3.turn&&!G.b3.turned){toast('折り返しです。ホームに出て、反対側の先頭車両の運転室へ移動してください','warn');return;}
   if(G.depotRun){toast((G.depotOut?'出庫作業':'入庫作業')+'は手動運転です（マスコンで操作してください）','warn');return;}
@@ -23095,6 +23250,7 @@ function updCondUI(){const ui=document.getElementById('condUI');if(!ui)return;co
   const sp=b('crewStafPanel');if(sp&&!sp.classList.contains('hide'))drawCrewStaf();
   const cs=b('cSal');if(cs)cs.textContent=(G.walkOn&&G.walkArea==='train')?'🚪 乗務員室へ':'🚶 車内を歩く';
   const cv=b('cView');if(cv)cv.textContent=AV3P?'👁️ 三人称':'👁️ 一人称';
+  const vlv=b('cValve');if(vlv){const pulled=!!G.ebValve;vlv.textContent=pulled?'🔓 非常弁を戻す':'🚨 非常弁';vlv.classList.toggle('pulled',pulled);vlv.classList.toggle('wait',pulled&&G.v>0.05);}
   const m=b('cMelo');if(m)m.textContent=G.promoOn?'🎵 再生中…':'🎵 メロディ';const h=b('cHint');
   if(h)h.textContent=G.lean?'窓から顔を出して確認中（ドラッグで見回し）':G.walkOn?(G.walkArea==='train'?('車内巡回中（'+(G.walkCar+1)+'号車）'):(open?(nearCondBox()?'メロディのボタンの前です':'ホーム確認中（ITVモニタも使えます）'):'ドアを開けてください')):(G.v>0.5?'乗務中（「車内を歩く」ボタンで車内を歩けます）':open?'ホームや車内・ITVモニタで確認して戸閉→合図':G.depCheck!==null&&!G.condOK?'ドアを閉めたら運転士へ合図を送ります':'停車したらホームに出るかITVモニタを確認して戸開');}
 let _lastCrewStafKey='';
@@ -23143,6 +23299,8 @@ function shouldAutoNextAnn(){
   return !!G.autoAnn;
 }
 function toggleAuto(){
+  if(G.ebValve){toast('🚨 非常弁が引かれています','warn');return;}
+  if(G.backRun){toast('⏪ バック（後退）中です。「⏩ 前進にもどす」で戻ってから使ってください','warn');return;}
   if(G.depotRun){toast((G.depotOut?'出庫作業':'入庫作業')+'は手動運転です（マスコンで操作してください）','warn');return;}
   if(G.crew==='twoC'){toast('車掌乗務中は運転士が運転します','info');return;}
   if(BRANCH){toast('支線の電車に完全オートはありません','warn');return;}
@@ -24563,11 +24721,12 @@ function depotSafety(){
 }
 function physics(dt){
   if(G.dispatchHold){G.notch=-9;G.mnotch=-9;G.bc=400;G.prevV=G.v;G.v=Math.max(0,G.v-4.5*dt);G.s+=G.dir*G.v*dt;return;}
+  if(G.ebValve){G.ato=false;G.auto=false;G.arriveAuto=false;if(G.crew!=='twoC'&&!G.manual)G.manualOverride=true;G.mnotch=-8;if(G.notch>-8)G.notch=-8;}
   if(G.manual||G.manualOverride){G.notch=G.mnotch;(G.depotRun?depotSafety():manualSafety());}
   else if(G.ato&&G.door.state==='closed')atoControl();else if(!G.ato)G.notch=G.v>0?-8:-4;
   if(G.powerOff){G.ato=false;if(G.notch>0)G.notch=0;if(G.mnotch>0)G.mnotch=0;} /* v2.9.50：主電源OFF中は力行（加速）不可 */
   if(G.slowMode&&G.v>(G.slowMaxV||25/3.6)){G.notch=Math.min(G.notch,-3);}
-  if(!G.ato)G.sig=(G.depotRun||b3WrongWay())?null:nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
+  if(!G.ato)G.sig=(G.depotRun||b3WrongWay()||G.backRun)?null:nextSignal(mainAt(sigTrackKey(),G.s),G.s,G.dir);
   const v=G.v,closed=G.door.state==='closed';let a=0;
   const holdDep=(G.twoMan&&!G.condOK&&v<1&&(G.atStation!==null||G.depCheck!==null))||(v<1&&miniHold()); /* ツーマン：合図が出るまで力行しない */
   if(holdDep&&G.notch>0&&!G.holdToast){G.holdToast=1;toast('車掌からの合図がありません','warn');}if(!holdDep)G.holdToast=0;
@@ -24597,6 +24756,10 @@ function physics(dt){
       G.atStation=G.nv;G.slowMode=null;G.slowPrevTargetS=null;
       toast('✅ 一駅前に到着したため退行徐行運転を終了しました','ok');
     }
+  }else if(G.backRun){
+    G.s-=G.dir*G.v*dt;
+    if(G.v>BACK_MAX_V)G.v=Math.max(BACK_MAX_V,G.v-2.2*dt);
+    if(G.v>0.05&&G.depCheck===null&&G.atStation===null){/* バック中は駅の接近判定を行わない */}
   }else{
     G.s+=G.dir*G.v*dt;
     if(G.turnOcc&&G.atStation===null&&G.depCheck===null&&Math.abs(sdiff(G.s,G.turnOcc.stS))>(G.turnOcc.len+55)){G.turnOcc=null;}
@@ -24611,8 +24774,8 @@ function physics(dt){
   for(const z of LIMITS){const en=G.dir>0?z.a:z.b,ex=G.dir>0?z.b:z.a,dz=G.dir*sdiff(G.s,en),db=G.dir*sdiff(ex,G.s);const lap=Math.floor(G.s/L);
     if(onRapid(G.key,en))continue;
     if(dz>0&&dz<260)sayOnce('lim'+z.a+'_'+lap+G.key,'制限、'+z.v+'。','drv');if(db>0&&db<40)sayOnce('rel'+z.a+'_'+lap+G.key,'制限解除。','drv');}
-  if(G.depCheck!==null&&G.v>0.3){G.leftSt=stOf(G.depCheck);G.depCheck=null;G.depAt=G.s;}
-  if(G.atStation===null&&!G.depotRun){const d=stopDist(G.nv),key=G.nv;
+  if(!G.backRun&&G.depCheck!==null&&G.v>0.3){G.leftSt=stOf(G.depCheck);G.depCheck=null;G.depAt=G.s;}
+  if(G.atStation===null&&!G.depotRun&&!G.backRun){const d=stopDist(G.nv),key=G.nv;
     const prevS=G.nv>0?stOf(G.nv-1).s:stOf(0).s,gap=Math.abs(G.dir*sdiff(prevS,stopS(G.nv)))||1000,shortGap=gap<1150;
     /* 発車後タイマーの加算 */
     if(G.atStation===null&&G.v>1){if(G.depTimer===undefined||G.depTimer===null)G.depTimer=0;G.depTimer+=dt;}
@@ -25014,6 +25177,12 @@ function updButtons(t){
   /* v2.9.61：運転士モードの「車内を歩く」ボタン（停車中・走行中どちらでも。押すと運転席へ戻る） */
   {const cbw=document.getElementById('btnCabWalk');if(cbw){const showW=G.phase==='play'&&!PAX&&!G.lean&&!G.atoStaff&&(G.crew==='one'||G.crew==='twoD');cbw.classList.toggle('hide',!showW);
     if(showW){const on=!!(G.walkOn&&G.walkArea==='train');const tx=on?'🚪 運転席に戻る':'🚶 車内を歩く';if(cbw.textContent!==tx)cbw.textContent=tx;cbw.classList.toggle('on',on);}}}
+  /* v2.9.68：🔄 折り返し運転／⏪ バック（後退）／🚨 非常弁のHUD */
+  {const tb=document.getElementById('btnTurnback');if(tb)tb.classList.toggle('hide',!turnbackTermNow());}
+  {const bb=document.getElementById('btnBack');const drvOK=(G.phase==='play'&&!PAX&&!G.walkOn&&!G.lean&&!G.atoStaff&&(G.crew==='one'||G.crew==='twoD')&&!G.dispatchHold&&!G.slowMode&&!G.ebValve&&!G.depotRun);
+    const showB=!!(bb&&drvOK&&(G.backRun||G.v<=0.05));if(bb){bb.classList.toggle('hide',!showB);bb.classList.toggle('on',!!G.backRun);const tx=G.backRun?(G.v>0.05?'⏩ 前進にもどす（停車後）':'⏩ 前進にもどす'):'⏪ バック';if(bb.textContent!==tx)bb.textContent=tx;}}
+  {const bh=document.getElementById('backHud');if(bh)bh.classList.toggle('hide',!(G.backRun&&G.phase==='play'&&!PAX));}
+  {const vh=document.getElementById('valveHud');if(vh){const on=!!(G.ebValve&&G.phase==='play'&&!PAX);vh.classList.toggle('hide',!on);if(on){const tx=(G.crew==='twoC')?'🚨 非常弁 作動中 — 停車後「🔓 非常弁を戻す」で復帰':'🚨 車掌が非常弁を引きました — 非常ブレーキ作動中';if(vh.textContent!==tx)vh.textContent=tx;}}}
 }
 /* ================= view ================= */
 const wrapA=a=>{a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI;};
@@ -27059,6 +27228,7 @@ function emergStopInfo(){
       if(typeof RIDE!=='undefined'&&RIDE&&RIDE.a&&(RIDE.a.dispHold||RIDE.a.troubleActive))return {why:'指令・異常'};
       return null;
     }
+    if(G.ebValve)return {why:'車掌非常弁'};
     if(((G.manual?G.mnotch===-8:G.notch===-8)||(G.manualOverride&&G.mnotch===-8)))return {why:'非常ブレーキ'};
     if(G.troubleActive)return {why:'異常発報'};
     if(G.dispHold)return {why:'指令抑止'};
@@ -28623,6 +28793,8 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('asPatrol',()=>{if(G.walkOn&&G.walkArea==='train'){exitWalk();}else{enterSalWalk();}});
   on('btnCabWalk',()=>{if(G.walkOn&&G.walkArea==='train')exitWalk();else enterSalWalk();});
   on('asTurn',()=>atoStaffFold());
+  on('btnTurnback',()=>doTurnback());on('btnBack',()=>toggleBackMode());
+  on('cValve',()=>{if(G.ebValve)condValveRelease();else condValvePull();});
   on('asAutoDoor',()=>{G.asAutoDoor=!G.asAutoDoor;try{toast('ドア自動：'+(G.asAutoDoor?'ON（停車すると自動で開きます）':'OFF（係員が「戸開」で開けます）'),'info');}catch(e){}});
   on('asAutoDepart',()=>{G.asAutoDepart=!G.asAutoDepart;try{toast('発車自動：'+(G.asAutoDepart?'ON（メロディのあと自動で戸閉・発車）':'OFF（係員が「🚀 発車」で発車）'),'info');}catch(e){}});
   on('asAnn',()=>{try{playGuide('tab_depart');toast('📢 車内放送：まもなく発車します','info');}catch(e){}});
@@ -28921,7 +29093,10 @@ window.__T={
   AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
-window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;window.__T.ownTrackOff=ownTrackOff;window.__T.vap=(line,ms)=>virtualAiPositions(line||'loop',ms);window.__T.keys=KEYS;window.__T.PLATNO=PLATNO;
+window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;
+window.__T.turnback={can:()=>turnbackTermNow(),do:()=>doTurnback(),back:()=>toggleBackMode(),valvePull:()=>condValvePull(),valveRelease:()=>condValveRelease()};
+window.__T.brSingle={at:s=>brSingleAt(s)};
+window.__T.newfeat=()=>({turnbackBtn:!document.getElementById('btnTurnback').classList.contains('hide'),backBtn:!document.getElementById('btnBack').classList.contains('hide'),backBtnTxt:document.getElementById('btnBack').textContent,backHud:!document.getElementById('backHud').classList.contains('hide'),valveBtn:(document.getElementById('cValve')||{}).textContent||'',valveBtnVis:!!(document.getElementById('cValve')&&document.getElementById('cValve').offsetParent),valveHud:!document.getElementById('valveHud').classList.contains('hide'),valveHudTxt:document.getElementById('valveHud').textContent,backRun:!!G.backRun,ebValve:!!G.ebValve,valveSndN:window.__VALVE_SND_N||0,emerg:emergStopInfo()});window.__T.ownTrackOff=ownTrackOff;window.__T.vap=(line,ms)=>virtualAiPositions(line||'loop',ms);window.__T.keys=KEYS;window.__T.PLATNO=PLATNO;
 /* v2.9.56 検証用（読み取り＋テスト発火）: 駅接近アナウンス */
 window.__T.approachSeq=(sti,k)=>approachAnnSeq(STATIONS[sti],k);
 window.__T.approachInfo=(sti,k)=>approachAnnInfoObj(sti,k);
@@ -28984,12 +29159,23 @@ function crewApplySnapshot(snap){
   G.depAt=G.s;
   try{ setDoors(ownTrain,G.door.side,G.door.frac); }catch(e){}
 }
+function crewMirrorApplyTurn(M){
+  /* v2.9.68：運転士が折り返し運転をしたとき、車掌側の向き・行先・編成・路線を反対にする */
+  G.key=M.key; G.mainKey=M.key; if(M.dir)G.dir=M.dir; if(M.route)G.route=M.route;
+  if(G.list)G.list=G.list.slice().reverse();
+  G.said={}; G.asked=false;
+  try{ ownTrain.flip=G.dir<0; ownTrain.lastFrac=-1; ownTrain.cars.reverse(); ownTrain.rev=!ownTrain.rev; addLights(ownTrain); relayoutLean(); }catch(e){}
+  try{ if(OWNAI&&OWNAI.insideSet)releaseInterior(OWNAI); }catch(e){}
+  try{ drawOwnDest(); }catch(e){}
+  try{ toast('🔄 運転士が折り返し運転をしました（'+boundFor().jn+'）','info'); }catch(e){}
+}
 function crewMirrorTick(dt){
   const M=CREW_NET.mirror; if(!M) return !!(G&&G.crewLinked);
   const age=Math.min((performance.now()-M.t)/1000,0.4); /* 端末が重いときもミラーを続ける（外挿は0.4秒で頭打ち） */
   if(M.v>0.05){ G.s=mod(M.s + (M.dir||G.dir||1)*M.v*age, L); G.v=M.v; }
   else { G.s=M.s; G.v=0; }
   G.nv=M.nv; G.atStation=M.atStation; G.depCheck=M.depCheck; G.condOK=!!M.condOK;
+  if(M.key&&M.key!==G.key){ try{ crewMirrorApplyTurn(M); }catch(e){} } /* v2.9.68：運転士の折り返し運転に追従 */
   const D=G.door; const prev=D.state||'closed';
   if(M.door){
     D.state=M.door.state; D.local=M.door.local; D.side=M.door.side; D.frac=M.door.frac;
@@ -29010,12 +29196,18 @@ function crewMirrorTick(dt){
 function crewOnState(o){
   if(!(G.crewLinked&&G.crewLinked.role==='conductor')) return;
   if(o.from!==G.crewLinked.peerId) return;
-  CREW_NET.mirror={ s:o.s, v:o.v||0, dir:o.dir||G.dir, nv:o.nv, atStation:(o.atStation!=null?o.atStation:null), depCheck:(o.depCheck!=null?o.depCheck:null), condOK:!!o.condOK, door:o.door, t:performance.now() };
+  CREW_NET.mirror={ s:o.s, v:o.v||0, dir:o.dir||G.dir, key:o.key||null, route:o.route||null, nv:o.nv, atStation:(o.atStation!=null?o.atStation:null), depCheck:(o.depCheck!=null?o.depCheck:null), condOK:!!o.condOK, door:o.door, t:performance.now() };
   CREW_LOCAL.mirrorFresh=performance.now();
 }
 function crewOnCmd(o){
-  if(!(G.crewLinked&&G.crewLinked.role==='driver')) return;
+  const _crRole=(G.crewLinked&&G.crewLinked.role)||null;
+  if(!_crRole) return;
   if(o.from!==G.crewLinked.peerId) return;
+  if(_crRole==='conductor'){
+    /* v2.9.68：車掌側が受ける運転士からの通知 */
+    if(o.cmd==='turn'){ try{ toast('🔄 運転士が折り返し運転をしました'+(o.dest?'（'+o.dest+'）':''),'info'); }catch(e){} }
+    return;
+  }
   const prevExec=window.__CREW_SYS_EXEC; window.__CREW_SYS_EXEC=true;
   try{
     if(o.cmd==='open'){
@@ -29033,6 +29225,11 @@ function crewOnCmd(o){
       if(!G.condOK){ G.condOK=true; try{buzzer();}catch(e){} try{toast('車掌から発車合図（ブー）','ok');}catch(e){} }
     } else if(o.cmd==='ann'){
       broadcast(o.n||0,true);
+    } else if(o.cmd==='valve'){
+      /* v2.9.68：車掌が非常弁を引いた／戻した */
+      condValveState(!!o.on);
+      try{ if(o.on) valveAlarmSnd(); }catch(e){}
+      try{ toast(o.on?'🚨 車掌が非常弁を引きました！非常ブレーキが作動しました（停車後、車掌が「🔓 非常弁を戻す」で復帰）':'車掌が非常弁を戻しました。ブレーキを緩めます',o.on?'bad':'ok'); }catch(e){}
     }
   }catch(e){ console.warn('crew cmd', e); }
   finally { window.__CREW_SYS_EXEC=prevExec; }
@@ -29142,7 +29339,7 @@ function crewApplyCrewJoin(pending){
   if(role==='conductor'){
     G.crew='twoC'; G.twoMan=true; G.auto=false; G.ato=false; G.manual=false; G.manualOverride=false;
     crewApplySnapshot(snap);
-    CREW_NET.mirror={ s:snap.s, v:snap.v||0, dir:snap.dir||G.dir, nv:snap.nv, atStation:(snap.atStation!=null?snap.atStation:null), depCheck:(snap.depCheck!=null?snap.depCheck:null), condOK:!!snap.condOK, door:snap.door, t:performance.now() };
+    CREW_NET.mirror={ s:snap.s, v:snap.v||0, dir:snap.dir||G.dir, key:snap.key||G.key, route:snap.route||G.route, nv:snap.nv, atStation:(snap.atStation!=null?snap.atStation:null), depCheck:(snap.depCheck!=null?snap.depCheck:null), condOK:!!snap.condOK, door:snap.door, t:performance.now() };
     setTimeout(()=>{try{toast('👥 車掌として乗務開始：運転は運転士（'+nm+'）が行います。ドア・メロディ・放送・合図を操作できます','info');}catch(e){}},900);
   } else {
     G.crew='twoD'; G.twoMan=true; G.auto=false; G.arriveAuto=false;
@@ -33309,6 +33506,55 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 124,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: 'オフラインの支線8分のやつで単線なのにAI列車と衝突した',
+        a: 'ご報告ありがとうございます！v2.9.68 で、翠雲線（オフライン）でAI列車と重なって衝突してしまう不具合を修正しました！\n【原因】翠雲線や天峰線などの地下鉄支線では、終点（翠湖・白峰）と起点（紫雲新都・天宮）で上り線と下り線が同じ1本の線路に合流します（単線区間）。AI列車をプレイヤーの列車と重ならないようにする処理が「同じ方向の線路」だけを対象にしていたため、終点・起点で向きが逆のAI列車が同じ線路にいるときに、列車が重なって見えていました。\n【修正】単線区間（終点・起点の同じ線路）で、向きが逆のAI列車がプレイヤーの列車と同じ線路に重なる場合は、重ならないようにしました（複線区間ではこれまでどおり、となりの線路を走る対向列車がそのまま見えます）。\n【確認】翠雲線・天峰線・紫雲地下線・天宮高架線で、終点・起点に停車中の全時間帯をチェックし、AI列車と重なって見えるケースが0件になったことを確認しました。これからもよろしくお願いします！'
+      },
+      {
+        id: 123,
+        date: '2026/12/25',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: '車掌をしていて思ったのですが、実際のよう非常弁が欲しいです。 可能であれば実装をお願いします！',
+        a: 'ご要望ありがとうございます！v2.9.68 で、車掌モードに「🚨 非常弁」ボタンを追加しました！\n【使い方】車掌の画面（下中央）に赤い「🚨 非常弁」ボタンが出ます。押すと空気が抜ける音と非常ブザーが鳴って非常ブレーキが作動し（緊急停車）、運転士側の画面にも「🚨 車掌が非常弁を引きました」と表示されます。\n【戻し方】列車が完全に停止したあと、ボタンが「🔓 非常弁を戻す」に変わります。押すと非常弁が戻ってブレーキが緩み、運転を再開できます。2人乗務（運転士と車掌）でも、ひとり車掌モードでもお使いいただけます。ぜひ試してみてください！'
+      },
+      {
+        id: 122,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: '鉄道模型展とかも作ってください',
+        a: 'ご提案ありがとうございます！鉄道模型展のアイデアについて、今後検討させていただきます！'
+      },
+      {
+        id: 121,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: 'バック機能つけて欲しいです',
+        a: 'ご要望ありがとうございます！v2.9.68 で、停車中に切り替えられる「⏪ バック（後退）」機能を追加しました！\n【使い方】停車中（扉が閉まっているとき）に運転席の画面（左下）の「⏪ バック」ボタンを押すと、後退モードに切り替わります。マスコン（加速・ブレーキ）で操作すると後ろ向きに動き、速度は自動的に20km/hが上限になります。停止位置を行き過ぎた（オーバーランした）ときの戻りなど、微調整にお使いいただけます。\n【前進にもどす】戻りたい位置で停車してから「⏩ 前進にもどす」を押すと、通常の前進運転に復帰します。ぜひ試してみてください！'
+      },
+      {
+        id: 120,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: '新路線を作ってください',
+        a: 'ご提案ありがとうございます！新しい路線の追加に向けて、企画・制作を検討・準備しています！今後のアップデートでの追加をお楽しみにお待ちください！'
+      },
+      {
+        id: 119,
+        date: '2026/12/25',
+        sender: '名無し運転士さん',
+        q: '折り返し運転可能にしてほしいです終点についたら「折り返し運転」を押して折り返し運転可能にしてほしいです',
+        a: 'ご要望ありがとうございます！v2.9.68 で、終点に到着したあとワンタップで折り返し運転できる「🔄 折り返し運転」ボタンを追加しました！\n【使い方】支線の終点駅に到着して停車すると、運転席の画面（左下）に「🔄 折り返し運転」ボタンが表示されます。押すと、同じ編成のまま進行方向・行先・方向幕が反対方面に切り替わり、そのまま逆向きに発車できます（今までの「ホームに出て反対の先頭車両の運転室へ歩いて移動する」方法もそのまま使えます）。\n【2人乗務にも対応】ツーマン（運転士・車掌）でも折り返しができ、車掌側の画面・ドアの開く側・進行方向もそろって切り替わります。ぜひ終点で使ってみてください！'
+      },
+      {
+        id: 118,
+        date: '2026/12/25',
+        sender: '🙏さん',
+        q: '空港支線に有料座席(1回だて)の車両を作ってほしいです。 汐見アリーナは、無しでお願いします🙏',
+        a: 'ご提案ありがとうございます！空港支線の有料座席車両（1階建て・汐見アリーナなし）について、今後検討させていただきます！'
+      },
       {
         id: 117,
         date: '2026/12/24',

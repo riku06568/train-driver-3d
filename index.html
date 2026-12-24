@@ -965,6 +965,26 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
   body.mm-open #rightFabCol{display:flex!important;position:fixed;top:calc(100px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));width:min(306px,calc(100vw - 16px));height:286px;flex-direction:row;flex-wrap:wrap;gap:6px;align-content:flex-start;justify-content:flex-end;z-index:44;pointer-events:auto}
   body.mm-open #rightFabCol>button{position:static!important;width:146px!important;height:44px!important;max-height:44px;font-size:11.5px!important;justify-content:center;text-align:center;overflow:hidden;text-overflow:ellipsis;box-shadow:none;display:inline-flex!important}
 }
+/* v2.9.68：運転席の🔄 折り返し運転・⏪ バック（後退）ボタン／🚨 車掌の非常弁ボタン */
+#cabCtlCol{position:fixed;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(100px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;flex-direction:column;gap:8px;align-items:flex-start;pointer-events:none}
+#cabCtlCol>button{pointer-events:auto;height:48px;padding:0 16px;border-radius:14px;font:inherit;font-weight:900;font-size:15px;cursor:pointer;touch-action:manipulation;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.45);line-height:1}
+#cabCtlCol>button.hide{display:none!important}
+#btnTurnback{background:linear-gradient(160deg,#0f766e,#115e59);border:2px solid #5eead4;color:#ecfeff}
+#btnTurnback:active{transform:scale(.97)}
+#btnBack{background:linear-gradient(160deg,#9a3412,#7c2d12);border:2px solid #fdba74;color:#fff7ed}
+#btnBack:active{transform:scale(.97)}
+#btnBack.on{background:linear-gradient(160deg,#b91c1c,#7f1d1d);border-color:#fca5a5;color:#fff;box-shadow:0 0 0 2px rgba(239,68,68,.45),0 4px 16px rgba(0,0,0,.5)}
+#backHud{position:fixed;top:calc(46px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;background:rgba(120,53,15,.96);border:1.5px solid #fdba74;color:#ffedd5;font-weight:800;font-size:13px;padding:7px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#backHud.hide{display:none!important}
+#valveHud{position:fixed;top:calc(86px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:42;background:rgba(127,29,29,.96);border:2px solid #fca5a5;color:#fff;font-weight:900;font-size:13.5px;padding:8px 18px;border-radius:999px;box-shadow:0 0 0 2px rgba(239,68,68,.4),0 4px 16px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:vhPulse 1s infinite}
+@keyframes vhPulse{0%,100%{opacity:1}50%{opacity:.72}}
+#valveHud.hide{display:none!important}
+/* v2.9.68：車掌モード「🚨 非常弁」ボタン（赤枠で目立つ・押すと「🔓 非常弁を戻す」に変わる） */
+#condUI #cValve{pointer-events:auto;height:46px;padding:0 22px;border-radius:14px;border:2.5px solid #fca5a5;background:linear-gradient(160deg,#991b1b,#7f1d1d);color:#fff;font-weight:900;font-size:15px;letter-spacing:.02em;box-shadow:0 0 0 2px rgba(239,68,68,.35),0 4px 16px rgba(220,38,38,.5);touch-action:manipulation}
+#condUI #cValve:active{transform:scale(.97)}
+#condUI #cValve.pulled{background:linear-gradient(160deg,#f59e0b,#b45309);border-color:#fde68a;color:#1c1917;animation:vhPulse .9s infinite}
+#condUI #cValve.pulled.wait{opacity:.72;animation:none}
+@media (max-width:600px){#condUI #cValve{height:42px;font-size:14px;padding:0 16px}}
 </style>
 </head>
 <body>
@@ -985,6 +1005,13 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 </div>
 <div id="powerOffHud" class="hide">⏻ 主電源 OFF（「⏻ 電源を入れる」をタップで通電）</div>
 <div id="sidingHud" class="hide"><span id="sidingHudTxt">🟡 待避中：快速が接近中 — 通過まで発車できません</span></div>
+<!-- v2.9.68：運転席の🔄 折り返し運転・⏪ バック（後退）ボタン -->
+<div id="cabCtlCol">
+<button id="btnTurnback" class="hide" type="button" title="終点に停車中、同じ編成のまま反対方面へ折り返し運転します">🔄 折り返し運転</button>
+<button id="btnBack" class="hide" type="button" title="停車中のみ切替：後退（上限20km/h）でオーバーラン復帰などに使えます">⏪ バック</button>
+</div>
+<div id="backHud" class="hide">⏪ バック（後退）中 — 上限 20km/h ／「⏩ 前進にもどす」で解除</div>
+<div id="valveHud" class="hide">🚨 車掌が非常弁を引きました — 非常ブレーキ作動中</div>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
 <div id="mmBack"></div>
@@ -1683,7 +1710,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.67)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.68)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1749,7 +1776,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.67 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.68 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2037,7 +2064,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.67)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.68)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2141,6 +2168,19 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.68</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.68 (2026.12.25)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🔄 終点でワンタップ折り返し運転</strong>：支線の終点駅に到着して停車すると、運転席の画面（左下）に「🔄 折り返し運転」ボタンが表示されます。押すと、同じ編成のまま進行方向・行先・方向幕が反対方面に切り替わり、そのまま逆向きに発車できます。2人乗務（運転士・車掌）にも対応し、車掌側の画面・ドアの開く側・進行方向もそろって切り替わります。</li>
+            <li><strong>⏪ バック（後退）機能</strong>：停車中（扉が閉まっているとき）に「⏪ バック」ボタンで後退モードに切り替えられます。速度は自動的に20km/hが上限になり、停止位置を行き過ぎたときの戻りなどに使えます。停車後に「⏩ 前進にもどす」で通常の前進運転に復帰します（走行中は切り替えできません）。</li>
+            <li><strong>🚨 車掌の非常弁</strong>：車掌モード（ひとり車掌・2人乗務のどちらでも）の画面に「🚨 非常弁」ボタンを追加しました。押すと空気が抜ける音と非常ブザーが鳴って非常ブレーキが作動し（緊急停車）、運転士側の画面にも「🚨 車掌が非常弁を引きました」と通知されます。完全停車後に「🔓 非常弁を戻す」で復帰できます。</li>
+            <li><strong>🚆 単線支線（翠雲線・天峰線など）でAI列車と重なって衝突して見える不具合を修正</strong>：地下鉄支線の終点・起点は上り線と下り線が同じ1本の線路に合流する単線区間ですが、向きが逆のAI列車がプレイヤーの列車と重ならないようにする処理が同じ方向の線路だけを対象にしていました。単線区間で向きが逆のAI列車が重なる場合は表示しないようにし、終点・起点の全時間帯（1周期）で重なりが見えるケースが0件になることを確認しました（複線区間ではこれまでどおり、となりの線路の対向列車が見えます）。</li>
+            <li><strong>💬 ご意見箱の公開返信を7件追加</strong>（折り返し運転／バック機能／車掌の非常弁／単線支線のAI列車衝突／新路線／鉄道模型展／空港支線の有料座席車両のご提案）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.67</span>
@@ -5047,6 +5087,7 @@ body.pax-uihide #walkUI *{display:none!important}
     <button id="cCross" style="background:#1d4ed8;color:#fff">🔄 クロスシート転換</button>
     <button id="cPanelClose">✕ 閉じる</button>
   </div>
+  <button id="cValve" type="button" title="非常弁：引くと非常ブレーキが作動します（停車後「非常弁を戻す」で復帰）">🚨 非常弁</button>
   <div class="lt" id="cHint"></div>
   <div class="lb">
     <button id="cOpen">戸開</button>
@@ -5515,7 +5556,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261224h', function () {});
+      loadScript('assets/js/game.js?v=20261225a', function () {});
     });
   });
 })();
