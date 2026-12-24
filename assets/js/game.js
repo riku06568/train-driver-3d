@@ -9803,6 +9803,13 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
             k:{a:ts0+7.8,b:ts0+11.2,lam:0xf3e0a6,name:'こどもトイレ',tex:wcSignTex('k')}};
   const oFi=oF-0.07,oBi=oB+0.125,oMid=(oFi+oBi)/2,depthIn=oFi-oBi;
   st.wc={};
+  /* v2.9.62：トイレ壁の当たり判定（プレイヤー歩行・AI乗客で共用）。
+     描画している壁の箱と同じ put(...) の寸法・座標をそのまま cbox に記録して作る（ハードコードしない）。
+     wp = 描画＋当たり判定。入口の看板やまぐさ等、頭上・装飾の put は対象外。 */
+  st.wcCol=[];st.wcColB=(B!=null?B:0);
+  const WCCOL=st.wcCol;
+  const cbox=(w,h,d,s,o,y,tag)=>{try{WCCOL.push({s:mod(s,L),o:o,hs:d/2,ho:w/2,y0:y-h/2,y1:y+h/2,tag:tag||''});}catch(e){}};
+  const wp=(w,h,d,mat,s,o,y,tag)=>{const m=put(w,h,d,mat,s,o,y);cbox(w,h,d,s,o,y,tag);return m;};
   /* 1チャンク（1駅）内でマテリアル・テクスチャを使い回す（cmat でチャンク破棄時に一緒に破棄） */
   const MC={};
   const MB=(key,hex,opt)=>{if(!MC[key])MC[key]=cmat(c,new THREE.MeshBasicMaterial(Object.assign({color:hex},opt||{})));return MC[key];};
@@ -9841,9 +9848,9 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     const mCol=cmat(c,lam(R.lam));
     const mb=(k,hex,opt)=>MB(kk+'_'+k,hex,opt),mt=(k,tex,opt)=>MT(kk+'_'+k,tex,opt);
     /* 部屋の壁・入口まわり（v2.9.43の寸法を維持） */
-    put(depth,2.8,0.14,mCol,R.a,(oF+oB)/2,B+1.4);put(depth,2.8,0.14,mCol,R.b,(oF+oB)/2,B+1.4);
-    {const halfWp=(wS-1.3)/2;put(0.14,2.8,halfWp,mCol,R.a+halfWp/2,oF,B+1.4);put(0.14,2.8,halfWp,mCol,R.b-halfWp/2,oF,B+1.4);put(0.14,0.75,1.3,mCol,cS,oF,B+2.42);}
-    put(0.16,2.05,0.16,mCol,cS-0.72,oF,B+1.02);put(0.16,2.05,0.16,mCol,cS+0.72,oF,B+1.02);
+    wp(depth,2.8,0.14,mCol,R.a,(oF+oB)/2,B+1.4,'side');wp(depth,2.8,0.14,mCol,R.b,(oF+oB)/2,B+1.4,'side');
+    {const halfWp=(wS-1.3)/2;wp(0.14,2.8,halfWp,mCol,R.a+halfWp/2,oF,B+1.4,'front');wp(0.14,2.8,halfWp,mCol,R.b-halfWp/2,oF,B+1.4,'front');put(0.14,0.75,1.3,mCol,cS,oF,B+2.42);}
+    wp(0.16,2.05,0.16,mCol,cS-0.72,oF,B+1.02,'post');wp(0.16,2.05,0.16,mCol,cS+0.72,oF,B+1.02,'post');
     /* マテリアル（部屋ごと・チャンク内キャッシュ） */
     const mUpper=mb('upper',parseInt(pal.upper.slice(1),16)),mAccent=mb('accent',pal.accent),mDarkAcc=mb('darkac',pal.dark),
       mBase=mb('base',0x8b939b),mTileN=mt('tilen',wcTileTex(kk,false)),mTileW=mt('tilew',wcTileTex(kk,true)),
@@ -9867,10 +9874,10 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     put(0.30,0.02,1.32,mLamp,cS,oF-0.74,B+2.766);
     /* ---- 内装：巾木・腰壁タイル・アクセントライン・上部壁 ---- */
     /* 奥の内壁（+o向き） */
-    put(0.05,0.12,wS-0.14,mBase,cS,oBi+0.025,B+0.08);
-    put(0.035,0.94,wS-0.14,mTileN,cS,oBi+0.0175,B+0.61);
-    put(0.05,0.07,wS-0.14,mAccent,cS,oBi+0.025,B+1.115);
-    put(0.025,1.63,wS-0.14,mUpper,cS,oBi+0.0125,B+1.965);
+    wp(0.05,0.12,wS-0.14,mBase,cS,oBi+0.025,B+0.08,'back');
+    wp(0.035,0.94,wS-0.14,mTileN,cS,oBi+0.0175,B+0.61,'back');
+    wp(0.05,0.07,wS-0.14,mAccent,cS,oBi+0.025,B+1.115,'back');
+    wp(0.025,1.63,wS-0.14,mUpper,cS,oBi+0.0125,B+1.965,'back');
     /* 左右の内壁（±s向き） */
     const sideBands=(sFace,inward)=>{
       const q=(th,y,h,mat)=>put(depth-0.34,h,th,mat,sFace+inward*th/2,oMid,y);
@@ -9909,7 +9916,7 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     }
     /* ---- 入口：立体フレーム付きピクト看板・敷居・上部天井照明 ---- */
     put(0.16,0.022,1.30,mSteel,cS,oF,B+0.011);                       /* 敷居（ステンレス） */
-    for(const sg of [-1,1]){put(0.05,2.05,0.24,mAccent,cS+sg*0.74,oF+0.101,B+1.02);put(0.055,0.05,0.26,mDarkAcc,cS+sg*0.74,oF+0.103,B+2.07);} /* 色分けした入口袖壁（柱巻き） */
+    for(const sg of [-1,1]){wp(0.05,2.05,0.24,mAccent,cS+sg*0.74,oF+0.101,B+1.02,'sleeve');put(0.055,0.05,0.26,mDarkAcc,cS+sg*0.74,oF+0.103,B+2.07);} /* 色分けした入口袖壁（柱巻き） */
     put(0.022,0.47,1.25,mDarkAcc,cS,oF+0.081,B+1.80);                /* 看板の下地 */
     oSgn(mt('sign_in',R.tex),cS,oF+0.096,B+1.80,1.18,0.40,1);        /* 入口の看板（正面に正対） */
     put(0.04,0.04,1.27,mDarkAcc,cS,oF+0.102,B+2.015);
@@ -9928,10 +9935,10 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     put(0.04,0.76,0.04,mDarkAcc,cS+1.135,oB-0.186,B+2.30);
     /* ---- 目隠し衝立（入口の内側・中央の乗客動線 s=cS は空けておく） ---- */
     for(const sg of [-1,1]){
-      put(1.46,1.99,0.055,mScreen,cS+sg*0.42,oF-0.81,B+1.03);
+      wp(1.46,1.99,0.055,mScreen,cS+sg*0.42,oF-0.81,B+1.03,'screen');
       put(1.50,0.06,0.085,mAccent,cS+sg*0.42,oF-0.81,B+2.055);
       put(1.46,0.12,0.065,mBase,cS+sg*0.42,oF-0.81,B+0.085);
-      put(0.06,1.99,0.08,mDarkFrame,cS+sg*0.42,oF-0.11,B+1.02);
+      wp(0.06,1.99,0.08,mDarkFrame,cS+sg*0.42,oF-0.11,B+1.02,'screenpost');
     }
     /* ---- 点字ブロック／案内ライン（コンコース床） ---- */
     floorPlane(mTenji12,cMidS,oF+0.74,B+0.013,0.30,12.0);
@@ -9944,9 +9951,9 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     const oCtr=oFi-0.27;
     for(const sg of [-1,1]){
       const sC=cS+sg*(wainIn+wu/2);
-      put(0.48,0.055,wu,mMarble,sC,oCtr,yTop-0.0275);                   /* 人工大理石風天板 */
+      wp(0.48,0.055,wu,mMarble,sC,oCtr,yTop-0.0275,'counter');          /* 人工大理石風天板 */
       const cabH=(yTop-0.055)-(B+0.10);
-      put(0.42,cabH,wu-0.05,mCab,sC,oCtr-0.01,B+0.10+cabH/2);            /* キャビネット */
+      wp(0.42,cabH,wu-0.05,mCab,sC,oCtr-0.01,B+0.10+cabH/2,'cabinet');  /* キャビネット */
       put(0.40,0.10,wu-0.07,mSteelD,sC,oCtr-0.01,B+0.05);                /* 足元の巾木 */
       const nb=low?1:(wu>=0.95?2:1);
       for(let q=0;q<nb;q++){
@@ -10013,7 +10020,7 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     const oBk=oB+0.16,oFr=oBk+(isKids?1.52:1.82),hPan=isKids?1.36:2.06,hDoor=1.90,yPan0=B+0.06,pLen=oFr-oBk;
     const bounds=[boothList[0]-bw/2];for(let q=0;q<boothList.length-1;q++)bounds.push((boothList[q]+boothList[q+1])/2);bounds.push(boothList[boothList.length-1]+bw/2);
     for(const bd of bounds){
-      put(pLen,hPan,0.05,mPart,cS+bd,oBk+pLen/2,yPan0+hPan/2);
+      wp(pLen,hPan,0.05,mPart,cS+bd,oBk+pLen/2,yPan0+hPan/2,'part');
       if(isKids){cylO(mAccent,0.045,pLen+0.06,cS+bd,oBk+pLen/2,yPan0+hPan+0.03);cyl(mAccent,0.045,0.045,hPan,cS+bd,oFr,yPan0+hPan/2);}
       else put(pLen+0.02,0.04,0.075,mSteel,cS+bd,oBk+pLen/2,yPan0+hPan+0.02);
     }
@@ -10021,7 +10028,7 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
       const bs=cS+u,bOo=oBk+0.55;
       if(!isKids){
         const dw=bw-0.14,hHd=(yPan0+hPan)-(B+0.07+hDoor),yHd=B+0.07+hDoor+hHd/2;
-        put(0.045,hDoor,dw,mDoor,bs,oFr-0.01,B+0.07+hDoor/2);          /* ドア */
+        wp(0.045,hDoor,dw,mDoor,bs,oFr-0.01,B+0.07+hDoor/2,'door');    /* ドア */
         put(0.05,0.16,dw-0.02,mSteelD,bs,oFr-0.006,B+0.18);            /* キックプレート */
         put(0.055,0.24,0.035,mSteel,bs+dw/2-0.09,oFr+0.02,B+1.02);     /* 取っ手 */
         put(0.03,0.30,0.02,mSteelD,bs+dw/2-0.09,oFr+0.012,B+1.02);
@@ -10059,7 +10066,7 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
     if(kk==='m'){
       const sW=cS+inner-0.035;
       for(const uo of [oF-2.85,oF-3.65,oF-4.45]){
-        put(0.42,0.80,0.05,mPorcelain,sW-0.025,uo,B+0.86);              /* 背板 */
+        wp(0.42,0.80,0.05,mPorcelain,sW-0.025,uo,B+0.86,'urback');     /* 背板 */
         cyl(mPorcelain,0.17,0.20,0.50,sW-0.19,uo,B+0.72,true);          /* 小便器（上広がり） */
         cyl(mPorcelain,0.185,0.215,0.055,sW-0.19,uo,B+0.975);           /* 小便器の縁 */
         sDisc(mUrinIn,0.115,0.17,sW-0.378,uo,B+0.78,-1);
@@ -10067,13 +10074,15 @@ function buildToiletBlock(c,st,C,B,mWall,mTile,put,sign){
         sDisc(mGreen,0.02,0.02,sW-0.068,uo,B+1.12,-1);
       }
       for(const oDiv of [oF-2.45,oF-3.25,oF-4.05,oF-4.85]){
-        put(0.04,0.75,0.58,mPart,sW-0.29,oDiv,B+1.42);                  /* 仕切りパネル */
+        wp(0.04,0.75,0.58,mPart,sW-0.29,oDiv,B+1.42,'urdiv');           /* 仕切りパネル */
         put(0.06,0.035,0.62,mSteel,sW-0.29,oDiv,B+1.81);
       }
       floorPlane(mGrate,cS+inner-0.75,oF-3.65,B+0.030,0.42,0.78);       /* 排水目皿 */
     }
     st.wc[kk]={s:cS,oFront:oF,oIn:oF-2.8,name:R.name};
   }
+  /* v2.9.62：歩行者の体に当たる高さ（地上 B+0.30〜B+1.62 付近）に掛かる壁だけを残す（まぐさ・看板・天井は除外） */
+  st.wcCol=WCCOL.filter(c=>c.y0<B+1.62&&c.y1>B+0.30);
   /* ---- 背面：部屋の間の目地柱（壁の切れ目を化粧板でふさぐ） ---- */
   {const mGap=MB('g_gap',0xe2dfd6);
    for(const sGap of [RM.m.b+0.10,RM.f.b+0.10])put(0.025,2.78,0.22,mGap,sGap,oB-0.146,B+1.39);}
@@ -17686,6 +17695,33 @@ function paxDoorCrossAllowed(p,st){
       (p.kind==='alight'&&nearDoor&&Math.abs(p.o-p.trackO)<1.75&&st&&trainOpenAt(st,physKey(p.flow,st.s)));
   }catch(e){return false;}
 }
+/* ===== v2.9.62：トイレ壁の当たり判定（プレイヤー歩行・AI乗客 共用） =====
+   st.wcCol は buildToiletBlock が描画した壁の箱と同じ寸法・同じ座標から作った矩形（s,o 平面）。
+   最小貫通軸で押し戻すので、壁に沿って滑るように歩ける。入口の中央通路（目隠し衝立の間）と
+   こどもトイレの個室入口は空いている。 */
+function wcResolveSO(s,o,st,rad){
+  const cols=(st&&st.wcCol&&st.wcCol.length)?st.wcCol:null;if(!cols)return null;
+  let hit=false;
+  for(let it=0;it<3;it++){
+    let mv=false;
+    for(let i=0;i<cols.length;i++){
+      const c=cols[i];const ds2=sdiff(c.s,s);const ps=c.hs+rad-Math.abs(ds2);if(ps<=0)continue; /* sdiff(a,b)=b-a なので s-c.s */
+      const dO=o-c.o;const po=c.ho+rad-Math.abs(dO);if(po<=0)continue;
+      hit=true;mv=true;
+      if(ps<=po)s=mod(c.s+(ds2>=0?1:-1)*(c.hs+rad),L);
+      else o=c.o+(dO>=0?1:-1)*(c.ho+rad);
+    }
+    if(!mv)break;
+  }
+  return hit?{s:s,o:o}:null;
+}
+/* プレイヤー（改札・コンコース歩行）の壁当たり。乗客モード・駅員モード・乗務中駅歩行のどれでも W.area==='conc' */
+function wcCollidePlayer(W){
+  if(!W||!W.st||W.area!=='conc')return;
+  const st=W.st;if(!st.wcCol||!st.wcCol.length)return;
+  const r=wcResolveSO(W.s,W.o,st,0.18);
+  if(r){W.s=r.s;W.o=r.o;}
+}
 /* 毎フレームのハードガード：区画の外（線路側）へは出さない。出そうになったら区画の縁で止める */
 function paxGuardStep(p,st){
   if(!p||!st||p.st<0)return;
@@ -17962,6 +17998,8 @@ function updPeople(dt){sweepStranded();
       }
       /* v2.9.49：全乗客（idle・approach・指示移動・回避含む）を歩行可能境界へ収めるハードガード */
       paxGuardStep(p,stP);
+      /* v2.9.62：トイレのある改札階にいる乗客はトイレの壁を貫通しない（入口の中央通路は空いている） */
+      try{if(p.wy!=null&&stP.wcCol&&stP.wcCol.length){const Bc=(stP.concY!=null?stP.concY:CONC_Y);if(Math.abs(p.wy-Bc)<=0.9&&p.o<-10&&p.o>-31&&Math.abs(sdiff(p.s,stP.s-75))<26){const rr=wcResolveSO(p.s,p.o,stP,0.16);if(rr){p.s=rr.s;p.o=rr.o;}}}}catch(e){}
     }
     applyHDCollision(p);posePerson(p,moving);}
 }
@@ -25023,6 +25061,7 @@ function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownT
       const C=concourseGeom(W.st),B=(W.st.concY!=null?W.st.concY:CONC_Y),EG=exitPathGeom(W.st);
       const inDoor=Math.abs(W.s-EG.doorS)<1.15;
       W.s=clamp(W.s,C.sc-21,C.sc+21);W.o=clamp(W.o,inDoor?EG.wallO+0.45:C.o1+1.4,C.o0-1.0);
+      try{wcCollidePlayer(W);}catch(e){} /* v2.9.62：トイレの壁（外壁・袖壁・奥壁・仕切り壁・個室扉）をすり抜けない */
       /* 出口の扉へ歩いて入ったら階段エリアへ（そのまま階段を下りられる） */
       if(inDoor&&W.o<=EG.wallO+0.5&&performance.now()>(W.exCool||0)){enterExitWalk(0.55);return;}
       const bob=m>0.1?Math.sin(performance.now()*0.012)*0.025:0;
@@ -28313,6 +28352,7 @@ window.__T={
   }).catch(e=>String(e)),
   annState:()=>({playing:annPlaying, queued:annQ.length, cached:annMergeCache.size}),
   annPlay:(urls)=>{ try{ playAnnQueue(urls); return true; }catch(e){ return String(e); } },
+  P,wcCols:(i)=>{const st=STATIONS[i]!=null?STATIONS[i]:null;return st&&st.wcCol?st.wcCol.map(c=>({s:+c.s.toFixed(2),o:+c.o.toFixed(2),hs:+c.hs.toFixed(3),ho:+c.ho.toFixed(3),y0:+c.y0.toFixed(2),y1:+c.y1.toFixed(2),tag:c.tag})):null;},
   AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
