@@ -229,7 +229,7 @@ body.cond-walk #condUI,body.cond-lean #condUI{bottom:calc(126px + env(safe-area-
 #cPanel #cPanelClose{grid-column:1 / -1;height:32px;background:#334155;color:#cbd5e1;font-size:11.5px}
 #crewPanelBackdrop{position:fixed;inset:0;z-index:67;background:rgba(2,6,14,.18);pointer-events:auto;touch-action:none}
 #crewPanelBackdrop.hide{display:none}
-body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #btnMuteFab,body.crew-panel-open #btnMainPower,body.crew-panel-open #mascon{display:none!important}
+body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnCabWalk,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #btnMuteFab,body.crew-panel-open #btnMainPower,body.crew-panel-open #mascon{display:none!important}
 body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut{display:none!important}
 @media (min-width:700px){#condUI button{height:44px;font-size:13px;padding:0 12px}#condUI .lt{font-size:12.5px}#cPanel button{height:42px;font-size:13px}}
 #leanUI{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
@@ -482,7 +482,7 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
-body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
+body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnCabWalk,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
 
 /* ===== v1.9.7 総合指令所（TID風） ===== */
 body.disp-monitor{background:#04070d!important}
@@ -583,7 +583,7 @@ body.disp-monitor #xmasBadge{display:none!important}
     width:min(310px,calc(100vw - 16px));height:34px;align-items:center;justify-content:center;border-radius:11px;
     border:1px solid rgba(148,163,184,.45);background:#334155;color:#e2e8f0;font:inherit;font-weight:700;font-size:12px;cursor:pointer;touch-action:manipulation}
   body.mm-open #btnTitleReturn:not(.hide),body.mm-open #btnChatFab:not(.hide),body.mm-open #btnCrewChatFab:not(.hide),body.mm-open #btnDriverTablet:not(.hide),body.mm-open #btnCrewMicFab:not(.hide),
-  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide),body.mm-open #btnMuteFab:not(.hide),body.mm-open #btnMainPower:not(.hide){
+  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnCabWalk:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide),body.mm-open #btnMuteFab:not(.hide),body.mm-open #btnMainPower:not(.hide){
     display:flex!important;position:fixed;z-index:44;width:146px;min-width:0;height:44px;padding:0 6px;border-radius:11px;
     font-size:11.5px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
   body.mm-open #btnTitleReturn{top:calc(102px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
@@ -604,9 +604,10 @@ body.disp-monitor #xmasBadge{display:none!important}
   body.mm-open #mmBack{height:calc(100vh - 110px)}
   body.mm-open #mmClose{top:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px))}
 }
-/* 横向きスマホ：イベントの帯が左下の運転台ボタンに重ならないよう上中央へ */
+/* v2.9.61：横向きスマホでは上の操作ヒントバー（左側スワイプで移動…／駅員：右のボタンで…）に被らないよう、
+   左上の乗務中チップ・左下の案内バーの上に収める（上中央には出さない） */
 @media (max-height:500px){
-  #xmasBadge{bottom:auto;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%)}
+  #xmasBadge{bottom:calc(44px + env(safe-area-inset-bottom,0px));left:calc(8px + env(safe-area-inset-left,0px));top:auto;transform:none}
 }
 /* 縦向きスマホ：画面下の空き帯に横並びのマスコン（イベント表示の上に出さない） */
 @media (max-width:600px) and (orientation:portrait){
@@ -927,6 +928,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 <button id="btnTransfer" class="hide" title="タイトルに戻らず、オンラインのまま別の列車・路線に乗り換え／方向幕・ダイヤの設定">🚉 乗り換え・方向幕</button>
 <button id="btnCabRouteMap" class="hide" title="運転中の路線・全駅路線図を表示">🗺️ 路線図</button>
 <button id="btnLeanOut" class="hide" title="運転席の窓から顔を出してホームや前後の線路を確認する">🪟 窓から顔を出す</button>
+<button id="btnCabWalk" class="hide" type="button" title="車内を歩く（運転士モードでも運転席と客室を行き来できます・停車中も走行中もOK）">🚶 車内を歩く</button>
 <button id="btnCrewChatFab" class="hide" type="button" title="乗務員チャット（運転士と車掌だけの専用チャット）">👥 乗務員チャット <span id="crewChatBadge" class="unread-badge hide">0</span></button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 </div>
@@ -1630,7 +1632,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.60)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.61)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1696,7 +1698,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.60 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.61 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1982,7 +1984,7 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.60)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.61)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2086,6 +2088,21 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.61</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.61 (2026.12.24)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚶 運転士モードでも車内を歩けるようにしました</strong>：ワンマン・ツーマン運転士でも、右上（スマホはメニュー内）の「🚶 車内を歩く」ボタン1つで運転台と客室を行き来できます。停車中はもちろん走行中も歩けて、「🚪 運転席に戻る」ですぐ運転台の視点に戻ります（ノッチ・ブレーキ・ATO・放送など走行操作はそのまま続きます）。先頭の1号車から最後尾まで移動できます。</li>
+            <li><strong>🏃 発車メロディ・乗降促進で、近くのドアから早足で乗車</strong>：駅の発車メロディや乗降促進（紫雲地下線のテクニカル含む）が鳴り始めると、ホームで待っている・歩いている乗車予定の乗客が、一番近い開いているドアへ早足で向かって乗るようになりました。ワープはせず歩いたまま向かいます。「駆け込み乗車はおやめください」の放送中は従来どおり乗車を控えます。</li>
+            <li><strong>📺 ワンマン用カメラ（乗降確認モニター）の不具合修正</strong>：走行中にモニターが線路を映していたのを修正し、走行中は「停車中のみ作動」の待機表示にしました。また停車中は、ホームがあってドアが開く側のモニターだけが作動し、反対側（非ホーム側）のモニターは待機表示になります（左右ホーム・折り返し・各支線でも正しく切り替わります）。</li>
+            <li><strong>⏱️ 小さい駅のAI列車がすぐ発車するように</strong>：主要駅以外の小さい駅（各停のみの駅・小規模な地上駅など）では、AI列車の停車時間を「戸開 → 発車メロディ1コーラス → 戸締め放送 → 戸閉」に合わせて短縮しました（下限15秒、主要駅は従来どおり25秒）。通過や早すぎる発車はなく、全端末で同じ世界時刻の決定論的なダイヤのままです。</li>
+            <li><strong>🪧 跨線橋の緑の駅看板の鏡文字を修正</strong>：地上駅の跨線橋にある緑の大きい看板が裏側から鏡文字に見えていたのを修正し、表・裏どちらから見ても正しい向きで読めるようにしました。</li>
+            <li><strong>👥 歩いている人・ホーム・車内の乗客を「一人一人」全端末で同じにしました</strong>：駅のホーム・改札・跨線橋を歩く人たちと、電車の中に座っている・立っている乗客を、駅・列車・時間から決まる共通の種で生成するようにしました。人数・一人一人の見た目（大人／子ども・服装・髪・身長）・性格・名前・現在位置・向き・歩行／トイレ／待機の状態が、どの端末で見ても同じ人・同じ場所になります（プレイヤーとの会話や放送への一時的な反応は除きます）。</li>
+            <li><strong>🎄 画面表示の整理</strong>：横向きスマホで「クリスマスイベント開催中」のバッジが上の操作ヒントに被らない位置（左下の案内バーの上）へ移動しました。駅員モードで「🚩 出発合図」ボタンが2個重複して表示されていたのを1つに整理しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.60</span>
@@ -5337,7 +5354,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261224a', function () {});
+      loadScript('assets/js/game.js?v=20261224b', function () {});
     });
   });
 })();
