@@ -6554,6 +6554,8 @@ function ttKindOfKey(k){return ({A:'local',B:'local',A2:'local',B2:'local',C:'ra
 function svcWindowOf(kd){return kd==='branch'?[5,23.5]:(kd==='ltd'||kd==='ltexp'||kd==='super')?[4+50/60,23.5]:(kd==='rapid'||kd==='semiexp')?[4.5,24]:[0,24];}
 function svcOpenAt(kd,h){const w=svcWindowOf(kd);return h>=w[0]&&h<w[1];}
 function ttSpeedOf(kd){if(kd==='branch')return 11;if(kd==='ltd')return 20;if(kd==='rapid')return 15.5;if(kd==='exp')return 24;if(kd==='semiexp')return 16;if(kd==='ltexp')return 18;if(kd==='super')return 21;return 13;}
+/* v2.9.75：virtualAiPositions（boot の外側のトップレベル関数）から参照するためトップレベルへ移動（boot 内にあった POOL_CNT_MAP が ReferenceError になり環状線の駅選択が空になっていた） */
+const POOL_CNT_MAP={A:10,B:10,A2:10,B2:10,C:10,D:10,E:10,F:10,SR:4,SI:4,SE:8,SF:8,EX:6,EY:6,SX:4,SY:4}; /* v2.8.0：始発に主要駅10駅へ一斉に出せるよう全種別10本に。v2.9.74：準急8・特急6・超快速4本 */
 let _VAP_CACHE={key:'',ms:0,out:null};
 function virtualAiPositions(lineId,msArg){
   const ms=(msArg==null?nowMs():msArg),line=lineId||'loop';
@@ -19368,7 +19370,6 @@ function addCustomCrew(tr,two,avatar,crewMode){if(!tr||!tr.cars||tr.crew)return;
   const drv=new THREE.Mesh(drvGeo,upperMat);{const sp0=crewSeatPos(tr);if(sp0){drv.position.set(sp0[0],sp0[1],sp0[2]);if(drvScale!==1)drv.scale.set(drvScale,drvScale,drvScale);}else if(drvScale!==1){drv.scale.set(drvScale,drvScale,drvScale);drv.position.set(XE,1.83-0.84*drvScale,ZE+0.3-CARHALF);}else drv.position.set(XE,1.83-0.84,ZE+0.3-CARHALF);}drv.rotation.y=Math.PI;c0.add(drv);tr.crew.push(drv);
   if(two){const cd=new THREE.Mesh(condGeo,upperMat);cd.position.set(0.35,1.16,CARHALF-1.35);cd.rotation.y=-0.6;if(condScale!==1)cd.scale.set(condScale,condScale,condScale);cL.add(cd);tr.crew.push(cd);}
   for(const m of tr.crew)m.layers.mask=c0.layers.mask;}
-const POOL_CNT_MAP={A:10,B:10,A2:10,B2:10,C:10,D:10,E:10,F:10,SR:4,SI:4,SE:8,SF:8,EX:6,EY:6,SX:4,SY:4}; /* v2.8.0：始発に主要駅10駅へ一斉に出せるよう全種別10本に。v2.9.74：準急8・特急6・超快速4本 */
 const POOL_CNT=BRANCH?(LINE_ID==='branch4'||LINE_ID==='branch7'?1:LINE_ID==='branch'?2:LINE_ID==='branch2'?4:LINE_ID==='branch3'?2:4):16; /* v2.5.3：紫雲地下線はご意見箱（運転手30番さん）の増便要望で3→4（+2本） */
 const TR_POOL={};
 for(const k of ALLK){POOL[k]=[];TR_POOL[k]=[];const nP=B6Q?((k==='M'||k==='N')?2:4):(BRANCH?POOL_CNT:(POOL_CNT_MAP[k]||4));
