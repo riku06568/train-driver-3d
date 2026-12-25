@@ -14548,7 +14548,7 @@ function addObst(st,s,o,hs,ho){
   if(!st||st.s==null)return;if(Math.abs(sdiff(s,st.s))>260)return;
   st.obst=st.obst||[];if(st.obst.length>260)return;
   for(const q of st.obst)if(Math.abs(sdiff(q.s,s))<0.22&&Math.abs(q.o-o)<0.22)return;
-  st.obst.push({s:mod(s,L),o,hs,ho});
+  st.obst.push({s:mod(s,L),o,hs,ho});st._obGrid=null;
 }
 /* 個人スペース・障害物・ドア前を避ける向きを返す（(s,o)面の単位ベクトル） */
 function paxAvoidDir(p,st,ux,uy){
@@ -18258,6 +18258,41 @@ function wcCollidePlayer(W){
   const r=wcResolveSO(W.s,W.o,st,0.18);
   if(r){W.s=r.s;W.o=r.o;}
 }
+/* ===== v2.9.71：ホーム上の柱・ベンチ・自販機・ゴミ箱・SOS箱の当たり判定（プレイヤー歩行） =====
+   st.obst は buildStation が柱・什器を描画したときと同じ位置・同じ寸法（hs,ho）で登録している。
+   最小貫通軸で押し戻すので、柱に当たると止まり、柱に沿っては滑るように歩ける。 */
+function obstGridOf(st){
+  if(!st||!st.obst||!st.obst.length)return null;
+  if(st._obGrid)return st._obGrid;
+  const B=4,g=new Map(),nB=Math.ceil(L/B);
+  for(let i=0;i<st.obst.length;i++){const c=st.obst[i];const bi=mod(Math.floor(mod(c.s,L)/B),nB);let a=g.get(bi);if(!a){a=[];g.set(bi,a);}a.push(c);}
+  st._obGrid=g;return g;
+}
+function obstResolveSO(s,o,st,rad){
+  const g=obstGridOf(st);if(!g)return null;
+  const B=4,nB=Math.ceil(L/B),b0=Math.floor(mod(s,L)/B),obs=[];
+  for(let d=-1;d<=1;d++){const a=g.get(mod(b0+d,nB));if(a)for(let i=0;i<a.length;i++)obs.push(a[i]);}
+  if(!obs.length)return null;
+  let hit=false;
+  for(let it=0;it<3;it++){
+    let mv=false;
+    for(let i=0;i<obs.length;i++){
+      const c=obs[i];const ds2=sdiff(c.s,s);const ps=c.hs+rad-Math.abs(ds2);if(ps<=0)continue;
+      const dO=o-c.o;const po=c.ho+rad-Math.abs(dO);if(po<=0)continue;
+      hit=true;mv=true;
+      if(ps<=po)s=mod(c.s+(ds2>=0?1:-1)*(c.hs+rad),L);
+      else o=c.o+(dO>=0?1:-1)*(c.ho+rad);
+    }
+    if(!mv)break;
+  }
+  return hit?{s:s,o:o}:null;
+}
+function obstCollidePlayer(W){
+  if(!W||!W.st||W.area!=='plat')return;
+  const st=W.st;if(!st.obst||!st.obst.length)return;
+  const r=obstResolveSO(W.s,W.o,st,0.18);
+  if(r){W.s=r.s;W.o=r.o;}
+}
 /* 毎フレームのハードガード：区画の外（線路側）へは出さない。出そうになったら区画の縁で止める */
 function paxGuardStep(p,st){
   if(!p||!st||p.st<0)return;
@@ -18541,6 +18576,8 @@ function updPeople(dt){sweepStranded();
       }
       /* v2.9.49：全乗客（idle・approach・指示移動・回避含む）を歩行可能境界へ収めるハードガード */
       paxGuardStep(p,stP);
+      /* v2.9.71：ホーム上の柱・ベンチ・自販機・ゴミ箱・SOS箱（描画と同じ st.obst）をAI乗客もすり抜けない */
+      try{if(!pElevNow&&stP.obst&&stP.obst.length){const ro=obstResolveSO(p.s,p.o,stP,0.16);if(ro){p.s=ro.s;p.o=ro.o;}}}catch(e){}
       /* v2.9.62：トイレのある改札階にいる乗客はトイレの壁を貫通しない（入口の中央通路は空いている） */
       try{if(p.wy!=null&&stP.wcCol&&stP.wcCol.length){const Bc=(stP.concY!=null?stP.concY:CONC_Y);if(Math.abs(p.wy-Bc)<=0.9&&p.o<-10&&p.o>-31&&Math.abs(sdiff(p.s,stP.s-75))<26){const rr=wcResolveSO(p.s,p.o,stP,0.16);if(rr){p.s=rr.s;p.o=rr.o;}}}}catch(e){}
     }
@@ -18780,7 +18817,7 @@ function nextSignal(k,s,dir){const sk=sigKey(k),b=BND[sk];if(!b||!b.length)retur
   if(asp!=='R'&&!PAX&&k===G.key){
     const myCls=trCls(k);
     for(const o of OT){
-      if(!o||o.state==='off'||!o.key||sigKey(o.key)!==sk||o.dir!==dir)continue;
+      if(!o||o.state==='off'||o._ghost||!o.key||sigKey(o.key)!==sk||o.dir!==dir)continue;
       if(B3&&sidDev(o.s)>0.3&&trCls(o.key)!==myCls)continue;
       const dd=dir*sdiff(s,o.s);
       if(dd>0&&dd<=dist+25){asp='R';break;}
@@ -19032,7 +19069,7 @@ function aiRun(a,dt){
     { // 同じ線路の前の電車（AI・自列車・他プレイヤー）に追突しないよう先行列車の全長と閉塞で制御
       let clearGap=Infinity,leadAi=null;
       for(const o of OT){
-        if(o===a||o.state==='off'||!o.dir)continue;
+        if(o===a||o.state==='off'||o._ghost||!o.dir)continue;
         if(!sameTrack(a,o.key,o.s,o.dir)&&!samePlatNear(a,o))continue;
         const dd=a.dir*sdiff(a.s,o.s);
         const prevLen=(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
@@ -20193,10 +20230,12 @@ function detUpdPools(dt,on){
         else a._ownHid=false;
       } else a._ownHid=false;
       if(hidden){
+        a._ghost=true; /* v2.9.71：自線の重なり回避で非表示にした決定論AI列車は「見えない列車」。信号・閉塞・ATS・接近放送の判定から除外する */
         a.vis=false; a._visIn=false;
         if(a.tr&&!isRide){ try{releaseAiTr(a);}catch(e){} }
         continue;
       }
+      a._ghost=false;
       const dist=Math.abs(sdiff(camS,a.s));
       const isSel=dispSel===('ai:'+a.name);
       if(isRide||isSel||dist<aiShowDist)a._visIn=true;
@@ -20435,7 +20474,7 @@ function updShin(dt){const sh=SHIN.find(x=>Math.abs(sdiff(G.s,x.st.s))<3200);for
   T.tr.grp.visible=true;for(let k=0;k<T.tr.cars.length;k++){const c=T.tr.cars[k];const cu=u-T.dir*(c.len/2);
     c.g.position.copy(F.cen).addScaledVector(F.dir,cu).addScaledVector(lat,x);c.g.position.y=sh.H+0.35;c.g.rotation.y=Math.atan2(-F.dir.x,-F.dir.z)+(T.dir>0?Math.PI:0);u-=T.dir*(c.len+0.8);}}}
 function updSignals(){for(const k in OCC)OCC[k].clear();
-  if(!PAX){if(!b3OwnInMidSid())markTrain(G.key,G.s,G.dir);if(G.turnOcc&&OCC[sigKey(G.turnOcc.key)])markTrain(G.turnOcc.key,G.turnOcc.frontS,G.turnOcc.dir);}for(const a of OT)if(a.key&&OCC[sigKey(a.key)]&&a.state!=='off')markTrain(a.key,a.s,a.dir);
+  if(!PAX){if(!b3OwnInMidSid())markTrain(G.key,G.s,G.dir);if(G.turnOcc&&OCC[sigKey(G.turnOcc.key)])markTrain(G.turnOcc.key,G.turnOcc.frontS,G.turnOcc.dir);}for(const a of OT)if(a.key&&OCC[sigKey(a.key)]&&a.state!=='off'&&!a._ghost)markTrain(a.key,a.s,a.dir);
   if(IS_ONLINE&&window.ONLINE_PLAYERS){
     const curLine=(typeof CFG!=='undefined'&&CFG)?CFG.id:'loop';
     for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine||onlineIsCrewShadow(op))continue;if(OCC[sigKey(op.key)])markTrain(op.key,op.s,op.dir||1);if(op.turnOcc&&op.turnOcc.key&&OCC[sigKey(op.turnOcc.key)])markTrain(op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir||1);}
@@ -22222,7 +22261,7 @@ function b3Occupied(plat,st){
     if(state==='run'){const dd=dir*sdiff(st.s,s);return dd>-100;}
     return true;
   };
-  for(const a of OT){if(!a||a.state==='off'||!a.key)continue;if(hit(a.key,a.s,a.v,a.dir,a.state))return true;}
+  for(const a of OT){if(!a||a.state==='off'||!a.key||a._ghost)continue;if(hit(a.key,a.s,a.v,a.dir,a.state))return true;}
   if(window.ONLINE_PLAYERS)for(const pid in window.ONLINE_PLAYERS){const p=window.ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key||onlineIsCrewShadow(p))continue;if(hit(p.key,p.smoothS!=null?p.smoothS:p.s,p.v,p.dir,'run'))return true;}
   return false;
 }
@@ -22885,7 +22924,7 @@ function updHomeDoors(dt){
   for(const st of STATIONS){
     if(Math.abs(sdiff(obsS,st.s))<280){
       if(!PAX&&G.phase==='play'&&G.v>2&&serves(st,G.key)){const ds=TK[G.key].dir*sdiff(G.s,st.s+b6OwnSo(G.key));apTry(st,G.key,ds,'own',G.v);}
-      {let _oi=-1;for(const a of OT){_oi++;if(a.state==='run'&&a.v>2&&a.key&&serves(st,a.key)){const ds=a.dir*sdiff(a.s,st.s+TK[a.key].so);apTry(st,a.key,ds,'ot'+_oi,a.v);}}}
+      {let _oi=-1;for(const a of OT){_oi++;if(a.state==='run'&&a.v>2&&a.key&&serves(st,a.key)&&!a._ghost){const ds=a.dir*sdiff(a.s,st.s+TK[a.key].so);apTry(st,a.key,ds,'ot'+_oi,a.v);}}}
       if(IS_ONLINE&&window.ONLINE_PLAYERS){
         for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(!p||p.isPax||p.state!=='driving'||!p.key||(p.v||0)<=2||!serves(st,p.key)||onlineIsCrewShadow(p))continue; /* v2.9.53：相方は同じ編成なので別扱いしない */
           const ps=p.smoothS!=null?p.smoothS:p.s;if(ps==null)continue;const ds=TK[p.key].dir*sdiff(ps,st.s+TK[p.key].so);apTry(st,p.key,ds,'on'+pid,(p.v||0));}
@@ -22895,7 +22934,7 @@ function updHomeDoors(dt){
     for(const k in st.hd){const hd=st.hd[k];let f=0;
       const isSiding=k.length===2&&k[0]==='S',baseK=isSiding?k[1]:k,isShiomi=!BRANCH&&st.i===0;
       if(!isShiomi || !isSiding){
-        for(const a of OT)if(a.key&&a.state==='dwell'&&(physKey(a.key,st.s)===baseK||platKey(st,a.key)===baseK)&&(a.stSt===st||Math.abs(sdiff(a.s,st.s+TK[a.key].so))<35)&&a.v<0.3&&Math.abs(sdiff(a.s,st.s+TK[a.key].so))<35)f=Math.max(f,a.frac);
+        for(const a of OT)if(a.key&&a.state==='dwell'&&!a._ghost&&(physKey(a.key,st.s)===baseK||platKey(st,a.key)===baseK)&&(a.stSt===st||Math.abs(sdiff(a.s,st.s+TK[a.key].so))<35)&&a.v<0.3&&Math.abs(sdiff(a.s,st.s+TK[a.key].so))<35)f=Math.max(f,a.frac);
       }
       if(!isShiomi || isSiding){
         const ownK=(B3&&G.trackKey)?G.trackKey:G.key, ownSo=ownStopOff(G.key);
@@ -23347,7 +23386,7 @@ function condValveRelease(){
 function manualSafety(){if(G.backRun){updMascon();return;}const sg=b3WrongWay()?null:G.sig;if(sg&&sg.asp==='R'&&sg.dist<6&&G.v>0.3&&G.mnotch>-8){G.mnotch=-8;toast('ATS 動作：非常ブレーキ（停止信号）','warn');beepATS();updMascon();return;}
   if(!PAX&&G.phase==='play'&&G.v>0.3&&G.mnotch>-8){
     for(const o of OT){
-      if(!o||o.state==='off'||!o.key||!sameTrack(o,G.key,G.s,G.dir))continue;
+      if(!o||o.state==='off'||o._ghost||!o.key||!sameTrack(o,G.key,G.s,G.dir))continue;
       const dd=G.dir*sdiff(G.s,o.s),cg=dd-(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
       if(dd>=-5&&cg<110){G.mnotch=-8;toast('ATS 動作：先行列車接近のため非常ブレーキ','warn');beepATS();updMascon();return;}
     }
@@ -24305,6 +24344,28 @@ function buildAnnouncementData(st, mode){
       '次は'+nm+'です。（英語放送）',{isLtd:false,chimeType:'branch2pt'});
   }
 
+  if(BRANCH && LINE_ID==='branch10'){
+    /* v2.9.71：蒼凪観光線の車内放送。これまでは下の支線共通処理へ落ちて、白峰支線の録音（bra_b1_*＝白峰支線・奥峰行き）が
+       鳴り、路線名も行先も違う案内になっていた。蒼凪観光線の専用駅名音声（st_b10_ja/en_*）と共通パーツだけで組み立てる。 */
+    const nm=st?st.name:'';
+    const termSt=STATIONS[dir>0?NST-1:0];
+    const sideJa=sideIsLeft?'左':'右';
+    const exJa=P+(sideIsLeft?'ja_deguchi_l.mp3':'ja_deguchi_r.mp3');
+    const exEn=P+(sideIsLeft?'en_exit_l.mp3':'en_exit_r.mp3');
+    if(mode==='firstStop'){
+      const nxSt=getAfterStopStation(st,dir,'local')||termSt;
+      return finish([P+'ja_tsugiwa.mp3',stPartJa(nxSt),P+'ja_desu.mp3',P+'en_next.mp3',stPartEn(nxSt)],
+        '次は、'+nxSt.name+'です。（英語放送）',{isLtd:false,chimeType:'branch2pt'});
+    }
+    if(isSoon){
+      return finish([P+'ja_mamonaku.mp3',stPartJa(st),P+'ja_desu.mp3',exJa,
+                     P+'en_arr.mp3',stPartEn(st),exEn],
+        'まもなく、'+nm+'です。お出口は'+sideJa+'側です。（英語放送）',{isLtd:false,chimeType:'branch2pt'});
+    }
+    return finish([P+'ja_tsugiwa.mp3',stPartJa(st),P+'ja_desu.mp3',P+'en_next.mp3',stPartEn(st)],
+      '次は、'+nm+'です。（英語放送）',{isLtd:false,chimeType:'branch2pt'});
+  }
+
   if(BRANCH && LINE_ID==='branch7'){
     /* 白樺ローカル線の車内放送（日本語・英語の共通パーツ＋駅名音声） */
     const nm=st?st.name:'';
@@ -24694,7 +24755,7 @@ function atoControl(){
   if(ns){if(ns.asp==='R')sd=ns.dist-22;else if(ns.asp==='Y')vt=Math.min(vt,Math.sqrt(12.5*12.5+2*0.55*ns.dist));else if(ns.asp==='YG')vt=Math.min(vt,Math.sqrt(18*18+2*0.55*ns.dist));}
   /* 先行のAI列車・他プレイヤー列車との実距離による追突・貫通防止 */
   for(const o of OT){
-    if(!o||o.state==='off'||!o.key||!sameTrack({key:G.key,dir:G.dir},o.key,o.s,o.dir))continue;
+    if(!o||o.state==='off'||o._ghost||!o.key||!sameTrack({key:G.key,dir:G.dir},o.key,o.s,o.dir))continue;
     const dd=G.dir*sdiff(G.s,o.s);const prevLen=(o.tr&&o.tr.cars?o.tr.cars.length:carsFor(o.key))*CARL;
     const cg=dd-prevLen;if(dd>=-5&&cg<350){sd=Math.min(sd,Math.max(0,cg-26));if(cg<=28)vt=0;if(o.state==='dwell'&&o.t>6&&!o.dispHold&&!o.troubleActive){o.t=Math.min(o.t,6);o.forceDep=true;}}
   }
@@ -26013,7 +26074,9 @@ function updWalk(dt){if(RIDE){rideWalk(dt);return;}if(G.walkArea==='train'){ownT
       camera.position.copy(offsG(W.s,W.o,B+1.66+bob));camera.rotation.set(W.pitch,W.yaw,0);return;
     }
     window.__AV_POS=null;
-    W.area='plat';W.s=clamp(W.s,W.st.s-PBof(W.st)+2,W.st.s+PF-2);W.o=clamp(W.o,W.lo,W.hi);applyHDPlayer(W);applyFencePlayer(W);
+    W.area='plat';W.s=clamp(W.s,W.st.s-PBof(W.st)+2,W.st.s+PF-2);W.o=clamp(W.o,W.lo,W.hi);
+    try{obstCollidePlayer(W);}catch(e){} /* v2.9.71：ホームの柱・ベンチ・自販機・ゴミ箱・SOS箱をすり抜けない（描画と同じ st.obst の位置・寸法） */
+    W.o=clamp(W.o,W.lo,W.hi);applyHDPlayer(W);applyFencePlayer(W);
     if(PAX&&m>0.1&&paxWalkIn(rawS,rawO))return; /* 開いたドアへ歩くとそのまま乗車 */
     if(PAX)walkBump();
     if(PAX){G.s=W.s;paxStairCheck();}
@@ -33829,6 +33892,27 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 129,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: '朱雀台駅汐見環状線ホームの柱すり抜けました',
+        a: 'ご報告ありがとうございます！v2.9.71 で、ホームの柱をすり抜けてしまう不具合を修正しました！\n【原因】ホーム上の柱（屋根を支えるH鋼柱）やベンチ・自販機・ゴミ箱・SOS箱は、AI乗客が避けるための位置情報は持っていたものの、プレイヤーが歩くときの当たり判定には使われていませんでした。そのため乗客モードや運転士のホーム歩行で、柱を通り抜けて歩けていました。\n【修正】ホームに描画している柱・什器と同じ位置・同じ寸法（描画したときの登録データから作成）の当たり判定を、プレイヤーの歩行に追加しました。環状線の全駅・各ホームの柱に加えて、ベンチ・自販機・ゴミ箱・SOS箱にも当たるようになっています。柱に当たると止まり、斜めに当たると柱に沿って滑るように歩けます。あわせてAI乗客も柱をすり抜けないようにしました。\n【確認】朱雀台駅の汐見環状線ホームで、柱に向かって歩くと柱の手前で止まり、柱を突き抜けないことと、AI乗客も柱と重ならないことを確認しました。ぜひ確かめてみてください！'
+      },
+      {
+        id: 128,
+        date: '2026/12/25',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: '新しく追加された観光線についてなんですが、放送が白峰支線になっていました。できれば早めの修正をお願いします！',
+        a: 'ご報告ありがとうございます！v2.9.71 で、蒼凪観光線の放送が白峰支線の放送になっていた不具合を修正しました！\n【原因】新しく追加した蒼凪観光線の放送が、路線ごとの専用処理にまだ対応しておらず、支線共通の処理（白峰支線の録音「白峰支線・奥峰行き」）へ回り込んでしまっていました。始発駅の停車中・終点の到着前・発車後の案内で、白峰支線の音声が流れていました。\n【修正】蒼凪観光線専用の放送処理を追加しました。蒼凪観光線の駅名録音（蒼海中央・潮風浜・岬ヶ浦・翠渓口・湯の里温泉・展望台前）と共通パーツだけで組み立てるようにし、「白峰支線」や「奥峰行き」の音声・文言が一切流れないようにしました。\n【確認】両方向（展望台前行き・蒼海中央行き）の全駅・全放送パターンで、音声ファイル名とテキストに「白峰」が含まれないことを確認しました。もう一度蒼凪観光線に乗って、放送を確かめてみてください！'
+      },
+      {
+        id: 127,
+        date: '2026/12/25',
+        sender: '！さん',
+        q: 'たまに信号が青で前に列車がいないのにブレーキがかかることがあります',
+        a: 'ご報告ありがとうございます！v2.9.71 で、信号が青で前に列車が見えないのに自動ブレーキ（ATO）がかかってしまうことがある不具合を修正しました！\n【原因】環状線などの各線路では、ほかのプレイヤーとダイヤをそろえるためAI列車が同じ線路にも走っていますが、運転士がその線路を走るときは重ならないようAI列車を非表示にしています。しかし、非表示にしたAI列車も信号・閉塞（前方の区間が空いているか）・先行列車との距離の判定には残ったままになっていました。そのため、見えないAI列車を「前の列車」と判断して信号が注意・停止になり、近づくとATOがブレーキをかけることがありました。\n【修正】非表示にしたAI列車（見えない列車）は、信号・閉塞・ATS・自動ブレーキの先行列車判定・駅の接近放送から除外するようにしました。\n【確認】環状線で、線路上に非表示のAI列車がいる状態でも信号は進行（青）のまま、見えない列車の位置でブレーキがかからず、次の駅の停止位置まで正常に走行・停車することを確認しました。見える列車（ほかの線路やほかのプレイヤーの列車）に対する信号・ブレーキはこれまでどおり作動します。'
+      },
       {
         id: 126,
         date: '2026/12/25',
