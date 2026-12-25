@@ -22142,6 +22142,7 @@ function b6CoupleAtAoba(){
 }
 function b6CouplingTick(dt){
   if(!B6Q||PAX||G.phase!=='play'||!G.list)return;
+  if(G.crewLinked&&G.crewLinked.role==='conductor')return; /* v2.9.70：2人乗務の車掌側は運転士の増解結をそのままミラーする（二重に増解結しない） */
   if(G.route==='b6rd'&&!G.b6coupled){
     const st=STATIONS[8],i=G.list.indexOf(8);
     if(i>=0&&G.nv===i&&G.atStation!==null&&stOf(G.atStation)===st&&!G.b6aiN){ /* 青葉新都から運転を始めた場合も、臨海支線の4両を連結待ちにする */
@@ -22499,7 +22500,7 @@ function clearDoorPeople(){ /* 戸閉時：実際に停車中の自列車ドア�
   }
 }
 function onClosed(){G.autoMel=null;say('戸閉め、よし。','drv');G.noBoard=false;G.closeWait=null;clearDoorPeople();try{if(!PAX&&typeof syncSalFromCar==='function')syncSalFromCar();}catch(_){}
-  if(B6Q&&G.atStation!==null&&stOf(G.atStation)&&stOf(G.atStation).i===8){if(G.route==='b6ru'&&!G.b6split)b6SplitAtAoba();else if(G.route==='b6rd'&&!G.b6coupled)b6CoupleAtAoba();}
+  if(B6Q&&G.atStation!==null&&stOf(G.atStation)&&stOf(G.atStation).i===8&&!(G.crewLinked&&G.crewLinked.role==='conductor')){if(G.route==='b6ru'&&!G.b6split)b6SplitAtAoba();else if(G.route==='b6rd'&&!G.b6coupled)b6CoupleAtAoba();} /* v2.9.70：車掌側（ミラー）は実行しない */
   /* 列に並んだまま乗らなかった人だけホームに残す（線路側は既に回収済み） */
   abandonPending();
   /* 以前はここで車内の人を全員片付けて並べ直していたため、ドアを閉めた瞬間に人が消えて戻っていた。乗り降りは個別に反映済みなので何もしない */
@@ -23171,7 +23172,7 @@ function turnaround(){
   /* 電車をワープさせず、今の最後尾の先頭位置を新しい先頭位置にする */
   G.s=mod(G.s-oldDir*(b6OwnCars()*CARL),L);
   G.turnOcc=b3t?null:{key:oldKey,dir:oldDir,frontS:oldS,stS:st.s,len:(ownTrain.cars?ownTrain.cars.length:carsFor(oldKey))*CARL};
-  if(B6Q){G.b6turn={t:0,dur:1.8,ok:oldKey,nk:nk};}
+  if(B6Q){G.b6turn={t:0,dur:1.8,ok:oldKey,nk:nk};G.b6split=false;G.b6coupled=false;G.b6aiN=null;} /* v2.9.70：折り返しで増解結の状態をリセット（次の周回でも解結・増結できるように） */
   let atI=0;
   if(b3t){const i=G.list.indexOf(b3t.q);atI=i>=0?i:0;}
   G.v=0;G.atStation=atI;G.nv=atI+1;G.depCheck=null;G.lastDepSt=null;G.flowV=(G.flowV>=0?atI:-1);G.depAt=G.s;
@@ -29376,6 +29377,9 @@ window.__T={
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;
+/* v2.9.70 検証用（読み取りのみ）：増解結で作り直された最新の ownTrain の両数・向き */
+window.__T.ownCars=()=> (typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars)?ownTrain.cars.length:0;
+window.__T.ownRev=()=> !!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.rev);
 window.__T.turnback={can:()=>turnbackTermNow(),do:()=>doTurnback(),back:()=>toggleBackMode(),valvePull:()=>condValvePull(),valveRelease:()=>condValveRelease()};
 window.__T.brSingle={at:s=>brSingleAt(s)};
 window.__T.Yat=(s)=>Yat(s);
@@ -29428,7 +29432,22 @@ function crewSnapshot(){
   return { s:G.s, v:G.v, nv:G.nv, atStation:G.atStation, depCheck:G.depCheck, condOK:!!G.condOK,
     door:{ state:D.state||'closed', local:D.local||1, side:D.side||1, frac:Math.round((D.frac||0)*1000)/1000, semi:semi },
     key:G.key, dir:G.dir, route:G.route, ato:!!G.ato, auto:!!G.auto, manualOverride:!!G.manualOverride,
+    cars:ownCarCountNow(), rev:!!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.rev),
     stName:nvSt?nvSt.name:'', promoOn:!!(G.promoLoop||G.promoOn), ts:Date.now() };
+}
+/* v2.9.70：2人乗務の車掌側へ運転士の編成両数（空港支線の増解結 8両↔4両）を反映する。
+   車掌側の停止位置 stopS は b6OwnCars()（=G.b6n）で4両分（約80m）変わるため、
+   ここが同期されないと停車距離が -80m ズレて戸開できなくなる。 */
+function crewApplyOwnCars(n){
+  if(typeof n!=='number'||!(n>0)) return false;
+  if(typeof B6Q==='undefined'||!B6Q) return false;
+  const cur=(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars)?ownTrain.cars.length:0;
+  const want=(n===carsFor(G.key))?null:n; /* 路線・種別の標準両数と同じなら b6n は空にしておく（運転士側と同じ持ち方） */
+  if(G.b6n===want&&cur===n) return false;
+  if(cur===n){ G.b6n=want; return true; }
+  try{ b6RebuildOwn(n); }catch(e){ G.b6n=want; } /* 車両の見た目・ドア位置も両数に合わせて作り直す */
+  G.b6n=want;
+  return true;
 }
 function crewApplySnapshot(snap){
   if(!snap) return;
@@ -29442,6 +29461,7 @@ function crewApplySnapshot(snap){
   G.door={ state:d.state||'closed', local:d.local||1, side:d.side||1, frac:(typeof d.frac==='number'?d.frac:0) };
   if(d.semi){ const f={}; for(const k in d.semi) f[k]=d.semi[k]; G.door.semi={frac:f,tgt:Object.assign({},f)}; } else G.door.semi=null;
   G.depAt=G.s;
+  try{ if(typeof snap.cars==='number') crewApplyOwnCars(snap.cars); }catch(e){}
   try{ setDoors(ownTrain,G.door.side,G.door.frac); }catch(e){}
 }
 function crewMirrorApplyTurn(M){
@@ -29461,6 +29481,9 @@ function crewMirrorTick(dt){
   else { G.s=M.s; G.v=0; }
   G.nv=M.nv; G.atStation=M.atStation; G.depCheck=M.depCheck; G.condOK=!!M.condOK;
   if(M.key&&M.key!==G.key){ try{ crewMirrorApplyTurn(M); }catch(e){} } /* v2.9.68：運転士の折り返し運転に追従 */
+  /* v2.9.70：運転士の編成両数（増解結 8両↔4両）と編成の向きを車掌側へ反映 */
+  if(typeof M.cars==='number'&&M.cars>0&&M.cars!==ownCarCountNow()){ try{ crewApplyOwnCars(M.cars); }catch(e){} }
+  if(M.rev!=null&&typeof ownTrain!=='undefined'&&ownTrain&&(!!ownTrain.rev)!==(!!M.rev)){ try{ ownTrain.cars.reverse(); ownTrain.rev=!!M.rev; ownTrain.lastFrac=-1; addLights(ownTrain); relayoutLean(); }catch(e){} }
   const D=G.door; const prev=D.state||'closed';
   if(M.door){
     D.state=M.door.state; D.local=M.door.local; D.side=M.door.side; D.frac=M.door.frac;
@@ -29481,7 +29504,7 @@ function crewMirrorTick(dt){
 function crewOnState(o){
   if(!(G.crewLinked&&G.crewLinked.role==='conductor')) return;
   if(o.from!==G.crewLinked.peerId) return;
-  CREW_NET.mirror={ s:o.s, v:o.v||0, dir:o.dir||G.dir, key:o.key||null, route:o.route||null, nv:o.nv, atStation:(o.atStation!=null?o.atStation:null), depCheck:(o.depCheck!=null?o.depCheck:null), condOK:!!o.condOK, door:o.door, t:performance.now() };
+  CREW_NET.mirror={ s:o.s, v:o.v||0, dir:o.dir||G.dir, key:o.key||null, route:o.route||null, nv:o.nv, atStation:(o.atStation!=null?o.atStation:null), depCheck:(o.depCheck!=null?o.depCheck:null), condOK:!!o.condOK, door:o.door, cars:(typeof o.cars==='number'?o.cars:null), rev:(o.rev!=null?!!o.rev:null), t:performance.now() };
   CREW_LOCAL.mirrorFresh=performance.now();
 }
 function crewOnCmd(o){
@@ -29624,7 +29647,7 @@ function crewApplyCrewJoin(pending){
   if(role==='conductor'){
     G.crew='twoC'; G.twoMan=true; G.auto=false; G.ato=false; G.manual=false; G.manualOverride=false;
     crewApplySnapshot(snap);
-    CREW_NET.mirror={ s:snap.s, v:snap.v||0, dir:snap.dir||G.dir, key:snap.key||G.key, route:snap.route||G.route, nv:snap.nv, atStation:(snap.atStation!=null?snap.atStation:null), depCheck:(snap.depCheck!=null?snap.depCheck:null), condOK:!!snap.condOK, door:snap.door, t:performance.now() };
+    CREW_NET.mirror={ s:snap.s, v:snap.v||0, dir:snap.dir||G.dir, key:snap.key||G.key, route:snap.route||G.route, nv:snap.nv, atStation:(snap.atStation!=null?snap.atStation:null), depCheck:(snap.depCheck!=null?snap.depCheck:null), condOK:!!snap.condOK, door:snap.door, cars:(typeof snap.cars==='number'?snap.cars:null), rev:(snap.rev!=null?!!snap.rev:null), t:performance.now() };
     setTimeout(()=>{try{toast('👥 車掌として乗務開始：運転は運転士（'+nm+'）が行います。ドア・メロディ・放送・合図を操作できます','info');}catch(e){}},900);
   } else {
     G.crew='twoD'; G.twoMan=true; G.auto=false; G.arriveAuto=false;
@@ -33806,6 +33829,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 126,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: '空港支線の見浜空港駅で運転士がわはATOで0mなのに車掌がわがマイナス80になってドア開けれなくて発車できないことが2回あったんですけどどうにかしてください',
+        a: 'ご報告ありがとうございます！v2.9.70 で、空港支線の2人乗務で運転士と車掌の停止位置が約80mズレて、車掌側でドアを開けられなくなる不具合を修正しました！\n【原因】空港支線の空港快速は、青葉新都で8両→4両に解結（または4両→8両に増結）します。運転士側は編成両数が切り替わって停止位置も4両分（約80m）変わるのですが、その編成両数が2人乗務の車掌側に伝わっていませんでした。そのため増結後や解結後、折り返し後に車掌側の停止位置だけが80mズレてしまい、車掌側の運転台モニターが「−80m」と表示され、戸開ボタンも表示されなく（押しても「ホームがありません」となり）開けられませんでした。\n【修正】2人乗務の列車状態の同期に編成両数と編成の向きを追加し、増解結・折り返しのあとも車掌側の両数・停止位置・ドア位置が運転士側と必ず一致するようにしました。車掌側が同じ増解結をもう一度やってしまうこともないようにしています。あわせて、折り返し後に2周目・3周目を運転しても、毎回ちゃんと解結・増結できるようにしました。\n【確認】空港支線の空港快速（4両→8両の増結、8両→4両の解結、折り返し後）と天宮高架線の2人乗務を2台接続でテストし、増解結・折り返しの前後すべての駅で運転士と車掌の停止距離が完全に一致し、見浜空港駅で車掌の戸開→戸閉→合図→発車ができることを確認しました。'
+      },
       {
         id: 125,
         date: '2026/12/25',
