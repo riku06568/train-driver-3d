@@ -6285,8 +6285,8 @@ function crewHandleTopic(topic,raw){
   }
   if(topic===T.cmd){
     if(o.to!==crewMyId()) return;
-    if(o.cmd==='hb') return;
-    var ck='cmd|'+o.from+'|'+(o.ts||'')+'|'+(o.cmd||'');
+    if(o.cmd==='hb'){ try{ if(window.__CREW&&typeof window.__CREW.onHb==='function') window.__CREW.onHb(o); }catch(e){} return; } /* v2.9.72：心拍の非常弁状態で自己修復 */
+    var ck='cmd|'+o.from+'|'+(o.ts||'')+'|'+(o.cmd||'')+((o.cmd==='valve')?('|'+(o.on?1:0)):''); /* v2.9.72：同じmsの引く/戻すを取りこぼさないよう on をキーに含める */
     if(o.ts && CREW_NET._seen[ck]) return; if(o.ts) CREW_NET._seen[ck]=1;
     try{ if(window.__CREW&&typeof window.__CREW.onCmd==='function') window.__CREW.onCmd(o); }catch(e){}
     return;
@@ -23354,7 +23354,7 @@ function condValveState(on){
     const p=G._ebValvePrev||{}; G._ebValvePrev=null;
     if(G.crew==='twoC'){ if(p.auto){ G.auto=true; G.manualOverride=false; } else if(p.ato){ G.ato=true; } }
     if(G.mnotch<=0)G.mnotch=-4; else G.mnotch=0;
-    if(!(G.crew==='twoC'&&(p.auto||p.ato)))G.notch=G.mnotch;
+    G.notch=G.mnotch; /* v2.9.72：解除後は必ずノッチを戻す（notch=-8 が残ると非常停車表示が消えない） */
     try{ if(typeof updMascon==='function') updMascon(); }catch(e){}
   }
 }
@@ -29496,6 +29496,7 @@ function crewSnapshot(){
     door:{ state:D.state||'closed', local:D.local||1, side:D.side||1, frac:Math.round((D.frac||0)*1000)/1000, semi:semi },
     key:G.key, dir:G.dir, route:G.route, ato:!!G.ato, auto:!!G.auto, manualOverride:!!G.manualOverride,
     cars:ownCarCountNow(), rev:!!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.rev),
+    ebValve:!!G.ebValve, /* v2.9.72：車掌の非常弁の状態も同期（解除の取りこぼし防止） */
     stName:nvSt?nvSt.name:'', promoOn:!!(G.promoLoop||G.promoOn), ts:Date.now() };
 }
 /* v2.9.70：2人乗務の車掌側へ運転士の編成両数（空港支線の増解結 8両↔4両）を反映する。
@@ -29567,8 +29568,21 @@ function crewMirrorTick(dt){
 function crewOnState(o){
   if(!(G.crewLinked&&G.crewLinked.role==='conductor')) return;
   if(o.from!==G.crewLinked.peerId) return;
-  CREW_NET.mirror={ s:o.s, v:o.v||0, dir:o.dir||G.dir, key:o.key||null, route:o.route||null, nv:o.nv, atStation:(o.atStation!=null?o.atStation:null), depCheck:(o.depCheck!=null?o.depCheck:null), condOK:!!o.condOK, door:o.door, cars:(typeof o.cars==='number'?o.cars:null), rev:(o.rev!=null?!!o.rev:null), t:performance.now() };
+  CREW_NET.mirror={ s:o.s, v:o.v||0, dir:o.dir||G.dir, key:o.key||null, route:o.route||null, nv:o.nv, atStation:(o.atStation!=null?o.atStation:null), depCheck:(o.depCheck!=null?o.depCheck:null), condOK:!!o.condOK, door:o.door, cars:(typeof o.cars==='number'?o.cars:null), rev:(o.rev!=null?!!o.rev:null), ebValve:!!o.ebValve, t:performance.now() };
   CREW_LOCAL.mirrorFresh=performance.now();
+}
+function crewOnHb(o){
+  /* v2.9.72：車掌の心拍に載った非常弁の状態。運転士側だけが合わせる（車掌が正本） */
+  try{
+    if(!(G.crewLinked&&G.crewLinked.role==='driver')) return;
+    if(typeof o.ebv!=='boolean') return;
+    const cur=!!G.ebValve;
+    if(o.ebv===cur) return;
+    condValveState(o.ebv);
+    try{ if(o.ebv) valveAlarmSnd(); }catch(e){}
+    try{ toast(o.ebv?'🚨 車掌が非常弁を引きました！非常ブレーキが作動しました（停車後、車掌が「🔓 非常弁を戻す」で復帰）':'車掌が非常弁を戻しました。ブレーキを緩めます', o.ebv?'bad':'ok'); }catch(e){}
+    try{ if(typeof publishPresence==='function') publishPresence(true); }catch(e){}
+  }catch(e){}
 }
 function crewOnCmd(o){
   const _crRole=(G.crewLinked&&G.crewLinked.role)||null;
@@ -29670,15 +29684,18 @@ function crewPeerGone(peerId, nm){
   G.crewLinked=null; G.crewLinkedAuto=false;
   CREW_NET.link=null; CREW_NET.mirror=null; CREW_NET.applied=null; CREW_NET.pendingReq=null;
   crewChatPartnerUpdate(); crewApplyBarUpdate(); crewUpdateBadge(); crewHideReqModal();
+  /* v2.9.72：相方が退出・切断したまま非常弁が引かれると、残った側が永久に非常停車表示のまま動けなくなるため解除する */
+  const hadValve=!!G.ebValve;
+  if(hadValve){ try{ condValveState(false); }catch(e){} }
   if(role==='conductor'){
     /* 車掌が残る：そのままソロ車掌モード（いつもの車掌・列車は自動運転）で引き継ぐ */
     G.crew='twoC'; G.twoMan=true; G.auto=true; G.manualOverride=false;
     if(G.v>0.3 && G.door && G.door.state==='closed' && G.atStation===null && G.depCheck===null){ G.ato=true; G.atoErr=0; }
-    try{ toast('👥 '+name+'さん（運転士）が退出しました。そのまま車掌モード（列車は自動運転）で引き継ぎます','ok'); }catch(e){}
+    try{ toast('👥 '+name+'さん（運転士）が退出しました。そのまま車掌モード（列車は自動運転）で引き継ぎます'+(hadValve?'（引かれていた非常弁を戻しました）':''),'ok'); }catch(e){}
   } else {
     /* 運転士が残る：そのままソロ運転士モード（いつもの運転士・ドアは自動）で引き継ぐ */
     G.crew='twoD'; G.twoMan=true;
-    try{ toast('👥 '+name+'さん（車掌）が退出しました。おひとりでの運転に引き継ぎます（ドア・乗降促進は自動）','ok'); }catch(e){}
+    try{ toast('👥 '+name+'さん（車掌）が退出しました。おひとりでの運転に引き継ぎます（ドア・乗降促進は自動）'+(hadValve?'（引かれていた非常弁を戻しました）':''),'ok'); }catch(e){}
   }
   try{ publishPresence(true); }catch(e){}
   return true;
@@ -29695,7 +29712,7 @@ function crewTick(dt){
     }
   } else {
     /* 車掌は実時間で500msごとにハートビート（相手の退出検知用） */
-    if(nowR-(CREW_LOCAL.lastHbMs||0)>=500 || !CREW_LOCAL.lastHbMs){ CREW_LOCAL.lastHbMs=nowR; try{ crewNetSend(CREW_TOPIC.cmd, {t:'cmd', from:crewMyId(), to:Lr.peerId, cmd:'hb', ts:nowR}); }catch(e){} }
+    if(nowR-(CREW_LOCAL.lastHbMs||0)>=500 || !CREW_LOCAL.lastHbMs){ CREW_LOCAL.lastHbMs=nowR; try{ crewNetSend(CREW_TOPIC.cmd, {t:'cmd', from:crewMyId(), to:Lr.peerId, cmd:'hb', ts:nowR, ebv:!!G.ebValve}); }catch(e){} }
   }
 }
 function crewApplyCrewJoin(pending){
@@ -29710,6 +29727,7 @@ function crewApplyCrewJoin(pending){
   if(role==='conductor'){
     G.crew='twoC'; G.twoMan=true; G.auto=false; G.ato=false; G.manual=false; G.manualOverride=false;
     crewApplySnapshot(snap);
+    try{ if(snap.ebValve) condValveState(true); }catch(e){} /* v2.9.72：乗務開始時に非常弁が引かれていた場合も引き継ぐ */
     CREW_NET.mirror={ s:snap.s, v:snap.v||0, dir:snap.dir||G.dir, key:snap.key||G.key, route:snap.route||G.route, nv:snap.nv, atStation:(snap.atStation!=null?snap.atStation:null), depCheck:(snap.depCheck!=null?snap.depCheck:null), condOK:!!snap.condOK, door:snap.door, cars:(typeof snap.cars==='number'?snap.cars:null), rev:(snap.rev!=null?!!snap.rev:null), t:performance.now() };
     setTimeout(()=>{try{toast('👥 車掌として乗務開始：運転は運転士（'+nm+'）が行います。ドア・メロディ・放送・合図を操作できます','info');}catch(e){}},900);
   } else {
@@ -29729,7 +29747,7 @@ function crewApplyCrewJoin(pending){
 }
 window.__CREW={
   onReq:crewOnReq, acceptReq:crewAcceptReq, rejectReq:crewRejectReq,
-  onState:crewOnState, onCmd:crewOnCmd, onPeerGone:crewPeerGone,
+  onState:crewOnState, onCmd:crewOnCmd, onHb:crewOnHb, onPeerGone:crewPeerGone,
   snap:crewSnapshot, apply:crewApplyCrewJoin,
   pump:(dt)=>{ try{ crewTick(dt||0.1); return true; }catch(e){ return false; } },
   mirror:(dt)=>{ try{ return crewMirrorTick(dt||0.05); }catch(e){ return false; } }
@@ -29746,7 +29764,7 @@ window.__T.russellFx=()=>({veh:(typeof VEH!=='undefined'?VEH:''),ownVeh:(ownTrai
 window.__T.simStep=(n,dt)=>{n=n|0;dt=dt||0.02;for(let i=0;i<n;i++){try{updArrivalAuto();physics(dt);updDoor(dt);updBranchAutoMelody(dt);updFlow(dt);updAuto(dt);updAtoStaff(dt);}catch(e){window.__SHIOMI_ERRORS.push('simStep: '+((e&&e.message)||e));break;}}return {s:+G.s.toFixed(2),v:+G.v.toFixed(3),at:G.atStation,nv:G.nv,d:+stopDist(G.nv).toFixed(2),ato:!!G.ato,door:G.door.state,bc:Math.round(G.bc)};};
 window.__T.slopeInfo=()=>({slopeAt:(s0)=>(Yat(s0+2)-Yat(s0-2))/4,stopS:(i)=>stopS(i)});
 /* v2.9.48 検証用：2人乗務の状態（読み取り＋テスト操作のみ） */
-window.__T.crew=()=>({ phase:G.phase, route:G.route, crew:G.crew, twoMan:!!G.twoMan, linked:G.crewLinked?{role:G.crewLinked.role,peerId:G.crewLinked.peerId,peerName:G.crewLinked.peerName}:null, link:CREW_NET.link?{role:CREW_NET.link.role,peerId:CREW_NET.link.peerId}:null, autoToNext:!!G.crewLinkedAuto, s:+G.s.toFixed(2), v:+G.v.toFixed(2), nv:G.nv, atStation:G.atStation, depCheck:G.depCheck, condOK:!!G.condOK, ato:!!G.ato, auto:!!G.auto, manualOverride:!!G.manualOverride, door:G.door?{state:G.door.state,local:G.door.local,frac:+(G.door.frac||0).toFixed(2)}:null, mirrorAge:CREW_NET.mirror?Math.round((performance.now()-CREW_NET.mirror.t)*10)/10:null, pendingReq:CREW_NET.pendingReq?{from:CREW_NET.pendingReq.from,fromName:CREW_NET.pendingReq.fromName,want:CREW_NET.pendingReq.want}:null, chatLog:(CREW_NET.chatLog||[]).slice(-10).map(m=>({me:!!m.me,text:m.text,role:m.role,name:m.name})), unread:CREW_NET.unread||0, reqModalOpen:!!(document.getElementById('crewReqModal')&&!document.getElementById('crewReqModal').classList.contains('hide')), chatPanelOpen:!!(document.getElementById('crewChatPanel')&&!document.getElementById('crewChatPanel').classList.contains('hide')), leanBtnVisible:!!(document.getElementById('btnLeanOut')&&!document.getElementById('btnLeanOut').classList.contains('hide')), lean:!!G.lean, H:typeof window.__T!=='undefined'&&window.__T.veh?undefined:undefined });
+window.__T.crew=()=>({ ebValve:!!G.ebValve, emerg:emergStopInfo(), phase:G.phase, route:G.route, crew:G.crew, twoMan:!!G.twoMan, linked:G.crewLinked?{role:G.crewLinked.role,peerId:G.crewLinked.peerId,peerName:G.crewLinked.peerName}:null, link:CREW_NET.link?{role:CREW_NET.link.role,peerId:CREW_NET.link.peerId}:null, autoToNext:!!G.crewLinkedAuto, s:+G.s.toFixed(2), v:+G.v.toFixed(2), nv:G.nv, atStation:G.atStation, depCheck:G.depCheck, condOK:!!G.condOK, ato:!!G.ato, auto:!!G.auto, manualOverride:!!G.manualOverride, door:G.door?{state:G.door.state,local:G.door.local,frac:+(G.door.frac||0).toFixed(2)}:null, mirrorAge:CREW_NET.mirror?Math.round((performance.now()-CREW_NET.mirror.t)*10)/10:null, pendingReq:CREW_NET.pendingReq?{from:CREW_NET.pendingReq.from,fromName:CREW_NET.pendingReq.fromName,want:CREW_NET.pendingReq.want}:null, chatLog:(CREW_NET.chatLog||[]).slice(-10).map(m=>({me:!!m.me,text:m.text,role:m.role,name:m.name})), unread:CREW_NET.unread||0, reqModalOpen:!!(document.getElementById('crewReqModal')&&!document.getElementById('crewReqModal').classList.contains('hide')), chatPanelOpen:!!(document.getElementById('crewChatPanel')&&!document.getElementById('crewChatPanel').classList.contains('hide')), leanBtnVisible:!!(document.getElementById('btnLeanOut')&&!document.getElementById('btnLeanOut').classList.contains('hide')), lean:!!G.lean, H:typeof window.__T!=='undefined'&&window.__T.veh?undefined:undefined });
 window.__T.crewPresence=()=>crewSnapshot();
 window.__T.crewUpdCrew=(dt)=>{ try{ updCrew(dt||0.1); return true; }catch(e){ return String(e); } };
 window.__T.audioState=()=>({state:(typeof AC!=='undefined'&&AC)?AC.state:'none',ctx:(typeof AC!=='undefined'&&AC)?+AC.currentTime.toFixed(2):null,master:(typeof master!=='undefined'&&master)?+master.gain.value.toFixed(2):null,outGain:window.__OUT_GAIN?+window.__OUT_GAIN.gain.value.toFixed(2):null,hasAC:!!window.__AC,recoverLog:(window.__AUDIO_RECOVER_LOG||[]).slice(-8),sound:(typeof G!=='undefined'&&G)?G.sound:null,muted:(typeof audioMuted==='function')?audioMuted():null,lsMute:(()=>{try{return localStorage.getItem('td_audio_mute');}catch(e){return null;}})(),btnMute:(document.getElementById('btnMuteFab')||{}).textContent||''});
@@ -33892,6 +33910,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 130,
+        date: '2026/12/25',
+        sender: '東海道本線223さん',
+        q: 'さっき運転士＃1095と列車乗車しててそのあと非常弁使って解除しても係員のしじに従ってくださいって出る',
+        a: 'ご報告ありがとうございます！v2.9.72 で、2人乗務で車掌の非常弁を使って解除したあとも「係員の指示に従ってください」の緊急停車表示が残ってしまう不具合を修正しました！\n【原因】車掌の「🔓 非常弁を戻す」は、そのとき1回だけ運転士側へ送る仕組みでした。そのため、通信が一瞬切れたときや、車掌が途中で退出・接続が切れたときに解除が運転士側へ届かず、運転士側の非常弁が引かれたまま・ブレーキがかかったままになって、緊急停車の表示が消えませんでした。\n【修正】車掌の状態（約0.5秒ごとに送っている通信）に非常弁の作動状況を含めて、運転士側が常に車掌の状態に合わせて自動で復帰するようにしました。解除の合図が届かなくても、0.5秒ほどで解除され表示も消えます。また、相方の車掌が退出・切断したときは、引かれていた非常弁を自動で戻してブレーキも解除し、おひとりでの運転にそのまま引き継げるようにしました。解除したときは必ず非常ブレーキのノッチが戻ります。\nこれからは運転士・車掌の両方で、非常弁を解除すると「係員の指示に従ってください」の表示が消えて、すぐに運転を再開できます。貴重なご報告ありがとうございました！'
+      },
       {
         id: 129,
         date: '2026/12/25',
