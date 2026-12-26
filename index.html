@@ -1731,7 +1731,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.77)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.78)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1797,7 +1797,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.77 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.78 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1876,7 +1876,6 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
             <option value="freight">貨物列車（電気機関車＋コンテナ）</option>
             <option value="steam">蒸気機関車（SL）</option>
             <option value="nextgen">🚄 最新通勤電車（次世代ステンレス）</option>
-            <option value="liner">🚅 新型特急・有料ライナー風（流線型）</option>
             <option value="kiha110">🚃 キハ110系風 気動車（2両・白×フレッシュグリーン）</option>
             <option value="russell" hidden disabled>❄️ ラッセル車（雪運休時のみ）</option>
           </select>
@@ -2086,7 +2085,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.77)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.78)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2190,6 +2189,23 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.78</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.78 (2026.12.26)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>👁【蒼海中央に着こうとすると視点がバグる不具合を修正】</strong>：蒼凪観光線の蒼海中央まわりで、街の建物や木を描く「InstancedMesh」に色あり・色なしが混在して同じ素材を共有していたため、描画が毎フレーム途中でエラーで止まり、運転台や風景が描かれず視点がおかしく見えていました。色指定のないものにも白（素材の色のまま）の色データを持たせて描画エラーを解消しました（ご意見箱 id132）。</li>
+            <li><strong>🚅 ライナー車両（新型特急・有料ライナー風）は超快速（外回り・内回り）専用に</strong>：特急・快速特急などほかの種別は通勤形車両になり、運転台から振り返ったときの車内もライナー専用の内装（ベージュの壁・茶色のクロスシート・荷物棚・暖色照明・木目調の床）で表示されるようにしました。車両選択の一覧からはライナーを外しています。</li>
+            <li><strong>📢 特急・超快速の車内放送を快速特急と同じ特急仕様に</strong>：ロングチャイムと多言語の案内構成にそろえ、種別名は「特急」「超快速」と正しく読み上げます。</li>
+            <li><strong>🎵 特急・超快速の停車駅ごとの発車メロディを追加</strong>：特急23駅・超快速11駅のすべてで、駅・種別・方向ごとに違うオリジナル曲が鳴ります（重複なし）。</li>
+            <li><strong>🚆 環状線のAI列車を全種別3分間隔・24時間運転に増発</strong>：各停①②・快速・準急・特急・快特・超快速の14線すべてで、昼夜を問わず約3分間隔で走るようになりました。駅選びが忙しくなりすぎないよう、同じ種別のAI列車が停車位置のすぐそばにいるときだけ選択不可に調整しています。</li>
+            <li><strong>🏙 環状線の沿線を大都市化</strong>：中心部・主要駅まわりは超高層ビルやガラス張りのオフィス、商業ビルが並ぶ大都市の景観に、郊外や臨海のエリアも中層マンション・雑居ビル・商業ビルが並ぶ中規模都市レベルにしました。</li>
+            <li><strong>👥 乗客を大幅増員</strong>：朝夕ラッシュは昭和の通勤ラッシュ級の混雑、昼間は従来の約2〜3倍、深夜でも従来の昼間くらいの人手になりました。ホームに現れる乗客はホームの端ではなく階段口から現れて列へ歩いてきます。</li>
+            <li><strong>✈️ 空港支線は繁忙期（年末年始・GW・お盆・シルバーウィーク）に大混雑</strong>：ホーム・車内の乗客が大幅に増えます（12/26〜年末年始のいま、すぐに体感できます）。</li>
+            <li><strong>💬 乗務員チャットの定型文を1回押しても2回送信される不具合を修正</strong>（ご意見箱 id133）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.77</span>
@@ -5683,7 +5699,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261226c', function () {});
+      loadScript('assets/js/game.js?v=20261226d', function () {});
     });
   });
 })();
