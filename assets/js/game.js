@@ -38586,6 +38586,904 @@ function mhInit(){
 }
 mhInit();
 })();
+
+/* ===== v2.9.82：クラウドアカウント（メール・Google）＋クラウドセーブ同期 ===== */
+/* =====================================================================
+   v2.9.82：クラウドアカウント（Supabase Auth：メール・Google）＋クラウドセーブ同期
+   ・既存の localStorage（運転士アカウント・設定・実績・マイホーム・フレンド・DM・問い合わせコード等）は一切消さない
+   ・既存の「名前＋パスワード＋問い合わせコード」ログインはそのまま残す
+   ・クラウドDB：public.user_saves（user_id ごとに1行・本人のみ SELECT/INSERT/UPDATE/DELETE 可の RLS）
+   ===================================================================== */
+(function initShiomiCloud(){
+  var CL_URL = 'https://wwpkafkmbzuknebvukgz.supabase.co';
+  var CL_KEY = 'sb_publishable_FOndPkcPT2C6znKuD2ovxg_o7-xnFbt';
+  var CL_SESSION_KEY = 'shiomi_cloud_session_v1';
+  var CL_BACKUP_KEY = 'shiomi_cloud_local_backup_v1';
+  var CL_META_KEY = 'shiomi_cloud_meta_v1';
+  var CL_TABLE = 'user_saves';
+  var CL_CANONICAL_REDIRECT = 'https://riku06568.github.io/train-driver-3d/';
+  var CL_MAX_BYTES = 4200000; /* PostgREST へ送る JSON の安全上限（超える場合は大きい項目から間引く） */
+  var CL_AUTO_MS = 20000;
+
+  var clSession = null;
+  var clMeta = { lastSyncAt: 0, lastHash: '', lastUid: '', lastCloudSavedAt: '', lastFlushHash: '', conflictPending: false };
+  var clPendingCloudKeys = null;
+  var clPendingCloudDriver = null;
+  var clPendingCloudSavedAt = '';
+  var clRecoveryMode = false;
+  var clBootMessage = null;
+  var clBusy = false;
+  var clFlowSeq = 0;
+
+  function clEl(id){ return document.getElementById(id); }
+  function clToast(msg, kind){
+    try { if (typeof toast === 'function') { toast(msg, kind || 'info'); return; } } catch(e){}
+    try { if (typeof window !== 'undefined' && typeof window.toast === 'function') { window.toast(msg, kind || 'info'); return; } } catch(e){}
+    try { if (typeof hToast === 'function') hToast(msg, kind || 'info'); } catch(e){}
+  }
+  function clErrMsg(e){
+    if (!e) return '不明なエラー';
+    if (e.message) return String(e.message);
+    return String(e);
+  }
+  function clFmtTime(v){
+    try {
+      var d = v ? new Date(v) : new Date();
+      if (isNaN(d.getTime())) return String(v || '-');
+      var p = function(n){ return (n < 10 ? '0' : '') + n; };
+      return d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch(e) { return String(v || '-'); }
+  }
+  function clEsc(s){
+    try { if (typeof escapeHtml === 'function') return escapeHtml(String(s == null ? '' : s)); } catch(e){}
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; });
+  }
+  function clRedirectUrl(){
+    try {
+      if (/^https:\/\/riku06568\.github\.io\//.test(location.origin + '/')) return location.origin + location.pathname;
+    } catch(e){}
+    /* GitHub Pages 以外（itch.io など）から開いたときは許可済みの Site URL に戻す */
+    return CL_CANONICAL_REDIRECT;
+  }
+
+  /* ---------- セッション保存 ---------- */
+  function clSaveSession(){
+    try { if (clSession) localStorage.setItem(CL_SESSION_KEY, JSON.stringify(clSession)); else localStorage.removeItem(CL_SESSION_KEY); } catch(e){}
+  }
+  function clLoadSession(){
+    try {
+      var raw = localStorage.getItem(CL_SESSION_KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (s && s.access_token && s.user && s.user.id) { clSession = s; return s; }
+    } catch(e){}
+    return null;
+  }
+  function clSaveMeta(){
+    try {
+      if (clSession && clSession.user && clSession.user.id) clMeta.lastUid = clSession.user.id;
+      localStorage.setItem(CL_META_KEY, JSON.stringify(clMeta));
+    } catch(e){}
+  }
+  function clLoadMeta(){
+    try {
+      var raw = localStorage.getItem(CL_META_KEY);
+      if (!raw) return;
+      var m = JSON.parse(raw);
+      if (m && typeof m === 'object') {
+        clMeta.lastSyncAt = Number(m.lastSyncAt) || 0;
+        clMeta.lastHash = typeof m.lastHash === 'string' ? m.lastHash : '';
+        clMeta.lastUid = typeof m.lastUid === 'string' ? m.lastUid : '';
+        clMeta.lastCloudSavedAt = typeof m.lastCloudSavedAt === 'string' ? m.lastCloudSavedAt : '';
+        clMeta.lastFlushHash = typeof m.lastFlushHash === 'string' ? m.lastFlushHash : '';
+        clMeta.conflictPending = !!m.conflictPending;
+      }
+    } catch(e){}
+  }
+  function clMarkSynced(hash, cloudSavedAt){
+    clMeta.lastHash = hash;
+    clMeta.lastCloudSavedAt = cloudSavedAt || '';
+    clMeta.lastFlushHash = '';
+    clMeta.lastSyncAt = Date.now();
+    clMeta.conflictPending = false;
+    if (clSession && clSession.user && clSession.user.id) clMeta.lastUid = clSession.user.id;
+    clSaveMeta();
+  }
+  function clMarkPushed(snap){ clMarkSynced(snap.hash, snap.payload.savedAt); }
+  function clDecodeJwt(tok){
+    try {
+      var part = String(tok || '').split('.')[1] || '';
+      part = part.replace(/-/g, '+').replace(/_/g, '/');
+      while (part.length % 4) part += '=';
+      return JSON.parse(atob(part));
+    } catch(e){ return null; }
+  }
+  function clSessionFromTokenResponse(j){
+    if (!j || !j.access_token) return null;
+    var u = j.user || {};
+    var pl = clDecodeJwt(j.access_token) || {};
+    return {
+      access_token: j.access_token,
+      refresh_token: j.refresh_token || '',
+      expires_at: Number(j.expires_at) || (Math.floor(Date.now() / 1000) + (Number(j.expires_in) || 3600)),
+      user: { id: u.id || pl.sub || '', email: u.email || pl.email || '' }
+    };
+  }
+
+  /* ---------- Auth REST ---------- */
+  async function clAuthFetch(path, opts, token){
+    var headers = { apikey: CL_KEY };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    if (opts && opts.body !== undefined) headers['Content-Type'] = 'application/json';
+    var res = await fetch(CL_URL + '/auth/v1' + path, {
+      method: (opts && opts.method) || 'POST',
+      headers: headers,
+      body: (opts && opts.body !== undefined) ? JSON.stringify(opts.body) : undefined
+    });
+    var j = null;
+    try { j = await res.json(); } catch(e){}
+    return { ok: res.ok, status: res.status, json: j || {} };
+  }
+  function clAuthErrText(r){
+    var j = r.json || {};
+    return String(j.msg || j.error_description || j.message || j.error || ('HTTP ' + r.status));
+  }
+
+  async function clEnsureToken(force){
+    if (!clSession || !clSession.access_token) return null;
+    var now = Math.floor(Date.now() / 1000);
+    if (!force && clSession.expires_at && now < clSession.expires_at - 60) return clSession.access_token;
+    if (!clSession.refresh_token) return clSession.access_token;
+    try {
+      var r = await clAuthFetch('/token?grant_type=refresh_token', { body: { refresh_token: clSession.refresh_token } });
+      if (r.ok && r.json.access_token) {
+        var s = clSessionFromTokenResponse(r.json);
+        if (s) {
+          if (!s.user.email && clSession.user) s.user.email = clSession.user.email;
+          clSession = s; clSaveSession(); clRender();
+          return clSession.access_token;
+        }
+      } else if (r.status === 400 || r.status === 401) {
+        /* リフレッシュトークンも失効 → ログアウト扱い */
+        clSession = null; clSaveSession(); clRender();
+        return null;
+      }
+    } catch(e){}
+    return clSession.access_token;
+  }
+
+  /* ---------- クラウドセーブ REST（RLS: 本人の行のみ読み書き可） ---------- */
+  async function clRest(method, path, body, prefer){
+    var tok = await clEnsureToken(false);
+    if (!tok) throw new Error('ログインが必要です');
+    var doFetch = function(t){
+      var headers = { apikey: CL_KEY, 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' };
+      if (prefer) headers['Prefer'] = prefer;
+      return fetch(CL_URL + '/rest/v1/' + path, { method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    };
+    var res = await doFetch(tok);
+    if (res.status === 401) {
+      tok = await clEnsureToken(true);
+      if (tok) res = await doFetch(tok);
+    }
+    return res;
+  }
+  async function clFetchSave(){
+    if (!clSession) return null;
+    var uid = encodeURIComponent(clSession.user.id);
+    var res = await clRest('GET', CL_TABLE + '?select=user_id,data,updated_at,saved_at&user_id=eq.' + uid);
+    var txt = await res.text();
+    var j = null; try { j = txt ? JSON.parse(txt) : null; } catch(e){}
+    if (!res.ok) throw new Error('クラウド読み込み失敗（' + res.status + '）' + (j && j.message ? ' ' + j.message : ''));
+    if (Array.isArray(j) && j.length) return j[0];
+    return null;
+  }
+  async function clPushSave(snap){
+    if (!clSession) throw new Error('ログインが必要です');
+    var body = {
+      user_id: clSession.user.id,
+      data: snap.payload,
+      saved_at: snap.payload.savedAt,
+      updated_at: new Date().toISOString(),
+      client_updated_at: Date.now()
+    };
+    var res = await clRest('POST', CL_TABLE + '?on_conflict=user_id', body, 'resolution=merge-duplicates,return=minimal');
+    if (!res.ok) {
+      var txt = await res.text(); var j = null; try { j = JSON.parse(txt); } catch(e){}
+      throw new Error('クラウド保存失敗（' + res.status + '）' + (j && j.message ? ' ' + j.message : ''));
+    }
+    return true;
+  }
+
+  /* ---------- ローカルデータのスナップショット ---------- */
+  function clExcludeKey(k){
+    return !k || k === CL_SESSION_KEY || k === CL_BACKUP_KEY || k === CL_META_KEY || k.indexOf('shiomi_cloud_') === 0;
+  }
+  function clCollectLocal(){
+    var keys = {};
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (clExcludeKey(k)) continue;
+        var v = localStorage.getItem(k);
+        if (v === null) continue;
+        keys[k] = v;
+      }
+    } catch(e){}
+    return keys;
+  }
+  function clJsonKeys(keys){
+    var out = {};
+    Object.keys(keys || {}).sort().forEach(function(k){ out[k] = keys[k]; });
+    return out;
+  }
+  function clHash(str){
+    var h = 2166136261, s = String(str);
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return (h >>> 0).toString(36) + ':' + s.length;
+  }
+  function clKeysHash(keys){ return clHash(JSON.stringify(clJsonKeys(keys))); }
+  function clTrimKeys(keys, maxBytes){
+    /* 重要キーを優先しつつ、上限を超える分は大きいキーから外す */
+    var PRIOR = { shiomi_driver_account:1, shiomi_driver_db:1, shiomi_online_name:1, shiomi_social_v1:1, shiomi_driver_stats_v1:1, td_quality:1, shiomi_semi_doors_v1:1, td_vehicle:1 };
+    var names = Object.keys(keys);
+    var size = function(k){ try { return k.length + String(keys[k]).length + 8; } catch(e){ return 0; } };
+    var total = 0; names.forEach(function(k){ total += size(k); });
+    if (total <= maxBytes) return keys;
+    var order = names.slice().sort(function(a,b){
+      var pa = PRIOR[a] ? 0 : 1, pb = PRIOR[b] ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return size(b) - size(a);
+    });
+    var out = {};
+    names.forEach(function(k){ out[k] = keys[k]; });
+    for (var i = 0; i < order.length && total > maxBytes; i++) {
+      var k = order[i];
+      if (PRIOR[k]) continue;
+      total -= size(k); delete out[k];
+    }
+    return out;
+  }
+  function clSnapshot(){
+    var keys = clCollectLocal();
+    var trimmed = clTrimKeys(keys, CL_MAX_BYTES);
+    keys = clJsonKeys(trimmed);
+    var d = CURRENT_DRIVER || {};
+    var payload = {
+      v: 1,
+      app: 'shiomi-loop-3d',
+      savedAt: new Date().toISOString(),
+      driver: {
+        name: d.name || '',
+        inquiryCode: d.inquiryCode || '',
+        totalDist: Math.round((Number(d.totalDist) || 0) * 10) / 10,
+        totalTime: Math.floor(Number(d.totalTime) || 0)
+      },
+      keys: keys
+    };
+    return { payload: payload, hash: clKeysHash(keys) };
+  }
+
+  /* ---------- 認証コールバック（OAuth / メール確認 / パスワード再設定） ---------- */
+  var clPendingCode = null;
+  var clPendingType = '';
+  function clHandleAuthCallback(){
+    try {
+      var handled = false, qHandled = false;
+      var h = location.hash || '';
+      if (h && h.length > 1 && (h.indexOf('access_token=') >= 0 || h.indexOf('error_description=') >= 0 || h.indexOf('error=') >= 0)) {
+        var p = new URLSearchParams(h.slice(1));
+        if (p.get('access_token')) {
+          var s = clSessionFromTokenResponse({
+            access_token: p.get('access_token'),
+            refresh_token: p.get('refresh_token') || '',
+            expires_at: Number(p.get('expires_at')) || 0,
+            expires_in: Number(p.get('expires_in')) || 0,
+            user: { id: p.get('user_id') || '', email: p.get('email') || '' }
+          });
+          if (s) { clSession = s; clSaveSession(); clPendingType = p.get('type') || ''; }
+          handled = true;
+        }
+        if (p.get('error_description') || p.get('error')) {
+          clBootMessage = { kind: 'err', msg: 'ログインできませんでした：' + (p.get('error_description') || p.get('error')) };
+          handled = true;
+        }
+        if (handled) {
+          try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+        }
+      }
+      var q = new URLSearchParams(location.search || '');
+      if (q.has('code')) {
+        clPendingCode = q.get('code');
+        ['code', 'sb', 'type', 'next'].forEach(function(k){ q.delete(k); });
+        var qs = q.toString();
+        try { history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch(e){}
+        qHandled = true;
+      }
+      if (q.has('error_description') || q.has('error')) {
+        var ed = q.get('error_description') || q.get('error');
+        ['error', 'error_code', 'error_description'].forEach(function(k){ q.delete(k); });
+        var qs2 = q.toString();
+        try { history.replaceState(null, '', location.pathname + (qs2 ? '?' + qs2 : '') + location.hash); } catch(e){}
+        clBootMessage = { kind: 'err', msg: 'ログインできませんでした：' + ed };
+      }
+      return handled || qHandled;
+    } catch(e){ return false; }
+  }
+
+
+  var CL_CARD_HTML = `          <div id="cloudAccountCard" style="background:linear-gradient(135deg,rgba(12,30,54,0.95),rgba(23,37,84,0.92));border:1px solid rgba(56,189,248,0.55);border-radius:12px;padding:12px 14px;margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+              <span style="font-size:14px;font-weight:800;color:#7dd3fc;">☁ クラウドアカウント（メール・Google）</span>
+              <span id="cloudStateBadge" style="font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#334155;color:#cbd5e1;">未ログイン</span>
+            </div>
+            <div id="cloudLoggedOutBox">
+              <div style="font-size:11.5px;color:#cbd5e1;line-height:1.55;margin-bottom:8px;">
+                メールアドレスかGoogleでログインすると、この端末の運転士データ（累計走行距離・設定・実績・マイホーム・フレンド・DM・問い合わせコードなど）を丸ごとクラウドに保存し、別の端末でも引き継げます。<b style="color:#86efac;">今の端末のデータは消えません。</b>
+              </div>
+              <input type="email" id="cloudEmailInput" inputmode="email" autocomplete="email" placeholder="メールアドレス（例: you@example.com）" style="width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:6px;background:#0c1424;border:1px solid #38bdf8;border-radius:9px;color:#fff;font-size:14px;outline:none;">
+              <input type="password" id="cloudPassInput" autocomplete="current-password" placeholder="パスワード（6文字以上）" style="width:100%;box-sizing:border-box;padding:9px 12px;margin-bottom:8px;background:#0c1424;border:1px solid #475569;border-radius:9px;color:#fff;font-size:14px;outline:none;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" id="btnCloudLogin" style="flex:1;min-width:96px;background:linear-gradient(135deg,#0284c7,#0369a1);border:1px solid #38bdf8;color:#fff;border-radius:9px;padding:8px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">✉ メールでログイン</button>
+                <button type="button" id="btnCloudSignup" style="flex:1;min-width:96px;background:#0f172a;border:1px solid #22c55e;color:#86efac;border-radius:9px;padding:8px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">✉ 新規登録</button>
+                <button type="button" id="btnCloudReset" style="flex:1;min-width:96px;background:#0f172a;border:1px solid #64748b;color:#cbd5e1;border-radius:9px;padding:8px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">パスワード再設定</button>
+              </div>
+              <button type="button" id="btnCloudGoogle" style="width:100%;margin-top:7px;background:#fff;border:1px solid #cbd5e1;color:#1f2937;border-radius:9px;padding:9px 8px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;">🔑 Googleでログイン</button>
+              <div style="font-size:10.5px;color:#94a3b8;line-height:1.55;margin-top:6px;">
+                ※ 新規登録すると確認メールが届きます。メール内の「Confirm your email address」のリンクを開くとログインが完了します（メール確認が有効なため、リンクを押すまではログインできません）。<br>
+                ※ GoogleログインはGoogleアカウントの画面に移動してから戻ってきます。
+              </div>
+              <div id="cloudAuthStatus" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;"></div>
+            </div>
+            <div id="cloudLoggedInBox" class="hide">
+              <div style="font-size:12.5px;color:#e2e8f0;line-height:1.6;">✅ ログイン中：<b id="cloudAccountEmail" style="color:#7dd3fc;word-break:break-all;">-</b></div>
+              <div id="cloudSyncMeta" style="font-size:11px;color:#94a3b8;margin-top:3px;">最終同期：-</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" id="btnCloudSyncNow" style="flex:1;min-width:110px;background:linear-gradient(135deg,#0284c7,#0369a1);border:1px solid #38bdf8;color:#fff;border-radius:9px;padding:8px 6px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">☁ 今すぐ同期</button>
+                <button type="button" id="btnCloudRechoose" style="display:none;flex:1;min-width:110px;background:#0f172a;border:1px solid #f59e0b;color:#fcd34d;border-radius:9px;padding:8px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">🔄 クラウドとの選択を開く</button>
+                <button type="button" id="btnCloudLogout" style="flex:1;min-width:96px;background:#0f172a;border:1px solid #f87171;color:#fca5a5;border-radius:9px;padding:8px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;">🚪 ログアウト</button>
+              </div>
+              <div id="cloudAccountStatus" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;"></div>
+            </div>
+            <div id="cloudRecoveryBox" class="hide" style="margin-top:8px;background:rgba(2,6,23,0.55);border:1px solid #f59e0b;border-radius:9px;padding:9px 10px;">
+              <div style="font-size:12px;color:#fde68a;font-weight:800;margin-bottom:5px;">🔑 新しいパスワードを設定</div>
+              <input type="password" id="cloudNewPassInput" autocomplete="new-password" placeholder="新しいパスワード（6文字以上）" style="width:100%;box-sizing:border-box;padding:8px 10px;background:#0c1424;border:1px solid #f59e0b;border-radius:8px;color:#fff;font-size:13px;outline:none;">
+              <button type="button" id="btnCloudSetNewPass" style="width:100%;margin-top:6px;background:#1d4ed8;border:1px solid #60a5fa;color:#fff;border-radius:8px;padding:7px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">このパスワードに変更する</button>
+            </div>
+          </div>
+`;
+  var CL_CONFLICT_HTML = `<div id="cloudConflictModal" class="home-modal hide">
+  <div class="home-modal-box" style="max-width:470px;max-height:88vh;overflow-y:auto;border-color:#f59e0b;">
+    <div class="home-modal-header">
+      <h3>☁ クラウドにセーブデータがあります</h3>
+    </div>
+    <div class="home-modal-body">
+      <p style="font-size:12.5px;color:#cbd5e1;line-height:1.6;margin:0 0 10px;">このアカウントにはすでにクラウドのセーブデータがあります。どちらを使うか選んでください（勝手に上書きはしません）。</p>
+      <div style="background:rgba(14,165,233,0.10);border:1px solid rgba(56,189,248,0.45);border-radius:10px;padding:9px 11px;margin-bottom:8px;font-size:12px;color:#e2e8f0;line-height:1.6;">
+        <div style="font-weight:800;color:#7dd3fc;margin-bottom:2px;">☁ クラウドのデータ</div>
+        <div id="cloudConflictCloudInfo">-</div>
+      </div>
+      <div style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.45);border-radius:10px;padding:9px 11px;margin-bottom:12px;font-size:12px;color:#e2e8f0;line-height:1.6;">
+        <div style="font-weight:800;color:#fbbf24;margin-bottom:2px;">📱 この端末のデータ</div>
+        <div id="cloudConflictLocalInfo">-</div>
+      </div>
+      <button type="button" id="btnCloudUseCloud" style="width:100%;margin-bottom:7px;background:linear-gradient(135deg,#0284c7,#0369a1);border:1px solid #38bdf8;color:#fff;border-radius:10px;padding:11px 8px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer;">☁ クラウドのデータを読み込む（この端末はクラウドに合わせる）</button>
+      <button type="button" id="btnCloudUseLocal" style="width:100%;margin-bottom:7px;background:linear-gradient(135deg,#b45309,#92400e);border:1px solid #f59e0b;color:#fff;border-radius:10px;padding:11px 8px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer;">📤 この端末のデータをクラウドへ上書きする</button>
+      <button type="button" id="btnCloudConflictCancel" style="width:100%;background:#1e293b;border:1px solid #475569;color:#cbd5e1;border-radius:10px;padding:9px 8px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;">あとで決める</button>
+      <div id="cloudConflictStatus" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.5;"></div>
+    </div>
+  </div>
+</div>
+`;
+
+  function clEnsureUI(){
+    try {
+      if (!document.getElementById('cloudAccountCard')) {
+        var box = document.querySelector('#onlineModal .home-modal-body');
+        if (box) {
+          var intro = box.querySelector('p');
+          if (intro && intro.insertAdjacentHTML) intro.insertAdjacentHTML('afterend', CL_CARD_HTML);
+          else box.insertAdjacentHTML('afterbegin', CL_CARD_HTML);
+        }
+      }
+      if (!document.getElementById('cloudConflictModal')) {
+        document.body.insertAdjacentHTML('beforeend', CL_CONFLICT_HTML);
+      }
+    } catch(e){}
+  }
+
+  /* ---------- UI ---------- */
+  function clStatus(where, kind, msg){
+    if (!msg) return;
+    var id = where === 'auth' ? 'cloudAuthStatus' : 'cloudAccountStatus';
+    var el = clEl(id);
+    if (!el) return;
+    el.style.display = 'block';
+    if (kind === 'ok') { el.style.background = 'rgba(34,197,94,0.15)'; el.style.border = '1px solid #22c55e'; el.style.color = '#86efac'; }
+    else if (kind === 'err') { el.style.background = 'rgba(239,68,68,0.15)'; el.style.border = '1px solid #ef4444'; el.style.color = '#fca5a5'; }
+    else { el.style.background = 'rgba(14,165,233,0.15)'; el.style.border = '1px solid #38bdf8'; el.style.color = '#bae6fd'; }
+    el.textContent = msg;
+  }
+  function clRender(){
+    var loggedIn = !!(clSession && clSession.access_token);
+    var badge = clEl('cloudStateBadge');
+    if (badge) {
+      if (loggedIn) { badge.textContent = clMeta.conflictPending ? '☁ ログイン中（選択待ち）' : '☁ ログイン中'; badge.style.background = '#065f46'; badge.style.color = '#a7f3d0'; }
+      else { badge.textContent = '未ログイン'; badge.style.background = '#334155'; badge.style.color = '#cbd5e1'; }
+    }
+    var outBox = clEl('cloudLoggedOutBox'), inBox = clEl('cloudLoggedInBox');
+    if (outBox) outBox.classList.toggle('hide', loggedIn);
+    if (inBox) inBox.classList.toggle('hide', !loggedIn);
+    var emailEl = clEl('cloudAccountEmail');
+    if (emailEl) emailEl.textContent = loggedIn ? (clSession.user.email || clSession.user.id) : '-';
+    var metaEl = clEl('cloudSyncMeta');
+    if (metaEl) {
+      if (!loggedIn) metaEl.textContent = '最終同期：-';
+      else if (clMeta.conflictPending) metaEl.textContent = '⚠ クラウドとの選択待ちです（下の「🔄 クラウドとの選択を開く」から選んでください）';
+      else metaEl.textContent = '最終同期：' + (clMeta.lastSyncAt ? clFmtTime(clMeta.lastSyncAt) : '未同期') + '（プレイ中は自動保存・20秒ごと）';
+    }
+    var rechoose = clEl('btnCloudRechoose');
+    if (rechoose) rechoose.style.display = clMeta.conflictPending ? '' : 'none';
+    var recBox = clEl('cloudRecoveryBox');
+    if (recBox) recBox.classList.toggle('hide', !clRecoveryMode);
+    var card = clEl('cardCloudStatus');
+    if (card) {
+      if (loggedIn) { card.textContent = (clSession.user.email || 'ログイン中') + (clMeta.conflictPending ? '（選択待ち）' : '（同期中）'); card.style.color = '#86efac'; }
+      else { card.textContent = '未ログイン'; card.style.color = '#7dd3fc'; }
+    }
+  }
+  function clShowConflictModal(){
+    var m = clEl('cloudConflictModal'); if (!m) return;
+    var cd = clPendingCloudDriver || {};
+    var cs = clEl('cloudConflictCloudInfo');
+    if (cs) {
+      cs.innerHTML = '<div>運転士：<b>' + clEsc(cd.name || '（なし）') + '</b></div>'
+        + '<div>累計走行距離：<b>' + (Number(cd.totalDist) || 0).toFixed(1) + ' km</b>／累計乗務時間：<b>' + formatDriverTime(Number(cd.totalTime) || 0) + '</b></div>'
+        + '<div>問い合わせコード：<b>' + clEsc(cd.inquiryCode || '-') + '</b></div>'
+        + '<div style="color:#94a3b8;font-size:11px;">保存日時：' + clEsc(clPendingCloudSavedAt ? clFmtTime(clPendingCloudSavedAt) : '-') + '</div>';
+    }
+    var ls = clEl('cloudConflictLocalInfo');
+    if (ls) {
+      ls.innerHTML = '<div>運転士：<b>' + clEsc(CURRENT_DRIVER.name || '運転士') + '</b>' + (CURRENT_DRIVER.isGuest ? '（ゲスト）' : '') + '</div>'
+        + '<div>累計走行距離：<b>' + (Number(CURRENT_DRIVER.totalDist) || 0).toFixed(1) + ' km</b>／累計乗務時間：<b>' + formatDriverTime(CURRENT_DRIVER.totalTime || 0) + '</b></div>'
+        + '<div>問い合わせコード：<b>' + clEsc(CURRENT_DRIVER.inquiryCode || '-') + '</b></div>';
+    }
+    var st = clEl('cloudConflictStatus');
+    if (st) st.style.display = 'none';
+    m.classList.remove('hide');
+  }
+  function clHideConflictModal(){
+    var m = clEl('cloudConflictModal'); if (m) m.classList.add('hide');
+  }
+
+  /* ---------- ログイン後の流れ ---------- */
+  async function clAfterLoginFlow(){
+    if (!clSession) return;
+    var mySeq = ++clFlowSeq;
+    clRender();
+    try {
+      /* メールアドレス・ユーザーIDが空なら /user で補完 */
+      if (!clSession.user.email || !clSession.user.id) {
+        try {
+          var tok = await clEnsureToken(false);
+          if (tok) {
+            var ur = await clAuthFetch('/user', { method: 'GET' }, tok);
+            if (ur.ok && ur.json && ur.json.id) {
+              clSession.user.id = ur.json.id;
+              clSession.user.email = ur.json.email || clSession.user.email || '';
+              clSaveSession();
+            }
+          }
+        } catch(e){}
+      }
+      var row = await clFetchSave();
+      if (mySeq !== clFlowSeq) return;
+      if (!row || !row.data || !row.data.keys || typeof row.data.keys !== 'object') {
+        var snap = clSnapshot();
+        await clPushSave(snap);
+        if (mySeq !== clFlowSeq) return;
+        clMarkPushed(snap);
+        clPendingCloudKeys = null; clPendingCloudDriver = null;
+        clStatus('account', 'ok', '☁ 今のデータをアカウントに紐づけました（初回バックアップ保存：' + (snap.payload.driver.name || '運転士') + '／' + (Number(CURRENT_DRIVER.totalDist) || 0).toFixed(1) + 'km）');
+        clToast('☁ 今のデータをアカウントに紐づけました', 'ok');
+        clRender();
+        return;
+      }
+      var myUid = (clSession.user && clSession.user.id) || '';
+      var sameUid = !clMeta.lastUid || clMeta.lastUid === myUid;
+      var cloudKeys = clJsonKeys(row.data.keys);
+      var localKeys = clJsonKeys(clCollectLocal());
+      var cloudHash = clKeysHash(cloudKeys);
+      var localHash = clKeysHash(localKeys);
+      if (cloudHash === localHash) {
+        clMarkSynced(localHash, row.data.savedAt || '');
+        clPendingCloudKeys = null; clPendingCloudDriver = null;
+        clStatus('account', 'ok', '☁ クラウドとこの端末のデータは同じです（同期済み）');
+        clRender();
+        return;
+      }
+      /* この端末が最後にクラウドへ保存した状態のまま（＝同じ端末でその後に進んだだけ）なら、
+         別端末との競合ではないので、そのまま最新のこの端末のデータをクラウドへ保存する。
+         ・lastCloudSavedAt：この端末がクラウド保存を確認した savedAt
+         ・lastHash：そのときの keys ハッシュ／lastFlushHash：離脱時に送った未確認のハッシュ */
+      var cloudSavedAt = row.data.savedAt || '';
+      var ownCloud = sameUid && (
+        (clMeta.lastCloudSavedAt && clMeta.lastCloudSavedAt === cloudSavedAt) ||
+        (clMeta.lastHash && clMeta.lastHash === cloudHash) ||
+        (clMeta.lastFlushHash && clMeta.lastFlushHash === cloudHash)
+      );
+      if (ownCloud) {
+        var snap2 = clSnapshot();
+        await clPushSave(snap2);
+        if (mySeq !== clFlowSeq) return;
+        clMarkPushed(snap2);
+        clPendingCloudKeys = null; clPendingCloudDriver = null;
+        clStatus('account', 'ok', '☁ クラウドに自動保存しました（' + clFmtTime(Date.now()) + '）');
+        clRender();
+        return;
+      }
+      clPendingCloudKeys = cloudKeys;
+      clPendingCloudDriver = row.data.driver || null;
+      clPendingCloudSavedAt = row.data.savedAt || row.updated_at || '';
+      clMeta.conflictPending = true; clMeta.lastUid = myUid; clSaveMeta();
+      clRender();
+      clShowConflictModal();
+    } catch(e) {
+      clStatus('account', 'err', 'クラウドへの接続に失敗しました：' + clErrMsg(e));
+    }
+  }
+
+  async function clCompleteLogin(resp){
+    var s = clSessionFromTokenResponse(resp);
+    if (!s) throw new Error('ログイン情報を受け取れませんでした');
+    clSession = s;
+    clSaveSession();
+    clRender();
+    clStatus('account', 'ok', '✅ ' + (s.user.email || '') + ' でログインしました');
+    clToast('☁ ログインしました', 'ok');
+    await clAfterLoginFlow();
+  }
+
+  /* ---------- ボタン動作 ---------- */
+  function clEmailValue(){ var e = clEl('cloudEmailInput'); return e ? String(e.value || '').trim().toLowerCase() : ''; }
+  function clPassValue(){ var e = clEl('cloudPassInput'); return e ? String(e.value || '') : ''; }
+  function clValidEmail(email){ return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email); }
+  function clRateLimitMsg(){ return 'メール送信の上限に達しています（標準メールは1時間に数通までの制限があります）。1時間ほどおいてからもう一度お試しください。'; }
+
+  async function clDoSignup(){
+    var email = clEmailValue(), pwd = clPassValue();
+    if (!clValidEmail(email)) { clStatus('auth', 'err', 'メールアドレスの形式を確認してください（例: you@example.com）'); return; }
+    if (pwd.length < 6) { clStatus('auth', 'err', 'パスワードは6文字以上にしてください。'); return; }
+    if (clBusy) return; clBusy = true;
+    clStatus('auth', 'info', '登録しています…');
+    try {
+      var r = await clAuthFetch('/signup?redirect_to=' + encodeURIComponent(clRedirectUrl()), { body: { email: email, password: pwd } });
+      if (!r.ok) { if (r.status === 429 || r.json.error_code === 'over_email_send_rate_limit') { clStatus('auth', 'err', clRateLimitMsg()); return; } clStatus('auth', 'err', '登録できませんでした：' + clAuthErrText(r)); return; }
+      if (r.json.access_token) {
+        await clCompleteLogin(r.json);
+        var pe = clEl('cloudPassInput'); if (pe) pe.value = '';
+        return;
+      }
+      clStatus('auth', 'ok', '📧 確認メールを ' + email + ' に送りました。メール内の「Confirm your email address」のリンクを開くと登録完了・ログインになります（確認が終わるまではログインできません）。届かない場合は迷惑メールフォルダも確認するか、数分おいてもう一度「新規登録」を押してください。');
+      var pe2 = clEl('cloudPassInput'); if (pe2) pe2.value = '';
+    } catch(e) {
+      clStatus('auth', 'err', '通信できませんでした：' + clErrMsg(e));
+    } finally { clBusy = false; }
+  }
+
+  async function clDoLogin(){
+    var email = clEmailValue(), pwd = clPassValue();
+    if (!clValidEmail(email)) { clStatus('auth', 'err', 'メールアドレスの形式を確認してください（例: you@example.com）'); return; }
+    if (!pwd) { clStatus('auth', 'err', 'パスワードを入力してください。'); return; }
+    if (clBusy) return; clBusy = true;
+    clStatus('auth', 'info', 'ログインしています…');
+    try {
+      var r = await clAuthFetch('/token?grant_type=password', { body: { email: email, password: pwd } });
+      if (!r.ok) {
+        var et = clAuthErrText(r);
+        if (/email not confirmed/i.test(et) || /email_not_confirmed/i.test(String(r.json.error_code || ''))) {
+          clStatus('auth', 'err', 'メール確認がまだです。届いた確認メールのリンクを開いてからログインしてください（確認メールが見つからないときは「新規登録」をもう一度押すと再送されます）。');
+        } else if (/invalid login credentials/i.test(et)) {
+          clStatus('auth', 'err', 'メールアドレスかパスワードが違います。新規の方は「新規登録」、登録済みで忘れた方は「パスワード再設定」を押してください。');
+        } else {
+          clStatus('auth', 'err', 'ログインできませんでした：' + et);
+        }
+        return;
+      }
+      await clCompleteLogin(r.json);
+      var pe = clEl('cloudPassInput'); if (pe) pe.value = '';
+    } catch(e) {
+      clStatus('auth', 'err', '通信できませんでした：' + clErrMsg(e));
+    } finally { clBusy = false; }
+  }
+
+  async function clDoReset(){
+    var email = clEmailValue();
+    if (!clValidEmail(email)) { clStatus('auth', 'err', '先にメールアドレスを入力してください。'); return; }
+    if (clBusy) return; clBusy = true;
+    clStatus('auth', 'info', 'パスワード再設定メールを送っています…');
+    try {
+      var r = await clAuthFetch('/recover?redirect_to=' + encodeURIComponent(clRedirectUrl()), { body: { email: email } });
+      if (!r.ok) { if (r.status === 429 || r.json.error_code === 'over_email_send_rate_limit') { clStatus('auth', 'err', clRateLimitMsg()); return; } clStatus('auth', 'err', '送信できませんでした：' + clAuthErrText(r)); return; }
+      clStatus('auth', 'ok', '📧 ' + email + ' にパスワード再設定メールを送りました。メール内のリンクを開くと、この画面で新しいパスワードを設定できます。');
+    } catch(e) {
+      clStatus('auth', 'err', '通信できませんでした：' + clErrMsg(e));
+    } finally { clBusy = false; }
+  }
+
+  function clDoGoogle(){
+    try {
+      var url = CL_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(clRedirectUrl());
+      clStatus('auth', 'info', 'Googleのログイン画面へ移動します…');
+      location.href = url;
+    } catch(e) { clStatus('auth', 'err', 'Googleログインを開始できませんでした：' + clErrMsg(e)); }
+  }
+
+  async function clDoSetNewPass(){
+    var inp = clEl('cloudNewPassInput');
+    var np = inp ? String(inp.value || '') : '';
+    if (np.length < 6) { clStatus('account', 'err', '新しいパスワードは6文字以上にしてください。'); return; }
+    if (!clSession) { clStatus('account', 'err', 'パスワード再設定のリンクをもう一度開いてください。'); return; }
+    clStatus('account', 'info', 'パスワードを変更しています…');
+    try {
+      var tok = await clEnsureToken(false);
+      var r = await clAuthFetch('/user', { method: 'PUT', body: { password: np } }, tok);
+      if (!r.ok) { clStatus('account', 'err', '変更できませんでした：' + clAuthErrText(r)); return; }
+      if (inp) inp.value = '';
+      clRecoveryMode = false;
+      clRender();
+      clStatus('account', 'ok', '🔑 パスワードを変更しました。このままログイン中です。');
+      clToast('🔑 パスワードを変更しました', 'ok');
+    } catch(e) { clStatus('account', 'err', '通信できませんでした：' + clErrMsg(e)); }
+  }
+
+  async function clDoLogout(){
+    if (!clSession) return;
+    try {
+      var tok = clSession.access_token;
+      if (tok) { try { await clAuthFetch('/logout', { method: 'POST', body: {} }, tok); } catch(e){} }
+    } catch(e){}
+    clSession = null; clPendingCloudKeys = null; clPendingCloudDriver = null; clRecoveryMode = false;
+    clMeta.conflictPending = false; clMeta.lastHash = ''; clMeta.lastSyncAt = 0; clMeta.lastCloudSavedAt = ''; clMeta.lastFlushHash = ''; clMeta.lastUid = '';
+    clSaveSession(); clSaveMeta();
+    clHideConflictModal();
+    clRender();
+    clStatus('auth', 'ok', '🚪 ログアウトしました。この端末のデータはそのまま残っています。');
+    clToast('☁ ログアウトしました（端末のデータは残っています）', 'info');
+  }
+
+  async function clManualSync(){
+    if (!clSession) return;
+    if (clMeta.conflictPending) {
+      if (clPendingCloudKeys) { clShowConflictModal(); return; }
+      await clAfterLoginFlow();
+      if (clMeta.conflictPending) return;
+    }
+    if (clBusy) return; clBusy = true;
+    clStatus('account', 'info', '☁ クラウドに保存しています…');
+    try {
+      var snap = clSnapshot();
+      await clPushSave(snap);
+      clMarkPushed(snap);
+      clStatus('account', 'ok', '☁ クラウドに同期しました（' + clFmtTime(Date.now()) + '・' + (snap.payload.driver.name || '運転士') + '／' + (Number(CURRENT_DRIVER.totalDist) || 0).toFixed(1) + 'km）');
+      clToast('☁ 今すぐ同期しました', 'ok');
+      clRender();
+    } catch(e) {
+      clStatus('account', 'err', '同期できませんでした：' + clErrMsg(e));
+    } finally { clBusy = false; }
+  }
+
+  async function clUseCloud(){
+    if (!clSession) return;
+    var cloudKeys = clPendingCloudKeys;
+    if (!cloudKeys) {
+      try {
+        var row = await clFetchSave();
+        if (row && row.data && row.data.keys) { cloudKeys = clJsonKeys(row.data.keys); clPendingCloudKeys = cloudKeys; clPendingCloudDriver = row.data.driver || null; clPendingCloudSavedAt = row.data.savedAt || row.updated_at || ''; }
+      } catch(e) {}
+    }
+    var cst = clEl('cloudConflictStatus');
+    if (!cloudKeys) {
+      if (cst) { cst.style.display = 'block'; cst.style.background = 'rgba(239,68,68,0.15)'; cst.style.border = '1px solid #ef4444'; cst.style.color = '#fca5a5'; cst.textContent = 'クラウドのセーブデータを読み込めませんでした。'; }
+      return;
+    }
+    try {
+      /* この端末の元データはバックアップとして残してから置き換える（消さない） */
+      try { localStorage.setItem(CL_BACKUP_KEY, JSON.stringify(clCollectLocal())); } catch(e){}
+      var toRemove = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || clExcludeKey(k)) continue;
+        if (!Object.prototype.hasOwnProperty.call(cloudKeys, k)) toRemove.push(k);
+      }
+      toRemove.forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} });
+      Object.keys(cloudKeys).forEach(function(k){
+        if (clExcludeKey(k)) return;
+        try { localStorage.setItem(k, String(cloudKeys[k])); } catch(e){}
+      });
+      /* この端末のメモリ上の運転士もクラウドの内容に合わせる（リロード時の pagehide で古い内容が上書きされないように） */
+      try {
+        if (cloudKeys['shiomi_driver_account']) {
+          var ca = JSON.parse(cloudKeys['shiomi_driver_account']);
+          if (ca && ca.name) {
+            Object.keys(CURRENT_DRIVER).forEach(function(k){ try { delete CURRENT_DRIVER[k]; } catch(e){} });
+            Object.keys(ca).forEach(function(k){ CURRENT_DRIVER[k] = ca[k]; });
+            try { normalizeDriverAccount(CURRENT_DRIVER); } catch(e){}
+          }
+        }
+      } catch(e){}
+      clMarkSynced(clKeysHash(cloudKeys), clPendingCloudSavedAt || '');
+      try { if (cst) { cst.style.display = 'block'; cst.style.background = 'rgba(34,197,94,0.15)'; cst.style.border = '1px solid #22c55e'; cst.style.color = '#86efac'; cst.textContent = '☁ クラウドのデータを読み込みました。画面を更新します…'; } } catch(e){}
+      clToast('☁ クラウドのデータを読み込みました', 'ok');
+      setTimeout(function(){ try { location.reload(); } catch(e){} }, 500);
+    } catch(e) {
+      if (cst) { cst.style.display = 'block'; cst.style.background = 'rgba(239,68,68,0.15)'; cst.style.border = '1px solid #ef4444'; cst.style.color = '#fca5a5'; cst.textContent = '読み込みに失敗しました：' + clErrMsg(e); }
+    }
+  }
+
+  async function clUseLocal(){
+    if (!clSession) return;
+    var cst = clEl('cloudConflictStatus');
+    if (clBusy) return; clBusy = true;
+    if (cst) { cst.style.display = 'block'; cst.style.background = 'rgba(14,165,233,0.15)'; cst.style.border = '1px solid #38bdf8'; cst.style.color = '#bae6fd'; cst.textContent = '📤 この端末のデータをクラウドへ保存しています…'; }
+    try {
+      var snap = clSnapshot();
+      await clPushSave(snap);
+      clMarkPushed(snap);
+      clPendingCloudKeys = null; clPendingCloudDriver = null;
+      if (cst) { cst.style.display = 'block'; cst.style.background = 'rgba(34,197,94,0.15)'; cst.style.border = '1px solid #22c55e'; cst.style.color = '#86efac'; cst.textContent = '📤 この端末のデータでクラウドを上書きしました。'; }
+      clStatus('account', 'ok', '📤 この端末のデータでクラウドを上書きしました（' + clFmtTime(Date.now()) + '）');
+      clToast('📤 この端末のデータでクラウドを上書きしました', 'ok');
+      clRender();
+      setTimeout(clHideConflictModal, 600);
+    } catch(e) {
+      if (cst) { cst.style.display = 'block'; cst.style.background = 'rgba(239,68,68,0.15)'; cst.style.border = '1px solid #ef4444'; cst.style.color = '#fca5a5'; cst.textContent = '上書きに失敗しました：' + clErrMsg(e); }
+    } finally { clBusy = false; }
+  }
+
+  async function clRechoose(){
+    if (!clSession) return;
+    try {
+      var row = await clFetchSave();
+      if (!row || !row.data || !row.data.keys) {
+        clStatus('account', 'info', 'クラウドにセーブデータはまだありません。「☁ 今すぐ同期」でこの端末のデータを保存できます。');
+        return;
+      }
+      var cloudKeys = clJsonKeys(row.data.keys);
+      clPendingCloudKeys = cloudKeys;
+      clPendingCloudDriver = row.data.driver || null;
+      clPendingCloudSavedAt = row.data.savedAt || row.updated_at || '';
+      if (clKeysHash(cloudKeys) === clKeysHash(clCollectLocal())) {
+        clMarkSynced(clKeysHash(cloudKeys), row.data.savedAt || ''); clRender();
+        clStatus('account', 'ok', '☁ クラウドとこの端末のデータは同じです（同期済み）');
+        return;
+      }
+      clMeta.conflictPending = true; clSaveMeta(); clRender();
+      clShowConflictModal();
+    } catch(e) { clStatus('account', 'err', 'クラウドの確認に失敗しました：' + clErrMsg(e)); }
+  }
+
+  /* ---------- 自動保存 ---------- */
+  async function clAutoSyncTick(){
+    if (!clSession || clBusy || clMeta.conflictPending) return;
+    var snap;
+    try { snap = clSnapshot(); } catch(e){ return; }
+    if (snap.hash === clMeta.lastHash) return;
+    clBusy = true;
+    try {
+      await clPushSave(snap);
+      clMarkPushed(snap); clRender();
+    } catch(e) {
+      /* 通信できないときは次回に再試行（静かに） */
+    } finally { clBusy = false; }
+  }
+  function clFlushOnLeave(){
+    if (!clSession || clBusy || clMeta.conflictPending) return;
+    try {
+      var snap = clSnapshot();
+      if (snap.hash === clMeta.lastHash) return;
+      var tok = clSession.access_token; if (!tok) return;
+      fetch(CL_URL + '/rest/v1/' + CL_TABLE + '?on_conflict=user_id', {
+        method: 'POST', keepalive: true,
+        headers: { apikey: CL_KEY, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify({ user_id: clSession.user.id, data: snap.payload, saved_at: snap.payload.savedAt, updated_at: new Date().toISOString(), client_updated_at: Date.now() })
+      }).catch(function(){});
+      /* 離脱時は best-effort：確認できた保存（lastCloudSavedAt）は変えず、送ったハッシュだけ控える */
+      clMeta.lastFlushHash = snap.hash; clMeta.lastSyncAt = Date.now(); clSaveMeta();
+    } catch(e){}
+  }
+
+  /* ---------- 初期化 ---------- */
+  function clBind(){
+    clEnsureUI();
+    var on = function(id, fn){ var b = clEl(id); if (b) b.onclick = fn; };
+    on('btnCloudLogin', clDoLogin);
+    on('btnCloudSignup', clDoSignup);
+    on('btnCloudReset', clDoReset);
+    on('btnCloudGoogle', clDoGoogle);
+    on('btnCloudSyncNow', clManualSync);
+    on('btnCloudRechoose', clRechoose);
+    on('btnCloudLogout', clDoLogout);
+    on('btnCloudUseCloud', clUseCloud);
+    on('btnCloudUseLocal', clUseLocal);
+    on('btnCloudConflictCancel', function(){ clHideConflictModal(); clStatus('account', 'info', 'あとで決めるを選びました。クラウドへの自動保存は「クラウドとの選択」を済ませるまで止まっています。'); });
+    on('btnCloudSetNewPass', clDoSetNewPass);
+    var open = clEl('btnOpenCloudAccount');
+    if (open) open.onclick = function(){ var b = clEl('btnChangeName'); if (b) b.click(); };
+    ['btnChangeName', 'btnCardLogin'].forEach(function(id){
+      var b = clEl(id);
+      if (b) b.addEventListener('click', function(){ setTimeout(clRender, 0); });
+    });
+    var cpe = clEl('cloudPassInput');
+    if (cpe) cpe.addEventListener('keydown', function(ev){ if (ev.key === 'Enter') { ev.preventDefault(); clDoLogin(); } });
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'hidden') clFlushOnLeave(); });
+    window.addEventListener('pagehide', clFlushOnLeave);
+  }
+
+  async function clBoot(){
+    clLoadMeta();
+    clHandleAuthCallback();
+    clLoadSession();
+    clBind();
+    clRender();
+    if (clBootMessage) {
+      clStatus(clSession ? 'account' : 'auth', clBootMessage.kind, clBootMessage.msg);
+      clToast(clBootMessage.msg, clBootMessage.kind === 'err' ? 'warn' : 'ok');
+      clBootMessage = null;
+    }
+    /* ?code=（PKCE）で戻ってきた場合：保存した code_verifier があれば交換する */
+    if (clPendingCode) {
+      var code = clPendingCode; clPendingCode = null;
+      var verifier = '';
+      try { verifier = localStorage.getItem('shiomi_cloud_pkce_v1') || ''; localStorage.removeItem('shiomi_cloud_pkce_v1'); } catch(e){}
+      if (verifier) {
+        try {
+          var r = await clAuthFetch('/token?grant_type=pkce', { body: { auth_code: code, code_verifier: verifier } });
+          if (r.ok && r.json.access_token) { clPendingType = clPendingType || 'pkce'; await clCompleteLogin(r.json); return; }
+        } catch(e){}
+      }
+      clBootMessage = { kind: 'info', msg: '認証コードを受け取りました。ログイン状態を確認してください。' };
+      clStatus('auth', 'info', clBootMessage.msg);
+    }
+    if (clSession) {
+      if (clPendingType === 'recovery') { clRecoveryMode = true; clRender(); }
+      try {
+        var tok = await clEnsureToken(false);
+        if (tok && (!clSession.user.email || !clSession.user.id)) {
+          var ur = await clAuthFetch('/user', { method: 'GET' }, tok);
+          if (ur.ok && ur.json && ur.json.id) { clSession.user.id = ur.json.id; clSession.user.email = ur.json.email || clSession.user.email || ''; clSaveSession(); }
+        }
+      } catch(e){}
+      if (clSession) {
+        if (clPendingType === 'signup' || clPendingType === 'email') {
+          clStatus('account', 'ok', '📧 メール確認が完了しました。ログインしました！');
+        }
+        await clAfterLoginFlow();
+      }
+    }
+    clPendingType = '';
+    clRender();
+  }
+
+  try { clBoot(); } catch(e){}
+  try { setInterval(function(){ clAutoSyncTick(); }, CL_AUTO_MS); } catch(e){}
+
+  /* テスト・確認用の読み取り窓口 */
+  window.__CLOUD = {
+    getSession: function(){ return clSession ? JSON.parse(JSON.stringify(clSession)) : null; },
+    getMeta: function(){ return JSON.parse(JSON.stringify(clMeta)); },
+    snapshot: clSnapshot,
+    collectLocal: clCollectLocal,
+    afterLoginFlow: clAfterLoginFlow,
+    fetchSave: clFetchSave,
+    push: clPushSave,
+    render: clRender,
+    syncNow: clManualSync,
+    flush: clFlushOnLeave,
+    pendingCloud: function(){ return clPendingCloudKeys ? Object.keys(clPendingCloudKeys) : null; }
+  };
+})();
+
 })();
 
 /* ===== v2.9.27：ヘルプ（? / F1）とホーム・タイトル画面のキーボード操作（プレイ中は boot 内の拡張ハンドラが担当） ===== */
