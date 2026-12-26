@@ -1731,7 +1731,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.78)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.79)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1797,7 +1797,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.78 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.79 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2085,7 +2085,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.78)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.79)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2189,6 +2189,21 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.79</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.79 (2026.12.26)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🔊【音の不具合を修正】</strong>：車内放送の前のチャイムが放送音声と重なる・リミッターを通らず音が割れる・特急／超快速の多言語放送で駅名パーツが欠ける（主要16駅以外で不自然な継ぎ接ぎになっていた）・特急／超快速の発車メロディが既定で駅ごとの曲にならない・音量低下（ダッキング）が戻らないことがある、をそれぞれ修正しました。</li>
+            <li><strong>⚡【ラグを大幅に軽減】</strong>：AI列車の車内乗客を至近距離（停車中80m・走行中60m）だけ描画し1両あたり最大26人に制限、AI列車の乗降判定の無駄な全列車走査を廃止、側面方向幕の再描画を間引き、ローディングやAI列車の重い処理を見直しました。</li>
+            <li><strong>🚶 乗客がホームで詰まる不具合の最終修正</strong>：深夜など混雑が少ない時間にホーム上で向かい合って動けなくなることがあったのを修正し、ラッシュ・深夜・空港繁忙期の実密度でドア〜ホームドア間の残留0人を確認しました。</li>
+            <li><strong>👔 乗客に「スーツ」「学生服（制服）」を追加</strong>：紺・チャコール・黒のジャケットに白シャツとネクタイ（スカート／スラックス・通勤カバン）、ブレザー・セーラー服・学ランに通学カバン。朝夕ラッシュ（7:00〜9:30／17:30〜20:30）は約7割がスーツ・制服になり、昼間は適度に、深夜は少なめに私服と混在します。</li>
+            <li><strong>🪧 方向幕に全種別を表示できるように</strong>：方向幕・ダイヤのメニューから 各停①・各停②・快速・準急・特急・快速特急・超快速・区間快速・空港快速・臨海・試運転・臨時・団体・回送・貨物 を選んで、前面・側面方向幕・車内LCDに表示できます（ご意見箱 id#8 のご要望）。</li>
+            <li><strong>🔄 古いバージョンのまま遊んでしまうのを防止</strong>：起動時・数分ごと・画面復帰時に最新のバージョンを確認し、新しい版があればキャッシュを消して最新版へ更新します（運転中は画面上部に「最新版があります」バナーを表示し、ホームに戻ると自動で更新）。オンラインの相手から新しいバージョンが届いたときも同様です。</li>
+            <li><strong>💬 ご意見箱の返信9件を追加</strong>（id134〜142）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.78</span>
@@ -5699,7 +5714,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261226d', function () {});
+      loadScript('assets/js/game.js?v=20261226e', function () {});
     });
   });
 })();
@@ -5850,6 +5865,58 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   });
 }
+</script>
+<script>
+/* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
+   SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
+(function(){
+  window.__SHIOMI_VER='2.9.79';
+  var CUR=window.__SHIOMI_VER;
+  function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
+  function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
+  var checking=false, found=null, lastCheck=0;
+  function isDriving(){ try{ var T=window.__T; var G=T&&T.G; return !!(G&&G.phase==='play'&&!window.__PAX); }catch(e){ return false; } }
+  function banner(msg,withBtn){
+    try{
+      var el=document.getElementById('verUpdateBanner');
+      if(!el){ el=document.createElement('div'); el.id='verUpdateBanner';
+        el.style.cssText='position:fixed;left:0;right:0;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 12px;background:linear-gradient(90deg,#f59e0b,#dc2626);color:#fff;font-size:14px;font-weight:800;box-shadow:0 4px 18px rgba(0,0,0,.45);text-align:center;flex-wrap:wrap;';
+        (document.body||document.documentElement).appendChild(el); }
+      el.innerHTML=''; var sp=document.createElement('span'); sp.textContent=msg; el.appendChild(sp);
+      if(withBtn){ var b=document.createElement('button'); b.id='verUpdateReloadBtn'; b.type='button'; b.textContent='今すぐ更新して再読込';
+        b.style.cssText='background:#fff;color:#b91c1c;border:none;border-radius:8px;padding:5px 12px;font-size:13px;font-weight:800;cursor:pointer;';
+        b.onclick=function(){ doReload(); }; el.appendChild(b); }
+      el.style.display='flex';
+    }catch(e){}
+  }
+  function clearCaches(){
+    try{ if(window.caches&&caches.keys) caches.keys().then(function(ks){ ks.forEach(function(k){ if(k.indexOf('shiomi3d-')===0){ try{caches.delete(k);}catch(e){} } }); }).catch(function(){}); }catch(e){}
+    try{ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if(r&&r.update) r.update().catch(function(){}); }).catch(function(){}); }catch(e){}
+  }
+  function doReload(){ clearCaches(); try{ var u=new URL(location.href); u.searchParams.set('_r', String(Date.now())); location.replace(u.toString()); }catch(e){ try{location.reload();}catch(e2){} } }
+  function applyUpdate(v){
+    if(found===v) return; found=v; clearCaches();
+    if(!isDriving()){ banner('🔄 新しいバージョン（v'+v+'）が見つかりました。最新版に更新します…', false); setTimeout(doReload, 1200); return; }
+    banner('🔄 最新版（v'+v+'）があります — 更新して再読込', true);
+    if(!window.__shiomiUpdateWatch){ window.__shiomiUpdateWatch=setInterval(function(){ if(found&&!isDriving()) doReload(); }, 2500); }
+  }
+  function okVer(v){ v=parseVer(v); if(v&&cmp(v,CUR)>0) applyUpdate(v); }
+  function check(force){
+    if(checking) return; var now=Date.now(); if(!force&&now-lastCheck<25000) return; lastCheck=now; checking=true;
+    var done=function(){ checking=false; };
+    try{
+      fetch('version.json?_='+now,{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(j){ okVer(j&&j.version); done(); }).catch(function(){
+        fetch('index.html?_='+now,{cache:'no-store'}).then(function(r){ return r.ok?r.text():''; }).then(function(t){ var m=String(t).match(/3Dトレインシミュレーター \(v(\d+\.\d+\.\d+)\)/)||String(t).match(/v(\d+\.\d+\.\d+)/); okVer(m?m[1]:''); done(); }).catch(done);
+      });
+    }catch(e){ done(); }
+  }
+  window.__shiomiCheckUpdate=function(){ check(true); };
+  window.__shiomiNotePeerVer=function(v){ try{ if(v&&cmp(parseVer(v),CUR)>0) check(true); }catch(e){} };
+  setTimeout(function(){ check(true); }, 2500);
+  setInterval(function(){ check(false); }, 180000);
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='visible') check(false); });
+  window.addEventListener('online', function(){ check(false); });
+})();
 </script>
 <div id="giftMovieModal" style="display:none;position:fixed;inset:0;z-index:999999;background:#020617;align-items:center;justify-content:center;flex-direction:column;padding:12px;">
   <div style="position:relative;width:100%;max-width:960px;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;border:1px solid rgba(251,191,36,0.45);box-shadow:0 24px 64px rgba(0,0,0,0.85);">
