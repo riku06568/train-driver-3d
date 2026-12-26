@@ -19083,7 +19083,18 @@ function servesChg(st,k){
 function aiSpawn(a,s,v){if(!isFinite(a.t))a.t=0;if(!isFinite(a.frac))a.frac=0;const base=trainLoadFor(a.key);a.load=Math.round(base*(KIND[a.key]==='ltd'?1.08:KIND[a.key]==='rapid'?1.04:1)*rand(0.9,1.08));a.pa={};a.s=s;a.v=v===undefined?a.vmax*0.8:v;a.state='run';a.last=-1;a.frac=0;if(a.tr)a.tr.lastFrac=-1;a.flowed=false;a.sndF={};a.vis=true;a.terminate=0;a._final=0;a.doorDelay=0;a.snowSusp=false;if(snowSubwayCrowd())a.load=Math.round(maxLoadFor(a.key)*rand(0.9,1.0));}
 function aiHide(a,wait){a.state='off';a.vis=false;if(a.tr)a.tr.grp.visible=false;a.timer=wait;try{if(a.sndF&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;}}catch(e){}}
 /* 前の電車と同じ線路か：支線は同じ方向なら同じ線路。ただし待避駅の中では各停（副本線）と快速（本線）は別の線路 */
-function sameTrack(a,k2,s2,d2){if(!BRANCH)return physKey(k2,s2)===physKey(a.key,s2);if(d2!==a.dir)return false;if(B5Q)return a.key===k2;const la=KIND[a.key]!=='rapid',lb=KIND[k2]!=='rapid';return !(la!==lb&&sidDev(s2)>0.3);}
+/* v2.9.77：空港支線は全区間が方向別複々線（下り緩行A・下り急行C｜上り急行D・上り緩行B）なので、別の線路を走る列車は
+   「同じ線路上の先行列車」とみなさない（同じ種別＝同じ線路の列車だけをみなす）。臨海支線 M・N は、
+   青葉新都の先の分岐（B6XJ0）までは C・D と同じ線路を使う（それより先は別の高架線）。
+   ※これまでは sidDev（天宮高架線の待避線専用・空港支線では常に0）で判定していたため、隣の線路を並走する
+     各停と快速を同じ線路の先行列車と誤認し、ATO・ATS が非常ブレーキをかけていた。 */
+function sameTrack(a,k2,s2,d2){if(!BRANCH)return physKey(k2,s2)===physKey(a.key,s2);if(d2!==a.dir)return false;if(B5Q)return a.key===k2;
+  if(B6Q){if(a.key===k2)return true;
+    const pair=(a.key==='C'&&k2==='M')||(a.key==='M'&&k2==='C')||(a.key==='D'&&k2==='N')||(a.key==='N'&&k2==='D');
+    if(!pair)return false;
+    const pre=x=>mod(x,L)<B6XJ0();
+    return pre(a.s!=null?a.s:s2)&&pre(s2);}
+  const la=KIND[a.key]!=='rapid',lb=KIND[k2]!=='rapid';return !(la!==lb&&sidDev(s2)>0.3);}
 /* v2.9.68：支線の単線区間（起終点で上り下りの線路が1本に合流する区間＝終点・起点のホーム付近）の判定。
    A線とB線の線路の位置（オフセット）が同じ場所を単線とみなす。複線区間では上下線が別の線路なので対象外。 */
 function brSingleAt(s){if(!BRANCH||MINI||B6Q||B5Q)return false;try{return Math.abs(TK.A.off(s)-TK.B.off(s))<2.6;}catch(e){return false;}}
@@ -25531,7 +25542,7 @@ function physics(dt){
   if(v>0)a-=0.03+0.00006*v*v;
   const bcT=G.notch<0?-G.notch/8*400:0;
   G.bc+=(Math.max(bcT,closed?0:200)-G.bc)*Math.min(1,dt*2.5);
-  if(v>0)a-=G.bc/400*1.15;
+  if(v>0||G.notch<0)a-=G.bc/400*1.15; /* v2.9.77：停車中（v=0）でもブレーキをかけていれば（notch<0）ブレーキ力を勾配に抗して保持に使う。下り勾配の駅（空港支線・湊橋など）で ATO 停車直後に速度がほんの少し(0.005m/s)だけ出て → notch=-8（非常ブレーキ）→ -4 を繰り返し、非常Bランプ・緊急停車画面が点滅する不具合の修正 */
   const gr=9.8*trkSlope()*G.dir;if(v>0||(a-gr>0))a-=gr;else if(G.bc<150)a-=gr;
   G.prevV=G.v;G.v=Math.max(0,v+a*dt);
   if(G.slowMode&&G.slowMaxV&&G.v>G.slowMaxV)G.v=Math.max(G.slowMaxV,G.v-2.2*dt);
@@ -34368,6 +34379,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 131,
+        date: '2026/12/26',
+        sender: '名無し運転士さん',
+        q: '何もしてないのに非常ブレーキかかる(空港支線)',
+        a: 'ご報告ありがとうございます！v2.9.77 で、空港支線で何もしていなくても非常ブレーキがかかってしまう不具合を修正しました！\n【原因①】空港支線は全区間が方向別複々線で、下り・上りそれぞれ「各停の線路」と「空港快速の線路」の2本が並んで走っています。ところが「同じ線路上の先行列車」を判定する処理が、空港支線では隣の線路を走る列車まで同じ線路の先行列車とみなしてしまっていました。そのため、空港快速が隣の線路の各停に近づくと、前の列車がいない（信号は青の）のに自動運転（ATO）が「先行列車に接近」と判断して非常ブレーキ（非常EB）をかけ、各停の後ろについて減速してしまっていました。各停側も、隣の線路の空港快速や臨海支線の列車を気にしてブレーキをかけることがありました。\n【修正①】空港支線では、同じ種別（同じ線路）の列車だけを同じ線路上の先行列車とみなすようにしました。臨海支線（汐見マリーナ方面）の列車は、青葉新都の先で分岐するまでは空港快速と同じ線路なので、そこは今までどおり前の列車として扱います。\n【原因②】地下区間にある湊橋駅は下り勾配で、ATOで停車した直後、停車中はブレーキが勾配に効いていなかったため、ほんのわずかに動き出しては非常ブレーキ・解除を繰り返し、「非常B」ランプや車内の「緊急停車」表示が点滅することがありました。\n【修正②】停車中もブレーキをかけていれば勾配に抗して止まったままになるようにしました。\n【確認】空港支線の各停・空港快速・臨海支線（汐見マリーナ方面）の上下両方向で自動運転（ATO）の走行テストを行い、意図しない非常ブレーキが0回であることを確認しました。青葉新都での解結・増結も今までどおり動作します。これからも気づいたことがあればご意見箱で教えてください！'
+      },
       {
         id: 130,
         date: '2026/12/25',
