@@ -19503,10 +19503,25 @@ function aiRun(a,dt){
   /* 汐見13・14番線の列車は、本線へ合流したら各停として運転を続ける */
   if((a.key==='I'||a.key==='J')&&a.state==='run'&&Math.abs(sdiff(SH7,a.s))>950)convertCharterToMain(a);
 }
+/* v2.9.80：AI列車の音の同時再生制限。汐見などに8本も停車していると、発車メロディ(1回で約600ノード)や
+   「ドアが閉まります」案内が同時に何本も鳴り、音ノードが溢れて音が途切れ途切れになっていた。
+   メロディは同時最大1本（いちばん近い列車を優先）、案内音声は同時1本に制限する。 */
+let _otMelSlots=[],_aiVoiceUntil=0;
+function otMelodySlot(a,d){
+  const now=AC.currentTime; _otMelSlots=_otMelSlots.filter(s=>s.until>now&&s.a&&s.a.sndF&&s.a.sndF.mGain);
+  if(_otMelSlots.some(s=>s.a===a)) return true;
+  if(_otMelSlots.length<1){ _otMelSlots.push({a,until:now+12,d}); return true; }
+  let wi=-1,wd=-1e9; for(let i=0;i<_otMelSlots.length;i++){ if(_otMelSlots[i].d>wd){ wd=_otMelSlots[i].d; wi=i; } }
+  if(wi>=0&&d<wd-10){ const o=_otMelSlots[wi].a; _otMelSlots[wi]={a,until:now+12,d};
+    try{ if(o.sndF.mGain){ cutGainNode(o.sndF.mGain,0.05); o.sndF.mGain=null; } }catch(e){}
+    o.sndF.mLastM=now-8.2; /* 少し後（約2.8秒後）に再挑戦 */
+    return true; }
+  return false;
+}
 function aiSounds(a,el,tot){
   if(!a.vis||!a.doors||!a.stSt||!a.tr||!a.tr.cars||!a.tr.cars.length)return;
   const _midC=a.tr.cars[Math.min(2,a.tr.cars.length-1)],_sndC=a.tr.cars[Math.min(1,a.tr.cars.length-1)];
-  const d=_midC.position.distanceTo(camera.getWorldPosition(camW));if(d>320)return;
+  const d=_midC.position.distanceTo(camera.getWorldPosition(camW));if(d>200)return; /* v2.9.80：200mより遠い他列車の戸開閉音・メロディは鳴らさない */
   if(!AC)return;if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
   if(!a.sndF.o&&el>(a.doorDelay||0)+0.1){a.sndF.o=1;playAt(_sndC.position,doorOpenSnd);} /* v2.9.42：戸開音は停車からdoorDelay秒後（戸が開く瞬間） */
   /* v1.9.8：ドアが開いてすぐ乗降促進メロディを1回鳴らし、鳴り終わり→戸締め放送→戸閉 の順で進める */
@@ -19519,16 +19534,21 @@ function aiSounds(a,el,tot){
   if(a.sndF.m0&&!a.sndF.hurry){a.sndF.hurry=1;try{promoHurry(a.stSt,a.key,a);}catch(e){}} /* v2.9.61：発車メロディで近くのドアから早足乗車 */
   if(a.sndF.m0&&a.t>_vT){const now=AC.currentTime;
     if((!a.sndF.mEnd||now>a.sndF.mEnd)&&(a.sndF.mLastM==null||now-a.sndF.mLastM>11)){
-      const kd=BRANCH?'branch':KIND[a.key];let dur=6;
-      if(a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;} /* v2.9.26：前のメロディを切ってから */
-      const _mg=playAt(_sndC.position,dest=>{dur=kd==='branch'?(LINE_ID==='branch2'?playB2Melody(a.dir,dest,0.85):playSong(branchSongFor(a.stSt),dest,0.85)):kd==='rapid'?playSong(SONG_A,dest,0.85):kd==='ltd'?playSong(ltdSong(a.stSt.i),dest,0.85):(kd==='ltexp'||kd==='super')?playSong(ltdLikeSong(a.key,a.stSt.i,a.dir),dest,0.85):melody(dest,0.85,undefined,a.dir);return dur;});
-      if(_mg)a.sndF.mGain=_mg; /* v2.9.26：途中で止められるよう保持 */
-      a.sndF.mLastM=now;a.sndF.mEnd=now+Math.max(2,dur||6)+0.25;}}
+      if(otMelodySlot(a,d)){
+        const kd=BRANCH?'branch':KIND[a.key];let dur=6;
+        if(a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;} /* v2.9.26：前のメロディを切ってから */
+        const _mg=playAt(_sndC.position,dest=>{dur=kd==='branch'?(LINE_ID==='branch2'?playB2Melody(a.dir,dest,0.85):playSong(branchSongFor(a.stSt),dest,0.85)):kd==='rapid'?playSong(SONG_A,dest,0.85):kd==='ltd'?playSong(ltdSong(a.stSt.i),dest,0.85):(kd==='ltexp'||kd==='super')?playSong(ltdLikeSong(a.key,a.stSt.i,a.dir),dest,0.85):melody(dest,0.85,undefined,a.dir);return dur;});
+        if(_mg)a.sndF.mGain=_mg; /* v2.9.26：途中で止められるよう保持 */
+        a.sndF.mLastM=now;a.sndF.mEnd=now+Math.max(2,dur||6)+0.25;
+        for(const sl of _otMelSlots){ if(sl.a===a) sl.until=a.sndF.mEnd; }
+      }else{ a.sndF.mLastM=now-8.2; } /* 空きが無ければ約2.8秒後に再挑戦 */
+    }}
   if(a.t<=_vT&&a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null; /* v2.9.26：戸締め放送に移る／発車でメロディを途中切りしたら即停止 */}
   if(!a.sndF.v&&a.t<_vT&&a.t>3.5){
-    if(d<=220&&(PAX||(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a)||G.v<3)){
-      a.sndF.v=1;
-      const vDest=(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a)?(master||AC.destination):(getExtBus()||master);
+    const _nearAI=(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a);
+    if(d<=(_nearAI?220:130)&&(PAX||_nearAI||G.v<3)&&(_nearAI||Date.now()>_aiVoiceUntil)){
+      a.sndF.v=1; if(!_nearAI)_aiVoiceUntil=Date.now()+2600;
+      const vDest=_nearAI?(master||AC.destination):(getExtBus()||master);
       playGuide('tab_doors',vDest,clamp(2.6/(1+Math.pow(d/65,2)),0.45,2.6));
     }
   }
@@ -21227,7 +21247,7 @@ function initAudio(){
       try{if(master)master.disconnect();}catch(e){}
       try{if(OUT_IN)OUT_IN.disconnect();if(OUT_TRIM)OUT_TRIM.disconnect();if(OUT_LIM)OUT_LIM.disconnect();if(OUT_SHAPE)OUT_SHAPE.disconnect();if(OUT_GAIN)OUT_GAIN.disconnect();}catch(e){}
       OUT_IN=null;OUT_TRIM=null;OUT_LIM=null;OUT_SHAPE=null;OUT_GAIN=null;
-      try{if(typeof OT!=='undefined'&&OT)for(const o of OT)if(o)o.snd=null;}catch(e){}
+      try{if(typeof OT!=='undefined'&&OT)for(const o of OT)if(o&&o.snd)killOTSound(o);}catch(e){}
       try{if(window.ONLINE_PLAYERS)for(const pid in window.ONLINE_PLAYERS){const op=window.ONLINE_PLAYERS[pid];if(op)op.snd=null;}}catch(e){}
       otBuf=null;rumbleBuf=null;clackBuf=null;
       SR=null;extBus=null;extLP=null;reverbIn=null;AC=null;
@@ -21651,8 +21671,12 @@ let extBus=null,extLP=null;
 function getExtBus(){if(extBus||!AC)return extBus;extLP=AC.createBiquadFilter();extLP.type='lowpass';extLP.frequency.value=18000;extLP.Q.value=0.5;
   extBus=AC.createGain();extBus.gain.value=1;extBus.connect(extLP);extLP.connect(master);return extBus;}
 function listenerSealed(){if(RIDE)return !(RIDE.a.state==='dwell'&&RIDE.a.frac>0.05);if(PAX)return false;if(G.walkOn&&G.walkArea!=='train')return false;return G.door.state==='closed';}
-function updExtBus(){const b=getExtBus();if(!b)return;const t=AC.currentTime,sl=listenerSealed();
-  b.gain.setTargetAtTime(sl?0:1,t,0.12);extLP.frequency.setTargetAtTime(sl?320:18000,t,0.12);}
+/* v2.9.80：AudioParamの setTargetAtTime を不感帯つきに間引く（毎フレーム同じ値を大量に投入すると
+   オーディオスレッドのタイムライン処理が重くなり、iPad等で音が途切れ途切れになる） */
+const _audTarg=new WeakMap();
+function audSetT(p,v,t,tau,eps){ if(!p)return; try{ const L=_audTarg.get(p); if(L!=null&&Math.abs(L-v)<(eps||0)) return; _audTarg.set(p,v); p.setTargetAtTime(v,t,tau); }catch(e){} }
+function updExtBus(){const b=getExtBus();if(!b)return;const t=AC.currentTime,sl=listenerSealed();if(b.__sl===sl)return;b.__sl=sl;
+  audSetT(b.gain,sl?0:1,t,0.12,0);audSetT(extLP.frequency,sl?320:18000,t,0.12,0);}
 /* positional one-shot bus */
 function playAt(pos,fn){if(!AC||!pos)return null;try{const cw=camera.getWorldPosition(new THREE.Vector3());const d=pos.distanceTo(cw);if(!isFinite(d)||d>400)return null;
   const dest=getExtBus()||master; /* 車内でドアが閉まっていれば extBus で小さくなる */
@@ -21699,15 +21723,19 @@ function updAudio(){
     }
   }catch(e){}
   if(G.sound===false){if(motorGain)motorGain.gain.setTargetAtTime(0,AC.currentTime,0.08);if(rumbleGain)rumbleGain.gain.setTargetAtTime(0,AC.currentTime,0.08);if(SR){const t=AC.currentTime;[SR.rg,SR.rbg,SR.cg,SR.mg,SR.sg,SR.gwg,SR.gw2g,SR.humg,SR.rout,SR.bg,SR.wg,SR.hg].forEach(n=>n&&n.gain.setTargetAtTime(0,t,0.08));if(SR.rfb)SR.rfb.gain.setTargetAtTime(0,t,0.08);if(SR.v6)[SR.v6.g1,SR.v6.g2,SR.v6.g3,SR.v6.g4].forEach(n=>n&&n.gain.setTargetAtTime(0,t,0.08));}return;}
-  updExtBus();updSpeechBoost();const R=soundRig();if(!R)return;const t=AC.currentTime,v=PAX?0:G.v,closed=G.door.state==='closed',tun=(!BRANCH&&(G.key==='G'||G.key==='H'))||inTunnel(G.s),via=Yat(G.s)>1.5;motorGain.gain.setTargetAtTime(0,t,0.1);rumbleGain.gain.setTargetAtTime(0,t,0.2);
+  /* v2.9.80：走行音の平滑化更新は約20Hzに間引く（毎フレームのsetTargetAtTime投入を減らして音の途切れを防ぐ）。
+     停車の瞬間の空気音だけはフレームごとに判定する。 */
+  { const _v0=PAX?0:G.v; if(G.prevV>0.05&&_v0===0){try{airHiss(0.25,1.3);thump(0.05,0.4,80);}catch(e){}}
+    const _pn=(typeof performance!=='undefined'?performance.now():Date.now()); if(G._audP&&_pn-G._audP<45) return; G._audP=_pn; }
+  updExtBus();updSpeechBoost();const R=soundRig();if(!R)return;const t=AC.currentTime,v=PAX?0:G.v,closed=G.door.state==='closed',tun=(!BRANCH&&(G.key==='G'||G.key==='H'))||inTunnel(G.s),via=Yat(G.s)>1.5;audSetT(motorGain.gain,0,t,0.1,0.005);audSetT(rumbleGain.gain,0,t,0.2,0.005);
   /* v20261216h：鉄橋の上の低い轟音・トンネル／地下の反響 */
   const onBridge=!tun&&bridgeAt(G.s);
-  try{R.rout.gain.setTargetAtTime(tun?0.52:(onBridge?0.34:0),t,0.35);
-    R.rfb.gain.setTargetAtTime(tun?0.32:(onBridge?0.24:0),t,0.35);
-    R.rd.delayTime.setTargetAtTime(tun?0.072:(onBridge?0.135:0.09),t,0.3);
-    R.rlp.frequency.setTargetAtTime(tun?1500:1150,t,0.4);
-    R.bg.gain.setTargetAtTime(onBridge?(0.25+0.85*Math.min(1,v/18)):0,t,0.45);
-    R.bl.frequency.setTargetAtTime(78+v*1.6,t,0.4);}catch(e){}
+  try{audSetT(R.rout.gain,tun?0.52:(onBridge?0.34:0),t,0.35,0.01);
+    audSetT(R.rfb.gain,tun?0.32:(onBridge?0.24:0),t,0.35,0.01);
+    audSetT(R.rd.delayTime,tun?0.072:(onBridge?0.135:0.09),t,0.3,0.002);
+    audSetT(R.rlp.frequency,tun?1500:1150,t,0.4,2);
+    audSetT(R.bg.gain,onBridge?(0.25+0.85*Math.min(1,v/18)):0,t,0.45,0.01);
+    audSetT(R.bl.frequency,78+v*1.6,t,0.4,1);}catch(e){}
   /* v2.9.73：ポイント（分岐器・渡り線）通過時だけ「ガタンゴトン」＋横方向ショック（直線区間では鳴らさない） */
   try{
     if(!PAX&&G.phase==='play'&&v>2){
@@ -21756,9 +21784,9 @@ function updAudio(){
   const lvlMid=(0.10+0.50*vk*vk)*(v>3?1:0)*(CABOLD?1.5:1)*(tun?2:1)*nearEnv;
   const lvlWind=(v>12?Math.min(1,(v-12)/21):0)*(0.25+0.55*vk)*nearEnv*(tun?0.55:1);
   const lvlHi=(v>5?Math.min(1,(v-5)/22):0)*(0.10+0.22*vk)*nearEnv*(tun?1.5:1);
-  R.rg.gain.setTargetAtTime(lvlLow,t,0.25);R.rl.frequency.setTargetAtTime(120+v*11,t,0.3);R.hol.gain.setTargetAtTime(via?12:0,t,0.5);
-  R.rbg.gain.setTargetAtTime(lvlMid,t,0.3);R.rb.frequency.setTargetAtTime(520+v*28,t,0.3);
-  if(R.wg){R.wb.frequency.setTargetAtTime(520+v*24,t,0.35);R.wg.gain.setTargetAtTime(lvlWind*nearEnv,t,0.4);R.hg.gain.setTargetAtTime(lvlHi*nearEnv,t,0.3);R.hf.frequency.setTargetAtTime(1500+v*40,t,0.3);}
+  audSetT(R.rg.gain,lvlLow,t,0.25,0.004);audSetT(R.rl.frequency,120+v*11,t,0.3,1.5);audSetT(R.hol.gain,via?12:0,t,0.5,0.05);
+  audSetT(R.rbg.gain,lvlMid,t,0.3,0.004);audSetT(R.rb.frequency,520+v*28,t,0.3,1.5);
+  if(R.wg){audSetT(R.wb.frequency,520+v*24,t,0.35,1.5);audSetT(R.wg.gain,lvlWind*nearEnv,t,0.4,0.004);audSetT(R.hg.gain,lvlHi*nearEnv,t,0.3,0.004);audSetT(R.hf.frequency,1500+v*40,t,0.3,2);}
   // VVVF inverter: asynchronous carrier at low speed, rising sweep, then fades once synchronous
   const pow=G.phase==='play'&&closed&&G.notch>0,regen=G.notch<0&&v>2&&G.bc<330,drive=pow||regen;
   const isAir=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&!!R.v6); /* 空港支線は専用の本格VVVFを使う */
@@ -21769,22 +21797,22 @@ function updAudio(){
   else if(v<20) cf=1495+(v-12)*70;
   else cf=2055+(v-20)*14;
   if(regen) cf*=0.86;
-  R.car.frequency.setTargetAtTime(cf,t,0.07);R.cf.frequency.setTargetAtTime(cf,t,0.07);
+  audSetT(R.car.frequency,cf,t,0.07,1);audSetT(R.cf.frequency,cf,t,0.07,1);
   const vvvfG=drive&&!CABOLD&&!isAir?(v<12?0.24:(v<20?0.20:Math.max(0,0.14-(v-20)*0.012))):0;
-  R.cg.gain.setTargetAtTime(vvvfG*nearEnv,t,0.15);
+  audSetT(R.cg.gain,vvvfG*nearEnv,t,0.15,0.004);
   if(CABOLD){ /* 古い電車：インバーター音なし。モーターと歯車が大きな音でうなる（惰行中もうるさい） */
     const pw=G.phase==='play'&&closed&&G.notch>0;
-    R.mot.frequency.setTargetAtTime(28+v*17,t,0.1);R.mf.frequency.setTargetAtTime(380+v*55,t,0.2);R.mg.gain.setTargetAtTime(v>0.3?(pw?0.55+0.45*k:0.18+0.3*k):(pw?0.25:0),t,0.18);
-    R.gw.frequency.setTargetAtTime(20+v*62,t,0.1);R.gwf.frequency.setTargetAtTime(40+v*62,t,0.1);R.gwg.gain.setTargetAtTime(v>0.5?(pw?0.42:0.26)*Math.min(1,v/8):0,t,0.2);
-    R.gw2.frequency.setTargetAtTime(40+v*124,t,0.1);R.gw2g.gain.setTargetAtTime(v>0.5?(pw?0.09:0.05)*Math.min(1,v/10):0,t,0.2);
-    R.hum.frequency.setTargetAtTime(18+v*8.5,t,0.15);R.humg.gain.setTargetAtTime(v>0.3?(pw?0.5:0.25)*Math.min(1,v/6):0,t,0.2);
+    audSetT(R.mot.frequency,28+v*17,t,0.1,1);audSetT(R.mf.frequency,380+v*55,t,0.2,2);audSetT(R.mg.gain,v>0.3?(pw?0.55+0.45*k:0.18+0.3*k):(pw?0.25:0),t,0.18,0.004);
+    audSetT(R.gw.frequency,20+v*62,t,0.1,1);audSetT(R.gwf.frequency,40+v*62,t,0.1,2);audSetT(R.gwg.gain,v>0.5?(pw?0.42:0.26)*Math.min(1,v/8):0,t,0.2,0.004);
+    audSetT(R.gw2.frequency,40+v*124,t,0.1,1);audSetT(R.gw2g.gain,v>0.5?(pw?0.09:0.05)*Math.min(1,v/10):0,t,0.2,0.004);
+    audSetT(R.hum.frequency,18+v*8.5,t,0.15,1);audSetT(R.humg.gain,v>0.3?(pw?0.5:0.25)*Math.min(1,v/6):0,t,0.2,0.004);
     if(typeof VEH!=='undefined'&&VEH==='kiha110'){ /* v2.9.69：気動車（ディーゼル）の低いうなり＋エンジン音（安全生成音） */
-      R.hum.frequency.setTargetAtTime(12+v*5.2,t,0.2);R.humg.gain.setTargetAtTime(v>0.2?(pw?0.62:0.30)*Math.min(1,v/6):(G.phase==='play'?0.14:0),t,0.25);
-      R.mg.gain.setTargetAtTime(v>0.3?(pw?0.30:0.12):(pw?0.16:0),t,0.2);R.mot.frequency.setTargetAtTime(20+v*11,t,0.15);
-      R.rl.frequency.setTargetAtTime(110+v*9,t,0.3);}
+      audSetT(R.hum.frequency,12+v*5.2,t,0.2,1);audSetT(R.humg.gain,v>0.2?(pw?0.62:0.30)*Math.min(1,v/6):(G.phase==='play'?0.14:0),t,0.25,0.004);
+      audSetT(R.mg.gain,v>0.3?(pw?0.30:0.12):(pw?0.16:0),t,0.2,0.004);audSetT(R.mot.frequency,20+v*11,t,0.15,1);
+      audSetT(R.rl.frequency,110+v*9,t,0.3,1.5);}
   }
-  else{R.gwg.gain.setTargetAtTime(0,t,0.1);R.gw2g.gain.setTargetAtTime(0,t,0.1);R.humg.gain.setTargetAtTime(0,t,0.1);
-  R.mot.frequency.setTargetAtTime(30+v*19,t,0.1);R.mf.frequency.setTargetAtTime(240+v*46,t,0.2);R.mg.gain.setTargetAtTime((drive?(0.11+0.16*k):(v>1?0.035:0))*nearEnv,t,0.2);}
+  else{audSetT(R.gwg.gain,0,t,0.1,0.004);audSetT(R.gw2g.gain,0,t,0.1,0.004);audSetT(R.humg.gain,0,t,0.1,0.004);
+  audSetT(R.mot.frequency,30+v*19,t,0.1,1);audSetT(R.mf.frequency,240+v*46,t,0.2,2);audSetT(R.mg.gain,(drive?(0.11+0.16*k):(v>1?0.035:0))*nearEnv,t,0.2,0.004);}
   if(isAir){
     /* ===== v20261216b：空港アクセス 本格VVVFインバータ音（力行・回生ブレーキ両対応） =====
        0〜20km/h：非同期変調のブーン／ウィーン（キャリア周波数＋AM変調）
@@ -21797,28 +21825,27 @@ function updAudio(){
     else if(kmh<55){const u=(kmh-20)/35,x=u*(ST.length-0.002),ix=Math.floor(x),fr=x-ix;f=ST[ix]*(1+0.085*fr);carrier=2120-u*820;depth=0.10*(1-u);}
     else{const u=Math.min(1,(kmh-55)/55);f=1047+u*u*420+u*200;depth=0;}
     if(regen){f*=0.86;depth*=0.8;}
-    v6.o1.frequency.setTargetAtTime(f,t,0.03);
-    v6.f1.frequency.setTargetAtTime(Math.min(7000,f*3.2+200),t,0.05);
-    v6.lfo.frequency.setTargetAtTime(carrier>0?carrier:420,t,0.04);
-    v6.lfoG.gain.setTargetAtTime(depth*0.55,t,0.05);
-    v6.o2.frequency.setTargetAtTime(f*2.006,t,0.03);
-    v6.f2.frequency.setTargetAtTime(Math.min(8000,f*5+700),t,0.05);
-    v6.o3.frequency.setTargetAtTime(f*0.5,t,0.04);
-    v6.o4.frequency.setTargetAtTime(carrier>0?carrier:420,t,0.04);
+    audSetT(v6.o1.frequency,f,t,0.03,0.3);
+    audSetT(v6.f1.frequency,Math.min(7000,f*3.2+200),t,0.05,2);
+    audSetT(v6.lfo.frequency,carrier>0?carrier:420,t,0.04,1);
+    audSetT(v6.lfoG.gain,depth*0.55,t,0.05,0.002);
+    audSetT(v6.o2.frequency,f*2.006,t,0.03,0.5);
+    audSetT(v6.f2.frequency,Math.min(8000,f*5+700),t,0.05,3);
+    audSetT(v6.o3.frequency,f*0.5,t,0.04,0.2);
+    audSetT(v6.o4.frequency,carrier>0?carrier:420,t,0.04,1);
     const gl=on?(regen?0.85:1):0;
-    v6.g1.gain.setTargetAtTime(on?(kmh<55?0.16:0.12)*gl:0,t,0.07);
-    v6.g2.gain.setTargetAtTime(on?(kmh<20?0.035:kmh<55?0.062:0.03)*gl:0,t,0.09);
-    v6.g3.gain.setTargetAtTime(on?0.07*gl:0,t,0.10);
-    v6.g4.gain.setTargetAtTime(on&&kmh<48?(0.03*(1-kmh/60))*gl:0,t,0.09);
+    audSetT(v6.g1.gain,on?(kmh<55?0.16:0.12)*gl:0,t,0.07,0.002);
+    audSetT(v6.g2.gain,on?(kmh<20?0.035:kmh<55?0.062:0.03)*gl:0,t,0.09,0.002);
+    audSetT(v6.g3.gain,on?0.07*gl:0,t,0.10,0.002);
+    audSetT(v6.g4.gain,on&&kmh<48?(0.03*(1-kmh/60))*gl:0,t,0.09,0.002);
   }
   // flange squeal on tight curves, brake squeal right before stopping
   /* v20261216h：急カーブのフランジきしみを曲率と速度に合わせて強め、停止直前の制輪子きしみも速度で変える */
   const th2=P(G.s+10)[2]-P(G.s-10)[2],cur=Math.abs(th2)/20;
   const sqF=(cur>1/2200?Math.min(0.16,(cur-1/2200)*260):0)*Math.min(1,Math.max(0,v-3)/12);
   const brk=v>0.15&&v<3.2&&G.bc>120?Math.min(0.12,0.05+(3.2-v)*0.02):0;
-  R.sq.frequency.setTargetAtTime(brk?2200+Math.sin(t*3.1)*90:3200+cur*90000+Math.sin(t*6.7)*260,t,0.06);
-  R.sg.gain.setTargetAtTime(Math.max(sqF,brk)*nearEnv,t,0.09);
-  if(G.prevV>0.05&&v===0){airHiss(0.25,1.3);thump(0.05,0.4,80);}
+  audSetT(R.sq.frequency,brk?2200+Math.sin(t*3.1)*90:3200+cur*90000+Math.sin(t*6.7)*260,t,0.06,8);
+  audSetT(R.sg.gain,Math.max(sqF,brk)*nearEnv,t,0.09,0.003);
 }
 /* departure melody (orchestrated, with reverb) */
 let reverbIn=null;
@@ -22427,18 +22454,31 @@ function chime4(){[1319,1047,1319,1047].forEach((f,i)=>tone(f,i*0.32,0.35,'sine'
 /* positional sound for other trains: smooth rumble + soft hum, no clicks */
 const tv=new THREE.Vector3(),camW=new THREE.Vector3(),camR=new THREE.Vector3(),camQ=new THREE.Quaternion();
 let otBuf=null;
+/* v2.9.80：AI列車の走行音は「聞こえる距離にいる少数の列車」にだけ生成し、行列から外れたら stop+disconnect で完全に解放する。
+   以前は全AI列車(507本)ぶんの常駐ノード(ループ音源+オシレーター+フィルタ+ゲイン×2+パンナー=約3,500個)を作っており、
+   遠くの見えない列車もずっと鳴っていた⇒iPad等でオーディオスレッドが飽和して0.1秒鳴って0.8秒無音の途切れになっていた。 */
+const OT_AUD_RANGE=450, OT_AUD_MAX=6;
 function initOTAudio(){if(!AC)return;
   if(!otBuf){const n=AC.sampleRate*4;otBuf=AC.createBuffer(1,n,AC.sampleRate);const d=otBuf.getChannelData(0);let last=0;
     for(let i=0;i<n;i++){last=(last+0.02*(Math.random()*2-1))/1.02;d[i]=last*3.5;}
     const fade=2000;for(let i=0;i<fade;i++){const k=i/fade;d[n-fade+i]=d[n-fade+i]*(1-k)+d[i]*k;}}
-  for(const o of OT){if(o.snd)continue;
-    const src=AC.createBufferSource();src.buffer=otBuf;src.loop=true;src.playbackRate.value=0.8+Math.random()*0.4;
-    const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=500;f.Q.value=0.4;
-    const g=AC.createGain();g.gain.value=0;let pan=null;try{pan=AC.createStereoPanner();}catch(e){}
-    const ob=getExtBus()||master;src.connect(f);f.connect(g);if(pan){g.connect(pan);pan.connect(ob);}else g.connect(ob);src.start(AC.currentTime+Math.random()*0.5);
-    const mo=AC.createOscillator();mo.type=(o.old||(o.tr&&o.tr.old))?'sawtooth':'sine';const mg=AC.createGain();mg.gain.value=0;mo.connect(mg);mg.connect(g);mo.start();
-    const gIn=AC.createGain();gIn.gain.value=0;f.connect(gIn);mg.connect(gIn);gIn.connect(master); // 乗っている電車の音（車内なので外の音扱いにしない）
-    o.snd={g,gIn,pan,mo,mg,f};}}
+}
+function makeOTSound(o){
+  if(!AC||!otBuf||o.snd)return;
+  const src=AC.createBufferSource();src.buffer=otBuf;src.loop=true;src.playbackRate.value=0.8+Math.random()*0.4;
+  const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=500;f.Q.value=0.4;
+  const g=AC.createGain();g.gain.value=0;let pan=null;try{pan=AC.createStereoPanner();}catch(e){}
+  const ob=getExtBus()||master;src.connect(f);f.connect(g);if(pan){g.connect(pan);pan.connect(ob);}else g.connect(ob);src.start(AC.currentTime+Math.random()*0.2);
+  const mo=AC.createOscillator();mo.type=(o.old||(o.tr&&o.tr.old))?'sawtooth':'sine';const mg=AC.createGain();mg.gain.value=0;mo.connect(mg);mg.connect(g);mo.start();
+  const gIn=AC.createGain();gIn.gain.value=0;f.connect(gIn);mg.connect(gIn);gIn.connect(master); // 乗っている電車の音（車内なので外の音扱いにしない）
+  o.snd={src,f,g,pan,mo,mg,gIn,gL:null,gInL:null,fL:null,mgL:null,moL:null,panL:null};
+}
+function killOTSound(o){
+  const S=o&&o.snd; if(!S) return; o.snd=null;
+  try{if(S.src){S.src.onended=null;S.src.stop();}}catch(e){}
+  try{if(S.mo)S.mo.stop();}catch(e){}
+  for(const k of ['src','f','g','pan','mo','mg','gIn']){try{if(S[k]&&S[k].disconnect)S[k].disconnect();}catch(e){}}
+}
 function initRemotePlayerSound(p) {
   if (!AC) return;
   if (!otBuf) {
@@ -22510,17 +22550,45 @@ function stopRemotePlayerSound(p) {
 
 /* 距離による音量：近づくにつれて大きく、離れるにつれて小さく。遠く（650m以上）の電車は聞こえない */
 function otDistGain(d){if(d>=650)return 0;const near=1/(1+Math.pow(d/90,2));if(d<=380)return near;const u=(d-380)/270;return near*(1-u*u*(3-2*u));}
-function updOTAudio(){if(!AC)return;if(AC.state==='suspended'||AC.state==='interrupted'){try{AC.resume();}catch(e){}}if(G.sound===false){const t=AC.currentTime;for(const o of OT)if(o.snd){o.snd.g.gain.setTargetAtTime(0,t,0.08);o.snd.gIn.gain.setTargetAtTime(0,t,0.08);}if(IS_ONLINE&&window.ONLINE_PLAYERS){for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(p&&p.snd){if(p.snd.g&&p.snd.g.gain)try{p.snd.g.gain.setTargetAtTime(0,t,0.08);}catch(e){}if(p.snd.gIn&&p.snd.gIn.gain)try{p.snd.gIn.gain.setTargetAtTime(0,t,0.08);}catch(e){}}}}return;}if(OT.some(o=>!o.snd))initOTAudio();camera.getWorldPosition(camW);camera.getWorldQuaternion(camQ);camR.set(1,0,0).applyQuaternion(camQ);const t=AC.currentTime;
-  for(const o of OT){if(!o.snd)continue;const S=o.snd;
-    const vis=o.vis&&o.state!=='off'&&o.tr&&o.tr.grp.visible;if(!vis){S.g.gain.setTargetAtTime(0,t,1.2);S.gIn.gain.setTargetAtTime(0,t,0.5);continue;}
-    const riding=!!(RIDE&&RIDE.a===o),sp=Math.min(1.5,o.v/16)*(o.tr.old?1.6:1); /* 古い電車は爆音 */
-    if(riding){S.g.gain.setTargetAtTime(0,t,0.3);S.gIn.gain.setTargetAtTime(o.v>0.2?Math.max(0.25,sp*1.25):0,t,0.25);}
-    else S.gIn.gain.setTargetAtTime(0,t,0.3);
-    let d=1e9;for(const c of o.tr.cars){const dd=c.position.distanceTo(camW);if(dd<d)d=dd;}tv.subVectors(o.tr.cars[Math.min(2,o.tr.cars.length-1)].position,camW); // いちばん近い車両までの距離
-    if(!riding)S.g.gain.setTargetAtTime(sp*2.2*otDistGain(d),t,0.5);
-    S.f.frequency.setTargetAtTime(300+o.v*18,t,0.4);
-    S.mg.gain.setTargetAtTime(o.v>0.5?(o.tr.old?0.55:0.28):0,t,0.4);S.mo.frequency.setTargetAtTime(o.tr.old?30+o.v*17:90+o.v*14,t,0.4);
-    if(S.pan)S.pan.pan.setTargetAtTime(clamp(tv.dot(camR)/(tv.length()+1),-0.9,0.9),t,0.3);
+function updOTAudio(){if(!AC)return;if(AC.state==='suspended'||AC.state==='interrupted'){try{AC.resume();}catch(e){}}
+  if(G.sound===false){const t=AC.currentTime;for(const o of OT)if(o.snd){o.snd.g.gain.setTargetAtTime(0,t,0.08);o.snd.gIn.gain.setTargetAtTime(0,t,0.08);}if(IS_ONLINE&&window.ONLINE_PLAYERS){for(const pid in ONLINE_PLAYERS){const p=ONLINE_PLAYERS[pid];if(p&&p.snd){if(p.snd.g&&p.snd.g.gain)try{p.snd.g.gain.setTargetAtTime(0,t,0.08);}catch(e){}if(p.snd.gIn&&p.snd.gIn.gain)try{p.snd.gIn.gain.setTargetAtTime(0,t,0.08);}catch(e){}}}}return;}
+  if(!otBuf) initOTAudio();
+  camera.getWorldPosition(camW);camera.getWorldQuaternion(camQ);camR.set(1,0,0).applyQuaternion(camQ);const t=AC.currentTime;
+  /* v2.9.80：音を持つのは「乗っている列車」または「450m以内に見えている列車」の最大6本だけ。離れたら完全に解放する。 */
+  let cand=null;
+  for(const o of OT){
+    const live=!!o.snd;
+    const hasTr=o.tr&&o.tr.cars&&o.tr.cars.length;
+    const vis=!!(o.vis&&o.state!=='off'&&o.tr&&o.tr.grp&&o.tr.grp.visible);
+    const riding=!!(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===o);
+    if(!hasTr||(!vis&&!riding)){ if(live)killOTSound(o); continue; }
+    let d=1e9;for(const c of o.tr.cars){const dd=c.position.distanceTo(camW);if(dd<d)d=dd;}
+    if(!riding&&d>OT_AUD_RANGE){ if(live)killOTSound(o); continue; }
+    o._audD=d;
+    (cand=cand||[]).push(o);
+  }
+  if(cand&&cand.length>OT_AUD_MAX){
+    const rd=[],other=[];
+    for(const o of cand){ if(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===o)rd.push(o); else other.push(o); }
+    other.sort((a,b)=>a._audD-b._audD);
+    const keep=rd.concat(other.slice(0,Math.max(0,OT_AUD_MAX-rd.length)));
+    const kset=new Set(keep);
+    for(const o of cand){ if(!kset.has(o)&&o.snd)killOTSound(o); }
+    cand=keep;
+  }
+  if(cand) for(const o of cand){
+    if(!o.snd) makeOTSound(o);
+    const S=o.snd; if(!S) continue;
+    const riding=!!(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===o),sp=Math.min(1.5,o.v/16)*(o.tr.old?1.6:1); /* 古い電車は爆音 */
+    const d=o._audD!=null?o._audD:0;
+    tv.subVectors(o.tr.cars[Math.min(2,o.tr.cars.length-1)].position,camW); // いちばん近い車両までの距離
+    const gv=riding?0:sp*2.2*otDistGain(d), giv=riding?(o.v>0.2?Math.max(0.25,sp*1.25):0):0;
+    if(S.gL==null||Math.abs(S.gL-gv)>=0.01){S.gL=gv;try{S.g.gain.setTargetAtTime(gv,t,riding?0.3:0.5);}catch(e){}}
+    if(S.gInL==null||Math.abs(S.gInL-giv)>=0.01){S.gInL=giv;try{S.gIn.gain.setTargetAtTime(giv,t,riding?0.25:0.3);}catch(e){}}
+    const fv=300+o.v*18; if(S.fL==null||Math.abs(S.fL-fv)>=1.5){S.fL=fv;try{S.f.frequency.setTargetAtTime(fv,t,0.4);}catch(e){}}
+    const mgv=o.v>0.5?(o.tr.old?0.55:0.28):0; if(S.mgL==null||Math.abs(S.mgL-mgv)>=0.01){S.mgL=mgv;try{S.mg.gain.setTargetAtTime(mgv,t,0.4);}catch(e){}}
+    const mov=o.tr.old?30+o.v*17:90+o.v*14; if(S.moL==null||Math.abs(S.moL-mov)>=1.5){S.moL=mov;try{S.mo.frequency.setTargetAtTime(mov,t,0.4);}catch(e){}}
+    if(S.pan){const pv2=clamp(tv.dot(camR)/(tv.length()+1),-0.9,0.9); if(S.panL==null||Math.abs(S.panL-pv2)>=0.02){S.panL=pv2;try{S.pan.pan.setTargetAtTime(pv2,t,0.3);}catch(e){}}}
     if(!riding&&d<24&&Math.abs(o.v+(PAX?0:G.v))>8){if(!o.whooshPlayed){o.whooshPlayed=true;if(o.tr.cars[0]&&o.tr.cars[0].position)playAt(o.tr.cars[0].position,dest=>airHiss(0.32,1.0));}}else if(d>60){o.whooshPlayed=false;}}
   if(IS_ONLINE && window.ONLINE_PLAYERS){
     for(const pid in ONLINE_PLAYERS){
