@@ -13237,8 +13237,8 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
         if(VYM){ /* v2.9.87：山線専用車両 ドア上の白基調2画面LCD（左：案内・注意、右：駅名・次駅・路線図）＋ドア内の黄色警告ライン＋床の黄色すべり止めライン＋空調スリット */
           for(const dz of LY.doors){for(const k2 of [-1,1]){const lz=dz+k2*0.36;if(lz<LY.z0+0.4||lz>LY.z1-0.4)continue;
               /* v2.9.88：枠は壁に沿う薄い横長ベゼル（厚み0.03mは車体の幅方向、幅0.66mは車体の長さ方向）。以前は w と d が逆で壁を貫通していた */
-              box('dark',0.03,0.34,0.66,sg*1.368,2.76,lz);
-              pl(k2<0?'ylcdL':'ylcdR',0.60,0.28,IX-sg*0.014,2.76,lz,iry);} /* LCD面は枠の前面より手前（zファイティング防止） */
+              box('dark',0.03,0.34,0.66,sg*1.3695,2.76,lz);
+              pl(k2<0?'ylcdL':'ylcdR',0.60,0.28,IX-sg*0.008,2.76,lz,iry);} /* LCD面は枠の前面より手前。運転台ビューの客室壁（厚み0.05）の奥に隠れる位置なので二重表示にならない */
             for(const k2 of [-1,1])box('ywarn',0.02,1.86,0.05,sg*1.352,2.125,dz+k2*0.70);
             box('ywarn',0.02,0.05,1.4,sg*1.352,3.06,dz);
             if(sg>0)put('ywarn',UNIT_PLANE,0,1.165,dz,-Math.PI/2,0,0,1.9,0.11,1);
@@ -17862,15 +17862,18 @@ const SM=CABOLD?OLDI:(LN_SM?Object.assign({},TM,LN_SM):TM);
         if(sg===lcdSide){const a=cplane(0.58,0.33,TM.iled,x-sg*0.045,3.23,dz);a.rotation.y=iry;}
         else{const a=cplane(0.86,0.14,TM.ioled,x-sg*0.045,3.30,dz);a.rotation.y=iry;const l=cplane(0.44,0.05,sg>0?TM.ilampR:TM.ilampL,x-sg*0.045,3.14,dz);l.rotation.y=iry;}});
       else if(VYMC){ /* v2.9.87：山線 白基調2画面LCD（ドア上）＋黄色ライン＋床の黄色ライン（中吊り・窓上広告なし） */
-        for(const dz of DOORC){for(const k2 of [-1,1]){const lz=dz+k2*0.36;if(lz<Z0+0.4||lz>Z1-0.4)continue;
-          /* v2.9.88：枠は壁に沿う薄い横長ベゼル（厚み0.03mは幅方向、幅0.66mは長さ方向）。以前は w と d が逆で壁を貫通していた。
-             また SM(=TM) には ylcdL/ylcdR/ywarn が無く、白い無地の板が文字画面の手前に被さっていた → ここで共有マテリアルを用意する */
+        /* v2.9.88：ドア上の2画面LCD。枠は壁に沿う薄い横長ベゼル（厚み0.03mは幅方向、幅0.66mは長さ方向。
+           以前は w と d が逆で壁を90度貫通していた）。SM(=TM) には ylcdL/ylcdR/ywarn が無く、白い無地の板が
+           文字画面の手前に被さっていたので、ここで共有マテリアル（文字画面と同じテクスチャ）を用意する。 */
+        for(const dz of DOORC){
           const YLCDL=(SM.ylcdL||(SM.ylcdL=new THREE.MeshBasicMaterial({map:yamaTex().lcdL.tex})));
           const YLCDR=(SM.ylcdR||(SM.ylcdR=new THREE.MeshBasicMaterial({map:yamaTex().lcdR.tex})));
           const YWRN=(SM.ywarn||(SM.ywarn=new THREE.MeshBasicMaterial({color:0xf2c118,side:DS})));
-          cbox(0.03,0.34,0.66,CM.frame,x-sg*0.030,2.76,lz);const q=cplane(0.60,0.28,k2<0?YLCDL:YLCDR,x-sg*0.048,2.76,lz);q.rotation.y=iry;} /* LCD面は枠の前面より手前（zファイティング防止） */
-          for(const k2 of [-1,1])cbox(0.02,1.86,0.05,(SM.ywarn||new THREE.MeshBasicMaterial({color:0xf2c118,side:DS})),x-sg*0.006,2.125,dz+k2*0.70);
-          cbox(0.02,0.05,1.4,(SM.ywarn||new THREE.MeshBasicMaterial({color:0xf2c118,side:DS})),x-sg*0.006,3.06,dz);
+          for(const k2 of [-1,1]){const lz=dz+k2*0.36;if(lz<Z0+0.4||lz>Z1-0.4)continue;
+            cbox(0.03,0.34,0.66,CM.frame,x-sg*0.030,2.76,lz);
+            const q=cplane(0.60,0.28,k2<0?YLCDL:YLCDR,x-sg*0.048,2.76,lz);q.rotation.y=iry;}
+          for(const k2 of [-1,1])cbox(0.02,1.86,0.05,YWRN,x-sg*0.006,2.125,dz+k2*0.70);
+          cbox(0.02,0.05,1.4,YWRN,x-sg*0.006,3.06,dz);
           cbox(1.9,0.006,0.11,SM.ywarn,0,1.176,dz);}
       }
       else{for(const dz of DOORC){
