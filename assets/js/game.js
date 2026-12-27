@@ -426,6 +426,8 @@ window.__refreshDailyCond=refreshDailyCond;
   } catch(e){}
 
 /* 画質・動作の設定：loopx=環状線超軽量 extreme=最軽量 ultralight=超軽量（低スペック向け） light=軽い normal=普通 heavy=重い（最高画質） */
+/* v2.9.85：非表示のグループ（列車・乗客）は行列更新を丸ごとスキップして軽くする */
+function mwSkipWhenHidden(force){ if(this.visible===false&&!force)return; return THREE.Object3D.prototype.updateMatrixWorld.call(this,force); }
 const AV_DEF={female:false,height:170,skin:0,hair:0,hairLong:false,tails:false,topStyle:'shirt',top:0x2f3b52,sleeve:'long',bottom:'long',bottomC:0x2b2d33,skirtType:1,skirtLen:0.36,sock:0,sockC:0xf4f2ec,shoeC:0x2a2a2a,bag:0,glasses:false,hat:0};
 let AVATAR=(()=>{try{return Object.assign({},AV_DEF,JSON.parse(localStorage.getItem('td_avatar')||'{}'));}catch(e){return Object.assign({},AV_DEF);}})(); /* 乗客モードの自分の見た目 */
 let CREWSEL=(()=>{try{const v=localStorage.getItem('td_crew');return v==='twoD'||v==='twoC'?v:'one';}catch(e){return 'one';}})(); /* 快速特急の乗務：one=ワンマン twoD=ツーマン（運転士） twoC=ツーマン（車掌） */
@@ -7574,7 +7576,7 @@ _on(renderer.domElement,'webglcontextrestored',()=>{CTXLOST=false; /* 画像を�
   try{scene.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms){for(const k of ['map','emissiveMap','alphaMap'])if(m[k])m[k].needsUpdate=true;m.needsUpdate=true;}});}catch(_){}},false);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, isMobileDevice ? 1.0 : 1.1));
 renderer.setSize(innerWidth,innerHeight);renderer.domElement.id='gl';document.body.prepend(renderer.domElement);
-const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xc4d6e6,200,1400);scene.background=new THREE.Color(0xc4d6e6);
+const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xc4d6e6,200,1400);scene.background=new THREE.Color(0xc4d6e6);scene.matrixAutoUpdate=false; /* v2.9.85：シーン自体は動かないので行列再計算の起点にしない */
 
 /* ===== 天候設定（自動。プレイヤーは選ばない）===== */
 const WXDEF={
@@ -8493,7 +8495,19 @@ function finalizeChunk(c){const ch=CHUNKS[c];
     const ib=ch.ibox||(ch.ibox=new THREE.Box3());
     arr.forEach((a,i)=>{dummy.position.copy(gk?offsG(a[0],a[1],a[2]):offs(a[0],a[1],a[2]));{const m=Math.max(a[3],a[4],a[5])+1;ib.expandByPoint(_ibv.copy(dummy.position).addScalar(m));ib.expandByPoint(_ibv.copy(dummy.position).addScalar(-m));}dummy.rotation.set(0,-P(a[0])[2]+a[7],0);dummy.scale.set(a[3],a[4],a[5]);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix);im.setColorAt(i,a[6]||INST_WHITE);});
     im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;ch.g.add(im);}
-  ch.b=null;ch.inst=null;}
+  ch.b=null;ch.inst=null;
+  /* v2.9.85：静的メッシュの行列を固定（matrixAutoUpdate=false）して毎フレームの行列計算（updateMatrixWorld/multiplyMatrices）を省略。
+     動くメッシュ（ホームドアの戸・踏切の遮断機）だけ動的のまま残す。 */
+  try{
+    for(const st of STATIONS){if(!st.hd)continue;for(const k in st.hd){const hd=st.hd[k];if(hd&&hd.leaves)for(const l of hd.leaves){if(l&&l.m)l.m.userData._dyn=true;}}}
+    for(const cr of CROSS){if(cr&&cr.arms)for(const a2 of cr.arms)a2.userData._dyn=true;}
+    ch.g.updateMatrixWorld(true);
+    ch.g.traverse(o=>{if(o!==ch.g&&!(o.userData&&o.userData._dyn))o.matrixAutoUpdate=false;});
+    ch.g.matrixAutoUpdate=false;
+    ch.dyn=[];ch.g.traverse(o=>{if(o!==ch.g&&o.userData&&o.userData._dyn)ch.dyn.push(o);});
+    ch.g.updateMatrixWorld=function(force){if(force){for(const d of (ch.dyn||[]))d.updateMatrixWorld(true);}}; /* 静的メッシュは固定済み：行列更新するのは動く物だけ */
+    ch.sph=undefined;ch.sphN=-1;
+  }catch(e){} }
 let GLOBALM=null;
 function globalMats(){if(GLOBALM)return GLOBALM;GLOBALM=new Set();const add=o=>{if(!o)return;for(const k in o){const m=o[k];if(m&&m.isMaterial)GLOBALM.add(m);}};
   add(MATS);add(IMATS);add(TM);add(CM);add(OLDI);for(const k in JMAT)GLOBALM.add(JMAT[k]);for(const mm of GLOBALM_SIGNS)GLOBALM.add(mm);for(const m of [clockMat,upperMat,SLED_OFF,OLDBODY,hdGlassMat,hdSteelMat,hdBandMat,HD_STICKER,...Object.values(HD_LCD_MATS),...Object.values(HD_LAMP_MATS)])if(m)GLOBALM.add(m);return GLOBALM;}
@@ -9190,12 +9204,19 @@ function hdMergeParts(parts){
     vo+=cn;}
   const out=new THREE.BufferGeometry();out.setAttribute('position',new THREE.BufferAttribute(pos,3));out.setAttribute('normal',new THREE.BufferAttribute(nor,3));out.setAttribute('uv',new THREE.BufferAttribute(uv,2));out.setIndex(new THREE.BufferAttribute(idx,1));SHARED.add(out);return out;
 }
+const HD_LEAFMAT=new THREE.MeshPhongMaterial({vertexColors:true,specular:0xffffff,shininess:55}); /* v2.9.85：鋼材＋帯を1メッシュに（頂点カラー） */
 function hdLeafMerged(tall){
   const key=tall?'t':'s';if(HD_LEAF_MERGED[key])return HD_LEAF_MERGED[key];
   const gh=tall?1.93:1.02,cy=tall?0.485:0.03;
   const sp=[[boxGeo(0.052,0.2,1.34),0,-0.52,0],[boxGeo(0.075,0.09,1.46),0,tall?1.52:0.58,0],[boxGeo(0.075,0.1,1.46),0,-0.6,0]];
   for(const sd of [-1,1])sp.push([boxGeo(0.075,gh+0.12,0.06),0,cy,sd*0.70]);
-  const steel=hdMergeParts(sp);
+  /* v2.9.85：鋼材（ステンレス色）とラインカラー帯を colored() で1つのジオメトリに統合し、drawCallsを削減 */
+  let steel=null;
+  try{const PP=[];const addP=(geo,x,y,z,col)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();PP.push([geo,dummy.matrix.clone(),col]);};
+    for(const p of sp)addP(p[0],p[1],p[2],p[3],0xb9c0c9);
+    addP(boxGeo(0.03,0.16,1.3),0,tall?1.34:0.40,0,HD_LINE_COL);
+    steel=colored(PP);
+  }catch(e){steel=hdMergeParts(sp);}
   let sticker=null;
   try{const pg=new THREE.PlaneGeometry(0.98,0.36);const g1=pg.clone();g1.rotateY(Math.PI/2);g1.translate(0.016,tall?0.95:0.10,0);const g2=pg.clone();g2.rotateY(-Math.PI/2);g2.translate(-0.016,tall?0.95:0.10,0);sticker=hdMergeParts([[g1,0,0,0],[g2,0,0,0]]);pg.dispose();g1.dispose();g2.dispose();}catch(e){}
   return HD_LEAF_MERGED[key]={steel,sticker};
@@ -9204,8 +9225,7 @@ function mkHdLeafMesh(q,tall){
   const g=new THREE.Group(),gh=tall?1.93:1.02,cy=tall?0.485:0.03;
   const M=hdLeafMerged(tall);
   const gl=new THREE.Mesh(boxGeo(0.024,gh,1.34),hdGlassMat);gl.position.set(0,cy,0);g.add(gl);
-  g.add(new THREE.Mesh(M.steel,hdSteelMat));
-  const band=new THREE.Mesh(boxGeo(0.03,0.16,1.3),hdBandMat);band.position.set(0,tall?1.34:0.40,0);g.add(band);
+  g.add(new THREE.Mesh(M.steel,HD_LEAFMAT)); /* v2.9.85：鋼材＋帯の統合メッシュ（旧：鋼材と帯の2メッシュ） */
   /* 注意ステッカー（ホーム側・線路側の両面）を1メッシュに */
   if(HD_STICKER&&M.sticker)g.add(new THREE.Mesh(M.sticker,HD_STICKER));
   return g;
@@ -9317,7 +9337,7 @@ function setHD(hd,f,openSet){
   if(Math.abs(hd.frac-f)<0.002 && hd._osig===sig)return;
   hd.frac=f; hd._osig=sig; hd.openSet=(openSet&&openSet.size)?openSet:null;
   for(const l of hd.leaves){const isOpen=!hd.openSet||hd.openSet.has(l.d);const fr=isOpen?f:0;
-    const s=l.d+l.q*(0.73+fr*1.35); /* 閉：中央でぴったり、端は戸袋に重なる */const ln=hd.lineAt?hd.lineAt(s):hd.line;l.m.position.copy(offs(s,ln,PH+0.65));l.m.rotation.y=-P(s)[2];}}
+    const s=l.d+l.q*(0.73+fr*1.35); /* 閉：中央でぴったり、端は戸袋に重なる */const ln=hd.lineAt?hd.lineAt(s):hd.line;l.m.position.copy(offs(s,ln,PH+0.65));l.m.rotation.y=-P(s)[2];l.m.updateMatrixWorld(true);}} /* v2.9.85：戸は動的メッシュなので個別に行列を更新 */
 /* 停車中の列車（実際の両数・機関車の有無）から、開けてよいホームドア中心dを求める。
    列車の旅客ドアの位置に重なる（±1.42m以内）ホームドアだけを開ける。
    ・短編成や停止位置ズレで列車のいない部分のホームドアは開かない
@@ -13498,7 +13518,7 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
     /* v20261216h：客室のつり革（揺れる振り子）。実際のメッシュは、その車両に乗ったときに ensureCarStraps で作る */
     if(!gr&&carDoors&&VEH!=='steam'){try{g.userData.strapDef={list:strapListFor(k===0,k===NC-1,B6V),mats:mm,b6:B6V};}catch(e){}}
     cars.push(g);grp.add(g);}
-  scene.add(grp);const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old,veh:VEH,b6v:B6V};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);if(VEH==='steam'){try{addSteamSmoke(tr);}catch(e){}}if(VEH==='russell'){try{addRussellFx(tr);}catch(e){}}return tr;
+  scene.add(grp);try{grp.updateMatrixWorld=mwSkipWhenHidden;}catch(e){}const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old,veh:VEH,b6v:B6V};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);if(VEH==='steam'){try{addSteamSmoke(tr);}catch(e){}}if(VEH==='russell'){try{addRussellFx(tr);}catch(e){}}return tr;
 }
 function disposeTrain(tr){
   if(!tr)return;
@@ -16960,7 +16980,10 @@ function copyPersonLook(dst,src){
 function makePerson(kind){const child=kind==='child',staff=kind==='staff';const g=new THREE.Group();const vi=staff?irand(0,NVAR-1):pickPaxVi(child);
   const mesh=new THREE.Mesh(staff?SSTANDG[vi]:child?CSTANDG[vi]:STANDG[vi],upperMat);g.add(mesh);
   const sc=child?rand(0.60,0.80):rand(0.90,1.06);g.scale.set(sc,sc,sc);
-  g.userData={legs:[],mesh,vi,child,staff,mode:'stand'};return g;}
+  g.userData={legs:[],mesh,vi,child,staff,mode:'stand'};
+  /* v2.9.85：見えていない乗客・列車の行列を毎フレーム計算しない（力任せの updateMatrixWorld を省略） */
+  try{g.updateMatrixWorld=mwSkipWhenHidden;}catch(e){}
+  return g;}
 // swap between the merged idle body (1 draw call) and the walking body with moving legs
 /* v2.9.52：形状（色つき）が欠けている番号でも黒いシルエットにならないよう、必ず色つき形状を返す安全関数 */
 function paxGeoSafe(arr,vi,child){
@@ -18259,15 +18282,19 @@ const _CP_CELL=0.7;
 function cpKey(st,s,o){return ((st+1)*262144+Math.floor(s/_CP_CELL))*2048+(Math.floor(o/_CP_CELL)+1024);}
 function cpBuild(){CPG.clear();for(const q of active){if(!q.g.visible)continue;const k=cpKey(q.st,q.s,q.o);let a=CPG.get(k);if(!a){a=[];CPG.set(k,a);}a.push(q);}}
 /* 乗客の実際の3D体格（肩幅+腕、前後厚+バッグ/端末、スケール）にぴったり一致する半幅・半厚を返す */
+const _PEX_DEF={hx:0.28,hz:0.14};
 function personHalfExtents(g){
-  if(!g||!g.userData)return {hx:0.28,hz:0.14};
+  if(!g||!g.userData)return _PEX_DEF;
   const u=g.userData,sc=(g.scale&&g.scale.x)||1;
+  /* v2.9.85：体格は乗客ごとに不変なので userData にキャッシュ（crowdPush の内側で毎フレーム何百回も再計算していた） */
+  const c=u._exC;if(c&&c.mode===u.mode&&c.sc===sc&&c.vi===u.vi)return c;
   const D=(u.child?VDC:VD)[u.vi];
-  if(!D)return {hx:0.28*sc,hz:0.14*sc};
+  if(!D){u._exC={hx:0.28*sc,hz:0.14*sc,mode:u.mode,sc,vi:u.vi};return u._exC;}
   const dv=(D.dev&&u.mode!=='strap')?D.dev:0;
   const hx=(D.shoulder*0.5+0.0875+(D.bag===1&&!dv?0.04:0))*sc;
   const hz=(0.118+(D.bag===2?0.065:0)+(dv?0.065:0))*sc;
-  return {hx,hz};
+  u._exC={hx:hx,hz:hz,mode:u.mode,sc:sc,vi:u.vi};
+  return u._exC;
 }
 /* ホーム(s,o)座標系でのOBB軸（right, fwd） */
 function obbAxesSO(t,yaw){
@@ -18283,12 +18310,10 @@ function obbAxesXZ(yaw){
 function resolveOBB2D(ax,az,aAx,aEx,bx,bz,bAx,bEx){
   const dx=ax-bx,dz=az-bz;
   let minOv=1e9,nx=0,nz=0;
-  const axes=[
-    [aAx.rx,aAx.rz],[aAx.fx,aAx.fz],
-    [bAx.rx,bAx.rz],[bAx.fx,bAx.fz]
-  ];
+  /* v2.9.85：4軸を配列にせず直接ループ（毎フレーム数千回呼ばれるため配列生成を廃止） */
   for(let i=0;i<4;i++){
-    const ux=axes[i][0],uz=axes[i][1];
+    const ux=i===0?aAx.rx:i===1?aAx.fx:i===2?bAx.rx:bAx.fx;
+    const uz=i===0?aAx.rz:i===1?aAx.fz:i===2?bAx.rz:bAx.fz;
     const rA=aEx.hx*Math.abs(aAx.rx*ux+aAx.rz*uz)+aEx.hz*Math.abs(aAx.fx*ux+aAx.fz*uz);
     const rB=bEx.hx*Math.abs(bAx.rx*ux+bAx.rz*uz)+bEx.hz*Math.abs(bAx.fx*ux+bAx.fz*uz);
     const dist=dx*ux+dz*uz;
@@ -18962,7 +18987,8 @@ function posePerson(p,moving){let onPlat=true;
   const stNow=p.st>=0?STATIONS[p.st]:null;
   const hasTrain=stNow&&p.flow&&trainOpenAt(stNow,physKey(p.flow,stNow.s));
   const yPos=(!onPlat&&hasTrain&&(p.kind==='board'||p.kind==='alight'||p.kind==='runner'||p.kind==='jam')&&Math.abs(p.o-p.trackO)<1.65)?1.15:PH;
-  if(p._worldLock){p.g.position.copy(p._worldLock);}else if(p.wy!=null)p.g.position.copy(offsG(p.s,p.o,p.wy));else p.g.position.copy(offs(p.s,p.o,yPos));p.g.rotation.y=p.yaw;
+  /* v2.9.85：offs() の Vector3 生成をやめて直接計算（乗客の人数ぶん毎フレームのゴミを減らす） */
+  if(p._worldLock){p.g.position.copy(p._worldLock);}else{const _p2=P(p.s);const _oo=p.o;if(p.wy!=null)p.g.position.set(_p2[0]+Math.cos(_p2[2])*_oo,p.wy,_p2[1]+Math.sin(_p2[2])*_oo);else p.g.position.set(_p2[0]+Math.cos(_p2[2])*_oo,yPos+Yat(p.s),_p2[1]+Math.sin(_p2[2])*_oo);}p.g.rotation.y=p.yaw;
   const u=p.g.userData;personPose(p.g,moving?'walk':'stand');if(moving&&!u.rig&&u.legs&&u.legs.length>=2){const a=Math.sin(p.walk)*0.55;u.legs[0].rotation.x=a;u.legs[1].rotation.x=-a;}}
 function trainOpenAt(st,k){
   /* v2.9.79：同じフレーム内では同じ(駅,番線)の結果を使い回す（乗客1人ごとに507本のOTを走査していたのを廃止） */
@@ -20994,7 +21020,7 @@ function updCrossings(dt){
     let on=false;for(const t of trains){const rel=t.dir*sdiff(t.s,cr.s);if(rel>-(t.len||NCAR*CARL)-8&&rel<380)on=true;}
     if(cr.fault)on=false; /* v2.9.84：踏切故障中は遮断機が上がったまま（降ろさない） */
     cr.act=on;cr.arm=clamp(cr.arm+(on?dt/4:-dt/5),0,1);cr.t+=dt;if(!cr.arms)continue;
-    for(const a of cr.arms)a.rotation.x=Math.PI/2*(1-cr.arm);
+    for(const a of cr.arms){a.rotation.x=Math.PI/2*(1-cr.arm);a.updateMatrixWorld(true);} /* v2.9.85：動的メッシュ（遮断機）を個別に更新 */
     const ph=cr.fault?(Math.floor(cr.t*6)%2):(Math.floor(cr.t*2.4)%2);cr.lamps.forEach((l,i)=>{l.material=bellMat[(on||cr.fault)&&(i%2===ph)?1:0];});
     cr.cars.forEach(c=>c.visible=on||cr.arm>0.05);}
 }
@@ -21452,25 +21478,38 @@ function pointAt(k,s){
   return null;
 }
 /* ===== v2.9.73：車体の揺れ（運転台・車内・乗客カメラ共通） =====
-   速度に応じた微振動＋低周波のヨー/ロール/ピッチ＋カント＋渡り線での横方向ショック。停車中(v≈0)は完全に止まる。 */
+   v2.9.85：作り直し。実機で「揺れがおかしい」原因を修正：
+     ・位相をフレーム時間の積算（dtは33msにクランプ）で進める＝タブ復帰や重いフレームで飛ばず、フレームレートにも依存しない。
+     ・周波数はすべて 0.4〜2.8Hz の低周波に統一（37/59/31/41rad/s の高周波ガタガタを廃止）。
+     ・停止時（v<0.03m/s）は変位・角度・バネを完全に0（揺れ残りなし）。
+     ・カント（曲線の傾き）は進行方向 dir で統一＝運転台・車掌側・車内歩き・乗客視点で同じ向き。
+     ・ポイント通過の横揺れは減衰バネ（ゆっくり収まる）。 */
 function swayCalc(dt, v, s, dir, psi){
-  const t=(typeof performance!=='undefined'&&performance.now)?performance.now()*0.001:Date.now()*0.001;
+  const u=Math.min(Math.max(dt||0,0),0.033);
+  if(!psi)psi={};
   psi._sh=psi._sh||{x:0,v:0};
-  const u=Math.min(Math.max(dt||0,0),0.05);
-  psi._sh.v+=(-95*psi._sh.x-12*psi._sh.v)*u; psi._sh.x+=psi._sh.v*u;
+  if(psi._swT==null)psi._swT=0;
   const spd=Math.max(0,v||0);
-  const env=spd<0.06?0:Math.min(1,(spd-0.06)/3);
-  const spdF=Math.min(1.4,spd/20)*env, vib=Math.min(1,spd/25)*env;
-  let curv=0; try{curv=wrapA(P(s+6)[2]-P(s-6)[2])/12*(dir||1);}catch(e){}
+  if(spd<0.03){psi._sh.x=0;psi._sh.v=0;psi._roll=0;psi._swT+=u;return {x:0,y:0,yaw:0,roll:0,pitch:0,shock:0,vx:0};}
+  psi._swT+=u;
+  const t=psi._swT;
+  const env=smooth(0.03,2.2,spd);
+  const spdF=Math.min(1.2,spd/22)*env;
+  const vib=Math.min(1,spd/30)*env;
+  let curv=0; try{curv=wrapA(P(s+8)[2]-P(s-8)[2])/16*(dir||1);}catch(e){}
   const lat=spd*spd*curv;
-  psi._roll=(psi._roll||0); psi._roll+=(clamp(lat*0.028,-0.05,0.05)-psi._roll)*Math.min(1,(dt||0)*2.0);
+  const rollT=clamp(lat*0.012,-0.022,0.022)*env;
+  psi._roll=(psi._roll||0)+(rollT-(psi._roll||0))*Math.min(1,u*2.0);
+  psi._sh.v+=(-46*psi._sh.x-8.2*psi._sh.v)*u; psi._sh.x+=psi._sh.v*u;
+  psi._sh.x=clamp(psi._sh.x,-0.085,0.085);
   const shx=psi._sh.x*env;
+  const ph=s*0.02;
   return {
-    x: clamp(shx*0.9 + Math.sin(t*2.0+s*0.03)*0.004*spdF, -0.09, 0.09),
-    y: (Math.sin(t*7.2+s*0.3)*0.012 + Math.sin(t*37.0+s*0.13)*0.0030 + Math.sin(t*59.0+0.7)*0.0016*vib)*env,
-    yaw: (Math.sin(t*0.9+s*0.004)*0.0040 + Math.sin(t*1.7+1.2)*0.0016 + Math.sin(t*2.7)*0.0012)*spdF + clamp(shx*0.07,-0.012,0.012),
-    roll: psi._roll + (Math.sin(t*0.8+0.7)*0.007 + Math.sin(t*1.9)*0.0026 + Math.sin(t*31.0+s*0.11)*0.0009*vib)*spdF + clamp(shx*0.16,-0.02,0.02),
-    pitch: (Math.sin(t*1.1+s*0.05)*0.0022 + Math.sin(t*2.3+0.4)*0.0009 + Math.sin(t*41.0)*0.0006*vib)*spdF + clamp(psi._sh.v*0.0009,-0.008,0.008),
+    x: clamp(shx*0.8 + Math.sin(t*0.85+ph)*0.0032*spdF, -0.07, 0.07),
+    y: (Math.sin(t*6.2+ph)*0.0065 + Math.sin(t*11.1+0.6)*0.0022 + Math.sin(t*17.0+1.7)*0.0009*vib)*env,
+    yaw: (Math.sin(t*0.72+ph)*0.0026 + Math.sin(t*1.35+1.2)*0.0011)*spdF + clamp(shx*0.055,-0.010,0.010),
+    roll: psi._roll + (Math.sin(t*0.62+0.7)*0.0050 + Math.sin(t*1.42)*0.0017 + Math.sin(t*2.35+0.3)*0.0006*vib)*spdF + clamp(shx*0.13,-0.014,0.014),
+    pitch: (Math.sin(t*0.82+ph)*0.0015 + Math.sin(t*1.65+0.4)*0.0007 + Math.sin(t*2.6+1.1)*0.0003*vib)*spdF + clamp(psi._sh.v*0.0007,-0.006,0.006),
     shock:+psi._sh.x.toFixed(4), vx:+psi._sh.v.toFixed(3)
   };
 }
@@ -25972,6 +26011,7 @@ function physics(dt){
     if(G.tabNextAnn){G.tabNextAnn=false;G.tabAnnMode=null;if(typeof drawPanel==='function')drawPanel();}
   }
   try{b3Update(dt);}catch(e){}
+  try{if(typeof mwUpdate==='function')mwUpdate(dt);}catch(e){} /* v2.9.85：保線作業（線路の端で） */
   if(!PAX&&!MINI){G._fanT=(G._fanT||0)+dt;if(G._fanT>1.2){G._fanT=0;try{refreshCameraFans();}catch(e){}}
     G._auditT=(G._auditT||0)+dt;if(G._auditT>4){G._auditT=0;try{auditTrainMeshes();}catch(e){}}}
 }
@@ -29146,8 +29186,8 @@ function update(dt,now){
      停車中は止まる。運転台カメラ（rig）と、車内を歩くカメラ・乗客カメラ（window.SWAYC）の両方に同じ揺れを乗せる。 */
   const spd = Math.max(0, G.v || 0);
   const nowSec = now * 0.001;
-  const SW = swayCalc(dt, spd, rs, rd, G);
-  G.roll = SW.roll - (Math.sin(nowSec*0.8+0.7)*0.007 + Math.sin(nowSec*1.9)*0.0026)*Math.min(1.4,spd/20)*Math.min(1,spd/3) - clamp(SW.shock*0.16,-0.02,0.02); /* 既存のカント量（G.roll表示用）を維持 */
+  const SW = swayCalc(dt, spd, rs, G.dir, G); /* v2.9.85：カントは進行方向で統一（車掌側 rs/rd でも同じ向き） */
+  G.roll = SW.roll; /* v2.9.85：吊り革の揺れに使うロールは車体の揺れ（SW.roll）と一致させる */
   if(typeof PAX==='undefined'||!PAX) window.SWAYC = SW;
   // 加減速時のピッチング（ノーズダイブ／ノーズアップ）
   const currentAccel = (G.a != null ? G.a : (G.mnotch > 0 ? G.mnotch * 0.3 : G.mnotch * 0.4));
@@ -30243,6 +30283,264 @@ function rtForceTrouble(kind,opts){
     return {ok:false,why:'no-hook'};
   }catch(e){return {ok:false,why:String(e&&e.message||e)};}
 }
+/* ================= v2.9.85：👷 保線作業（線路の端で） =================
+   ・地上線（地下線は対象外）の、駅・踏切・川・橋・海岸を避けた路肩／側道に保線作業スポットを自然配置。
+   ・反射ベスト＆ヘルメットの作業員3名＋見張り員1名（手旗・合図灯）＋三角コーン・警告灯・ツールボックス・資材・注意標識。
+   ・自列車が近づくと見張り員が手旗を振って合図、作業員は線路の端へ寄って一礼。黄色い警告灯が点滅。
+   ・運転士には軽くHUD通知（👷 保線作業中：前方注意）。走行は止めない。
+   ・警笛を鳴らすと見張り員が合図灯と大きな手旗さばきで応答する。
+   ・深夜〜早朝（21:00〜6:00）は多め、日中も数か所。近く（±520m）のスポットだけを3Dで組み立てる（軽量）。 */
+const MWK_DIST=520;
+const MWK={spots:null,line:null,key:'',active:[],t:0,hudEl:null,anyAlert:false,anyReact:false};
+const MWK_M={
+  lampOn:new THREE.MeshBasicMaterial({color:0xffe14d}),
+  lampOff:new THREE.MeshBasicMaterial({color:0x5a4c16}),
+  sigRed:new THREE.MeshBasicMaterial({color:0xff3b30}),
+  sigOff:new THREE.MeshBasicMaterial({color:0x3a1414}),
+  flagY:new THREE.MeshBasicMaterial({color:0xffd21f,side:THREE.DoubleSide}),
+  pole:new THREE.MeshLambertMaterial({color:0xf1f5f9})
+};
+let MWK_SIGNMAT=null;
+function mwSignMat(){
+  if(MWK_SIGNMAT) return MWK_SIGNMAT;
+  try{
+    const tex=canvasTex(256,192,(x,w,h)=>{
+      x.fillStyle='#fff8e7';x.fillRect(0,0,w,h);
+      x.strokeStyle='#ea580c';x.lineWidth=14;x.strokeRect(9,9,w-18,h-18);
+      x.fillStyle='#b45309';x.textAlign='center';x.textBaseline='middle';
+      x.font='800 50px '+FONT;x.fillText('保線作業中',w/2,74);
+      x.fillStyle='#1f2937';x.font='700 30px '+FONT;x.fillText('ご注意ください',w/2,136);
+    });
+    MWK_SIGNMAT=new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.FrontSide});
+  }catch(e){MWK_SIGNMAT=new THREE.MeshBasicMaterial({color:0xea580c,side:THREE.FrontSide});}
+  return MWK_SIGNMAT;
+}
+let MWK_SIGNBACK=null;
+function mwSignBack(){
+  if(MWK_SIGNBACK)return MWK_SIGNBACK;
+  try{MWK_SIGNBACK=new THREE.MeshBasicMaterial({color:0xd9dde2,side:THREE.FrontSide});}catch(e){MWK_SIGNBACK=new THREE.MeshBasicMaterial({color:0xd9dde2});}
+  return MWK_SIGNBACK;
+}
+let MWK_GEO=null;
+function mwGeos(){
+  if(MWK_GEO) return MWK_GEO;
+  const navy=0x1e2b46,hivis=0xd4f03a,refl=0xeef4f8,skin=0xe2b48d,boot=0x15171a;
+  const add=(P,gg,x,y,z,c,rx,ry,rz)=>{dummy.position.set(x,y,z);dummy.rotation.set(rx||0,ry||0,rz||0);dummy.scale.set(1,1,1);dummy.updateMatrix();P.push([gg,dummy.matrix.clone(),c]);};
+  const body=(helmetC)=>{
+    const P=[];
+    for(const sx of [-1,1]){
+      add(P,boxGeo(0.16,0.84,0.18),sx*0.11,0.47,0,navy);
+      add(P,boxGeo(0.18,0.14,0.28),sx*0.11,0.07,0.03,boot);
+      add(P,boxGeo(0.115,0.58,0.14),sx*0.285,1.11,0.005,navy);
+      add(P,boxGeo(0.122,0.07,0.147),sx*0.285,1.33,0.005,hivis);
+      add(P,boxGeo(0.085,0.12,0.095),sx*0.285,0.79,0.02,skin);
+    }
+    add(P,boxGeo(0.42,0.56,0.24),0,1.14,0,navy);
+    add(P,boxGeo(0.46,0.46,0.275),0,1.17,0,hivis);
+    add(P,boxGeo(0.468,0.055,0.283),0,1.05,0,refl);
+    add(P,boxGeo(0.468,0.055,0.283),0,1.29,0,refl);
+    for(const sx of [-1,1]) add(P,boxGeo(0.06,0.46,0.286),sx*0.118,1.17,0,refl);
+    add(P,boxGeo(0.10,0.08,0.10),0,1.45,0,skin);
+    add(P,boxGeo(0.21,0.24,0.21),0,1.61,0,skin);
+    add(P,new THREE.SphereGeometry(0.148,12,8,0,Math.PI*2,0,Math.PI*0.56),0,1.70,0,helmetC);
+    add(P,new THREE.CylinderGeometry(0.185,0.185,0.028,14),0,1.686,0.03,helmetC);
+    return colored(P);
+  };
+  const eq=[];const orange=0xff6b16,cwhite=0xf5f5f5,steel=0x6b7280,rust=0x8a5a32,red=0xc2410c,yel=0xeab308,dark=0x1f2937;
+  /* 三角コーン（d=路肩からの外向き距離、z=-ds：ローカル -z が s の増える向き） */
+  for(let i=0;i<7;i++){const z=-(3.6-i*1.2),d=1.0+((i&1)?0.07:0);
+    add(eq,boxGeo(0.36,0.035,0.36),d,0.02,z,dark);
+    add(eq,new THREE.CylinderGeometry(0.035,0.155,0.56,10),d,0.31,z,orange);
+    add(eq,new THREE.CylinderGeometry(0.085,0.112,0.12,10),d,0.33,z,cwhite);}
+  /* 注意標識の支柱（看板は別メッシュ） */
+  for(const ds of [-4.8,4.8]){const z=-ds;for(const dx of [-0.36,0.36])add(eq,boxGeo(0.055,1.02,0.055),1.25+dx,0.51,z,dark);}
+  /* 警告灯（三脚） */
+  {const z=3.4;for(const az of [-1,0,1]){const zz=z+az*0.15;add(eq,boxGeo(0.035,0.80,0.035),1.06+az*0.12,0.40,zz,dark,az*0.30,0,az*0.16);}
+   add(eq,boxGeo(0.20,0.24,0.20),1.06,0.92,z,0x374151);}
+  /* ツールボックス */
+  add(eq,boxGeo(0.62,0.30,0.30),1.35,0.15,1.0,red);
+  add(eq,boxGeo(0.64,0.05,0.32),1.35,0.30,1.0,0x9a3412);
+  add(eq,boxGeo(0.24,0.05,0.06),1.35,0.36,1.0,dark);
+  /* 資材置き場：まくら木・レール・発電機 */
+  add(eq,boxGeo(0.24,0.14,2.0),2.5,0.07,0.0,rust);
+  add(eq,boxGeo(0.24,0.14,2.0),2.5,0.21,0.02,rust);
+  add(eq,boxGeo(0.09,0.09,4.2),2.85,0.05,0.2,steel);
+  add(eq,boxGeo(0.09,0.09,4.2),2.85,0.14,0.2,0x9ca3af);
+  add(eq,boxGeo(0.09,0.09,4.2),2.94,0.23,0.2,steel);
+  add(eq,boxGeo(0.50,0.42,0.40),2.1,0.21,-2.6,yel);
+  add(eq,boxGeo(0.52,0.10,0.42),2.1,0.47,-2.6,dark);
+  MWK_GEO={body:body(0xf4f6f8),bodyLo:body(0xffdd3d),equip:colored(eq)};
+  return MWK_GEO;
+}
+function mwNight(){const h=hourNow();return h>=21||h<6;}
+function mwEligible(){
+  try{
+    if(typeof PAX!=='undefined'&&PAX)return false;
+    if(typeof MINI!=='undefined'&&MINI)return false;
+    if(typeof snowIsSubwayLine==='function'&&snowIsSubwayLine(LINE_ID))return false;
+    if(typeof LINE_ID!=='undefined'&&(LINE_ID==='branch2'||LINE_ID==='branch8'||LINE_ID==='branch9'))return false;
+    return true;
+  }catch(e){return false;}
+}
+function mwSpotOK(s){
+  try{
+    s=mod(s,L);
+    if(!hasTrack(s))return false;
+    const y=Yat(s);if(!(y>-0.55&&y<0.6))return false; /* 地上のフラットな区間だけ（地下・堀割・高架の上は除く） */
+    for(const dd of [-50,-25,0,25,50])if(inTunnel(s+dd))return false;
+    for(const dd of [-25,0,25])if(trenchAt(s+dd))return false;
+    for(const st of STATIONS){if(Math.abs(sdiff(platMid(st),s))<platHalf(st)+32)return false;}
+    for(const cr of CROSS){if(Math.abs(sdiff(cr.s,s))<32)return false;}
+    for(const z of RIVERS){if(Math.abs(sdiff(z.m,s))<120)return false;}
+    const cr2=coastRange();if(cr2&&s>cr2[0]-130&&s<cr2[1]+130)return false;
+    if(shiomiBump(s)>0.001||shiomiBump(s-20)>0.001||shiomiBump(s+20)>0.001)return false;
+    if(p7(s)>0.001||p7(s-20)>0.001||p7(s+20)>0.001)return false;
+    if(juncSpanLo(s)<-0.05||juncSpanHi(s)>0.05)return false;
+    if(!BRANCH){const dc=sdiff((DEPOT.a+DEPOT.b)/2,s);if(Math.abs(dc)<(DEPOT.b-DEPOT.a)/2+180)return false;}
+    for(const cp of CITYPAIRS){const cs=STATIONS[cp.ci];if(Math.abs(sdiff(cs.s-62,s))<660)return false;}
+    const m50=mod(s,50);if(m50>15.5&&m50<24.5)return false; /* 架線柱（s mod 50 = 20）を避ける */
+    return true;
+  }catch(e){return false;}
+}
+function mwGenSpots(){
+  const out=[];
+  if(!mwEligible())return out;
+  const step=120,n=Math.max(1,Math.floor(L/step));
+  let last=-1e9;
+  for(let k=0;k<n;k++){
+    const h0=hash32('mw|'+LINE_ID+'|'+k);
+    const s0=mod((k+0.5)*L/n+(_rng01(h0)-0.5)*140,L);
+    if(s0-last<420)continue; /* 作業場所が連続しすぎないよう最低420mはあける */
+    if(!mwSpotOK(s0))continue;
+    const side=(_rng01(hash32('mws|'+LINE_ID+'|'+k))<0.5)?1:-1;
+    const nightOnly=(_rng01(hash32('mwn|'+LINE_ID+'|'+k))<0.60);
+    out.push({s:+s0.toFixed(2),side:side,nightOnly:nightOnly});
+    last=s0;
+  }
+  if(out.length>1&&out[0].s+L-out[out.length-1].s<420)out.shift();
+  return out;
+}
+function mwY0(s){
+  try{
+    if(isQLU())return 0;
+    if(!BRANCH)return 0.14;
+    if(LINE_ID==='branch3')return 0.14;
+    if(LINE_ID==='branch6')return (s<STATIONS[3].s+400)?0.14:0;
+    return 0;
+  }catch(e){return 0;}
+}
+function mwBuildSpot(sp){
+  const g=new THREE.Group();
+  const th=P(sp.s)[2];
+  g.position.copy(offs(sp.s,0,0));
+  g.rotation.y=-th+(sp.side<0?Math.PI:0);
+  const edge=sp.side>0?spanHi(sp.s):spanLo(sp.s);
+  const ex=Math.abs(edge);
+  const y0=mwY0(sp.s);
+  const G0=mwGeos();
+  const eq=new THREE.Mesh(G0.equip,upperMat);eq.position.set(ex,y0,0);g.add(eq);
+  for(const q of [[-4.8,0],[4.8,Math.PI]]){
+    const sg=new THREE.PlaneGeometry(0.95,0.70);
+    const sb=new THREE.Mesh(sg,mwSignMat());
+    sb.position.set(ex+1.25,y0+1.28,-q[0]);sb.rotation.y=q[1];g.add(sb);
+    const bk=new THREE.Mesh(sg,mwSignBack()); /* 裏面は無地の金属板（文字が鏡文字で見えないように） */
+    bk.position.set(ex+1.25-Math.sin(q[1])*0.012,y0+1.28,-q[0]-Math.cos(q[1])*0.012);bk.rotation.y=q[1]+Math.PI;g.add(bk);
+  }
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.105,10,8),MWK_M.lampOff);
+  lamp.position.set(ex+1.06,y0+1.10,3.4);g.add(lamp);
+  const W=[];
+  const defs=[[1.60,1.7,0],[1.82,-0.1,1],[1.58,-1.5,2]];
+  for(const q of defs){
+    const m=new THREE.Mesh(G0.body,upperMat);m.rotation.order='YXZ';
+    m.position.set(ex+q[0],y0,q[1]);m.rotation.y=-Math.PI/2;g.add(m);
+    W.push({m:m,bx:ex+q[0],curX:0,curBow:0,ph:q[2]*2.1});
+  }
+  const lm=new THREE.Mesh(G0.bodyLo,upperMat);lm.rotation.order='YXZ';
+  lm.position.set(ex+1.44,y0,2.9);lm.rotation.y=-Math.PI/2+0.25;g.add(lm);
+  const flag=new THREE.Group();flag.position.set(0.30,0.86,0.06);lm.add(flag);
+  const pole=new THREE.Mesh(boxGeo(0.026,0.74,0.026),MWK_M.pole);pole.position.set(0,0.37,0);flag.add(pole);
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(0.40,0.28),MWK_M.flagY);fl.position.set(0.21,0.58,0);flag.add(fl);
+  flag.rotation.z=2.3;
+  const sig=new THREE.Group();sig.position.set(-0.30,0.86,0.08);lm.add(sig);
+  const sbox=new THREE.Mesh(boxGeo(0.09,0.20,0.09),MWK_M.pole);sbox.position.y=0.06;sig.add(sbox);
+  const slens=new THREE.Mesh(new THREE.CircleGeometry(0.06,12),MWK_M.sigOff);slens.position.set(0,0.10,0.047);sig.add(slens);
+  return {sp:sp,g:g,lamp:lamp,lens:slens,W:W,lm:lm,flag:flag,bxL:ex+1.44,curLx:0,curLb:0,curFz:2.3,hl:(G&&G.hornT)||0,hm:(G&&G.mhornT)||0,reactT:0,alert:false,reacting:false};
+}
+function mwClearActive(){
+  for(const a of MWK.active){try{scene.remove(a.g);}catch(e){}}
+  MWK.active.length=0;
+}
+function mwRebuild(want){
+  mwClearActive();
+  for(const i of want){try{const a=mwBuildSpot(MWK.spots[i]);scene.add(a.g);MWK.active.push(a);}catch(e){}}
+}
+function mwHud(show,txt){
+  if(!MWK.hudEl||!MWK.hudEl.isConnected)MWK.hudEl=document.getElementById('mwHud');
+  const el=MWK.hudEl;if(!el)return;
+  if(show){if(el.classList.contains('hide'))el.classList.remove('hide');if(txt&&el.textContent!==txt)el.textContent=txt;}
+  else if(!el.classList.contains('hide'))el.classList.add('hide');
+}
+function mwUpdate(dt){
+  try{
+    dt=dt||0.016;
+    if(!mwEligible()){if(MWK.active.length){mwClearActive();MWK.key='';}mwHud(false);return;}
+    if(typeof G==='undefined'||!G||G.phase!=='play'){if(MWK.active.length){mwClearActive();MWK.key='';}mwHud(false);return;}
+    if(MWK.spots===null||MWK.line!==LINE_ID){MWK.spots=mwGenSpots();MWK.line=LINE_ID;MWK.key='';}
+    if(!MWK.spots.length){mwHud(false);return;}
+    MWK.t+=dt;
+    const night=mwNight();
+    const want=[];
+    for(let i=0;i<MWK.spots.length;i++){const sp=MWK.spots[i];if(sp.nightOnly&&!night)continue;if(Math.abs(sdiff(sp.s,G.s))<MWK_DIST)want.push(i);}
+    const key=(night?'N':'D')+'|'+want.join(',');
+    if(key!==MWK.key){mwRebuild(want);MWK.key=key;}
+    const now=nowMs();
+    const hT=G.hornT||0,mT=G.mhornT||0;
+    let anyAlert=false,reactAny=false,hudShow=false,hudD=1e9;
+    for(const a of MWK.active){
+      const rel=G.dir*sdiff(G.s,a.sp.s); /* sdiff(a,b)=b-a：正なら前方 */
+      const alert=(rel>-60&&rel<430);
+      const close=(rel>-45&&rel<115);
+      if(alert){anyAlert=true;if(rel>0&&rel<hudD){hudD=rel;hudShow=true;}}
+      if(alert&&hT&&hT!==a.hl){a.hl=hT;a.reactT=now;}
+      if(alert&&mT&&mT!==a.hm){a.hm=mT;a.reactT=now;}
+      const react=!!(a.reactT&&now-a.reactT<1700);
+      if(react)reactAny=true;
+      const hz=react?4.5:(alert?2.6:1.1);
+      const on=(Math.floor(MWK.t*hz)%2)===0;
+      a.lamp.material=on?MWK_M.lampOn:MWK_M.lampOff;
+      for(const w of a.W){
+        let tx=0,tb=0.10+0.07*Math.sin(MWK.t*1.9+w.ph);
+        if(alert){tb=0.04;if(close)tx=0.26;if(close||react)tb=0.30;}
+        if(react)tb=0.42;
+        const k=Math.min(1,dt*5.5);
+        w.curX+=(tx-w.curX)*k;w.curBow+=(tb-w.curBow)*k;
+        w.m.position.x=w.bx+w.curX;w.m.rotation.x=w.curBow;
+      }
+      let lb=0.05,lx=0,fz;
+      if(react){lx=0.22;lb=0.18;fz=-0.25+Math.sin(MWK.t*17)*0.55;}
+      else if(alert){lx=close?0.22:0;lb=close?0.18:0.05;fz=0.22+Math.sin(MWK.t*6.5)*0.26;}
+      else{fz=2.35+Math.sin(MWK.t*1.3)*0.05;}
+      const kl=Math.min(1,dt*6);
+      a.curLx+=(lx-a.curLx)*kl;a.curLb+=(lb-a.curLb)*kl;a.curFz+=(fz-a.curFz)*kl;
+      a.lm.position.x=a.bxL+a.curLx;a.lm.rotation.x=a.curLb;a.flag.rotation.z=a.curFz;
+      a.lens.material=(react&&on)?MWK_M.sigRed:MWK_M.sigOff;
+      a.alert=alert;a.reacting=react;
+    }
+    MWK.anyAlert=anyAlert;MWK.anyReact=reactAny;
+    if(hudShow)mwHud(true,reactAny?'👷 保線作業中：前方注意（見張り員が合図で応答）':'👷 保線作業中：前方注意');
+    else mwHud(false);
+  }catch(e){}
+}
+function mwStateForTest(){
+  const out={line:LINE_ID,eligible:mwEligible(),night:mwNight(),spots:(MWK.spots||[]).length,nightOnly:(MWK.spots||[]).filter(x=>x.nightOnly).length,day:(MWK.spots||[]).filter(x=>!x.nightOnly).length,active:MWK.active.length,alert:!!MWK.anyAlert,react:!!MWK.anyReact,hud:{shown:!!(MWK.hudEl&&!MWK.hudEl.classList.contains('hide')),text:MWK.hudEl?MWK.hudEl.textContent:''},items:[]};
+  for(const a of MWK.active){
+    const edge=a.sp.side>0?spanHi(a.sp.s):spanLo(a.sp.s);
+    const oWork=a.sp.side>0?(edge+1.44):(edge-1.44);
+    let minRail=1e9;try{for(const k of ALLK){if(TK[k])minRail=Math.min(minRail,Math.abs(TK[k].off(a.sp.s)-oWork));}for(const t of TRACKS){try{const oo=ov(t.off,a.sp.s);if(Number.isFinite(oo))minRail=Math.min(minRail,Math.abs(oo-oWork));}catch(e){}}}catch(e){}
+    out.items.push({s:+a.sp.s.toFixed(1),side:a.sp.side,edge:+edge.toFixed(2),oWork:+oWork.toFixed(2),minRail:+minRail.toFixed(2),rel:+(G.dir*sdiff(G.s,a.sp.s)).toFixed(0),alert:!!a.alert,react:!!a.reacting,lampOn:a.lamp.material===MWK_M.lampOn,flagZ:+a.curFz.toFixed(2),kids:a.g.children.length});
+  }
+  return out;
+}
 function clearTroubleVisual(){
   if(troubleVisGrp){try{scene.remove(troubleVisGrp);}catch(e){}troubleVisGrp=null;}
   troubleVisKind=null;
@@ -30542,6 +30840,16 @@ window.__T.ownRev=()=> !!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.rev)
 window.__T.turnback={can:()=>turnbackTermNow(),do:()=>doTurnback(),back:()=>toggleBackMode(),valvePull:()=>condValvePull(),valveRelease:()=>condValveRelease()};
 /* v2.9.84：リアルトラブルの検証用フック */
 window.__T.rtTrouble={state:()=>rtStateForTest(),eligible:()=>rtEligibleKinds(),defs:()=>({kinds:RT_KINDS.slice(),weights:Object.assign({},RT_WEIGHT),first:[120,360],cooldown:[600,1200]}),force:(kind,opts)=>rtForceTrouble(kind,opts),next:(ms)=>{try{if(window.__rtSetNext)window.__rtSetNext(ms);}catch(e){}}};
+window.__T.maint={state:()=>mwStateForTest(),spots:()=>MWK.spots||[],eligible:()=>mwEligible(),refresh:()=>{MWK.key='';},regen:()=>{MWK.spots=null;MWK.key='';},hud:()=>{const e=document.getElementById('mwHud');return e?{shown:!e.classList.contains('hide'),text:e.textContent}:null;},
+  audit:()=>{try{const sp=MWK.spots||[];const bad=[];for(const x of sp){if(!mwSpotOK(x.s))bad.push({s:x.s,why:'not-ok'});
+    const edge=x.side>0?spanHi(x.s):spanLo(x.s);const oW=x.side>0?edge+1.0:edge-1.0;
+    let mr=1e9;for(const k of ALLK){if(TK[k])mr=Math.min(mr,Math.abs(TK[k].off(x.s)-oW));}
+    if(mr<3.3)bad.push({s:x.s,why:'near-rail',mr:+mr.toFixed(2)});
+    const st2=stationNear(x.s);if(Math.abs(sdiff(st2.s-62,x.s))<platHalf(st2))bad.push({s:x.s,why:'platform'});
+    if(Yat(x.s)<-0.55||Yat(x.s)>0.6)bad.push({s:x.s,why:'height',y:+Yat(x.s).toFixed(2)});
+    if(inTunnel(x.s))bad.push({s:x.s,why:'tunnel'});}
+    return {n:sp.length,bad,day:sp.filter(x=>!x.nightOnly).length,nightOnly:sp.filter(x=>x.nightOnly).length};}catch(e){return {err:String(e)};}}
+};
 window.__T.brSingle={at:s=>brSingleAt(s)};
 window.__T.Yat=(s)=>Yat(s);
 window.__T.chunkInfo=(c)=>{const ch=CHUNKS[c];if(!ch.g)return null;let n=0,i=0;const pts=[];ch.g.traverse(o=>{if(o.isMesh){n++;if(pts.length<12&&!o.isInstancedMesh)pts.push([+o.position.x.toFixed(0),+o.position.y.toFixed(1),+o.position.z.toFixed(0)]);}if(o.isInstancedMesh)i++;});return {n,i,children:ch.g.children.length,pts};};
@@ -35063,6 +35371,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 147,
+        date: '2026/12/27',
+        sender: '東海道本線223さん',
+        q: '保線作業とかも増やしてください',
+        a: 'ご要望ありがとうございます！v2.9.85 で、線路の端で行う「保線作業」を追加しました！\n・反射ベストとヘルメットを着た作業員3名と、見張り員が1名、線路の脇の路肩・側道側に集まって作業しています。三角コーン・黄色く点滅する警告灯・ツールボックス・まくら木やレールの資材・「保線作業中 ご注意ください」の注意標識も置かれています。\n・作業場所は駅・踏切・川や鉄橋・海岸・トンネルを避けた地上の線路の端です。地下線には出ません。\n・深夜〜早朝（21時〜6時）は多め、日中も数か所に現れます。\n・列車が近づくと、見張り員が黄色い手旗を振って合図し、作業員は線路の端へ寄って一礼します。運転台にも「👷 保線作業中：前方注意」の通知が出ます（列車は停まりませんのでご安心ください）。\n・警笛を鳴らすと、見張り員が赤い合図灯と大きな手旗さばきで応答してくれます。\nぜひ環状線や地上の支線を走って確かめてみてください！',
+      },
       {
         id: 146,
         date: '2026/12/27',

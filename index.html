@@ -986,6 +986,8 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
 #valveHud{position:fixed;top:calc(86px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:42;background:rgba(127,29,29,.96);border:2px solid #fca5a5;color:#fff;font-weight:900;font-size:13.5px;padding:8px 18px;border-radius:999px;box-shadow:0 0 0 2px rgba(239,68,68,.4),0 4px 16px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:vhPulse 1s infinite}
 @keyframes vhPulse{0%,100%{opacity:1}50%{opacity:.72}}
 #valveHud.hide{display:none!important}
+#mwHud{position:fixed;top:calc(126px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:40;background:rgba(66,32,6,.92);border:1.5px solid #fbbf24;color:#fef3c7;font-weight:800;font-size:13px;padding:7px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#mwHud.hide{display:none!important}
 /* v2.9.68：車掌モード「🚨 非常弁」ボタン（赤枠で目立つ・押すと「🔓 非常弁を戻す」に変わる） */
 #condUI #cValve{pointer-events:auto;height:46px;padding:0 22px;border-radius:14px;border:2.5px solid #fca5a5;background:linear-gradient(160deg,#991b1b,#7f1d1d);color:#fff;font-weight:900;font-size:15px;letter-spacing:.02em;box-shadow:0 0 0 2px rgba(239,68,68,.35),0 4px 16px rgba(220,38,38,.5);touch-action:manipulation}
 #condUI #cValve:active{transform:scale(.97)}
@@ -1033,6 +1035,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
 </div>
 <div id="backHud" class="hide">⏪ バック（後退）中 — 上限 20km/h ／「⏩ 前進にもどす」で解除</div>
 <div id="valveHud" class="hide">🚨 車掌が非常弁を引きました — 非常ブレーキ作動中</div>
+<div id="mwHud" class="hide">👷 保線作業中：前方注意</div>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
 <div id="mmBack"></div>
@@ -1735,7 +1738,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.84)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.85)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1801,7 +1804,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.84 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.85 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2089,7 +2092,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.84)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.85)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2193,6 +2196,22 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.85</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.85 (2026.12.27)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>👷 保線作業（線路の端で）を追加</strong>：地上の線路の脇（路肩・側道側）に、保線作業の場所が自然に現れるようになりました。反射ベストとヘルメットを着た作業員3名と見張り員1名、三角コーン・点滅する黄色い警告灯・ツールボックス・まくら木やレールの資材・「保線作業中 ご注意ください」の注意標識が並びます。</li>
+            <li><strong>📍 現れる場所</strong>：駅・踏切・川や鉄橋・海岸・トンネルを避けた、地上のフラットな区間の線路の端です。地下線（紫雲地下線・地下鉄）には出ません。</li>
+            <li><strong>🕘 時間帯</strong>：深夜〜早朝（21時〜6時）は多め、日中も数か所に現れます。</li>
+            <li><strong>🚶 列車が近づくと</strong>：見張り員が黄色い手旗を振って合図し、作業員は線路の端へ寄って一礼します。黄色い警告灯の点滅が速くなり、運転台に「👷 保線作業中：前方注意」の通知が出ます（列車は止まりません）。</li>
+            <li><strong>📯 警笛に反応</strong>：警笛を鳴らすと、見張り員が赤い合図灯と大きな手旗さばきで応答します。</li>
+            <li><strong>🎢 電車の揺れを作り直し</strong>：走行中の車体の揺れがガタガタ・暴れる不具合を修正しました。高周波の細かい震えをなくし、0.4〜2.8Hzのゆっくりした自然な揺れ（ロール・ピッチ・ヨー・上下）に統一。停車中は完全に0になり、ポイント通過時は減衰する横揺れが入ります。タブ復帰や重いフレームでも飛ばず、フレームレートにも依存しません（運転台・車掌側・車内歩き・乗客視点で同じ向きに揺れます）。</li>
+<li><strong>⚡ 動作をさらに軽量化</strong>：動かない建物・駅設備の行列計算を毎フレーム行わないようにし、見えていない乗客・列車の計算を省略。乗客同士の当たり判定の計算も軽くし、ホームドアの扉の部品をまとめて描画回数を削減しました（汐見駅で約360描画減・CPU処理も約15〜20%軽く）。</li>
+<li><strong>💬 ご意見箱の返信1件を追加</strong>（id147）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.84</span>
@@ -5783,7 +5802,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261227b', function () {});
+      loadScript('assets/js/game.js?v=20261227c', function () {});
     });
   });
 })();
@@ -5939,7 +5958,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.84';
+  window.__SHIOMI_VER='2.9.85';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
