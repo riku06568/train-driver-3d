@@ -529,7 +529,7 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
-body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnCabWalk,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI{display:none!important}
+body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnCabWalk,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI,body.disp-monitor #btnBack,body.disp-monitor #btnTurnback,body.disp-monitor #cabCtlCol,body.disp-monitor #backHud,body.disp-monitor #valveHud,body.disp-monitor #mwHud,body.disp-monitor #coinHud,body.disp-monitor #mascon,body.disp-monitor #sidingHud,body.disp-monitor #powerOffHud,body.disp-monitor #btnExtraStopToggle,body.disp-monitor #btnTransfer,body.disp-monitor #btnCrewChatFab{display:none!important}
 
 /* ===== v1.9.7 総合指令所（TID風） ===== */
 body.disp-monitor{background:#04070d!important}
@@ -1805,7 +1805,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.89)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.90)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1871,7 +1871,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.89 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.90 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2160,7 +2160,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.89)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.90)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2266,6 +2266,24 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.90</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.90 (2026.12.28)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🧑‍✈️ 指令中の「運転中判定」バグを修正＆運転中のコイン常時表示をオフ</strong>：総合指令所の指令モニター中に、裏で動いている3Dの列車が「運転中（乗務中）」と判定されてしまい、「⏪ バック」などの運転ボタンやトラブルが発生していました。指令中は運転中と判定しないように修正しました（指令中はバック・折り返し運転のボタンやトラブルは起きず、画面上部のコインも出ません）。また、運転中に画面上部へ常に出ていた「🪙 0」のコイン表示をやめました（乗客モードのガイド文字に重なっていた表示崩れもあわせて解消しました）。所持金はホーム画面の運転士証・マイホーム右上・ショップ・運転士用タブレット・到着時の「🪙 +○ コイン」の表示で確認できます。</li>
+            <li><strong>🚃 先頭車両が連結部分（貫通側）になっている電車の不具合を修正</strong>：折り返し運転で編成の向きを反転したAI列車を、車両のプールへ戻すときに反転した並び順を元にもどさず再使用していたため、先頭と最後尾が逆になり、先頭の前が運転台ではなく貫通側（連結部分・幌）になることがありました。再使用時に並びを必ず元にもどすようにし、環状線・各支線の先頭・最後尾を点検して、運転台の前面が向きどおりに来るようにしました。</li>
+            <li><strong>🪑 環状線の主要駅に「駅員用お立ち台」を追加</strong>：汐見・朱雀台・蒼海中央・翠湖・陽ノ宮・白峰・金波中央・黎明中央・紫雲新都・碧浜・天宮の各ホームの中央（柱と柱のあいだ）に、黄色と黒の踏み台と「駅員用お立ち台」の標識板を設置しました。駅員モードでも乗客モードでも、歩いて乗ると目線が約49cm高くなります。柱・ベンチ・自販機・ドアの位置は避けてあり、乗客の通り道やドアをふさぎません。</li>
+            <li><strong>🚆 ショップに鉄道模型を3種類追加（100%無料・ゲーム内コインのみ）</strong>：鉄道模型：汐見環状線（450コイン）・鉄道模型：山線（550コイン）・鉄道模型：特急（650コイン）。買って「装備する」にすると、マイホームの壁の棚に3Dの模型が飾られます（3種類とも同時に飾れます）。コインはゲーム内で走れば貯まる無料の「汐見コイン」だけで、リアルマネーの課金は一切ありません。所持金や購入・装備はクラウド同期にも対応しています。</li>
+            <li><strong>🗺️ 路線図の駅名の誤記を訂正</strong>：路線図の注記・駅一覧で「蒼海中央（新幹線）」と書いていた箇所を、正しい「黎明中央（新幹線）」に訂正しました（上空を走る飾りの新幹線で、乗車・運転はできません）。</li>
+            <li><strong>🚨 山線の保安装置のご案内</strong>：山線でも、ほかの路線と同じように保安装置（ATS）が常に作動し、制限速度を超えると自動でブレーキがかかります（+3km/h超で警報＋自動ブレーキ、+5km/h超で非常ブレーキ）。設定でオフにできるのは「トラブル発生」と「オーバーラン防止（駅接近の自動ブレーキ）」だけで、速度制限の監視はオフにできません。山線はふだん80km/h、3か所の速度制限区間は65・55・60km/hです。</li>
+            <li><strong>🚆 AI列車の動きをより滑らかに</strong>：時計合わせで世界時刻の補正が変わるとき、これまでは一瞬で切り替わっていたためAI列車がその瞬間だけワープして見えていました。v2.9.90 では補正を約1.2秒かけて少しずつ反映するようにし、列車の配置計算の軽量化（毎フレームの配列生成を削減）と、AI列車の車内乗客を1フレームに1両ずつ段階的に作る方式に変えて、カクつきを減らしました。</li>
+            <li><strong>🚃 走行中・中距離でも列車の車内に乗客が見えるように</strong>：これまでAI列車の車内乗客は「停車中〜約45m以内」でしか表示されず、走行中は車内が空に見えていました。v2.9.90 では走行中の列車にも車内乗客を表示し、見える距離も約320m（重い設定では約480m）に広げました。乗客は車両ごとにまとめて描画する軽量な表示なので、近づいた瞬間に急に現れることもありません。</li>
+            <li><strong>🧍 駅・列車の乗客が開始直後からいるように</strong>：駅に着いた最初の瞬間（0秒目）から、ホームの列に並んでいる乗客を直接配置し、改札から歩いてくる乗客も同時に生成するようにしました。列車の車内乗客も開始直後から表示されます。乗客の人数・見た目・配置は、世界時刻・駅・列車（運用）に基づく決定論的なシードで決まるので、どの端末でも同じ乗客が同じ見た目・配置で揃います。</li>
+            <li><strong>💬 ご意見箱の公開返信を5件追加</strong>（id: 151〜155）。</li>
+          </ul>
+        </div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.89</span>
             <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.89 (2026.12.27)</h3>
           </div>
@@ -2275,7 +2293,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
             <li><strong>🏠 マイホーム：住まいを全12路線の駅から選べるように</strong>：環状線85駅に加えて、空港支線・紫雲地下線・天峰線・翠雲線・天宮高架線・港見支線・白樺ローカル線・蒼凪観光線・四嶺連絡高速線・白峰支線・山線の各駅から最寄り駅を選べます（駅名で絞り込みも可能）。選んだ駅の駅前エリアに、家のタイプに合わせた3Dのマイホームと「🏠 マイホーム」の看板が建ち、窓の外の駅名表示も選んだ駅になります。</li>
             <li><strong>🚶 街にも歩行者を追加</strong>：駅前広場と駅前通りの歩道に、歩いたり立ち止まったりする歩行者を追加しました（近くの駅のまわりだけに最大14人・既存の歩行者の仕組みを共用する軽量な作りで、動作の重さや描画の負荷はほぼ変わりません）。</li>
             <li><strong>🚉 山線の運転台の視界を改善・「ホームへ出る」ボタンを復活</strong>：山線専用車両の運転席の目線を上げ、計器類をダッシュボードの低い位置へ下げて、前面の大きな窓から線路と前方の山並みが広く見えるようにしました。また、山線の運転台に消えていた「ホームへ出る」ボタンを左右の壁に付け直し、停車中に長押しでホームに出られるようにしました。</li>
-            <li><strong>🗺️ 路線図の修正</strong>：「白峰支線（6駅）」のラベルを路線本体のすぐ右側へ移動しました。「蒼海中央（新幹線）」は駅の上空を走る飾りの新幹線（乗車・運転はできません）であることを注記し、駅一覧の表記も「新幹線（乗車不可）」にしました。</li>
+            <li><strong>🗺️ 路線図の修正</strong>：「白峰支線（6駅）」のラベルを路線本体のすぐ右側へ移動しました。「黎明中央（新幹線）」は駅の上空を走る飾りの新幹線（乗車・運転はできません）であることを注記し、駅一覧の表記も「新幹線（乗車不可）」にしました。</li>
           </ul>
         </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
@@ -5956,7 +5974,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261227g', function () {});
+      loadScript('assets/js/game.js?v=20261228a', function () {});
     });
   });
 })();
@@ -6112,7 +6130,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.89';
+  window.__SHIOMI_VER='2.9.90';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
