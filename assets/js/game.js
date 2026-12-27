@@ -2692,6 +2692,14 @@ function handleRemotePlayerUpdate(data) {
       tsSkew: (data.ts != null && isFinite(Number(data.ts))) ? (worldNowMs() - Number(data.ts)) : null,
       rxWorldTs: (data.wts != null && isFinite(Number(data.wts))) ? Number(data.wts) : ((data.ts != null && isFinite(Number(data.ts))) ? Number(data.ts) : null),
       rxAcc: 0,
+      /* v2.9.88：他プレイヤー同期の修正（順序ガード・到着時刻基準の予測・通信遅延リード） */
+      rxPosTs: (data.ts != null && isFinite(Number(data.ts))) ? Number(data.ts) : 0, /* 最後に採用した位置パケットの送信時刻 */
+      rxPseq: (data.pseq != null && isFinite(Number(data.pseq))) ? Number(data.pseq) : null, /* v2.9.88：最後に採用した送信連番 */
+      rxAgo: now,            /* 最後に採用した位置パケットの到着時刻（この端末のDate.now） */
+      rxLatEst: null,        /* 通信遅延の最小値追従（時計差が大きいときはnull） */
+      rxLead: 0,             /* 予測の先読み(ms) 0〜450 */
+      detail: (typeof data.detail === 'string') ? data.detail : '',         /* v2.9.88：状態の詳細（乗客モードの場所・表示中画面など） */
+      detailKind: (typeof data.detailKind === 'string') ? data.detailKind : '',
       posV: (typeof data.v === 'number' && isFinite(data.v)) ? Math.max(0, data.v) : 0,
       smoothV: (typeof data.v === 'number' && isFinite(data.v)) ? Math.max(0, data.v) : 0,
       state: data.state || 'driving',
@@ -2779,6 +2787,8 @@ function handleRemotePlayerUpdate(data) {
 
     p.name = data.name || p.name;
     p.isDev = !!data.isDev;
+    if (data.detail !== undefined) p.detail = (typeof data.detail === 'string') ? data.detail : '';
+    if (data.detailKind !== undefined) p.detailKind = (typeof data.detailKind === 'string') ? data.detailKind : '';
     if (data.isStaff !== undefined) p.isStaff = !!data.isStaff;
     if (data.code !== undefined) p.code = data.code || '';
     if (data.share !== undefined) { p.share = data.share || null; try { shareNotePlayerShare(data.id, data.name || p.name, data.code !== undefined ? (data.code || '') : p.code, data.share); } catch (_sh) {} }
@@ -2844,28 +2854,47 @@ function handleRemotePlayerUpdate(data) {
     if (data.s != null && isFinite(data.s)) {
       const _nV = (data.v != null && isFinite(data.v)) ? Math.max(0, data.v) : (p.rxV || 0);
       const _nTs = (data.ts != null && isFinite(Number(data.ts))) ? Number(data.ts) : null;
-      /* v2.9.30：直近パケットの速度変化から加速度（減速含む）を推定。デッドレコニングを等加速度で行い、
-         減速〜停車時に位置が行き過ぎないようにする（ノイズは -4.5〜+2.0 m/s² に制限） */
-      if (_nTs != null && p.rxTs != null) {
-        const _dtS = (_nTs - p.rxTs) / 1000;
-        if (_dtS > 0.15 && _dtS < 5) {
-          let _nA = clamp((_nV - (p.rxV || 0)) / _dtS, -4.5, 2.0);
-          if (Math.abs(_nA) < 0.15) _nA = 0;               /* 微小ノイズは0（巡航中は等速予測） */
-          /* 実測の速度差から直接求める（平滑化すると減速開始で遅れ、停車位置を行き過ぎるため） */
-          p.rxAcc = _nA;
+      /* v2.9.88：パケットの順序ガード。presence はメイン接続と予備接続の2ブローカーへ二重に配信され、
+         遅い経路の「古い複製」が必ず後から届く。送信時刻 ts が最後に採用した値より古いパケット・同じ ts の重複は
+         位置・速度・加速度に一切反映しない（古い速度・古い位置で上書きされて予測が巻き戻り、
+         「同じ人に何度も抜かされる」ように見える不具合の原因だった）。 */
+      const _nSeq = (data.pseq != null && isFinite(Number(data.pseq))) ? Number(data.pseq) : null; /* v2.9.88：送信連番 */
+      const _stale = (_nSeq != null)
+        ? (p.rxPseq != null && _nSeq <= p.rxPseq && _nSeq >= p.rxPseq - 2000)   /* 古い・重複（送信側の再起動で連番が戻った場合は採用） */
+        : (_nTs != null && p.rxPosTs && _nTs <= p.rxPosTs + 2);                /* 旧クライアント（連番なし）は ts で判定 */
+      if (!_stale) {
+        if (_nSeq != null) p.rxPseq = _nSeq;
+        /* v2.9.30：直近パケットの速度変化から加速度（減速含む）を推定。デッドレコニングを等加速度で行い、
+           減速〜停車時に位置が行き過ぎないようにする（ノイズは -4.5〜+2.0 m/s² に制限） */
+        if (_nTs != null && p.rxTs != null) {
+          const _dtS = (_nTs - p.rxTs) / 1000;
+          if (_dtS > 0.15 && _dtS < 5) {
+            let _nA = clamp((_nV - (p.rxV || 0)) / _dtS, -4.5, 2.0);
+            if (Math.abs(_nA) < 0.15) _nA = 0;               /* 微小ノイズは0（巡航中は等速予測） */
+            /* 実測の速度差から直接求める（平滑化すると減速開始で遅れ、停車位置を行き過ぎるため） */
+            p.rxAcc = _nA;
+          }
         }
+        p.rxS = data.s;
+        p.rxV = _nV;
+        p.rxDir = data.dir != null ? data.dir : (p.dir || 1);
+        p.lastRxMs = now;
+        p.rxAgo = now;                       /* v2.9.88：採用したパケットの到着時刻（この端末の時計）を予測の基準にする */
+        if (_nTs != null) {
+          p.rxTs = _nTs;
+          p.rxPosTs = _nTs;                  /* v2.9.88：順序ガード用に最後に採用した送信時刻を記録 */
+          /* v2.9.60：ts は送信側の「世界時刻」。受信側の世界時刻との差を保持 */
+          p.rxWorldTs = (data.wts != null && isFinite(Number(data.wts))) ? Number(data.wts) : _nTs;
+          p.tsSkew = worldNowMs() - p.rxWorldTs;
+          /* v2.9.88：通信遅延（予測の先読みリード）を推定。最小値追従（速い経路の値を採用し、上へはゆっくり戻す）。
+             端末間の時計差が大きい（|差|>3500ms）ときは使わない（リード0で経過時間のみの予測にフォールバック） */
+          const _lat = p.tsSkew;
+          if (isFinite(_lat) && Math.abs(_lat) < 3500) {
+            p.rxLatEst = (p.rxLatEst == null) ? _lat : Math.min(_lat, p.rxLatEst + 1.5);
+            p.rxLead = clamp(p.rxLatEst, 0, 450);
+          } else { p.rxLatEst = null; p.rxLead = 0; }
+        } else { p.rxTs = null; p.tsSkew = null; p.rxWorldTs = null; p.rxLead = 0; }
       }
-      p.rxS = data.s;
-      p.rxV = _nV;
-      p.rxDir = data.dir != null ? data.dir : (p.dir || 1);
-      p.lastRxMs = now;
-      if (_nTs != null) {
-        p.rxTs = _nTs;
-        /* v2.9.60：ts は送信側の「世界時刻」。受信側の世界時刻との差を保持し、
-           描画時は (worldNowMs() - ts) だけ前進外挿して通信遅延ぶんの後ろズレをなくす */
-        p.rxWorldTs = (data.wts != null && isFinite(Number(data.wts))) ? Number(data.wts) : _nTs;
-        p.tsSkew = worldNowMs() - p.rxWorldTs;
-      } else { p.rxTs = null; p.tsSkew = null; p.rxWorldTs = null; }
     }
     if ((data.v || 0) > 0.05 || (prevS != null && data.s != null && Math.abs(data.s - prevS) > 0.05) || (prevPaxS != null && data.paxS != null && Math.abs(data.paxS - prevPaxS) > 0.05)) {
       p.moveCount = (p.moveCount || 0) + 1;
@@ -6470,12 +6499,21 @@ function renderHomeOnlineList(now) {
     const p = ONLINE_PLAYERS[pid];
     if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
     const spd = Math.round((p.v || 0) * 3.6);
-    const pax = !!(p.isPax || p.state === 'passenger');
-    const idle = !pax && (p.state === 'title' || (p.state !== 'driving' && !p.service));
+    const isStaffP = !!p.isStaff;
+    const pax = !isStaffP && !!(p.isPax || p.state === 'passenger');
+    const isDispP = !pax && !isStaffP && p.state === 'dispatch';
+    const idle = !pax && !isStaffP && !isDispP && (p.state === 'title' || (p.state !== 'driving' && !p.service));
+    const pDetail = (typeof p.detail === 'string') ? p.detail : '';
     let loc;
-    if (idle) loc = '🏠 ホーム画面（待機中）';
-    else if (pax) loc = (p.isStaff ? '🧑‍✈️ 駅員勤務中' : '🚶 見学中') + (p.stName ? '（' + p.stName + '付近）' : ''); /* v2.9.59 */
-    else loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
+    if (pDetail && (pax || idle || isStaffP || isDispP)) loc = pDetail; /* v2.9.88：詳細（どこにいるか・どの画面か）を表示 */
+    else if (pDetail && pDetail.length) loc = pDetail;
+    if (!loc) {
+      if (isStaffP) loc = '🧑‍✈️ 駅員勤務中' + (p.stName ? '（' + p.stName + '付近）' : '');
+      else if (idle) loc = '🏠 ホーム画面（待機中）';
+      else if (pax) loc = '🚶 見学中' + (p.stName ? '（' + p.stName + '付近）' : ''); /* v2.9.59 */
+      else if (isDispP) loc = '📡 指令所で業務中';
+      else loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
+    }
     const frBtn = friendActionButton(p.code, p.name);
     const ride = rideTrainButtonHtml(p);
     const crewBtn = crewRequestButtonHtml(p);
@@ -6486,12 +6524,12 @@ function renderHomeOnlineList(now) {
         + '<div class="hoc-info"><div class="hoc-name">' + escapeHtml(p.name)
         + (p.isDev ? ' <span class="dev-tag">🛠️開発者</span>' : '')
         + (window.__SHARE_READY ? shareBadgeForPlayer(p) : '')
-        + ' <span class="hoc-svc">' + escapeHtml(idle ? '待機中' : onlineSvcShort(p)) + '</span>'
+        + ' <span class="hoc-svc">' + escapeHtml(isStaffP ? '🧑‍✈️ 駅員' : (pax ? '🚶 乗客モード' : (isDispP ? '📡 指令所' : (idle ? '待機中' : onlineSvcShort(p))))) + '</span>'
         + (frBtn ? ' ' + frBtn : '')
         + '</div><div class="hoc-sub" data-sub="0"></div>'
         + ((ride || crewBtn) ? '<div class="hoc-ride">' + ride + crewBtn + '</div>' : '')
         + '</div>',
-      subs: ['📍 ' + loc + ((pax || idle) ? '' : ' ・ ⚡ ' + spd + ' km/h')]
+      subs: [(pDetail && (pax || idle || isStaffP || isDispP || pDetail.length)) ? loc : ('📍 ' + loc + ((pax || idle) ? '' : ' ・ ⚡ ' + spd + ' km/h'))]
     });
     others++;
   }
@@ -6553,18 +6591,36 @@ function updateOnlineHud(force) {
         const p = ONLINE_PLAYERS[pid];
         if (!p || (p.lastSeen && (now - p.lastSeen > 15000)) || isIdleGhostPlayer(p)) continue;
         const spd = Math.round((p.v || 0) * 3.6);
-        const loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
         const pLine = p.line || 'loop';
         const pLineName = pLine === 'branch' ? '白峰支線' : pLine === 'branch2' ? '紫雲地下線' : pLine === 'branch3' ? '天宮高架線' : pLine === 'branch4' ? '港見支線' : pLine === 'branch5' ? '四嶺連絡高速線' : pLine === 'branch6' ? '空港支線' : pLine === 'branch7' ? '白樺ローカル線' : pLine === 'branch8' ? '翠雲線' : pLine === 'branch9' ? '天峰線' : pLine === 'branch10' ? '蒼凪観光線' : pLine === 'branch11' ? '山線' : '汐見環状線';
         const curLine = typeof CFG !== 'undefined' && CFG ? CFG.id : 'loop';
-        const svcLook = p.service && SERVICES[p.service] ? SERVICES[p.service].short : pLineName;
+        /* v2.9.88：乗客モード・駅員・ホーム画面待機の人は「どこにいるか／何をしているか」を detail で詳しく表示 */
+        const isStaffP = !!p.isStaff;
+        const isPaxP = !isStaffP && !!(p.isPax || p.state === 'passenger');
+        const isDispP = !isPaxP && p.state === 'dispatch';
+        const idleP = !isStaffP && !isPaxP && !isDispP && p.state !== 'driving';
+        const pDetail = (typeof p.detail === 'string') ? p.detail : '';
+        const svcLook = isStaffP ? '🧑‍✈️ 駅員' : (isPaxP ? '🚶 乗客モード' : (isDispP ? '📡 指令所' : (idleP ? '🏠 待機中' : (p.service && SERVICES[p.service] ? SERVICES[p.service].short : pLineName))));
         let distText = '';
-        if (typeof G !== 'undefined' && G && G.s != null && p.s != null && pLine === curLine) {
+        if (typeof G !== 'undefined' && G && G.s != null && p.s != null && pLine === curLine && (isPaxP || isDispP || idleP)) {
+          /* 乗客・待機の人は列車位置の距離は意味がないので出さない */
+        } else if (typeof G !== 'undefined' && G && G.s != null && p.s != null && pLine === curLine) {
           const curL = typeof CFG !== 'undefined' && CFG ? CFG.L : 72000;
-          const d = Math.round(Math.abs(mod(p.s - G.s + curL / 2, curL) - curL / 2));
+          const opSp = (typeof p.smoothS === 'number' && isFinite(p.smoothS)) ? p.smoothS : p.s;
+          const d = Math.round(Math.abs(mod(opSp - G.s + curL / 2, curL) - curL / 2));
           distText = ' (距離: ' + (d < 1000 ? d + 'm' : (d / 1000).toFixed(1) + 'km') + ')';
-        } else if (pLine !== curLine) {
+        } else if (pLine !== curLine && !isPaxP && !isStaffP && !idleP && !isDispP) {
           distText = ' (' + pLineName + ')';
+        }
+        let sub0, sub1;
+        if (isPaxP || isStaffP || idleP || isDispP) {
+          if (pDetail) sub0 = pDetail;   /* detail は絵文字付きの日本語テキスト */
+          else sub0 = isDispP ? '📡 指令所で業務中' : (isStaffP ? '🧑‍✈️ 駅員勤務中' : (isPaxP ? ('🚶 ' + pLineName + ' を見学中' + (p.stName ? '（' + p.stName + '付近）' : '')) : '🏠 ホーム画面で待機中'));
+          sub1 = (isPaxP || idleP || isDispP) ? '' : ('⚡ ' + spd + ' km/h');
+        } else {
+          const loc = p.stName ? (p.v > 0.5 ? p.stName + '付近 走行中' : p.stName + ' 停車中') : '走行中';
+          sub0 = '📍 ' + loc + distText;
+          sub1 = '⚡ ' + spd + ' km/h';
         }
         const rb = rideTrainButtonHtml(p);
         const crb = crewRequestButtonHtml(p);
@@ -6578,7 +6634,7 @@ function updateOnlineHud(force) {
             + '</div>'
             + '<div class="op-item-info"><span data-sub="0"></span><span data-sub="1"></span></div>'
             + ((rb || crb) ? '<div class="op-item-ride">' + rb + crb + '</div>' : ''),
-          subs: ['📍 ' + loc + distText, '⚡ ' + spd + ' km/h']
+          subs: [sub0, sub1]
         });
       }
       if (!rows.length) {
@@ -6797,6 +6853,92 @@ function updateStationSelectButtons() {
 }
 
 let _lastPresPub = 0;
+/* ===== v2.9.88：オンライン乗務一覧の詳細表示（乗客モードの場所・ホーム画面で開いている画面・駅員の勤務駅など） ===== */
+function onlineDetailMod(a, n) { return ((a % n) + n) % n; }
+function onlineNearStation(s, ST, L) {
+  try {
+    if (s == null || !isFinite(s) || !ST || !ST.length) return null;
+    let best = null, bd = 1e18;
+    for (const st of ST) { const d = Math.abs(onlineDetailMod(s - st.s + L / 2, L) - L / 2); if (d < bd) { bd = d; best = st; } }
+    return best;
+  } catch (e) { return null; }
+}
+function onlineNextStation(s, dir, ST, L) {
+  try {
+    if (s == null || !ST || !ST.length) return null;
+    let best = null, bd = 1e18;
+    for (const st of ST) {
+      const d = (dir >= 0) ? onlineDetailMod(st.s - s, L) : onlineDetailMod(s - st.s, L);
+      if (d < 0.5) continue;
+      if (d < bd) { bd = d; best = st; }
+    }
+    return best;
+  } catch (e) { return null; }
+}
+function onlineViewLabel() {
+  try {
+    const vis = id => { const e = document.getElementById(id); return !!(e && !e.classList.contains('hide')); };
+    if (vis('routeMapModal')) return '🗺️ 路線図を見ている';
+    if (vis('viewDispatch')) return '📡 指令所で業務中';
+    if (vis('viewSettings')) return '⚙️ 設定を確認中';
+    if (vis('viewChangelog')) return '📜 更新履歴を見ている';
+    if (vis('viewCredits')) return '👥 クレジットを見ている';
+    if (vis('viewFaq')) return '❓ よくある質問を見ている';
+    if (vis('viewPrivateFb')) return '📝 ご意見箱（非公開）を見ている';
+    if (vis('viewFeedback')) return '🛎 ご意見箱を見ている';
+    if (vis('viewNews')) return '📰 お知らせを見ている';
+    if (vis('viewStaffLines')) return '🧑‍✈️ 駅員モードの駅を選択中';
+    if (vis('viewBranch')) return '🚉 支線を選択中';
+    if (vis('viewLoop')) return '🔁 環状線マップを見ている';
+    if (vis('viewDutySelect')) return '🚄 路線・種別を選択中';
+    if (vis('viewMain')) return '🏠 マイホームで待機中';
+    const hm = document.getElementById('home'); if (hm && !hm.classList.contains('hide')) return '🏠 ホーム画面で待機中';
+    return '🏠 ホーム画面で待機中';
+  } catch (e) { return '🏠 ホーム画面で待機中'; }
+}
+function buildOnlineDetail(isDriving, isPax, isDisp, curG, curCfg, curLine, stObj) {
+  let detail = '', detailKind = '';
+  try {
+    const T = window.__T || null;
+    const ST = (T && T.STATIONS) ? T.STATIONS : (window.STATIONS || []);
+    const L = (curCfg && curCfg.L) || 72000;
+    const lName = (typeof lineDisplayName === 'function') ? lineDisplayName(curLine) : curLine;
+    const W = (T && T.W) ? T.W : null;
+    if (isDisp) { detailKind = 'dispatch'; detail = '📡 指令所で業務中'; }
+    else if (isPax) {
+      let ride = null;
+      try { if (T && typeof T.getRide === 'function') ride = T.getRide(); } catch (e) {}
+      if (ride && ride.a) {
+        const ra = ride.a;
+        const rLine = (ra.p && ra.p.line) ? ra.p.line : curLine;
+        const rLn = (typeof lineDisplayName === 'function') ? lineDisplayName(rLine) : rLine;
+        const rs = (ra.s != null) ? ra.s : null;
+        const near = onlineNearStation(rs, ST, L);
+        const nx = onlineNextStation(rs, (ra.dir || 1), ST, L);
+        const carNo = (ride.k != null) ? (ride.k + 1) : null;
+        detailKind = 'pax_train';
+        detail = '🚆 ' + rLn + ' ' + (carNo != null ? carNo + '号車' : '車内') + '乗車中'
+          + (near ? '（' + near.name + '付近' + (nx ? '→次は' + nx.name : '') + '）' : '');
+        if (detail.length > 64) detail = detail.slice(0, 62) + '…';
+      } else if (W) {
+        const near = onlineNearStation(W.s, ST, L);
+        const stName = near ? near.name : (stObj ? stObj.name : '');
+        const area = W.area || 'plat';
+        detailKind = 'pax_plat';
+        detail = '🚶 ' + lName + ' ' + (stName ? stName + '駅 ' : '')
+          + (area === 'plat' ? 'ホーム上を見学中' : (area === 'train' ? '車内を見学中' : (area === 'conc' ? '改札・コンコース' : '見学中')));
+        if (detail.length > 64) detail = detail.slice(0, 62) + '…';
+      } else { detailKind = 'pax_plat'; detail = '🚶 ' + lName + ' を見学中'; }
+    } else if (window.__STAFF === true) {
+      const near = W ? onlineNearStation(W.s, ST, L) : null;
+      detailKind = 'staff';
+      detail = '🧑‍✈️ ' + (near ? near.name + '駅 ' : '') + '勤務中（' + lName + '）';
+    } else if (isDriving) { detailKind = 'drive'; detail = ''; }
+    else { detailKind = 'home'; detail = onlineViewLabel(); }
+  } catch (e) {}
+  return { detail: detail, detailKind: detailKind };
+}
+let _presSeq88 = 0; /* v2.9.88：presence の送信連番（受信側の順序ガード・重複除去に使う） */
 function publishPresence(force) {
   if (window.__ONLINE_TAKEN_OVER) return;
   if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
@@ -6815,6 +6957,7 @@ function publishPresence(force) {
   const stObj = (isDriving && stFn) ? (curG.atStation !== null ? stFn(curG.atStation) : (curG.nv != null ? stFn(curG.nv) : null)) : null;
   const ownTr = ownTrainRef();
   const destText = (ownTr && ownTr.dk && ownTr.dk.txt) ? ownTr.dk.txt : '';
+  const _dt88 = buildOnlineDetail(isDriving, isPax, isDisp, curG, curCfg, curLine, stObj); /* v2.9.88：一覧の詳細表示 */
   const payload = {
     id: ONLINE_CLIENT_ID,
     name: MY_PLAYER_NAME,
@@ -6827,6 +6970,9 @@ function publishPresence(force) {
     ver: (typeof window!=='undefined'&&window.__SHIOMI_VER)?window.__SHIOMI_VER:'2.9.79', /* v2.9.79：古いバージョンで遊んでいる人に最新版への更新を促すためバージョンを配信 */
     vis: (typeof document !== 'undefined') ? (document.visibilityState === 'visible') : true,
     state: isDisp ? 'dispatch' : (isDriving ? 'driving' : (isPax ? 'passenger' : 'title')),
+    pseq: ++_presSeq88,            /* v2.9.88：送信連番（順序ガード用） */
+    detail: _dt88.detail,          /* v2.9.88：現在状態の短い詳細（乗客モードの場所・ホーム画面の表示中画面など） */
+    detailKind: _dt88.detailKind,  /* v2.9.88：drive / pax_train / pax_plat / staff / home / dispatch */
     isPax: isPax,
     isStaff: !!(window.__STAFF === true), /* v2.9.59：🧑‍✈️ 駅員モード */
     line: curLine,
@@ -18607,7 +18753,7 @@ function trainArrivedAt(st,k){
       const p = ONLINE_PLAYERS[pid];
       if(!p || !p.key || physKey(p.key, st.s) !== k || p.s == null || (p.v || 0) > 0.8) continue;
       if(onlineIsCrewShadow(p)) continue; /* v2.9.53：2人乗務の相方は同じ編成なので別の列車として扱わない */
-      const d = Math.abs(sdiff(p.s, st.s + TK[k].so));
+      const d = Math.abs(sdiff((typeof p.smoothS==='number'&&isFinite(p.smoothS))?p.smoothS:p.s, st.s + TK[k].so)); /* v2.9.88：予測位置で判定 */
       if(d < 30 && p.door !== 'closed' && p.door !== 'closing') return true;
     }
   }
@@ -19690,7 +19836,7 @@ function _trainOpenAtCalc(st,k){
       const p = ONLINE_PLAYERS[pid];
       if(!p || !p.key || physKey(p.key, st.s) !== k || !p.tr || p.s == null || (p.v || 0) > 0.8) continue;
       if(onlineIsCrewShadow(p)) continue; /* v2.9.53 */
-      const d = Math.abs(sdiff(p.s, st.s + TK[k].so));
+      const d = Math.abs(sdiff((typeof p.smoothS==='number'&&isFinite(p.smoothS))?p.smoothS:p.s, st.s + TK[k].so)); /* v2.9.88：予測位置で判定 */
       if(d < 30 && (p.door === 'open' || p.door === 'opening') && (p.doorFrac || 0) > 0.35){
         return p.ai || p;
       }
@@ -19922,7 +20068,8 @@ function nextSignal(k,s,dir){const sk=sigKey(k,s),b=BND[sk];if(!b||!b.length)ret
         if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine)continue;
         if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ編成なので信号を赤にしない */
         if(sigKey(op.key)===sk&&(op.dir||1)===dir){
-          const dd=dir*sdiff(s,op.s);
+          const opS=(typeof op.smoothS==='number'&&isFinite(op.smoothS))?op.smoothS:op.s; /* v2.9.88：予測位置で閉塞判定 */
+          const dd=dir*sdiff(s,opS);
           if(dd>0&&dd<=dist+25){asp='R';break;}
         }
         if(op.turnOcc&&op.turnOcc.key&&sigKey(op.turnOcc.key)===sk&&(op.turnOcc.dir||1)===dir){
@@ -20203,8 +20350,9 @@ function aiRun(a,dt){
           if((op.line||'loop')!==curLine)continue;
           if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ編成なので先行列車にしない */
           const od=TK[op.key]?TK[op.key].dir:1;
-          if(od===a.dir&&sameTrack(a,op.key,op.s,od)){
-            const dd=a.dir*sdiff(a.s,op.s);
+          const opS=(typeof op.smoothS==='number'&&isFinite(op.smoothS))?op.smoothS:op.s; /* v2.9.88：予測位置で閉塞判定 */
+          if(od===a.dir&&sameTrack(a,op.key,opS,od)){
+            const dd=a.dir*sdiff(a.s,opS);
             const prevLen=(op.nCar||carsFor(op.key))*CARL;
             if(dd>0){const cg=dd-prevLen;if(cg<clearGap){clearGap=cg;leadAi=null;}}
           }
@@ -21696,7 +21844,7 @@ function updSignals(){for(const k in OCC)OCC[k].clear();
   if(!PAX){if(!b3OwnInMidSid())markTrain(G.key,G.s,G.dir);if(G.turnOcc&&OCC[sigKey(G.turnOcc.key,G.turnOcc.frontS)])markTrain(G.turnOcc.key,G.turnOcc.frontS,G.turnOcc.dir);}for(const a of OT)if(a.key&&OCC[sigKey(a.key,a.s)]&&a.state!=='off'&&!a._ghost)markTrain(a.key,a.s,a.dir);
   if(IS_ONLINE&&window.ONLINE_PLAYERS){
     const curLine=(typeof CFG!=='undefined'&&CFG)?CFG.id:'loop';
-    for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine||onlineIsCrewShadow(op))continue;if(OCC[sigKey(op.key,op.s)])markTrain(op.key,op.s,op.dir||1);if(op.turnOcc&&op.turnOcc.key&&OCC[sigKey(op.turnOcc.key,op.turnOcc.frontS)])markTrain(op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir||1);}
+    for(const pid in ONLINE_PLAYERS){const op=ONLINE_PLAYERS[pid];if(!op||op.isPax||op.state!=='driving'||op.s==null||!op.key||(op.line||'loop')!==curLine||onlineIsCrewShadow(op))continue;const opS=(typeof op.smoothS==='number'&&isFinite(op.smoothS))?op.smoothS:op.s; if(OCC[sigKey(op.key,opS)])markTrain(op.key,opS,op.dir||1);if(op.turnOcc&&op.turnOcc.key&&OCC[sigKey(op.turnOcc.key,op.turnOcc.frontS)])markTrain(op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir||1);} /* v2.9.88：予測位置で閉塞を占有 */
   }
   const ps=G.s,dc=PAX?'l':trCls(G.key);for(const sg of SIGNALS){if(Math.abs(sdiff(ps,sg.x))<1700)setAspect(sg,aspectOf(sg,dc));}
   try{updCitySignals(nowMs());}catch(e){}}
@@ -24823,8 +24971,9 @@ function manualSafety(){if(G.backRun){updMascon();return;}const sg=b3WrongWay()?
         if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(op))continue;
         if(onlineIsCrewShadow(op))continue; /* v2.9.53：2人乗務の相方は同じ1編成を共用中なので、別の先行列車としてATS非常ブレーキをかけない */
         const od=TK[op.key]?TK[op.key].dir:1;
-        if(od===G.dir&&sameTrack({key:G.key,dir:G.dir},op.key,op.s,od)){
-          const dd=G.dir*sdiff(G.s,op.s),cg=dd-(op.nCar||carsFor(op.key))*CARL;
+        const opS=(typeof op.smoothS==='number'&&isFinite(op.smoothS))?op.smoothS:op.s; /* v2.9.88：予測位置で先行列車判定 */
+        if(od===G.dir&&sameTrack({key:G.key,dir:G.dir},op.key,opS,od)){
+          const dd=G.dir*sdiff(G.s,opS),cg=dd-(op.nCar||carsFor(op.key))*CARL;
           if(dd>=-5&&cg<110){_sgTrip('clash','ATS 動作：先行列車接近のため非常ブレーキ');updMascon();return;}
         }
         if(op.turnOcc&&op.turnOcc.key&&op.turnOcc.dir===G.dir&&sameTrack({key:G.key,dir:G.dir},op.turnOcc.key,op.turnOcc.frontS,op.turnOcc.dir)){
@@ -24952,7 +25101,8 @@ function runSafetyGuard(prevS){
         if(typeof isIdleGhostPlayer==='function'&&isIdleGhostPlayer(op))continue;
         if(typeof onlineIsCrewShadow==='function'&&onlineIsCrewShadow(op))continue;
         const od=TK[op.key]?TK[op.key].dir:1;
-        chkOne(op.s,op.key,od,(op.nCar||carsFor(op.key))*CARL);
+        const opS=(typeof op.smoothS==='number'&&isFinite(op.smoothS))?op.smoothS:op.s; /* v2.9.88：予測位置で先行列車判定 */
+        chkOne(opS,op.key,od,(op.nCar||carsFor(op.key))*CARL);
         if(op.turnOcc&&op.turnOcc.key&&op.turnOcc.dir===dir)chkOne(op.turnOcc.frontS,op.turnOcc.key,op.turnOcc.dir,(op.turnOcc.len||carsFor(op.turnOcc.key)*CARL));
       }
     }
@@ -30393,16 +30543,14 @@ function frameBody(now){
           const _mrDtRaw = (p._lastSmMs != null) ? ((nowMsTime - p._lastSmMs) / 1000) : dt;
           p._lastSmMs = nowMsTime;
           const _mrDt = clamp(_mrDtRaw, 0.001, 0.25);
-          /* 経過時間：送信時刻 rxTs があれば「時計差＋最小遅延」を引いた送信からの経過時間（通信遅延のジッターに強い）。
-             無い場合は受信時刻 lastRxMs からの経過時間にフォールバック。どちらも過大時間は 1.5 秒で頭打ち */
-          /* v2.9.60：世界時刻の ts からの経過（上限1.5秒でワープ防止）。旧クライアント（世界時刻なし）は従来の推定にフォールバック */
-          let _mrElapsed;
-          if (p.rxWorldTs != null && isFinite(p.rxWorldTs)) {
-            _mrElapsed = clamp(worldNowMs() - p.rxWorldTs, 0, 1500);
-          } else {
-            const _mrAnchor = (p.rxTs != null && p.tsSkew != null && isFinite(p.tsSkew)) ? (p.rxTs + p.tsSkew) : (p.lastRxMs || nowMsTime);
-            _mrElapsed = clamp(nowMsTime - _mrAnchor, 0, 1500);
-          }
+          /* v2.9.88：経過時間は「採用パケットの到着時刻 p.rxAgo（この端末のDate.now）からの実経過」＋
+             「推定通信遅延リード p.rxLead（0〜450ms）」で計算する。送信側の世界時刻 ts に依存しないため、
+             端末間の時計差（worldClock の校正誤差・未校正端末）で常に前/後にずれる・elapsed=0に張り付いて
+             カクつく問題が起きない。上限1.5秒は従来どおり（パケット途絶時にワープしない）。 */
+          const _mrAgo = (p.rxAgo != null && isFinite(p.rxAgo)) ? p.rxAgo : (p.lastRxMs || nowMsTime);
+          const _mrSinceRx = clamp(nowMsTime - _mrAgo, 0, 1500);
+          const _mrLeadMs = (typeof p.rxLead === 'number' && isFinite(p.rxLead)) ? clamp(p.rxLead, 0, 450) : 0;
+          const _mrElapsed = clamp(_mrSinceRx + _mrLeadMs, 0, 1500);
           const _mrDir = ((p.rxDir != null ? p.rxDir : (p.dir || 1)) >= 0) ? 1 : -1;
           const _mrRxV = Math.max(0, p.rxV || 0);
           const _mrStopped = _mrRxV < 0.35;                  /* 停車判定 */
@@ -30432,7 +30580,7 @@ function frameBody(now){
           const _mrTargetV = _mrStopped ? 0 : Math.max(0, _mrRxV + _mrAcc * (Math.min(_mrElapsed, 1500) / 1000));
           if (typeof p.posV !== 'number' || !isFinite(p.posV)) p.posV = _mrTargetV;
           {
-            const _pmax = (_mrStopped ? 12.0 : 11.0) * _mrDt;
+            const _pmax = (_mrStopped ? 30.0 : 11.0) * _mrDt; /* v2.9.88：停車パケット到着時は素早く0へ（12→30m/s²） */
             p.posV = Math.max(0, p.posV + clamp(_mrTargetV - p.posV, -_pmax, _pmax));
             if ((_mrStopped || _mrTargetV <= 0.05) && p.posV < 0.3) p.posV = 0;
           }
@@ -30442,22 +30590,24 @@ function frameBody(now){
           if (!isFinite(_mrErr)) _mrErr = 0;
           if (Math.abs(_mrErr) > 400) {
             p.smoothS = mod(_mrPredS, L); p.smoothV = _mrRxV; p.posV = _mrRxV;   /* 路線変更・出現・テレポート等の大ジャンプは即合わせ */
+          } else if (_mrStopped) {
+            /* v2.9.88：停車中は前進の積分をやめ、停止位置（予測位置）へ滑らかに収束させる。
+               以前は停車判定後も posV が残って停止位置を約20m行き過ぎ、その後 0.8m/s で長く逆走して
+               「同じ人に何度も抜かされる」ように見えた。行き過ぎ・不足とも 0.16〜0.5 秒で吸収する。 */
+            const _k = 1 - Math.exp(-_mrDt / 0.16);
+            let _cs = _mrErr * _k;
+            const _cl = Math.min(30.0, Math.max(2.0, Math.abs(_mrErr) / 0.25)) * _mrDt; /* 1フレームの移動上限 */
+            _cs = clamp(_cs, -_cl, _cl);
+            p.smoothS = mod(p.smoothS + _cs, L);
+            if (Math.abs(sdiff(p.smoothS, _mrPredS)) < 0.05) { p.smoothS = mod(_mrPredS, L); p.smoothV = 0; p.posV = 0; }
           } else {
             let _mrStep = _mrDir * p.posV * _mrDt;
-            const _mrCorr = _mrErr * (1 - Math.exp(-_mrDt / 0.14)); /* v2.9.60：外挿位置へ早く収束（0.5→0.14秒） */
-            const _mrCorrFwd = (p.posV * 0.6 + 4.0) * _mrDt;   /* 前へ詰める補正の1フレーム上限 */
-            const _mrCorrBack = (p.posV * 0.2 + 0.8) * _mrDt;   /* 後ろへ戻す補正は特にゆっくり（逆走して見えない） */
-            /* 停車判定中は、わずかな行き過ぎ（1.5m未満）を戻さずその場でピタッと止める（停止後に逆走して見えるのを防ぐ） */
-            const _mrHoldBack = _mrStopped && _mrErr > -1.5;
-            _mrStep += _mrCorr >= 0 ? clamp(_mrCorr, 0, _mrCorrFwd) : (_mrHoldBack ? 0 : clamp(_mrCorr, -_mrCorrBack, 0));
-            let _mrNext = p.smoothS + _mrStep;
-            if (_mrStopped) {
-              const _dTo = sdiff(p.smoothS, _mrPredS);        /* 停止位置を越えない */
-              const _mv = sdiff(p.smoothS, _mrNext);
-              if (_dTo >= 0 ? (_mv > _dTo) : (_mv < _dTo)) _mrNext = p.smoothS + _dTo;
-            }
-            p.smoothS = mod(_mrNext, L);
-            if (_mrStopped && Math.abs(sdiff(p.smoothS, _mrPredS)) < 0.1) { p.smoothS = mod(_mrPredS, L); p.smoothV = 0; p.posV = 0; }
+            const _mrCorr = _mrErr * (1 - Math.exp(-_mrDt / 0.20)); /* v2.9.88：ジッターを吸収する滑らかな追従（0.14→0.20秒） */
+            const _mrCorrLim = (p.posV * 0.40 + 3.0) * _mrDt;   /* v2.9.88：前後とも同じ上限（並走時に左右へ行き来しないよう対称に） */
+            _mrStep += clamp(_mrCorr, -_mrCorrLim, _mrCorrLim);
+            /* v2.9.88：減速中は予測位置（停止位置）を行き過ぎない（_toPred 正＝手前） */
+            if (_mrAcc < -0.05) { const _toPred = sdiff(p.smoothS, _mrPredS); if (_toPred > 0 && _mrStep > _toPred) _mrStep = _toPred; }
+            p.smoothS = mod(p.smoothS + _mrStep, L);
           }
 
           if (!p.ai) {
@@ -31625,6 +31775,10 @@ window.__MULTIAUD={
   stop:(ch)=>stopAnnChannel(ch||'ann')
 };
 window.__T={
+  /* v2.9.88：他プレイヤー同期の検証用（擬似パケット注入） */
+  remoteUpdate:(d)=>{try{handleRemotePlayerUpdate(d);return true;}catch(e){return String(e&&e.message||e);}},
+  remoteRemove:(id)=>{try{removeRemotePlayer(id);return true;}catch(e){return String(e&&e.message||e);}},
+  presenceDetail:()=>{try{const T=window.__T; const curCfg=(typeof CFG!=='undefined'&&CFG)?CFG:null; const curLine=curCfg?curCfg.id:'loop'; return buildOnlineDetail(false, !!(typeof PAX!=='undefined'?PAX:window.__PAX), !!(window.__DISP_MONITOR===true), null, curCfg, curLine, null);}catch(e){return String(e);}},
   /* v2.9.87：描画物のデバッグ（レイキャスト） */
   pick:(nx,ny)=>{try{const rc=new THREE.Raycaster();rc.layers.enableAll();rc.setFromCamera(new THREE.Vector2(nx,ny),camera);const hs=rc.intersectObjects(scene.children,true).filter(h=>h.object.visible);return hs.slice(0,5).map(h=>{const m=h.object.material;return {d:+h.distance.toFixed(1),y:+h.point.y.toFixed(2),col:(m&&m.color)?('#'+m.color.getHexString()):null,mat:m?m.type:null,op:m&&m.opacity!=null?m.opacity:null,tr:!!(m&&m.transparent),map:!!(m&&m.map),sc:h.object.scale?[+h.object.scale.x.toFixed(1),+h.object.scale.y.toFixed(1),+h.object.scale.z.toFixed(1)]:null};});}catch(e){return {err:String(e)};}},
   /* v2.9.73：区間快速の検証用 */

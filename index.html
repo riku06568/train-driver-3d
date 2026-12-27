@@ -1798,7 +1798,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.87)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.88)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1864,7 +1864,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.87 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.88 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2153,7 +2153,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.87)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.88)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2257,6 +2257,20 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.88</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.88 (2026.12.27)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚄 オンラインの他プレイヤー列車の同期を修正（「同じ人に何度も抜かされる」「上手く並走できない」の解消）</strong>：他プレイヤーの位置・速度パケットに<b>順序ガード</b>を入れました。これまでは、メイン接続と予備接続の2つの通信経路（ブローカー）へ二重に配信された「古い複製」があとから届くと、そのまま位置・速度・加速度に反映され、予測位置が巻き戻って再び追い抜くように見えることがありました。送信側が付ける連番と時刻を見て、<b>古いパケット・重複パケットは位置の更新に使わない</b>ようにしています。</li>
+            <li><strong>⏱️ 予測を「到着時刻＋推定通信遅延リード」に変更し、端末の時計差に強く</strong>：これまでは送信側の世界時刻と受信側の時計を直接比べて外挿していたため、端末同士の時計がずれていると常に前/後にずれたり、カクついたりしました。受信した時刻からの実経過と、推定した通信遅延（0〜450ms）ぶんの先読みで滑らかに予測します。</li>
+            <li><strong>🛑 停車時の予測の行き過ぎ・逆走を修正</strong>：停車判定のあとも位置表示用の速度が残って停止位置を大きく通り過ぎ、その後ゆっくり戻る（逆走に見える）ことがあったのを修正しました。停車中は停止位置へ滑らかに素早く収束（行き過ぎ・不足とも0.2〜0.5秒）し、減速中も停止位置を越えません。</li>
+            <li><strong>🚦 信号・先行列車の保安装置・ホームドア・AI列車の閉塞判定を予測位置で統一</strong>：古い受信位置ではなく、画面に表示している予測位置で判定するようにしました。並走時に別の線路の列車を誤って先行列車とみなすことはありません（線路ごとの閉塞判定は従来どおり）。</li>
+            <li><strong>🤝 並走しやすい滑らかな補間</strong>：予測位置への補正の上限を前後対称にして、並走中に相手の列車が前後に揺れにくくしました。同じ速度で並べば、近い距離差のまま走り続けられます。</li>
+            <li><strong>🧑‍✈️ オンライン乗務一覧で「何をしている人か」が詳しく分かるように</strong>：これまで「見学中」「ホーム画面」としか出ていなかった人も、<b>乗客モード</b>なら「🚆 汐見環状線 8号車乗車中（汐見付近→次は〇〇）」「🚶 汐見環状線 汐見駅 ホーム上を見学中」、<b>ホーム画面</b>なら「🏠 マイホームで待機中」「⚙️ 設定を確認中」「🚄 路線・種別を選択中」「🗺️ 路線図を見ている」など、開いている画面やいる場所を1行で表示します。<b>駅員モード</b>は勤務中の駅と路線、<b>指令所</b>は「📡 指令所で業務中」と表示します。古いバージョンの相手は従来どおりの表示になります。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.87</span>
@@ -5920,7 +5934,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261227e', function () {});
+      loadScript('assets/js/game.js?v=20261227f', function () {});
     });
   });
 })();
@@ -6076,7 +6090,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.87';
+  window.__SHIOMI_VER='2.9.88';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
