@@ -1008,6 +1008,58 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
 @media (max-width:600px) and (orientation:portrait){
   #cabCtlCol{bottom:calc(204px + env(safe-area-inset-bottom,0px))}
 }
+/* ===== v2.9.86：🪙 お金システム＋🛒 ショップ ===== */
+#coinHud{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;display:none;align-items:center;gap:5px;height:26px;padding:0 12px;border-radius:13px;background:rgba(8,18,32,.72);border:1px solid rgba(250,204,21,.5);color:#fde68a;font-size:11.5px;font-weight:800;letter-spacing:.02em;white-space:nowrap;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+#coinHud.coin-pop{animation:coinPop .7s ease}
+@keyframes coinPop{0%{transform:translateX(-50%) scale(1)}30%{transform:translateX(-50%) scale(1.18);border-color:#fde68a;box-shadow:0 0 16px rgba(250,204,21,.85)}100%{transform:translateX(-50%) scale(1)}}
+body.pax-uihide #coinHud{display:none!important}
+#mhCoin{background:rgba(8,15,28,.74);border:1px solid rgba(250,204,21,.5);border-radius:12px;padding:8px 12px;font-size:12.5px;font-weight:800;color:#fde68a;pointer-events:auto;white-space:nowrap}
+#shopModal{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top,0px)) 12px calc(14px + env(safe-area-inset-bottom,0px));background:rgba(2,6,17,.78);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+#shopModal.hide{display:none!important}
+.shop-box{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;background:linear-gradient(160deg,#0b1628,#111d33);border:1.5px solid rgba(250,204,21,.55);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
+.shop-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:12px 14px 8px;border-bottom:1px solid rgba(56,189,248,.2)}
+.shop-title{font-size:16px;font-weight:900;color:#fde68a}
+.shop-sub{font-size:10.5px;color:#94a3b8;margin-top:2px;line-height:1.45}
+.shop-x{background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;padding:2px 6px}
+.shop-balance{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;font-size:12.5px;color:#e2e8f0;background:rgba(250,204,21,.08);border-bottom:1px solid rgba(250,204,21,.18)}
+.shop-balance b{font-size:18px;color:#fde68a}
+#shopEarnHint{font-size:10.5px;color:#94a3b8}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:10px 14px 4px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.shop-card{background:rgba(15,23,42,.85);border:1px solid rgba(56,189,248,.28);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:4px}
+.shop-card.owned{border-color:rgba(52,211,153,.55)}
+.shop-card.eq{border-color:#fbbf24;box-shadow:0 0 0 1px rgba(251,191,36,.35),inset 0 0 18px rgba(251,191,36,.10)}
+.shop-ic{font-size:22px;line-height:1}
+.shop-name{font-size:12.5px;font-weight:800;color:#f1f5f9;line-height:1.35}
+.shop-desc{font-size:10.5px;color:#94a3b8;line-height:1.5;flex:1}
+.shop-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:2px}
+.shop-price{font-size:13px;font-weight:900;color:#fde68a}
+.shop-badge{font-size:10.5px;font-weight:800;color:#86efac}
+.shop-btn{border-radius:9px;padding:6px 11px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;border:1px solid transparent}
+.shop-btn.buy{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#fbbf24;color:#fff}
+.shop-btn.eq{background:rgba(22,101,52,.55);border-color:#4ade80;color:#bbf7d0}
+.shop-btn.off{background:rgba(51,65,85,.7);border-color:#94a3b8;color:#e2e8f0}
+.shop-btn:active{transform:scale(.96)}
+.shop-short{font-size:10.5px;font-weight:700;color:#fca5a5}
+.shop-msg{min-height:18px;padding:4px 14px 10px;font-size:11.5px;font-weight:700;line-height:1.4;color:#7dd3fc}
+.shop-msg.ok{color:#86efac}
+.shop-msg.err{color:#fca5a5}
+#coinStickerHome{display:inline-flex;align-items:center;gap:5px;margin:6px 0 0;padding:3px 10px;border-radius:999px;background:linear-gradient(135deg,#fbbf24,#f472b6);color:#1f2937;font-size:11px;font-weight:900;letter-spacing:.02em;box-shadow:0 2px 10px rgba(244,114,182,.35)}
+#coinStickerHome.hide{display:none!important}
+body.coin-frame-gold #driverCard{border-color:#facc15!important;box-shadow:0 0 0 1px rgba(250,204,21,.45),0 4px 26px rgba(250,204,21,.30),inset 0 0 26px rgba(250,204,21,.10)!important}
+body.coin-frame-gold #cardAvatar{box-shadow:0 0 0 3px #facc15,0 0 16px rgba(250,204,21,.9);border-color:#facc15}
+body.coin-frame-gold #cardDriverName{color:#fde68a!important;text-shadow:0 0 10px rgba(250,204,21,.65)}
+body.coin-frame-sakura #driverCard{border-color:#f472b6!important;box-shadow:0 0 0 1px rgba(244,114,182,.45),0 4px 26px rgba(244,114,182,.30),inset 0 0 26px rgba(244,114,182,.10)!important}
+body.coin-frame-sakura #cardAvatar{box-shadow:0 0 0 3px #f472b6,0 0 16px rgba(244,114,182,.9);border-color:#f472b6}
+body.coin-frame-sakura #cardDriverName{color:#fbcfe8!important;text-shadow:0 0 10px rgba(244,114,182,.7)}
+body.coin-frame-aurora #driverCard{border:2px solid transparent!important;background:linear-gradient(135deg,rgba(15,23,42,.94),rgba(30,41,59,.94)) padding-box,linear-gradient(120deg,#34d399,#38bdf8,#a78bfa,#f472b6,#fbbf24,#34d399) border-box!important;box-shadow:0 4px 26px rgba(167,139,250,.35)!important}
+body.coin-frame-aurora #cardAvatar{box-shadow:0 0 0 3px #38bdf8,0 0 14px #a78bfa,0 0 26px rgba(244,114,182,.7)}
+body.coin-frame-aurora #cardDriverName{background:linear-gradient(90deg,#34d399,#38bdf8,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent!important;font-weight:900}
+body.coin-clock-gold #condClock{background:linear-gradient(135deg,#f59e0b,#fbbf24)!important;border:1px solid #fde68a!important;color:#3b2503!important;box-shadow:0 0 16px rgba(251,191,36,.75)!important}
+body.coin-clock-gold #condClock #ccTime,body.coin-clock-gold #condClock #ccNext,body.coin-clock-gold #condClock .ccsep{color:#3b2503!important;text-shadow:none}
+body.coin-clock-gold #condClock #ccDiff{color:#1f2937!important}
+body.coin-clock-gold #condClock #ccTimeBig,body.coin-clock-gold #ccDiffBig{color:#fbbf24!important;text-shadow:0 0 8px rgba(251,191,36,.85)}
+body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0 0 22px rgba(251,191,36,.35)}
+
 </style>
 </head>
 <body>
@@ -1041,6 +1093,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
 <div id="mmBack"></div>
 <button id="mmClose" type="button">✕ 閉じる</button>
 <button id="btnOnlineHud" class="online-hud-btn">🌐 乗務中: <span id="onlineCountBadge">1</span>名</button>
+<div id="coinHud" title="所持金（ゲーム内コイン・無料）">🪙 0</div>
 <!-- 期間限定イベント（クリスマス）開催中の表示 -->
 <div id="xmasBadge" class="hide">🎄 クリスマスイベント開催中（〜12/25）</div>
 <div id="gameTutorialHUD" class="hide">
@@ -1376,6 +1429,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
       <div id="mhInfoSub">住まいを選んでください</div>
     </div>
     <div id="mhClock">🕒 --:-- ・ ☀️ 晴れ</div>
+    <div id="mhCoin" title="所持金（ゲーム内コイン・無料）">🪙 0</div>
     <button type="button" id="mhListBtn" title="今までの一覧ホームへ切り替えます">📋 一覧ホームに切替</button>
   </div>
   <div id="mhHint">🖐 ドラッグで視点を動かせます ／ 玄関ドア・机のスマホをタップでもOK</div>
@@ -1416,6 +1470,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <button type="button" class="mh-app" data-mhapp="share"><span class="ai">📡</span><span class="al">画面共有</span></button>
         <button type="button" class="mh-app" data-mhapp="routemap"><span class="ai">🗺️</span><span class="al">路線図</span></button>
         <button type="button" class="mh-app" data-mhapp="vehicle"><span class="ai">🚆</span><span class="al">車両変更</span></button>
+        <button type="button" class="mh-app hot" data-mhapp="shop"><span class="ai">🛒</span><span class="al">ショップ</span></button>
         <button type="button" class="mh-app" data-mhapp="daily"><span class="ai">🗓️</span><span class="al">ダイヤ・天気</span></button>
         <button type="button" class="mh-app" data-mhapp="settings"><span class="ai">⚙️</span><span class="al">設定・音・画質</span></button>
         <button type="button" class="mh-app" data-mhapp="lang"><span class="ai">🌐</span><span class="al">30言語切替</span></button>
@@ -1704,6 +1759,11 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
               <div id="cardDriverTime" style="font-size:16px;font-weight:800;color:#22c55e;margin-top:2px;">0分</div>
             </div>
           </div>
+          <div id="coinCardRow" style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid rgba(250,204,21,0.28);padding-top:7px;margin-top:6px;font-size:12px;">
+            <span style="color:#94a3b8;">🪙 所持金（無料コイン）: <b id="cardCoinBalance" style="color:#fde68a;font-size:15px;">0</b> コイン</span>
+            <button type="button" id="btnOpenShopCard" style="background:linear-gradient(135deg,#f59e0b,#d97706);border:1px solid #fbbf24;color:#fff;padding:5px 12px;border-radius:9px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;">🛒 ショップ</button>
+          </div>
+          <div id="coinStickerHome" class="hide">🎉 v2.9.86 開業記念 限定ステッカー</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid rgba(56,189,248,0.15);padding-top:7px;font-size:12px;">
             <span style="color:#94a3b8;">🔑 問い合わせコード: <b id="cardInquiryCode" style="color:#fbbf24;font-family:'DotGothic16',monospace;letter-spacing:0.06em;">----</b></span>
             <button id="btnOpenQual" style="background:rgba(245,158,11,0.12);border:1px solid #f59e0b;color:#fbbf24;padding:3px 10px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;">📡 指令員資格</button>
@@ -1738,7 +1798,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.85)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.86)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1804,7 +1864,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.85 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.86 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2092,7 +2152,7 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.85)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.86)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2196,6 +2256,22 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.86</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.86 (2026.12.27)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🪙 お金システム（完全無料のゲーム内コイン）を追加</strong>：ゲーム内で走れば貯まる無料のコイン「汐見コイン」ができました。リアルマネーの課金は一切ありません（これからも完全無料）。</li>
+            <li><strong>💰 コインの貯まり方</strong>：駅に停車するたびに<b>到着ボーナス（+10）</b>と<b>停止位置の正確さボーナス</b>（ぴったり±0.3m以内 +50／±0.6m以内 +35／±1.0m以内 +25／±2.0m以内 +15／±4.0m以内 +8）、<b>定時到着ボーナス</b>（予定より30秒以内 +15・90秒以内 +10）、走った距離の<b>営業キロ報酬</b>（0.2kmごとに +1）、終点までの<b>完走ボーナス（+200）</b>がもらえます。</li>
+            <li><strong>👔 業務でも貯まる</strong>：車掌モードの戸閉め完了（+5）、駅員モードの安全確認・出発合図・停止合図（+5）、入庫・出庫作業の完了（+100）でもコインがもらえます。</li>
+            <li><strong>📺 所持金の表示</strong>：ホーム画面の運転士証・マイホームの右上・運転中の画面の上部中央・運転士用タブレットに、いま持っているコインを小さく表示します。</li>
+            <li><strong>🛒 ショップを追加</strong>：ホームの運転士証の「🛒 ショップ」ボタン、マイホームのマイスマホ「🛒 ショップ」、運転士用タブレットの「🛒 ショップ」から開けます。買ったアイテムはすぐに装備でき、購入済みの物は再購入できません。残高が足りない物は「あと○コイン足りません」と表示します。</li>
+            <li><strong>🎒 買えるアイテム（全10種）</strong>：名札フレーム（ゴールド300・さくら400・オーロラ700）、限定ステッカー「v2.9.86 開業記念」150、車掌ポケット時計・ゴールドケース350、マイホームの飾り（汐見環状線ポスター200・交通安全お守り250・間接照明フロアランプ300・鉄道ジオラマ600・金のトロフィー1000）。</li>
+            <li><strong>☁ 保存と引き継ぎ</strong>：コイン・購入済みアイテム・装備は自動で保存され、クラウドアカウント（メール・Google）にログインすると別の端末にも引き継げます。</li>
+            <li><strong>💬 ご意見箱の返信1件を追加</strong>（id148）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.85</span>
@@ -5187,6 +5263,10 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
       <div>
         <div style="font-size:15.5px;font-weight:800;color:#34d399;">📲 運転士用タブレット</div>
         <div id="dtDispatchBadge" style="font-size:11.5px;color:#94a3b8;margin-top:2px;">🤖 指令：自動対応中 <span style="opacity:.6;">(v2.5.0)</span></div>
+        <div id="dtCoinRow" style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:#e2e8f0;flex-wrap:wrap;">
+          <span>🪙 所持金 <b id="dtCoinBalance" style="color:#fde68a;">0</b> コイン</span>
+          <button type="button" id="btnOpenShopTablet" style="background:linear-gradient(135deg,#f59e0b,#d97706);border:1px solid #fbbf24;color:#fff;padding:3px 10px;border-radius:8px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;">🛒 ショップ</button>
+        </div>
       </div>
       <button id="dtClose" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
     </div>
@@ -5245,6 +5325,20 @@ body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマ
 </div>
 
 <!-- 指令業務は #viewDispatch（独立画面）へ統合 -->
+<div id="shopModal" class="hide" role="dialog" aria-modal="true" aria-label="ショップ">
+  <div class="shop-box">
+    <div class="shop-head">
+      <div>
+        <div class="shop-title">🛒 ショップ</div>
+        <div class="shop-sub">ゲーム内コインで買える！ぜんぶ無料（リアルマネーの課金はありません）</div>
+      </div>
+      <button type="button" id="shopClose" class="shop-x" aria-label="閉じる">✕</button>
+    </div>
+    <div class="shop-balance">🪙 所持金 <b id="shopBalance">0</b> コイン <span id="shopEarnHint">運転・駅員・車掌の乗務で貯まります</span></div>
+    <div id="shopGrid" class="shop-grid"></div>
+    <div id="shopMsg" class="shop-msg"></div>
+  </div>
+</div>
 <div id="loading" class="hide">路線を準備しています…</div>
 <div id="avSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="avSelTitle">アバターのカスタム</div></div><div class="sub" id="avSelSub">あなた（乗客・乗務員）の見た目を選んでください。ゲーム中は「視点」ボタンで三人称にすると自分の姿が見えます</div>
   <div id="avBox"><canvas id="avPrev" width="240" height="380"></canvas><div id="avCtl"></div></div>
@@ -5802,7 +5896,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261227c', function () {});
+      loadScript('assets/js/game.js?v=20261227d', function () {});
     });
   });
 })();
@@ -5958,7 +6052,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.85';
+  window.__SHIOMI_VER='2.9.86';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}

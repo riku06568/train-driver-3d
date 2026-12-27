@@ -2011,6 +2011,7 @@ function recordDrivingProgress(stepDistKm, dtSec) {
   sessionDriveTimeSec += dtSec;
   CURRENT_DRIVER.totalDist = (CURRENT_DRIVER.totalDist || 0) + stepDistKm;
   CURRENT_DRIVER.totalTime = (CURRENT_DRIVER.totalTime || 0) + dtSec;
+  try { if (window.__COIN) window.__COIN.onDist(stepDistKm); } catch(e) {} /* v2.9.86：営業キロ報酬 */
   
   const now = Date.now();
   if (now - lastProgressSaveTime > 25000) {
@@ -23029,11 +23030,11 @@ function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まって
   if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
   if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
   if(G.v>0.05){toast('走行中は扉を開けられません','warn');return;}
-  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v),G.key))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');return;}}
+  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v),G.key))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');try{if(window.__COIN)window.__COIN.onArrive(v,nowMs());}catch(e){}return;}}
   const v=G.nv,st=stOf(v),d=stopDist(v);
   if(d>17.9||d<-6.5){toast('ホームがありません','warn');return;}
   if(local!==localSide(st)){toast('ホームは'+(localSide(st)<0?'左':'右')+'側です','warn');return;}
-  G.atStation=v;D.local=local;D.side=local*G.dir;if(semiOn(st,G.key))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');
+  G.atStation=v;D.local=local;D.side=local*G.dir;if(semiOn(st,G.key))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');try{if(window.__COIN)window.__COIN.onArrive(v,nowMs());}catch(e){}
   if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');
   const end=v>=lastStop();if(!G.said['arr_'+v]){G.said['arr_'+v]=true;setTimeout(()=>sayJE(arriveAnn(st,end),arriveAnnEn(st,end)),400);}
   if(!G.list&&(st.cls==='M'||st.i===0)&&G.nv>0)askStation(st,false);
@@ -23266,6 +23267,7 @@ function onClosed(){G.autoMel=null;say('戸閉め、よし。','drv');G.noBoard=
   /* 列に並んだまま乗らなかった人だけホームに残す（線路側は既に回収済み） */
   abandonPending();
   /* 以前はここで車内の人を全員片付けて並べ直していたため、ドアを閉めた瞬間に人が消えて戻っていた。乗り降りは個別に反映済みなので何もしない */
+  try{if(G.phase==='play'&&window.__COIN)window.__COIN.onDoorClosed();}catch(e){}
   if(G.atStation!==null){const v=G.atStation;G.lastDepSt=v;G.depCheck=v;G.nv=v+1;G.atStation=null;planFrom(nowMs()+15000);}
   G.flowV=-1;}
 function updDoor(dt){const D=G.door;
@@ -25816,6 +25818,7 @@ function depotComplete(snapNote){
   try{updMascon();}catch(e){}
   const _out=!!G.depotOut;
   try{toast(_out?'✅ 出庫完了：汐見駅 到着（ホーム）':'✅ 入庫完了：汐見車両基地 2番留置線 停止位置','ok');}catch(e){}
+  try{if(window.__COIN)window.__COIN.onDepotComplete(_out);}catch(e){}
   setTimeout(()=>{if(G.phase!=='play')return;
     try{
       if(_out)openAsk('出庫完了','汐見駅に到着しました。'+(snapNote||'')+'このまま各停① 外回りとして運転を続けることもできます。',[['このまま各停① 外回りで続ける',()=>depotOutContinue(),true],['タイトルへ戻る',()=>location.href=location.pathname,false],['このまま見回す',null,false]],0);
@@ -27239,6 +27242,7 @@ function staffDoSignal(kind){
     window.__STAFF_SIG_LOG=window.__STAFF_SIG_LOG||[];
     window.__STAFF_SIG_LOG.push({kind:kind,t:Date.now(),st:st?st.name:'',plat:plat.label||'',targets:targets.length,nudged:nudged});
     if(window.__STAFF_SIG_LOG.length>30)window.__STAFF_SIG_LOG.shift();
+    try{if(window.__COIN&&STAFF)window.__COIN.onStaffDuty(kind);}catch(e){}
     return {ok:true,kind:kind,targets:targets.length,nudged:nudged};
   }catch(e){return {ok:false,err:String(e)};}
 }
@@ -27258,6 +27262,7 @@ function staffDoSafety(){
     if(window.__STAFF_SAFE_LOG.length>30)window.__STAFF_SAFE_LOG.shift();
     try{toast('🛡 安全確認よし：'+info.st+'駅 '+(plat.label||'')+(hd?'（ホームドア異常なし）':'（線路内・ホーム異常なし）')+(nDwell?'・停車中'+nDwell+'本':'')+(nNear?'・接近中'+nNear+'本':''),'ok');}catch(e){}
     try{staffWhistle('depart',0.45);}catch(e){}
+    try{if(window.__COIN)window.__COIN.onStaffDuty('safe');}catch(e){}
     return info;
   }catch(e){return {err:String(e)};}
 }
@@ -35372,6 +35377,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
       {
+        id: 148,
+        date: '2026/12/27',
+        sender: '！！さん',
+        q: 'お金を追加してほしい',
+        a: 'ご要望ありがとうございます！v2.9.86 で、ゲーム内の「お金（コイン）」と「ショップ」を追加しました！\n・このゲームはこれからも完全無料です。コインはゲーム内を走れば貯まる無料のコインで、リアルマネーの課金は一切ありません。\n・貯まり方：駅に停車するたびに「到着ボーナス（+10）」と「停止位置の正確さボーナス」（停止位置ぴったりで+50！）、定時到着ボーナス、走った距離の営業キロ報酬（0.2kmごとに+1）、終点までの完走ボーナス（+200）がもらえます。\n・車掌モードの戸閉め・駅員モードの安全確認や出発合図・入出庫作業の完了でもコインがもらえます。\n・所持金はホーム画面の運転士証・マイホームの右上・運転中の画面の上部中央・運転士用タブレットに小さく表示されます。\n・ホームの運転士証にある「🛒 ショップ」ボタン、マイホームのマイスマホの「🛒 ショップ」、運転士用タブレットの「🛒 ショップ」からショップを開けます。名札フレーム（ゴールド・さくら・オーロラ）、限定ステッカー、車掌ポケット時計のゴールドケース、マイホームの飾り（汐見環状線ポスター・交通安全お守り・間接照明フロアランプ・鉄道ジオラマ・金のトロフィー）を買って装備できます。\n・コインと買った物は自動で保存され、クラウドアカウントにログインすると別の端末にも引き継げます。\nぜひ走ってコインを貯めて、ショップをのぞいてみてください！',
+      },
+      {
         id: 147,
         date: '2026/12/27',
         sender: '東海道本線223さん',
@@ -38035,6 +38047,7 @@ function mhBuildRoom(){
     addBox(0.62,0.46,0.04, 0.8, 1.9, -D/2+0.06, mat(0x6b4a2e));
     addBox(0.5,0.34,0.05, 0.8, 1.9, -D/2+0.07, mat(0x9fd3e8));
   }
+  try{ if(window.__COIN&&window.__COIN.mhBuildDecor) window.__COIN.mhBuildDecor({grp:grp,mat:mat,addBox:addBox,THREE:THREE,W:W,H:H,D:D}); window.__MH_DECOR_N=grp.children.filter(function(c){return c&&c.userData&&c.userData.coinDecor;}).length; }catch(e){}
   R.winTex && (R.winTex.needsUpdate=true);
 }
 
@@ -38469,6 +38482,7 @@ function mhOpenAudioOffer(){
 function mhAppAction(app){
   var S=window.__SOCIAL;
   switch(app){
+    case 'shop': mhOpenPhone(false); try{ if(window.__COIN) window.__COIN.openShop(); }catch(e){} break;
     case 'chat_all': mhOpenPhone(false); try{ if(S&&S.openChatPanel) S.openChatPanel({tab:'all'}); }catch(e){} break;
     case 'chat_friends': mhOpenPhone(false); try{ if(S&&S.openChatPanel) S.openChatPanel({tab:'friends'}); }catch(e){} break;
     case 'share': mhClose(); mhClick('btnNavSettings'); setTimeout(function(){ var r=mh$('shareRow'); if(r&&r.scrollIntoView) try{ r.scrollIntoView({block:'start'}); }catch(e){} },130); break;
@@ -39212,6 +39226,7 @@ window.__MYHOME={
   confirmWizard:function(line,type){ if(line) MH.wiz.line=line; if(type) MH.wiz.type=type; mhConfirmHome(); },
   closeWizard:mhCloseWizard,
   openPhone:function(o){ mhOpenPhone(o!==false); },
+  rebuildRoom:function(){ try{ mhBuildRoom(); mhSyncGuests3D(); }catch(e){} },
   openInvite:mhOpenInvite,
   closeInvite:mhCloseInvite,
   invitePlayer:mhInvitePlayer,
@@ -39506,7 +39521,7 @@ mhInit();
   function clKeysHash(keys){ return clHash(JSON.stringify(clJsonKeys(keys))); }
   function clTrimKeys(keys, maxBytes){
     /* 重要キーを優先しつつ、上限を超える分は大きいキーから外す */
-    var PRIOR = { shiomi_driver_account:1, shiomi_driver_db:1, shiomi_online_name:1, shiomi_social_v1:1, shiomi_driver_stats_v1:1, td_quality:1, shiomi_semi_doors_v1:1, td_vehicle:1 };
+    var PRIOR = { shiomi_driver_account:1, shiomi_driver_db:1, shiomi_online_name:1, shiomi_social_v1:1, shiomi_driver_stats_v1:1, td_quality:1, shiomi_semi_doors_v1:1, td_vehicle:1, shiomi_coin_v1:1 };
     var names = Object.keys(keys);
     var size = function(k){ try { return k.length + String(keys[k]).length + 8; } catch(e){ return 0; } };
     var total = 0; names.forEach(function(k){ total += size(k); });
@@ -40195,4 +40210,444 @@ mhInit();
       return;
     }
   });
+
+/* ===== v2.9.86：🪙 お金システム（完全無料のゲーム内コイン）＋🛒 ショップ =====
+   ・コインはゲーム内で走れば貯まる 100%無料の通貨（リアルマネー課金は一切なし）
+   ・localStorage「shiomi_coin_v1」に保存（クラウド同期 user_saves のキーにも自動で含まれる）
+   ・稼ぎ方：駅到着／停止位置の正確さ／定時到着／完走／営業キロ／車掌業務／駅員業務／入出庫作業
+   ・ショップ：名札フレーム・限定ステッカー・車掌ポケット時計ケース・マイホームの飾り */
+(function initShiomiCoinShop(){
+  if (window.__COIN) return;
+  var COIN_KEY = 'shiomi_coin_v1';
+  var DIST_UNIT_KM = 0.2; /* 営業キロ報酬：0.2km走るごとに1コイン（=5コイン/km） */
+
+  var ITEMS = [
+    { id:'frame_gold',    cat:'frame',   emoji:'🥇', name:'名札フレーム・ゴールド', price:300,  desc:'運転士証のアイコンリングと名前が金色に輝きます' },
+    { id:'frame_sakura',  cat:'frame',   emoji:'🌸', name:'名札フレーム・さくら',   price:400,  desc:'運転士証がやさしいさくら色のフレームになります' },
+    { id:'frame_aurora',  cat:'frame',   emoji:'🌈', name:'名札フレーム・オーロラ', price:700,  desc:'虹色にきらめくオーロラの名札フレーム' },
+    { id:'sticker_v2986', cat:'sticker', emoji:'🎉', name:'限定ステッカー v2.9.86 開業記念', price:150, desc:'運転士証に開業記念の限定ステッカーが付きます' },
+    { id:'clock_gold',    cat:'clock',   emoji:'🕰️', name:'車掌ポケット時計・ゴールドケース', price:350, desc:'車掌モードのポケット時計が金色のケースになります' },
+    { id:'decor_poster',  cat:'decor',   emoji:'🖼️', name:'マイホーム：汐見環状線ポスター', price:200, desc:'部屋の壁に汐見環状線のポスターを飾ります' },
+    { id:'decor_omamori', cat:'decor',   emoji:'🎐', name:'マイホーム：交通安全お守り', price:250, desc:'玄関ドアのそばに交通安全のお守りを吊るします' },
+    { id:'decor_lamp',    cat:'decor',   emoji:'💡', name:'マイホーム：間接照明フロアランプ', price:300, desc:'暖色のフロアランプを置いて部屋が明るくなります' },
+    { id:'decor_diorama', cat:'decor',   emoji:'🚂', name:'マイホーム：鉄道ジオラマ', price:600, desc:'机の上に環状線のミニチュア鉄道ジオラマを置きます' },
+    { id:'decor_trophy',  cat:'decor',   emoji:'🏆', name:'マイホーム：金のトロフィー', price:1000, desc:'机の上に誇らしい金のトロフィーを飾ります' }
+  ];
+
+  function freshState(){ return { v:1, balance:0, earned:0, spent:0, owned:{}, equip:{}, distAcc:0 }; }
+  var ST = freshState();
+  var dirty = false;
+  var lastCrewAwardAt = 0, lastStaffAwardAt = 0, lastDepotAwardAt = 0;
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(COIN_KEY);
+      if (!raw) return;
+      var j = JSON.parse(raw);
+      if (!j || typeof j !== 'object') return;
+      ST.balance = Math.max(0, Math.floor(Number(j.balance) || 0));
+      ST.earned = Math.max(0, Math.floor(Number(j.earned) || 0));
+      ST.spent = Math.max(0, Math.floor(Number(j.spent) || 0));
+      ST.distAcc = Math.max(0, Number(j.distAcc) || 0);
+      if (ST.distAcc >= DIST_UNIT_KM) ST.distAcc = ST.distAcc % DIST_UNIT_KM;
+      ST.owned = (j.owned && typeof j.owned === 'object') ? j.owned : {};
+      ST.equip = (j.equip && typeof j.equip === 'object') ? j.equip : {};
+      /* 購入していない物が装備されていたら外す（データの整合性） */
+      for (var id in ST.equip){ if (!ST.owned[id]) delete ST.equip[id]; }
+    }catch(e){}
+  }
+  function save(){
+    try{ localStorage.setItem(COIN_KEY, JSON.stringify(ST)); dirty = false; }catch(e){}
+  }
+
+  function fmt(n){
+    var v = Math.floor(Number(n) || 0);
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function itemById(id){
+    for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i];
+    return null;
+  }
+  function owned(id){ return !!ST.owned[id]; }
+  function equipped(id){ return !!ST.equip[id]; }
+
+  /* このモジュールはゲーム本体の外側スコープで動くため、必要な関数は window.__T / window.G から取る */
+  function isPax(){ try{ return !!(window.__T && window.__T.PAX) || !!window.PAX; }catch(e){ return false; } }
+  function stopDistT(v){ try{ if (window.__T && typeof window.__T.stopDist === 'function') return window.__T.stopDist(v); }catch(e){} return 99; }
+  function stOfT(v){ try{ if (typeof window.__T !== 'undefined' && window.__T && typeof window.__T.stOf === 'function') return window.__T.stOf(v); }catch(e){} try{ if (typeof stOf === 'function') return stOf(v); }catch(e){} return null; }
+
+  /* ---------- 稼ぎ（報酬） ---------- */
+  function flashPop(){
+    try{
+      var h = document.getElementById('coinHud');
+      if (h){ h.classList.remove('coin-pop'); void h.offsetWidth; h.classList.add('coin-pop'); }
+    }catch(e){}
+  }
+  function award(n, reason){
+    n = Math.floor(Number(n) || 0);
+    if (!(n > 0)) return 0;
+    ST.balance += n; ST.earned += n; dirty = true;
+    save();
+    syncUI();
+    flashPop();
+    try{
+      if (typeof toast === 'function') toast('🪙 +' + n + ' コイン（' + reason + '）', 'ok');
+    }catch(e){}
+    return n;
+  }
+
+  /* 駅到着（ドアを開けたとき）：到着＋停止位置の正確さ＋定時到着＋完走ボーナス */
+  function onArrive(v, nowArg){
+    try{
+      var G = window.G;
+      if (!G || G.phase !== 'play') return 0;
+      if (isPax()) return 0;
+      var st = stOfT(v);
+      if (!st) return 0;
+      var stopKey = String(G.key || '') + '|' + v + '|' + Math.round((G.s || 0) * 10) + '|' + String(G.dir || 1);
+      if (G._coinStopKey === stopKey) return 0; /* 同じ停車での戸開け直しは二重加算しない */
+      G._coinStopKey = stopKey;
+
+      var d = Math.abs(stopDistT(v));
+      var total = 10;
+      var parts = ['到着 +10'];
+      var acc = 0, label = '';
+      if (d <= 0.3){ acc = 50; label = '停止位置ぴったり'; }
+      else if (d <= 0.6){ acc = 35; label = '停止位置すごい'; }
+      else if (d <= 1.0){ acc = 25; label = '停止位置ばっちり'; }
+      else if (d <= 2.0){ acc = 15; label = '停止位置OK'; }
+      else if (d <= 4.0){ acc = 8;  label = '停止位置まずまず'; }
+      if (acc > 0){ total += acc; parts.push(label + ' +' + acc); }
+
+      /* 定時到着（ダイヤの到着予定より30秒以内なら満額、90秒以内なら半額） */
+      try{
+        var pl = G.plan && G.plan[v];
+        if (pl && pl.arr){
+          var nowT = (typeof nowArg === 'number' && isFinite(nowArg)) ? nowArg : ((typeof window.worldNowMs === 'function') ? window.worldNowMs() : Date.now());
+          var diff = nowT - pl.arr;
+          if (diff <= 30000){ total += 15; parts.push('定時到着 +15'); }
+          else if (diff <= 90000){ total += 10; parts.push('ほぼ定時 +10'); }
+        }
+      }catch(e){}
+
+      /* 完走ボーナス（終点のある乗務：支線など。環状線のように G.list が無い路線は対象外） */
+      var end = !!(G.list && v >= (G.list.length - 1));
+      if (end){ total += 200; parts.push('完走ボーナス +200'); }
+
+      award(total, (st.name || '') + '駅 ' + parts.join('・'));
+      return total;
+    }catch(e){ return 0; }
+  }
+
+  /* 営業キロ報酬（走った距離に応じて少しずつ） */
+  function onDist(km){
+    if (!(km > 0) || !isFinite(km)) return 0;
+    ST.distAcc += km;
+    var got = 0;
+    while (ST.distAcc >= DIST_UNIT_KM){ ST.distAcc -= DIST_UNIT_KM; ST.balance += 1; ST.earned += 1; got++; }
+    if (got > 0){ dirty = true; syncUI(); if (dirty) save(); }
+    return got;
+  }
+
+  /* 車掌業務：戸閉め完了 */
+  function onDoorClosed(){
+    try{
+      var G = window.G;
+      if (!G || G.phase !== 'play') return 0;
+      if (isPax()) return 0;
+      if (!(G.crew === 'twoC' || G.crew === 'twoD')) return 0;
+      var now = Date.now();
+      if (now - lastCrewAwardAt < 8000) return 0;
+      lastCrewAwardAt = now;
+      return award(5, '車掌業務（戸閉め）完了');
+    }catch(e){ return 0; }
+  }
+
+  /* 駅員業務：安全確認・出発合図・停止合図 */
+  function onStaffDuty(kind){
+    try{
+      var now = Date.now();
+      if (now - lastStaffAwardAt < 4000) return 0;
+      lastStaffAwardAt = now;
+      var r = (kind === 'safe') ? '駅員業務（安全確認）完了' : '駅員業務（合図）完了';
+      return award(5, r);
+    }catch(e){ return 0; }
+  }
+
+  /* 入庫・出庫作業の完了 */
+  function onDepotComplete(isOut){
+    try{
+      var now = Date.now();
+      if (now - lastDepotAwardAt < 5000) return 0;
+      lastDepotAwardAt = now;
+      return award(100, isOut ? '出庫作業 完了' : '入庫作業 完了');
+    }catch(e){ return 0; }
+  }
+
+  /* ---------- ショップ ---------- */
+  function shopMsg(text, kind){
+    var m = document.getElementById('shopMsg');
+    if (!m) return;
+    m.textContent = text || '';
+    m.className = 'shop-msg' + (kind ? ' ' + kind : '');
+  }
+  function renderShop(){
+    var grid = document.getElementById('shopGrid');
+    if (!grid) return;
+    var html = '';
+    for (var i = 0; i < ITEMS.length; i++){
+      var it = ITEMS[i], own = owned(it.id), eq = equipped(it.id);
+      html += '<div class="shop-card' + (own ? ' owned' : '') + (eq ? ' eq' : '') + '" data-shop-item="' + it.id + '">';
+      html += '<div class="shop-ic">' + it.emoji + '</div>';
+      html += '<div class="shop-name">' + it.name + '</div>';
+      html += '<div class="shop-desc">' + it.desc + '</div>';
+      html += '<div class="shop-foot">';
+      if (own){
+        html += '<span class="shop-badge">' + (eq ? '✓ 装備中' : '購入済み') + '</span>';
+        html += '<button type="button" class="shop-btn ' + (eq ? 'off' : 'eq') + '" data-shop-act="toggle" data-shop-id="' + it.id + '">' + (eq ? '外す' : '装備する') + '</button>';
+      } else {
+        html += '<span class="shop-price">🪙 ' + fmt(it.price) + '</span>';
+        if (ST.balance >= it.price){
+          html += '<button type="button" class="shop-btn buy" data-shop-act="buy" data-shop-id="' + it.id + '">購入する</button>';
+        } else {
+          /* 残高不足：押せないボタンは置かず、あといくら足りないかを表示 */
+          html += '<span class="shop-short">あと 🪙 ' + fmt(it.price - ST.balance) + ' 足りません</span>';
+        }
+      }
+      html += '</div></div>';
+    }
+    grid.innerHTML = html;
+    var sb = document.getElementById('shopBalance');
+    if (sb) sb.textContent = fmt(ST.balance);
+  }
+  function buy(id){
+    var it = itemById(id);
+    if (!it) return { ok:false, why:'unknown' };
+    if (owned(id)) return { ok:false, why:'owned' };
+    if (ST.balance < it.price){
+      var need = it.price - ST.balance;
+      shopMsg('コインが足りません（あと 🪙 ' + fmt(need) + '）。運転・駅員・車掌の乗務で貯めましょう', 'err');
+      return { ok:false, why:'short', need:need };
+    }
+    ST.balance -= it.price; ST.spent += it.price; ST.owned[id] = true;
+    if (it.cat === 'frame'){
+      for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].cat === 'frame') delete ST.equip[ITEMS[i].id];
+    }
+    ST.equip[id] = true; /* 買ったらすぐ使える状態に */
+    dirty = true; save();
+    applyEquip(); syncUI(); renderShop();
+    shopMsg('🛒「' + it.name + '」を購入しました！すぐに使えるようにしました', 'ok');
+    try{ if (typeof toast === 'function') toast('🛒「' + it.name + '」を購入しました（🪙 ' + fmt(it.price) + '）', 'ok'); }catch(e){}
+    return { ok:true, item:it };
+  }
+  function toggleEquip(id){
+    var it = itemById(id);
+    if (!it || !owned(id)) return { ok:false };
+    var on = !equipped(id);
+    if (on && it.cat === 'frame'){
+      for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].cat === 'frame') delete ST.equip[ITEMS[i].id];
+    }
+    if (on) ST.equip[id] = true; else delete ST.equip[id];
+    dirty = true; save();
+    applyEquip(); syncUI(); renderShop();
+    shopMsg(on ? ('「' + it.name + '」を装備しました') : ('「' + it.name + '」を外しました'), 'info');
+    return { ok:true, on:on };
+  }
+  function openShop(){
+    var m = document.getElementById('shopModal');
+    if (!m) return;
+    m.classList.remove('hide');
+    renderShop();
+    shopMsg('運転・駅員・車掌の乗務でコインを貯めて、ここで買い物できます（全部無料）', 'info');
+    syncUI();
+  }
+  function closeShop(){
+    var m = document.getElementById('shopModal');
+    if (m) m.classList.add('hide');
+  }
+
+  /* ---------- 装備の反映（CSSクラス・ステッカー・マイホーム飾り） ---------- */
+  function applyEquip(){
+    try{
+      var b = document.body;
+      if (b){
+        b.classList.toggle('coin-frame-gold', !!ST.equip['frame_gold']);
+        b.classList.toggle('coin-frame-sakura', !!ST.equip['frame_sakura']);
+        b.classList.toggle('coin-frame-aurora', !!ST.equip['frame_aurora']);
+        b.classList.toggle('coin-clock-gold', !!ST.equip['clock_gold']);
+        b.classList.toggle('coin-sticker-on', !!ST.equip['sticker_v2986']);
+      }
+      var sk = document.getElementById('coinStickerHome');
+      if (sk) sk.classList.toggle('hide', !ST.equip['sticker_v2986']);
+      try{ if (window.__MYHOME && window.__MYHOME.rebuildRoom) window.__MYHOME.rebuildRoom(); }catch(e){}
+    }catch(e){}
+  }
+
+  /* マイホーム（3Dの部屋）に飾りを追加する。mhBuildRoom から呼ばれる */
+  function mhBuildDecor(o){
+    if (!o || !o.grp || !o.THREE) return;
+    var T = o.THREE, grp = o.grp, D = o.D, W = o.W;
+    function grpFor(id){ var g = new T.Group(); g.userData.coinDecor = id; grp.add(g); return g; }
+    function box(g, w, h, d, x, y, z, c, basic){
+      var m = new T.Mesh(new T.BoxGeometry(w, h, d), basic ? new T.MeshBasicMaterial({ color:c }) : new T.MeshLambertMaterial({ color:c }));
+      m.position.set(x, y, z); g.add(m); return m;
+    }
+
+    /* 汐見環状線ポスター（奥の壁・ソファの上） */
+    if (equipped('decor_poster')){
+      var gp = grpFor('decor_poster');
+      box(gp, 1.16, 0.78, 0.05, 1.95, 1.92, -D/2 + 0.05, 0x6b4a2e);
+      try{
+        var cv = document.createElement('canvas'); cv.width = 256; cv.height = 170;
+        var x = cv.getContext('2d');
+        x.fillStyle = '#0b3b2e'; x.fillRect(0, 0, 256, 170);
+        x.strokeStyle = '#f8fafc'; x.lineWidth = 2; x.strokeRect(4, 4, 248, 162);
+        x.fillStyle = '#fde68a'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center';
+        x.fillText('汐見環状線 3D', 128, 40);
+        x.fillStyle = '#bbf7d0'; x.font = 'bold 14px sans-serif';
+        x.fillText('SHIOMI LOOP LINE', 128, 60);
+        x.strokeStyle = '#34d399'; x.lineWidth = 14;
+        x.beginPath(); x.arc(128, 112, 34, 0, Math.PI * 2); x.stroke();
+        x.fillStyle = '#f8fafc'; x.beginPath(); x.arc(128, 112, 10, 0, Math.PI * 2); x.fill();
+        x.fillStyle = '#fbbf24';
+        for (var k = 0; k < 8; k++){
+          var a = k * Math.PI / 4;
+          x.beginPath(); x.arc(128 + Math.cos(a) * 34, 112 + Math.sin(a) * 34, 4, 0, Math.PI * 2); x.fill();
+        }
+        var pic = new T.Mesh(new T.PlaneGeometry(1.04, 0.70), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv) }));
+        pic.position.set(1.95, 1.92, -D/2 + 0.085); gp.add(pic);
+      }catch(e){}
+    }
+
+    /* 交通安全お守り（玄関ドアのそば・右の壁） */
+    if (equipped('decor_omamori')){
+      var go = grpFor('decor_omamori');
+      box(go, 0.03, 0.14, 0.02, W/2 - 0.075, 1.79, 0.52, 0xd4af37);
+      box(go, 0.045, 0.20, 0.14, W/2 - 0.07, 1.56, 0.52, 0xc0262d);
+      box(go, 0.05, 0.05, 0.15, W/2 - 0.07, 1.68, 0.52, 0xfbbf24);
+      box(go, 0.05, 0.10, 0.03, W/2 - 0.07, 1.41, 0.52, 0xfde68a);
+    }
+
+    /* 間接照明フロアランプ（ソファの左わき） */
+    if (equipped('decor_lamp')){
+      var gl = grpFor('decor_lamp');
+      box(gl, 0.30, 0.04, 0.30, 0.78, 0.02, -2.15, 0x334155);
+      box(gl, 0.05, 1.55, 0.05, 0.78, 0.80, -2.15, 0x475569);
+      try{
+        var shade = new T.Mesh(new T.CylinderGeometry(0.16, 0.24, 0.30, 14, 1, true), new T.MeshBasicMaterial({ color:0xffe4a8, side:T.DoubleSide }));
+        shade.position.set(0.78, 1.68, -2.15); gl.add(shade);
+        var pl = new T.PointLight(0xffd48a, 0.9, 6.5, 1.6); pl.position.set(0.78, 1.55, -2.0); gl.add(pl);
+      }catch(e){}
+    }
+
+    /* 鉄道ジオラマ（机の上） */
+    if (equipped('decor_diorama')){
+      var gd = grpFor('decor_diorama');
+      box(gd, 0.66, 0.05, 0.42, -2.55, 0.795, -1.22, 0x8a5a2c);
+      box(gd, 0.60, 0.035, 0.36, -2.55, 0.835, -1.22, 0x3f7d3a);
+      try{
+        var tr = new T.Mesh(new T.TorusGeometry(0.15, 0.012, 6, 28), new T.MeshLambertMaterial({ color:0xd1d5db }));
+        tr.rotation.x = -Math.PI / 2; tr.position.set(-2.55, 0.858, -1.22); gd.add(tr);
+      }catch(e){}
+      box(gd, 0.06, 0.035, 0.025, -2.40, 0.885, -1.22, 0x1f9d55);
+      box(gd, 0.06, 0.035, 0.025, -2.47, 0.885, -1.22, 0xf8fafc);
+      box(gd, 0.05, 0.03, 0.02, -2.62, 0.88, -1.18, 0x9ca3af);
+    }
+
+    /* 金のトロフィー（机の上） */
+    if (equipped('decor_trophy')){
+      var gt = grpFor('decor_trophy');
+      box(gt, 0.20, 0.06, 0.20, -1.92, 0.80, -1.10, 0x3b2f1e);
+      try{
+        var stem = new T.Mesh(new T.CylinderGeometry(0.03, 0.05, 0.06, 10), new T.MeshLambertMaterial({ color:0xd97706 }));
+        stem.position.set(-1.92, 0.86, -1.10); gt.add(stem);
+        var cup = new T.Mesh(new T.CylinderGeometry(0.11, 0.055, 0.16, 14), new T.MeshLambertMaterial({ color:0xfbbf24 }));
+        cup.position.set(-1.92, 0.96, -1.10); gt.add(cup);
+        var h1 = new T.Mesh(new T.TorusGeometry(0.045, 0.012, 6, 12), new T.MeshLambertMaterial({ color:0xfbbf24 }));
+        h1.position.set(-2.04, 0.97, -1.10); gt.add(h1);
+        var h2 = h1.clone(); h2.position.x = -1.80; gt.add(h2);
+      }catch(e){}
+    }
+  }
+
+  /* ---------- 表示の更新 ---------- */
+  function syncUI(){
+    try{
+      var t = '🪙 ' + fmt(ST.balance);
+      var cb = document.getElementById('cardCoinBalance'); if (cb) cb.textContent = fmt(ST.balance);
+      var mc = document.getElementById('mhCoin'); if (mc) mc.textContent = t;
+      var dt = document.getElementById('dtCoinBalance'); if (dt) dt.textContent = fmt(ST.balance);
+      var sb = document.getElementById('shopBalance'); if (sb) sb.textContent = fmt(ST.balance);
+      var h = document.getElementById('coinHud');
+      if (h){
+        var show = false;
+        try{ var Gs = window.G; show = !!(Gs && Gs.phase === 'play' && !isPax()); }catch(e){}
+        /* 運行中（運転士・車掌）だけ表示。ホーム・乗客モード・駅員モードでは出さない（邪魔にならない） */
+        if (show){ h.textContent = t; h.style.display = 'inline-flex'; }
+        else { h.style.display = 'none'; }
+      }
+    }catch(e){}
+    if (dirty) save();
+  }
+
+  function bindUI(){
+    var grid = document.getElementById('shopGrid');
+    if (grid && !grid._coinBound){
+      grid._coinBound = true;
+      grid.addEventListener('click', function(e){
+        var b = (e.target && e.target.closest) ? e.target.closest('[data-shop-act]') : null;
+        if (!b) return;
+        var id = b.getAttribute('data-shop-id'), act = b.getAttribute('data-shop-act');
+        if (act === 'buy') buy(id);
+        else if (act === 'toggle') toggleEquip(id);
+      });
+    }
+    function on(id, fn){ var e = document.getElementById(id); if (e && !e._coinBound){ e._coinBound = true; e.addEventListener('click', fn); } }
+    on('shopClose', function(){ closeShop(); });
+    var sm = document.getElementById('shopModal');
+    if (sm && !sm._coinBound){ sm._coinBound = true; sm.addEventListener('click', function(e){ if (e.target === sm) closeShop(); }); }
+    on('btnOpenShopCard', function(){ openShop(); });
+    on('btnOpenShopTablet', function(){ openShop(); });
+  }
+
+  window.__COIN = {
+    KEY: COIN_KEY,
+    ITEMS: ITEMS,
+    state: function(){
+      var ow = [], eq = [];
+      for (var k in ST.owned) if (ST.owned[k]) ow.push(k);
+      for (var k2 in ST.equip) if (ST.equip[k2]) eq.push(k2);
+      return { balance: ST.balance, earned: ST.earned, spent: ST.spent, distAcc: +ST.distAcc.toFixed(4), owned: ow, equip: eq };
+    },
+    fmt: fmt,
+    add: award,
+    buy: buy,
+    toggle: toggleEquip,
+    openShop: openShop,
+    closeShop: closeShop,
+    renderShop: renderShop,
+    syncUI: syncUI,
+    applyEquip: applyEquip,
+    onArrive: onArrive,
+    onDist: onDist,
+    onDoorClosed: onDoorClosed,
+    onStaffDuty: onStaffDuty,
+    onDepotComplete: onDepotComplete,
+    mhBuildDecor: mhBuildDecor,
+    reloadFromStorage: function(){ ST = freshState(); load(); applyEquip(); syncUI(); renderShop(); return window.__COIN.state(); }
+  };
+  try{ if (window.__T) window.__T.coin = window.__COIN; }catch(e){}
+
+  /* ---------- 起動 ---------- */
+  load();
+  bindUI();
+  applyEquip();
+  syncUI();
+  try{ setInterval(function(){ syncUI(); }, 1000); }catch(e){}
+  try{ window.addEventListener('pagehide', function(){ try{ save(); }catch(e){} }); }catch(e){}
+  try{ window.addEventListener('beforeunload', function(){ try{ save(); }catch(e){} }); }catch(e){}
+
+})();
+
+
 })();
