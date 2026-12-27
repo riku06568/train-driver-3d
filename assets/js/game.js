@@ -17955,7 +17955,7 @@ function approachPath(st,k,p){
     pts.push([sb+1.1,entryO,yw]);           /* 階段を上りきる（跨線橋の高さ） */
     pts.push([sb,so,yw]);                   /* 跨線橋を渡る（y=yw で線路の上） */
     pts.push([sb+1.1,so,yw]);               /* 目的ホームの階段の上 */
-    pts.push([sb+5.6,so,platY]);            /* 階段を降りてホームへ */
+    pts.push([sb+5.6+rand(-0.35,0.35),so+rand(-0.55,0.55),platY]); /* v2.9.84：階段を降りてホームへ（全員が同じ1点に重ならないよう到着点を少しずらす） */
     return pts;
   }
   pts.push([sb,C.o0-1.5,B]);
@@ -18215,9 +18215,9 @@ function startFlowsBody(st,k,frontS,train,allow){
     const ds=doors[p.j];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
     /* 待たずにすぐ乗り込む */
-    const bq=(ac[p.j]||0);p.delay=rand(0,0.1)+Math.min(0.9,bq*0.16);
-    /* 同じドアに全員が1点で重ならないよう、人ごとに前後・左右へ少しずらして並ばせる */
-    p.path=[[ds+(p.s>ds?0.25:-0.25)+((bq%3)-1)*0.42, base+sd*(1.9+0.34*(bq%2))],[ds+((bq%2)?0.22:-0.22)+rand(-0.08,0.08), base+sd*(1.12+0.16*(bq%2))]];
+    const bq=boardLaneBQ(st,k,ds,p);p.delay=rand(0,0.1)+Math.min(0.9,bq*0.16);
+    /* 同じドアに全員が1点で重ならないよう、人ごとに前後・左右へ少しずらして並ばせる（v2.9.84：3レーン分散） */
+    p.path=boardLanePath(st,k,sd,base,ds,bq);
     p.speed=rand(1.55,2.1);p.end='board';nb++;
     p.train=train||null;{const cd=flowCarOf(fNum,p.j,gc,NC);p.car=cd[0];p.dz=cd[1];}p.ls=ls;ac[p.j]=(ac[p.j]||0)+1;}
   list.length=0;if(_stay.length)list.push(..._stay);}
@@ -18339,7 +18339,7 @@ function crowdPush(p,dt){ /* 乗客同士の当たり判定：実際の体格・
         const res=resolveOBB2D(p.s+pushS,p.o+pushO,pAx,pEx,q.s,q.o,qAx,qEx);
         if(!res)continue;
         if(pMovingDoor){
-          pushS+=res[0]*0.24;
+          pushS+=res[0]*0.24;pushO+=res[1]*0.24; /* v2.9.84：ドア乗降中も前後(o)に分離（sだけだと同じoに重なって合体した） */
         }else{
           const k=q.kind==='wait'?0.46:0.28;
           pushS+=res[0]*k;pushO+=res[1]*k;
@@ -18647,7 +18647,8 @@ function paxGuardStep(p,st){
   if(ground){
     const cross=paxDoorCrossAllowed(p,st);
     if(cross){
-      if(p.trackO!==-99)p.o=clamp(p.o,p.trackO-1.9,p.trackO+1.9);
+      /* v2.9.84：ドア乗降の横断クランプを『反対側のホームへ行かない向き』だけにした。左右対称のclampはホーム側(o=2.55付近)にいる乗車客をドアとホームドアの間に引き込み、経路点に届かなくてドア前で重なったまま詰まっていた */
+      if(p.trackO!==-99){let _rg=null;try{_rg=platRange(st,p.flow);}catch(e){}const _sd=(_rg&&(_rg[0]+_rg[1])>2*p.trackO)?1:-1;if(_sd>0)p.o=Math.max(p.o,p.trackO-1.9);else p.o=Math.min(p.o,p.trackO+1.9);}
     }else{
       /* いまの位置が「歩いてよい区画」のどれかに入っているなら許可（重なり合う区画のまたぎは自由） */
       const inZone=(ss,oo)=>Z.zones.some(z=>oo>=z.lo-0.02&&oo<=z.hi+0.02&&ss>=z.sLo-0.6&&ss<=z.sHi+0.6);
@@ -18891,7 +18892,13 @@ function updPeople(dt){sweepStranded();
     }
     else{const t=P(p.s)[2];p.yaw=p.faceYaw!=null?p.faceYaw:Math.atan2(Math.cos(t)*p.face,Math.sin(t)*p.face);crowdPush(p,dt);}
     if(moving&&Math.hypot(sdiff(_mvS,p.s),p.o-_mvO)<0.004&&Math.abs((p.wy==null?0:p.wy)-(_mvW==null?0:_mvW))<0.002){moving=false;p._stuckT=(p._stuckT||0)+dt;}else p._stuckT=0; /* 前の人に詰まって進めないときは足踏みしない */
-    if(p._stuckT>1.6&&p.path&&p.path.length&&p.kind!=='approach'){ /* 詰まり時：ホームドアを越えてワープさせず、乗車待ちは列へ戻す */
+    /* v2.9.84：押し合いで往復しているだけで進めていない状態も検出（経路点への最短距離が一定時間縮まらない） */
+    if(p.path&&p.path.length){const _w0=p.path[0];const _dN=Math.hypot(sdiff(p.s,_w0[0]),_w0[1]-p.o);
+      if(p._pgW!==_w0){p._pgW=_w0;p._pgBest=_dN;p._pgT=0;}
+      else if(_dN<p._pgBest-0.04){p._pgBest=_dN;p._pgT=0;}
+      else p._pgT=(p._pgT||0)+dt;
+    }else{p._pgW=null;p._pgBest=0;p._pgT=0;}
+    if(p._stuckT>1.6||(p._pgT>1.8&&(p.kind==='board'||p.kind==='runner'||p.kind==='alight'))){if(p.path&&p.path.length&&p.kind!=='approach'){ /* 詰まり時：ホームドアを越えてワープさせず、乗車待ちは列へ戻す */
       /* ドアの目の前で前の人に詰まっているだけなら、そのまま乗せる（列へ戻しては来る繰り返しで
          ドアの前から動かない「固まり」になっていた） */
       if(p.kind==='board'&&p.doorS!=null&&Math.abs(sdiff(p.s,p.doorS))<2.4&&p.train&&boardOpen(p)){
@@ -18899,21 +18906,28 @@ function updPeople(dt){sweepStranded();
       if(p.kind==='board'||p.kind==='runner'){requeue(p);continue;}
       else if(p.kind==='alight'){alightReroute(p);} /* v2.9.76：降車客は経路を消さず出口へ向け直す（ドア前で立ち止まる不具合） */
       else if(p.kind!=='jam'){if(p._navVia){p._stuckT=0;p.o+=((hash32((p._pid||'p')+'|stuck|'+((p._stuckT*10)|0))&1)?0.7:-0.7);}else{p.path.length=0;p._stuckT=0;}}}
-    else if(p._stuckT>2.0&&p.path&&p.path.length&&p.kind==='approach'){ /* v2.9.65：改札→ホームの途中で人混みに詰まったら、少し横へずれて流れを抜ける */
+      p._pgW=null;p._pgBest=0;p._pgT=0;}
+    else if((p._stuckT>2.0||p._pgT>1.8)&&p.path&&p.path.length&&p.kind==='approach'){ /* v2.9.65：改札→ホームの途中で人混みに詰まったら、少し横へずれて流れを抜ける */
+      /* v2.9.84：押し合いで往復している（進めていない）場合も詰まりとして扱う。ナッジは毎回変わるカウンタで方向を変え、同じ場所を往復させない */
       const stS=(p.st>=0&&STATIONS[p.st])?STATIONS[p.st]:null;
       const Bc=stS?(stS.concY!=null?stS.concY:CONC_Y):0;
+      p._pgN=(p._pgN||0)+1;
+      const wp0=p.path[0],dS=Math.hypot(sdiff(p.s,wp0[0]),wp0[1]-p.o);
+      if(p.path.length<=1&&dS<0.65){ /* 最後の経路点が目の前（混雑で一歩届かない）なら到着扱いにする */
+        p.s=mod(wp0[0],L);p.o=wp0[1];p.path.length=0;p._stuckT=0;p._pgT=0;p._pgBest=1e3;
+        try{approachFinish(p);}catch(e){}
+        continue;}
       if(!stS||Math.abs((p.wy==null?Bc:p.wy)-Bc)<1.0){
-        const h1=hash32((p._pid||'p')+'|astuck|'+((p._stuckT*4)|0));
-        p.s=mod(p.s+((h1&1)?0.5:-0.5),L);p.o+=((h1&2)?0.38:-0.38);p._stuckT=0;}
+        const h1=hash32((p._pid||'p')+'|astuck|'+p._pgN);
+        p.s=mod(p.s+((h1&1)?0.5:-0.5),L);p.o+=((h1&2)?0.38:-0.38);p._stuckT=0;p._pgT=0;p._pgBest=1e3;}
       else{
         /* v2.9.79：ホーム階で向かい合って詰まる（深夜のホーム上など）不具合を修正。
            最後のウェイポイントが目の前なら到着扱いに、そうでなければ横へずらして列を崩す */
-        const wp0=p.path[0],dS=Math.hypot(sdiff(p.s,wp0[0]),wp0[1]-p.o);
-        if(p.path.length<=1&&dS<3.2){p.s=mod(wp0[0],L);p.o=wp0[1];p.path.length=0;p._stuckT=0;try{approachFinish(p);}catch(e){}continue;}
-        const h2=hash32((p._pid||'p')+'|pstuck|'+((p._stuckT*4)|0));
+        if(p.path.length<=1&&dS<3.2){p.s=mod(wp0[0],L);p.o=wp0[1];p.path.length=0;p._stuckT=0;p._pgT=0;try{approachFinish(p);}catch(e){}continue;}
+        const h2=hash32((p._pid||'p')+'|pstuck|'+p._pgN);
         const pr2=(stS&&p.flow&&platRange(stS,p.flow))?platRange(stS,p.flow):null;
         let no=p.o+((h2&2)?0.75:-0.75);if(pr2)no=clamp(no,Math.min(pr2[0],pr2[1])+0.4,Math.max(pr2[0],pr2[1])-0.4);
-        p.o=no;p.s=mod(p.s+((h2&1)?0.55:-0.55),L);p._stuckT=0;
+        p.o=no;p.s=mod(p.s+((h2&1)?0.55:-0.55),L);p._stuckT=0;p._pgT=0;p._pgBest=1e3;
       }
     }
     if(p.st>=0&&STATIONS[p.st]){
@@ -18971,6 +18985,13 @@ function _trainOpenAtCalc(st,k){
     }
   }
   return null;}
+/* v2.9.84：ドア前の乗車レーン分散。同じ座標に何人も重なって詰まらないよう、3レーン×奥行2で案内する */
+function boardLaneBQ(st,k,ds,self){let n=0;try{for(const q of active){if(q===self||!q||q.st!==st.i||q.flow!==k)continue;if(q.kind!=='board'&&q.kind!=='runner')continue;if(q.doorS==null||Math.abs(sdiff(q.doorS,ds))>0.4)continue;n++;}}catch(e){}return n;}
+function boardLanePath(st,k,sd,base,ds,bq){
+  const lane=((bq%3)-1);               /* -1,0,1 の3レーン（ドア開口±1.45m内） */
+  const row=Math.floor(bq/3)%2;
+  return [[ds+lane*0.42, base+sd*(2.08+0.24*row)], [ds+lane*0.22, base+sd*(1.12+0.16*row)]];
+}
 /* ドア開中：待機列をすぐ乗車に切り替え */
 function pullWaiters(st,k,allow){const train=trainOpenAt(st,k);if(!train)return 0;
   return withCrowdSeed('pull|'+LINE_ID+'|'+st.i+'|'+k+'|'+trainStopSeed(train),()=>pullWaitersBody(st,k,train,allow));}
@@ -18998,8 +19019,8 @@ function pullWaitersBody(st,k,train,allow){
       const _psx=pSexOf(p.g),_ltd=KIND[k]==='ltd',_okj=allowJ.filter(_j2=>doorGenderOK(_j2,gc,NC,_psx,_ltd)),_pool=_okj.length?_okj:allowJ;
       let _bj=_pool[0],_bd=1e9;for(const _j2 of _pool){const _d2=Math.abs(doors[_j2]-p.s);if(_d2<_bd){_bd=_d2;_bj=_j2;}}p.j=_bj;}const ds=doors[p.j]||doors[0];
     p.kind='board';p.doorS=ds;p.face=-sd;p.trackO=base;
-    const bq=n;p.delay=rand(0,0.08)+Math.min(0.9,bq*0.14);
-    p.path=[[ds,base+sd*2.55],[ds+((bq%2)?0.12:-0.12),base+sd*(1.12+0.16*(bq%2))]];p.speed=rand(1.6,2.2);p.end='board';
+    const bq=n+boardLaneBQ(st,k,ds,p);p.delay=rand(0,0.08)+Math.min(0.9,bq*0.14);
+    p.path=boardLanePath(st,k,sd,base,ds,bq);p.speed=rand(1.6,2.2);p.end='board'; /* v2.9.84：3レーン分散 */
     p.train=train;const cd=flowCarOf(fNum,p.j,gc,NC);p.car=cd[0];p.dz=cd[1];p.ls=ls;n++;}
   list.length=0;
   if(train==='OWN'&&n)G.load=clamp((G.load||0)+0,0,maxLoadFor(G.key)); /* load は乗車完了時に加算 */
@@ -19049,7 +19070,7 @@ function promoHurry(st,k,train){
         /* まだ並んでいる・うろうろしている人も、一番近い開いているドアへ早足で向かって乗車する */
         p.j=bj;p.doorS=doors[bj];p.kind='board';p.train=tr;p.face=-sd;p.trackO=base;
         p.delay=rand(0,0.08);
-        p.path=[[doors[bj]+(p.s>doors[bj]?0.28:-0.28),base+sd*2.2],[doors[bj],base+sd*1.12]];
+        p.path=boardLanePath(st,k,sd,base,doors[bj],boardLaneBQ(st,k,doors[bj],p)+((hash32((p._pid||'p')+'|pl')%3))); /* v2.9.84：レーン分散 */
         p.speed=rand(1.85,2.3);p.end='board';p._promo=true;
         try{const cd=flowCarOf(flip,bj,gc,NC);if(cd&&cd[0]!=null)p.car=cd[0];if(cd&&cd[1]!=null)p.dz=cd[1];
           if(own)p.ls=(G.door.local||(localSide(st)*G.dir))*(ownTrain&&ownTrain.rev?-1:1);}catch(e){}
@@ -19066,7 +19087,7 @@ function promoHurry(st,k,train){
         const cur=Math.abs(sdiff(p.s,p.doorS));
         if(bd+0.9<cur&&p.j!==bj){
           p.j=bj;p.doorS=doors[bj];p.train=tr;
-          p.path=[[doors[bj]+(p.s>doors[bj]?0.26:-0.26),base+sd*2.1],[doors[bj],base+sd*1.12]];
+          p.path=boardLanePath(st,k,sd,base,doors[bj],boardLaneBQ(st,k,doors[bj],p)+((hash32((p._pid||'p')+'|pm')%3))); /* v2.9.84：レーン分散 */
           p.end='board';p._promo=true;
           try{const cd=flowCarOf(flip,bj,gc,NC);if(cd&&cd[0]!=null){p.car=cd[0];p.dz=cd[1];}
             if(own)p.ls=(G.door.local||(localSide(st)*G.dir))*(ownTrain&&ownTrain.rev?-1:1);}catch(e){}
@@ -19379,7 +19400,7 @@ function snowReduceStop(a, st) {
 function aiRun(a,dt){
   const T=TK[a.key];
   if(a.snowSusp){a.v=0;a.frac=0;a.t=99998;if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,aiOffFn(a),T.y);setDoorsAI(a);}}return;}
-  if(a.dispHold||a.troubleActive){a.v=Math.max(0,a.v-4.5*dt);a.s+=a.dir*a.v*dt;if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,aiOffFn(a),T.y);if(a.doors)setDoorsAI(a);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}return;}
+  if(a.dispHold||a.troubleActive||rtAiHeld(a)){a.v=Math.max(0,a.v-4.5*dt);a.s+=a.dir*a.v*dt;if(a.tr){a.tr.grp.visible=a.vis;if(a.vis){placeTrain(a.tr,a.s,aiOffFn(a),T.y);if(a.doors)setDoorsAI(a);if((a.charter||a.test)&&!a._cd){a._cd=1;try{drawDest(a.tr.dk,a.test?'試運転':'臨時');}catch(e){}}}}return;} /* v2.9.84：踏切故障中(rtAiHeld)は同線のAI列車も停止 */
   const _isFollower=!MINI&&IS_ONLINE&&!isAiSyncLeader()&&!(a.paxConn||(typeof RIDE!=='undefined'&&RIDE&&RIDE.a===a))&&_aiLastRx&&(Date.now()-_aiLastRx)<3500; /* v20261216g：乗車中・接続待機中の列車は他所の状態で上書きされないため、同期フォロワー扱いにせず自分で運行を計算する（フォロワー扱いのままだと駅を通過してしまう） */
   if(_isFollower){
     if(a.state==='run'){
@@ -20969,11 +20990,12 @@ function updSignals(){for(const k in OCC)OCC[k].clear();
   try{updCitySignals(nowMs());}catch(e){}}
 function updCrossings(dt){
   const trains=PAX?[]:[{s:G.s,dir:G.dir,len:b6OwnCars()*CARL}];for(const a of OT)if(a.vis&&a.state!=='off'&&a.dir&&a.key)trains.push({s:a.s,dir:a.dir,len:(a.tr?a.tr.cars.length:carsFor(a.key))*CARL});
-  for(const cr of CROSS){const near=Math.abs(sdiff(G.s,cr.s))<2000;if(!near&&!cr.act)continue;
+  for(const cr of CROSS){const near=Math.abs(sdiff(G.s,cr.s))<2000;if(!near&&!cr.act&&!cr.fault)continue;
     let on=false;for(const t of trains){const rel=t.dir*sdiff(t.s,cr.s);if(rel>-(t.len||NCAR*CARL)-8&&rel<380)on=true;}
+    if(cr.fault)on=false; /* v2.9.84：踏切故障中は遮断機が上がったまま（降ろさない） */
     cr.act=on;cr.arm=clamp(cr.arm+(on?dt/4:-dt/5),0,1);cr.t+=dt;if(!cr.arms)continue;
     for(const a of cr.arms)a.rotation.x=Math.PI/2*(1-cr.arm);
-    const ph=Math.floor(cr.t*2.4)%2;cr.lamps.forEach((l,i)=>{l.material=bellMat[on&&(i%2===ph)?1:0];});
+    const ph=cr.fault?(Math.floor(cr.t*6)%2):(Math.floor(cr.t*2.4)%2);cr.lamps.forEach((l,i)=>{l.material=bellMat[(on||cr.fault)&&(i%2===ph)?1:0];});
     cr.cars.forEach(c=>c.visible=on||cr.arm>0.05);}
 }
 // city line trains near a big station
@@ -30052,34 +30074,297 @@ try{ window.__initDiaSelectUI(); }catch(e){}
 const btr = document.getElementById('btnTitleReturn');
 if (btr) btr.classList.remove('hide');
 let troubleVisGrp=null,troubleVisKind=null,troubleVisT=0;
+/* ================= v2.9.84：リアルトラブル（常時発生・復旧つき） =================
+   ・トラブルON/OFFの選択肢を廃止し、乗客のホーム転落・踏切故障・倒木・沿線火災・信号異常などを現実的な低〜中頻度で発生させる。
+   ・発生→列車停止（非常B）→安全確認・復旧（カウントダウン）→自動で運転再開（永久に詰まらない）。
+   ・地下線に倒木・踏切は出さない等、路線・位置の条件で発生可否を決める（rtTroubleCtx）。 */
+const RT_TRBL={active:false,kind:null,reason:'',t0:0,recoverAt:0,done:false,resumeAt:0,resumed:false,remainLast:-1,crossS:null,spotS:null,st:null,durMs:0};
+const RT_AI_HOLD={active:false,names:[],refs:[]};
+function rtWaitText(){
+  const k=RT_TRBL.kind;
+  return k==='paxFall'?'乗客の救出活動中です。':k==='crossing'?'踏切の復旧・安全確認中です。':k==='tree'?'倒木の撤去作業中です。':'安全確認・復旧作業中です。';
+}
+function rtStateForTest(){
+  let cf=[];try{cf=(typeof CROSS!=='undefined'&&CROSS)?CROSS.filter(c=>c.fault).map(c=>+c.s.toFixed(1)):[];}catch(e){}
+  return {active:RT_TRBL.active,kind:RT_TRBL.kind,done:!!RT_TRBL.done,remainMs:RT_TRBL.active?Math.max(0,RT_TRBL.recoverAt-Date.now()):0,
+    aiHold:RT_AI_HOLD.active,visKind:troubleVisKind,vis:!!troubleVisGrp,visKids:troubleVisGrp?troubleVisGrp.children.length:0,
+    crossFault:cf,spotS:RT_TRBL.spotS,crossS:RT_TRBL.crossS,st:RT_TRBL.st,durMs:RT_TRBL.durMs,
+    troubleActive:!!(typeof G!=='undefined'&&G&&G.troubleActive),dispatchHold:!!(typeof G!=='undefined'&&G&&G.dispatchHold),
+    troubleKind:(typeof G!=='undefined'&&G&&G.troubleKind)||null,waitText:rtWaitText()};
+}
+function rtAiHeld(a){ return RT_AI_HOLD.active && a && a.key && (typeof ALLK!=='undefined') && ALLK.indexOf(a.key)>=0; }
+function rtEndTroubleState(){
+  if(RT_AI_HOLD.refs&&RT_AI_HOLD.refs.length){ /* v2.9.84：踏切故障で止めていたAI列車を再開（止めた時間ぶん位相をずらして同じ位置から走り出す。名前重複があるため個体参照で戻す） */
+    try{const tw=worldNowMs();for(const a of RT_AI_HOLD.refs){try{if(a&&a._det&&a._detHold){a._detShiftMs=a._detHoldAbs-(tw-a._det.phaseMs);a._detHold=false;a.dispHold=false;a.troubleActive=false;}}catch(e){}}}catch(e){}
+  }
+  RT_TRBL.active=false;RT_TRBL.kind=null;RT_TRBL.done=false;RT_TRBL.resumed=false;RT_TRBL.remainLast=-1;
+  RT_AI_HOLD.active=false;RT_AI_HOLD.names=[];RT_AI_HOLD.refs=[];
+  try{if(typeof CROSS!=='undefined'&&CROSS)for(const cr of CROSS)cr.fault=false;}catch(e){}
+}
+function rtBannerText(txt){try{const tt=document.getElementById('dtTroubleText');if(tt)tt.textContent=txt;}catch(e){}}
+function rtOnRecovered(){
+  const k=RT_TRBL.kind;
+  const msg=(k==='paxFall')?'乗客の救出が完了しました':(k==='crossing')?'踏切の復旧・安全確認が完了しました':(k==='tree')?'倒木の撤去が完了しました':'安全確認・復旧が完了しました';
+  rtBannerText(RT_TRBL.reason+'　✅ '+msg+'。まもなく運転を再開します。');
+  try{if(window.__rtHook&&window.__rtHook.log)window.__rtHook.log('🤖 自動指令','✅ '+msg+'。運転再開を許可します。','disp');if(window.__rtHook&&window.__rtHook.chime)window.__rtHook.chime();}catch(e){}
+  try{if(typeof toast==='function')toast('✅ '+msg+'。まもなく運転を再開します','ok');}catch(e){}
+}
+function rtBeginTrouble(kind,reason,extra){
+  try{
+    const now=Date.now();
+    const dur=(extra&&extra.durMs)?extra.durMs:(30000+Math.floor(Math.random()*15000));
+    RT_TRBL.active=true;RT_TRBL.kind=kind||null;RT_TRBL.reason=String(reason||'');RT_TRBL.t0=now;RT_TRBL.recoverAt=now+dur;
+    RT_TRBL.done=false;RT_TRBL.resumed=false;RT_TRBL.resumeAt=0;RT_TRBL.remainLast=-1;RT_TRBL.durMs=dur;
+    RT_TRBL.st=(extra&&extra.st!=null)?extra.st:null;RT_TRBL.spotS=(extra&&extra.spotS!=null)?extra.spotS:null;RT_TRBL.crossS=(extra&&extra.crossS!=null)?extra.crossS:null;
+    RT_AI_HOLD.active=(kind==='crossing');RT_AI_HOLD.names=[];RT_AI_HOLD.refs=[];
+    if(RT_AI_HOLD.active){ /* v2.9.84：踏切故障は同線のAI列車もすべて停止（決定論ダイヤは_detHoldで位置を固定、それ以外はrtAiHeld） */
+      try{const tw=worldNowMs();const seen=new Set();for(const a of OT){if(!a||a.state==='off'||!a.key||ALLK.indexOf(a.key)<0)continue;if(seen.has(a))continue;seen.add(a);if(a._det&&!a._detHold){a._detHoldAbs=tw-a._det.phaseMs+(a._detShiftMs||0);a._detHold=true;RT_AI_HOLD.names.push(a.name);RT_AI_HOLD.refs.push(a);}}}catch(e){}
+    }
+    if(kind==='crossing'&&typeof CROSS!=='undefined'&&CROSS){
+      let best=null,bd=1e9;const target=(extra&&extra.crossS!=null)?extra.crossS:G.s;
+      for(const cr of CROSS){const d=Math.abs(sdiff(cr.s,target));if(d<bd){bd=d;best=cr;}}
+      if(best){best.fault=true;if(RT_TRBL.crossS==null)RT_TRBL.crossS=best.s;}
+    }
+  }catch(e){}
+}
+/* --- 発生条件（路線・位置で矛盾しないよう判定） --- */
+function rtIsSubwayLineNow(){try{return snowIsSubwayLine(LINE_ID)||LINE_ID==='branch2'||LINE_ID==='branch8'||LINE_ID==='branch9';}catch(e){return false;}}
+function rtFindGroundSpot(minD,maxD){
+  try{
+    for(let d=minD;d<=maxD;d+=12){
+      const s=mod(G.s+G.dir*d,L);
+      if(!hasTrack(s))continue;
+      if(inTunnel(s))continue;
+      const y=Yat(s);if(y>4.5||y<-1.5)continue;
+      if(isSea(s,0)||isSea(s,-30))continue;
+      let bad=false;
+      for(const z of RIVERS)if(Math.abs(sdiff(z.m,s))<90){bad=true;break;}
+      if(bad)continue;
+      for(const st of STATIONS)if(Math.abs(sdiff(st.s,s))<PBof(st)+25){bad=true;break;}
+      if(bad)continue;
+      for(const cr of CROSS)if(Math.abs(sdiff(cr.s,s))<30){bad=true;break;}
+      if(bad)continue;
+      return s;
+    }
+  }catch(e){}
+  return null;
+}
+function rtNextStationInfo(maxD){
+  try{
+    if(G.atStation!==null){const st=stOf(G.atStation);if(st)return {st:st,d:0,at:true};}
+    if(G.nv!=null){const st=stOf(G.nv);if(st){const d=stopDist(G.nv);if(d>0&&d<=maxD)return {st:st,d:d,at:false};}}
+  }catch(e){}
+  return null;
+}
+function rtNextCrossAhead(maxD){
+  try{
+    if(!CROSS||!CROSS.length)return null;
+    let best=null,bd=1e9;
+    for(let i=0;i<CROSS.length;i++){const cr=CROSS[i];if(inTunnel(cr.s))continue;const rel=G.dir*sdiff(G.s,cr.s);if(rel>25&&rel<=maxD&&rel<bd){bd=rel;best={cr:cr,i:i,rel:rel};}}
+    return best;
+  }catch(e){return null;}
+}
+const RT_KINDS=['paxFall','crossing','tree','fire','person','signal','trainCheck','wind'];
+const RT_WEIGHT={paxFall:3,crossing:3,tree:3,fire:1,person:1,signal:1,trainCheck:1,wind:1};
+function rtTroubleCtx(kind,opts){
+  opts=opts||{};
+  if(!G||G.phase!=='play'||PAX||G.depotRun)return {ok:false,why:'not-driving'};
+  const moving=(G.v||0)>=3;
+  if(kind==='paxFall'){
+    const nv=(opts.stIdx!=null)?{st:STATIONS[opts.stIdx],d:0,at:true}:rtNextStationInfo(opts.maxD||300);
+    if(!nv||!nv.st)return {ok:false,why:'no-station'};
+    const st=nv.st;
+    if(HOMEDOOR.has(st.i))return {ok:false,why:'platform-doors'};
+    if(nv.at){if((G.v||0)>1.6)return {ok:false,why:'moving-at-station'};}
+    else{if(!moving)return {ok:false,why:'not-moving'};}
+    let rg=null;try{rg=platRange(st,G.key);}catch(e){}
+    if(!rg)return {ok:false,why:'no-platform'};
+    const dur=40000+Math.floor(Math.random()*20000);
+    return {ok:true,extra:{kind:'paxFall',auto:true,st:st.i,durMs:opts.durMs||dur,reason:'乗客がホームから線路に転落しました（'+st.name+'駅）。直ちに非常停止してください。'}};
+  }
+  if(kind==='crossing'){
+    if(!CROSS||!CROSS.length)return {ok:false,why:'no-crossing-on-line'};
+    let cx=null;
+    if(opts.crossIdx!=null){const cr=CROSS[opts.crossIdx];if(cr&&!inTunnel(cr.s))cx={cr:cr,i:opts.crossIdx,rel:G.dir*sdiff(G.s,cr.s)};}
+    else cx=rtNextCrossAhead(opts.maxD||700);
+    if(!cx)return {ok:false,why:'no-crossing-ahead'};
+    if(!moving&&opts.crossIdx==null)return {ok:false,why:'not-moving'};
+    const dur=30000+Math.floor(Math.random()*15000);
+    return {ok:true,extra:{kind:'crossing',auto:true,crossIdx:cx.i,crossS:cx.cr.s,durMs:opts.durMs||dur,reason:'踏切の遮断機が故障しました（遮断機が上がったまま・異常警報作動）。直ちに停車して安全確認してください。'}};
+  }
+  if(kind==='tree'){
+    if(rtIsSubwayLineNow())return {ok:false,why:'subway-line'};
+    let spot=null;
+    if(opts.spotS!=null){const s=mod(opts.spotS,L);if(!inTunnel(s)&&Yat(s)<4.5&&Yat(s)>-1.5)spot=s;}
+    else if(moving)spot=rtFindGroundSpot(55,160);
+    if(spot==null)return {ok:false,why:'no-ground-spot'};
+    const dur=35000+Math.floor(Math.random()*20000);
+    return {ok:true,extra:{kind:'tree',auto:true,spotS:spot,durMs:opts.durMs||dur,reason:'線路上に倒木を検知しました（線路支障）。直ちに停車してください。'}};
+  }
+  if((kind==='fire'||kind==='person'||kind==='wind')&&inTunnel(G.s))return {ok:false,why:'tunnel'};
+  if((kind==='fire'||kind==='wind')&&rtIsSubwayLineNow())return {ok:false,why:'subway-line'};
+  if(kind!=='signal'&&kind!=='trainCheck'&&!moving)return {ok:false,why:'not-moving'};
+  const RM={fire:'沿線火災（発煙）の通報が入りました。指令の指示を待ってください。',person:'線路内人立ち入りの通報がありました。安全確認が完了するまで停車してください。',signal:'信号保安システム（ATC/ATS）に一時異常を検知しました。',trainCheck:'先行列車で車両点検（ドア故障）が発生しています。',wind:'強風規制（運転見合わせ基準）に達しました。'};
+  if(!RM[kind])return {ok:false,why:'unknown-kind'};
+  const dur=25000+Math.floor(Math.random()*15000);
+  return {ok:true,extra:{kind:kind,auto:true,durMs:opts.durMs||dur,reason:RM[kind]}};
+}
+function rtEligibleKinds(){
+  const out=[];
+  for(const k of RT_KINDS){let c={ok:false,why:'error'};try{c=rtTroubleCtx(k);}catch(e){c={ok:false,why:String(e&&e.message||e)};}out.push({kind:k,ok:!!c.ok,why:c.ok?'':(c.why||''),weight:RT_WEIGHT[k]||1});}
+  return out;
+}
+function rtPickNatural(){
+  const list=rtEligibleKinds().filter(x=>x.ok);
+  if(!list.length)return null;
+  let tot=0;for(const x of list)tot+=x.weight;
+  let r=Math.random()*tot;
+  for(const x of list){r-=x.weight;if(r<=0)return x;}
+  return list[list.length-1];
+}
+function rtTryNaturalTrouble(){
+  try{
+    if(!G||G.phase!=='play'||PAX||G.troubleActive)return {ok:false,why:'busy'};
+    const pick=rtPickNatural();
+    if(!pick)return {ok:false,why:'no-eligible'};
+    const c=rtTroubleCtx(pick.kind);
+    if(!c.ok)return c;
+    if(window.__rtHook&&typeof window.__rtHook.trigger==='function')return window.__rtHook.trigger(c.extra);
+    return {ok:false,why:'no-hook'};
+  }catch(e){return {ok:false,why:String(e&&e.message||e)};}
+}
+function rtForceTrouble(kind,opts){
+  try{
+    if(!G||G.phase!=='play'||PAX)return {ok:false,why:'not-playing'};
+    if(G.troubleActive||RT_TRBL.active)return {ok:false,why:'trouble-already-active'};
+    const c=rtTroubleCtx(kind,opts);
+    if(!c.ok)return c;
+    if(window.__rtHook&&typeof window.__rtHook.trigger==='function')return window.__rtHook.trigger(c.extra);
+    return {ok:false,why:'no-hook'};
+  }catch(e){return {ok:false,why:String(e&&e.message||e)};}
+}
 function clearTroubleVisual(){
   if(troubleVisGrp){try{scene.remove(troubleVisGrp);}catch(e){}troubleVisGrp=null;}
   troubleVisKind=null;
   if(G)G.sigBug=false;
   if(typeof rig!=='undefined')rig.rotation.z=0;
+  rtEndTroubleState();
 }
-function spawnTroubleVisual(reason){
+function spawnTroubleVisual(reason,kind,extra){
   clearTroubleVisual();
   if(!G||PAX)return;
   const r=String(reason||'');
+  let k=kind||null;
+  if(!k){k=r.includes('転落')?'paxFall':r.includes('倒木')?'tree':r.includes('踏切')?'crossing':null;}
   troubleVisT=0;
-  if(r.includes('信号')){
+  if(k==='signal'||r.includes('信号')){
     troubleVisKind='signal';
     G.sigBug=true;
     return;
   }
   const grp=new THREE.Group();
   const fwdS=G.s+G.dir*80;
-  const trkO=TK[G.key]?TK[G.key].o:0;
-  if(r.includes('踏切')){
+  const trkO=(TK[G.key]&&typeof TK[G.key].off==='function')?TK[G.key].off(G.s):0;
+  if(k==='paxFall'){
+    /* 乗客のホーム転落：ホーム先端の線路上に転落した乗客・のぞき込む周囲の人・非常ボタン・警告灯 */
+    troubleVisKind='paxFall';
+    let st=(extra&&extra.st!=null)?STATIONS[extra.st]:stationNear(G.s);
+    if(!st){st=stationNear(G.s);}
+    if(!st){return;}
+    const key=G.key||'A';
+    const oTr=(TK[key]&&typeof TK[key].off==='function')?TK[key].off(st.s):0;
+    const sd=(TK[key]&&TK[key].side)?(TK[key].side(st)||1):1;
+    const spotS=mod(st.s+Math.min(PF-3.5,4.2),L); /* 列車の停止位置のすぐ先（ホーム先頭付近）の線路上 */
+    let rg=null;try{rg=platRange(st,key);}catch(e){}
+    const edgeO=rg?(Math.abs(rg[0]-oTr)<Math.abs(rg[1]-oTr)?rg[0]:rg[1]):(oTr+sd*1.72);
+    const insideDir=(edgeO>oTr)?1:-1;
+    const edgeRel=edgeO-oTr;
+    grp.position.copy(offs(spotS,oTr,0));grp.rotation.y=-P(spotS)[2];
+    const faller=makePerson('adult');
+    const fx0=edgeRel+insideDir*0.05, fy0=PH+0.1;
+    faller.position.set(fx0,fy0,0.25);
+    grp.add(faller);
+    grp.userData.faller=faller;
+    grp.userData.fall={x0:fx0,y0:fy0,x1:edgeRel*0.52,y1:0.25,z:0.25};
+    const onlookers=[];
+    for(const q of [[-1.0,0.55],[0.15,0.72],[1.2,0.6]]){
+      const op=makePerson('adult');
+      op.position.set(edgeRel+insideDir*q[1],PH,q[0]);
+      op.rotation.y=insideDir>0?-Math.PI/2:Math.PI/2;
+      grp.add(op);onlookers.push(op);
+    }
+    grp.userData.onlookers=onlookers;
+    /* 非常ボタン（柱に付いた赤い箱） */
+    const eb=new THREE.Group();
+    const ebx=new THREE.Mesh(boxGeo(0.26,0.4,0.46),lam(0xdc2626));ebx.position.set(0,0,0);eb.add(ebx);
+    const ebp=new THREE.Mesh(boxGeo(0.12,2.6,0.12),lam(0x9ca3af));ebp.position.set(0,-1.55,0);eb.add(ebp);
+    eb.position.set(edgeRel+insideDir*2.7,PH+2.0,0.15);grp.add(eb);
+    try{
+      const tex=canvasTex(128,64,function(x,w,h){x.fillStyle='#b91c1c';x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='700 30px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText('非常',w/2,h/2);});
+      const lbl=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:tex,transparent:true,side:DS}));
+      lbl.scale.set(0.5,0.25,1);lbl.position.set(0,0.25,0.27);eb.add(lbl);
+    }catch(e){}
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.22,10,10),new THREE.MeshBasicMaterial({color:0xff2222}));
+    lamp.position.set(edgeRel+insideDir*2.7,PH+2.75,0.15);grp.add(lamp);
+    grp.userData.flash=lamp;
+    scene.add(grp);troubleVisGrp=grp;
+    try{if(G.v<=2.2)setTimeout(function(){try{playRecordedAnn('assets/audio/ann/emergency_stop.mp3',1.1);}catch(e){}},300);}catch(e){}
+    return;
+  }
+  if(k==='crossing'||r.includes('踏切')){
+    /* 踏切故障：遮断機は上がったまま（updCrossingsがfault中は降ろさない）・異常警報の赤ランプ点滅・警告板 */
     troubleVisKind='crossing';
-    const base=offs(fwdS,trkO,0);
-    grp.position.copy(base);
-    const obs=new THREE.Mesh(boxGeo(2.2,1.1,1.6),lam(0xd97706));obs.position.set(0,0.55,0);grp.add(obs);
-    const pole=new THREE.Mesh(boxGeo(0.14,3.4,0.14),lam(0xeab308));pole.position.set(2.2,1.7,0);grp.add(pole);
-    const l1=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,10),new THREE.MeshBasicMaterial({color:0xff2222}));l1.position.set(2.2,3.1,0);grp.add(l1);
-    grp.userData.flash=l1;
-  }else if(r.includes('火災')||r.includes('発煙')){
+    let cs=(extra&&extra.crossS!=null)?extra.crossS:null;
+    if(cs==null&&typeof CROSS!=='undefined'&&CROSS.length){
+      let bd=1e9;for(const cr of CROSS){const rel=G.dir*sdiff(G.s,cr.s);if(rel>0&&rel<bd){bd=rel;cs=cr.s;}}
+      if(cs==null)cs=CROSS[0].s;
+    }
+    if(cs==null)cs=mod(fwdS,L);
+    const oC=(TK[G.key]&&typeof TK[G.key].off==='function')?TK[G.key].off(cs):0;
+    grp.position.copy(offs(cs,oC,0));grp.rotation.y=-P(cs)[2];
+    const sgn=G.dir>0?1:-1;
+    try{
+      const tex=canvasTex(256,96,function(x,w,h){x.fillStyle='#7f1d1d';x.fillRect(0,0,w,h);x.strokeStyle='#fecaca';x.lineWidth=4;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#fff';x.font='700 40px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText('⚠ 踏切故障',w/2,h/2);});
+      const board=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:tex,transparent:true,side:DS}));
+      board.scale.set(3.2,1.2,1);board.position.set(0,3.3,5.2*sgn);if(sgn<0)board.rotation.y=Math.PI;grp.add(board);
+    }catch(e){}
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,10),new THREE.MeshBasicMaterial({color:0xff2222}));
+    lamp.position.set(1.9,3.1,0);grp.add(lamp);grp.userData.flash=lamp;
+    const post=new THREE.Mesh(boxGeo(0.12,3.0,0.12),lam(0xe5e7eb));post.position.set(1.9,1.5,0);grp.add(post);
+    const guard=makePerson('staff');guard.position.set(-2.2,0.12,0.6*sgn);grp.add(guard);
+    scene.add(grp);troubleVisGrp=grp;
+    return;
+  }
+  if(k==='tree'||r.includes('倒木')){
+    /* 倒木：線路を横断するように倒れた幹・枝・葉・切り株・支障警告灯 */
+    troubleVisKind='tree';
+    const spotS=(extra&&extra.spotS!=null)?extra.spotS:mod(G.s+G.dir*70,L);
+    const oT=(TK[G.key]&&typeof TK[G.key].off==='function')?TK[G.key].off(spotS):0;
+    grp.position.copy(offs(spotS,oT,0));grp.rotation.y=-P(spotS)[2];
+    const sgn2=G.dir>0?1:-1;
+    const trunkMat=lam(0x5b3a24),leafMat=lam(0x2f6b2f);
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.42,8.4,8),trunkMat);
+    trunk.rotation.z=Math.PI/2;trunk.position.set(0,0.40,0.4);grp.add(trunk);
+    for(const q of [[-2.2,0.85,0.25,0.11,3.0,0.6],[1.5,0.95,0.5,0.10,2.6,-0.7],[2.9,0.75,-0.3,0.08,2.0,0.4]]){
+      const br2=new THREE.Mesh(new THREE.CylinderGeometry(q[3]*0.7,q[3],q[4],6),trunkMat);
+      br2.rotation.z=Math.PI/2;br2.rotation.y=q[5];br2.position.set(q[0],q[1],q[2]);grp.add(br2);
+    }
+    for(const q of [[-3.3,1.25,0.25,0.85],[2.5,1.35,0.55,0.75],[3.7,1.0,-0.35,0.65]]){
+      const lf=new THREE.Mesh(new THREE.SphereGeometry(q[3],8,6),leafMat);lf.position.set(q[0],q[1],q[2]);grp.add(lf);
+    }
+    const stump=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.62,0.9,8),trunkMat);stump.position.set(0,0.45,-4.6);grp.add(stump);
+    const lamp2=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,10),new THREE.MeshBasicMaterial({color:0xff2222}));
+    lamp2.position.set(1.7,1.85,2.0*sgn2);grp.add(lamp2);grp.userData.flash=lamp2;
+    const post2=new THREE.Mesh(boxGeo(0.08,1.7,0.08),lam(0xfacc15));post2.position.set(1.7,0.85,2.0*sgn2);grp.add(post2);
+    try{
+      const tex=canvasTex(256,96,function(x,w,h){x.fillStyle='#78350f';x.fillRect(0,0,w,h);x.strokeStyle='#fde68a';x.lineWidth=4;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#fff';x.font='700 38px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText('⚠ 倒木 支障',w/2,h/2);});
+      const board=new THREE.Mesh(UNIT_PLANE,new THREE.MeshBasicMaterial({map:tex,transparent:true,side:DS}));
+      board.scale.set(2.6,1.0,1);board.position.set(0,2.5,2.8*sgn2);if(sgn2<0)board.rotation.y=Math.PI;grp.add(board);
+    }catch(e){}
+    scene.add(grp);troubleVisGrp=grp;
+    return;
+  }
+  if(r.includes('火災')||r.includes('発煙')){
     troubleVisKind='fire';
     const base=offs(fwdS+G.dir*15,trkO+6.5,0);
     grp.position.copy(base);
@@ -30119,6 +30404,25 @@ function spawnTroubleVisual(reason){
   scene.add(grp);troubleVisGrp=grp;
 }
 function updTroubleVisual(dt){
+  /* v2.9.84：復旧カウントダウン→自動再開（運転が永久に詰まらない） */
+  try{
+    if(RT_TRBL.active){
+      if(!G||G.phase!=='play'||PAX){
+        if(troubleVisGrp){try{scene.remove(troubleVisGrp);}catch(e){}troubleVisGrp=null;}
+        troubleVisKind=null;rtEndTroubleState();
+      }else{
+        const now=Date.now();
+        if(!RT_TRBL.done){
+          const remain=Math.max(0,Math.ceil((RT_TRBL.recoverAt-now)/1000));
+          if(remain!==RT_TRBL.remainLast){RT_TRBL.remainLast=remain;rtBannerText(RT_TRBL.reason+'（復旧まであと約'+remain+'秒）');}
+          if(now>=RT_TRBL.recoverAt){RT_TRBL.done=true;RT_TRBL.resumeAt=now+2200;rtOnRecovered();}
+        }else if(now>=RT_TRBL.resumeAt&&!RT_TRBL.resumed){
+          RT_TRBL.resumed=true;
+          try{if(typeof window.__rtForceResume==='function')window.__rtForceResume();}catch(e){}
+        }
+      }
+    }
+  }catch(e){}
   if(!troubleVisKind)return;
   troubleVisT+=dt;
   if(troubleVisKind==='signal'&&G&&G.sigBug){
@@ -30130,9 +30434,35 @@ function updTroubleVisual(dt){
     return;
   }
   if(!troubleVisGrp)return;
-  if(troubleVisKind==='crossing'&&troubleVisGrp.userData.flash){
-    troubleVisGrp.userData.flash.visible=Math.sin(troubleVisT*14)>0;
-  }else if(troubleVisKind==='fire'&&troubleVisGrp.userData.smokes){
+  if(troubleVisKind==='paxFall'){
+    const u=troubleVisGrp.userData;
+    if(u&&u.faller&&u.fall){
+      const t=Math.min(1,troubleVisT/1.15);const f=u.fall;const e=t*t;
+      u.faller.position.x=f.x0+(f.x1-f.x0)*e;
+      u.faller.position.y=f.y0+(f.y1-f.y0)*e+Math.sin(Math.PI*t)*0.18;
+      u.faller.rotation.x=Math.PI/2*t;u.faller.rotation.z=0.12*t;
+    }
+    if(u&&u.flash)u.flash.visible=Math.sin(troubleVisT*14)>0;
+    if(u&&u.onlookers)u.onlookers.forEach(function(o,i){if(o)o.rotation.z=Math.sin(troubleVisT*5+i)*0.03;});
+    if(Math.floor(troubleVisT/0.55)!==Math.floor((troubleVisT-dt)/0.55)){
+      try{tone(880,0,0.10,'square',0.05);tone(660,0.12,0.10,'square',0.04);}catch(e){}
+    }
+    return;
+  }
+  if(troubleVisKind==='crossing'){
+    const u=troubleVisGrp.userData;
+    if(u&&u.flash)u.flash.visible=Math.sin(troubleVisT*14)>0;
+    if(Math.floor(troubleVisT/0.45)!==Math.floor((troubleVisT-dt)/0.45)){
+      try{if(RT_TRBL.crossS!=null&&typeof playAt==='function'&&typeof bellSnd==='function')playAt(offsG(RT_TRBL.crossS,0,2),bellSnd);}catch(e){}
+    }
+    return;
+  }
+  if(troubleVisKind==='tree'){
+    const u=troubleVisGrp.userData;
+    if(u&&u.flash)u.flash.visible=Math.sin(troubleVisT*10)>0;
+    return;
+  }
+  if(troubleVisKind==='fire'&&troubleVisGrp.userData.smokes){
     const s=1+0.25*Math.sin(troubleVisT*10);
     if(troubleVisGrp.userData.glow)troubleVisGrp.userData.glow.scale.set(s,s,s);
     troubleVisGrp.userData.smokes.forEach((m,i)=>{
@@ -30153,6 +30483,10 @@ function updTroubleVisual(dt){
 }
 window.__spawnTroubleVisual=spawnTroubleVisual;
 window.__clearTroubleVisual=clearTroubleVisual;
+window.__rtTryNatural=rtTryNaturalTrouble;
+window.__rtTroubleState=rtStateForTest;
+window.__rtBeginTrouble=rtBeginTrouble;
+window.__rtForceTrouble=rtForceTrouble;
 window.toast=toast;
 window.__AUD={get AC(){return AC;},get master(){return master;},get SR(){return SR;},get jointDBG(){return {pt:G._ptT||0,comp:G._compT||0,rel:G._relT||0,bridge:bridgeAt(G.s),ptN:G._ptJointN||0,ptLog:(G._ptLog||[]).slice(-12),straightM:+(G._straightM||0).toFixed(0),lastPoint:window.__PT_LAST||null,snd:(typeof G!=='undefined'&&G&&(G.v||0)>0)?{low:+(SR&&SR.rg?SR.rg.gain.value:0).toFixed(3),mid:+(SR&&SR.rbg?SR.rbg.gain.value:0).toFixed(3),wind:+(SR&&SR.wg?SR.wg.gain.value:0).toFixed(3),hi:+(SR&&SR.hg?SR.hg.gain.value:0).toFixed(3),vvvf:+(SR&&SR.cg?SR.cg.gain.value:0).toFixed(3),reverb:+(SR&&SR.rout?SR.rout.gain.value:0).toFixed(3)}:null,ridePt:{n:(typeof RIDE!=='undefined'&&RIDE)?(RIDE._ptJointN||0):0,log:(typeof RIDE!=='undefined'&&RIDE)?(RIDE._ptLog||[]).slice(-8):[]}};},get camera(){return camera;},get scene(){return scene;},get TK(){return TK;},get STATIONS(){return STATIONS;},offsG,tone,mnote,melody,playSong,chime,ponSnd,doorOpenSnd,doorCloseSnd,playGuide,playStationAnnounce,ltdSong,SONG_A,SONG_B,promoRun,loadAnnBuffer,listenerSealed,clamp};
 /* v2.9.60：マルチチャンネル音声の状態確認・同時再生テスト用API */
@@ -30206,6 +30540,8 @@ window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;
 window.__T.ownCars=()=> (typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars)?ownTrain.cars.length:0;
 window.__T.ownRev=()=> !!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.rev);
 window.__T.turnback={can:()=>turnbackTermNow(),do:()=>doTurnback(),back:()=>toggleBackMode(),valvePull:()=>condValvePull(),valveRelease:()=>condValveRelease()};
+/* v2.9.84：リアルトラブルの検証用フック */
+window.__T.rtTrouble={state:()=>rtStateForTest(),eligible:()=>rtEligibleKinds(),defs:()=>({kinds:RT_KINDS.slice(),weights:Object.assign({},RT_WEIGHT),first:[120,360],cooldown:[600,1200]}),force:(kind,opts)=>rtForceTrouble(kind,opts),next:(ms)=>{try{if(window.__rtSetNext)window.__rtSetNext(ms);}catch(e){}}};
 window.__T.brSingle={at:s=>brSingleAt(s)};
 window.__T.Yat=(s)=>Yat(s);
 window.__T.chunkInfo=(c)=>{const ch=CHUNKS[c];if(!ch.g)return null;let n=0,i=0;const pts=[];ch.g.traverse(o=>{if(o.isMesh){n++;if(pts.length<12&&!o.isInstancedMesh)pts.push([+o.position.x.toFixed(0),+o.position.y.toFixed(1),+o.position.z.toFixed(0)]);}if(o.isInstancedMesh)i++;});return {n,i,children:ch.g.children.length,pts};};
@@ -33298,7 +33634,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         if(snowBlockNewPlay('loop'))return; /* v2.9.28b：地上線の新規プレイ停止 */
         currentDutyView = 'viewLoop';
         unlockMedia(false);
-        window.__TROUBLE_MODE = false;
+        window.__TROUBLE_MODE = true; /* v2.9.84：常時リアル発生（構内入換は対象外） */
         document.getElementById('home').classList.add('hide');
         document.getElementById('loading').classList.remove('hide');
         setTimeout(()=>{
@@ -33573,16 +33909,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           launchSelectedStation();
         } else {
           const tm = document.getElementById('troubleConfirmModal');
-          const bOff = document.getElementById('btnTroubleOff');
-          const bOn = document.getElementById('btnTroubleOn');
-          if (tm && bOff && bOn) {
-            /* 天候・ダイヤは自動（今日の日付から決定）。ここではトラブル発生モードだけを聞く */
+          const bStart = document.getElementById('btnStartDuty');
+          /* v2.9.84：トラブルON/OFFの選択肢を廃止（常時リアル発生）。運転条件（ダイヤ）を確認して乗務開始するだけ */
+          if (tm && bStart) {
             if (typeof refreshDailyCond === 'function') refreshDailyCond();
             tm.classList.remove('hide');
-            bOff.onclick = () => { tm.classList.add('hide'); window.__TROUBLE_MODE = false; launchSelectedStation(); };
-            bOn.onclick = () => { tm.classList.add('hide'); window.__TROUBLE_MODE = true; launchSelectedStation(); };
+            bStart.onclick = () => { tm.classList.add('hide'); window.__TROUBLE_MODE = true; launchSelectedStation(); };
           } else {
-            window.__TROUBLE_MODE = false;
+            window.__TROUBLE_MODE = true;
             launchSelectedStation();
           }
         }
@@ -33727,6 +34061,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         const reason = (extra && extra.reason) || '踏切支障検知装置が作動しました。直ちに安全確認を行ってください。';
         g.troubleActive = true;
         g.troubleReason = reason;
+        g.troubleKind = (extra && extra.kind) || null;
         g.dispatchHold = true;
         g.ato = false;
         g.auto = false;
@@ -33744,12 +34079,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           updateDtUnreadBadge();
         }
         if (typeof T.drawPanel === 'function') T.drawPanel();
-        if (typeof window.__spawnTroubleVisual === 'function') window.__spawnTroubleVisual(reason);
+        if (typeof window.__spawnTroubleVisual === 'function') window.__spawnTroubleVisual(reason, g.troubleKind, extra);
+        if (extra && extra.auto && typeof window.__rtBeginTrouble === 'function') window.__rtBeginTrouble(g.troubleKind, reason, extra); /* v2.9.84：自然トラブルは復旧カウントダウン→自動再開つき */
         playDispatchChime();
         showToast('🚨 ' + reason, 'warn');
-        appendDispatchLog('🚨 異常検知', reason + '（指令の許可があるまで運転再開できません）', 'sys');
+        appendDispatchLog('🚨 異常検知', reason + (extra && extra.auto ? '（安全確認・復旧後に自動で運転再開します）' : '（指令の許可があるまで運転再開できません）'), 'sys');
         publishDispatchMsg({ from: 'driver', id: ONLINE_CLIENT_ID, name: MY_PLAYER_NAME, text: '🚨 【自動通報】' + reason });
-        return;
+        return {ok:true,kind:g.troubleKind};
       }
       if (g.troubleActive && !isFromDispatch && (cmd === 'resume' || cmd === 'prevStation' || cmd === 'nextStation')) {
         showToast('⚠️ トラブル対応中は司令の許可なしに運転再開できません', 'warn');
@@ -33766,6 +34102,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       } else if (cmd === 'resume') {
         g.troubleActive = false;
         g.troubleReason = null;
+        g.troubleKind = null;
         const tb = document.getElementById('dtTroubleBanner');
         if (tb) tb.classList.add('hide');
         if (typeof window.__clearTroubleVisual === 'function') window.__clearTroubleVisual();
@@ -33780,6 +34117,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       } else if (cmd === 'prevStation') {
         g.troubleActive = false;
         g.troubleReason = null;
+        g.troubleKind = null;
         const tb = document.getElementById('dtTroubleBanner');
         if (tb) tb.classList.add('hide');
         if (typeof window.__clearTroubleVisual === 'function') window.__clearTroubleVisual();
@@ -33802,6 +34140,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       } else if (cmd === 'nextStation') {
         g.troubleActive = false;
         g.troubleReason = null;
+        g.troubleKind = null;
         const tb = document.getElementById('dtTroubleBanner');
         if (tb) tb.classList.add('hide');
         if (typeof window.__clearTroubleVisual === 'function') window.__clearTroubleVisual();
@@ -33817,37 +34156,38 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         appendDispatchLog('システム', msg, 'sys');
       }
     };
-    const NATURAL_TROUBLES = [
-      '踏切支障検知装置が作動しました。直ちに安全確認を行ってください。',
-      '沿線火災（発煙）の通報が入りました。指令の指示を待ってください。',
-      '先行列車で車両点検（ドア故障）が発生しています。',
-      '信号保安システム（ATC/ATS）に一時異常を検知しました。',
-      '線路内人立ち入りの通報がありました。安全確認が完了するまで停車してください。',
-      '強風規制（運転見合わせ基準）に達しました。'
-    ];
-    /* 自然トラブルの間隔：乗務開始から1〜9.5分のあいだに1回。その後は30分以上あけない */
-    const TRBL_FIRST_FROM = 60, TRBL_FIRST_TO = 570, TRBL_COOLDOWN = 1800;
+    /* v2.9.84：トラブルON/OFFを廃止し、常時リアル発生（低〜中頻度）。
+       乗務開始から2〜6分のあいだに1回、その後は10〜20分あける。発生可否は路線・位置で判定（地下線に倒木・踏切なし等）。
+       発生したトラブルは安全確認・復旧作業ののち自動で運転再開（永久に詰まらない）。 */
+    window.__rtHook = {
+      trigger: (extra) => { try { executeLocalTrainCmd('trouble', 'システム', extra); return { ok: true, kind: (extra && extra.kind) || null }; } catch (e) { return { ok: false, why: String(e && e.message || e) }; } },
+      log: (who, text, kind) => { try { appendDispatchLog(who, text, kind); } catch (e) {} },
+      chime: () => { try { playDispatchChime(); } catch (e) {} },
+      resume: () => { executeLocalTrainCmd('resume', '自動指令'); },
+      getState: () => rtStateForTest()
+    };
+    window.__rtForceResume = () => executeLocalTrainCmd('resume', '自動指令');
+    const TRBL_FIRST_FROM = 120, TRBL_FIRST_TO = 360, TRBL_COOLDOWN = 600, TRBL_COOLDOWN_RND = 600;
     let trblTripAt = 0, trblNextAt = 0, trblFired = 0;
+    window.__rtSetNext = (ms) => { const now = Date.now(); trblTripAt = trblTripAt || now; trblNextAt = now + Math.max(0, ms || 0); };
     setInterval(() => {
       const T = window.__T;
-      if (!window.__TROUBLE_MODE || !T || !T.G || T.G.phase !== 'play' || window.__PAX) {
+      if (!T || !T.G || T.G.phase !== 'play' || window.__PAX) {
         trblTripAt = 0; trblNextAt = 0; trblFired = 0;
         return;
       }
       const g = T.G, now = Date.now();
+      if (g.troubleActive) return;
       if (!trblTripAt) { /* 乗務を始めた瞬間：1回目のタイミングを決める */
         trblTripAt = now;
         trblNextAt = now + (TRBL_FIRST_FROM + Math.random() * (TRBL_FIRST_TO - TRBL_FIRST_FROM)) * 1000;
         trblFired = 0;
         return;
       }
-      if (g.troubleActive) return;
-      if (g.v < 3) return;
       if (now < trblNextAt) return;
-      trblFired++;
-      trblNextAt = now + (TRBL_COOLDOWN + Math.random() * 300) * 1000; /* 次は30分以上あと */
-      const reason = NATURAL_TROUBLES[Math.floor(Math.random() * NATURAL_TROUBLES.length)];
-      executeLocalTrainCmd('trouble', 'システム', { reason });
+      if (typeof window.__rtTryNatural !== 'function') return;
+      const r = window.__rtTryNatural();
+      if (r && r.ok) { trblFired++; trblNextAt = now + (TRBL_COOLDOWN + Math.random() * TRBL_COOLDOWN_RND) * 1000; }
     }, 3000);
     const sendDispatchAutoReply = (text) => {
       if (isDispatchManual()) return;
@@ -33857,6 +34197,15 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         const inTrouble = !!(T && T.G && T.G.troubleActive);
         let reply = '総合指令（自動対応）です。了解しました。安全を確認のうえ運転を継続してください。';
         if (inTrouble && /再開|確認|許可|報告|解除|異常|対応/.test(text)) {
+          const rt = (typeof window.__rtTroubleState === 'function') ? window.__rtTroubleState() : null;
+          if (rt && rt.active && !rt.done) { /* v2.9.84：復旧・安全確認が完了するまでは再開許可しない */
+            reply = '総合指令（自動対応）です。' + rt.waitText + '復旧完了までしばらくお待ちください。完了すると自動で運転再開を許可します。';
+            appendDispatchLog('🤖 自動指令', reply, 'disp');
+            playDispatchChime();
+            const dtmW = document.getElementById('driverTabletModal');
+            if (dtmW && dtmW.classList.contains('hide')) { dtUnreadCount++; updateDtUnreadBadge(); }
+            return;
+          }
           reply = '総合指令（自動対応）です。現地の安全確認完了を了解しました。通常運転の再開を許可します。';
           appendDispatchLog('🤖 自動指令', reply, 'disp');
           playDispatchChime();
@@ -34714,6 +35063,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 146,
+        date: '2026/12/27',
+        sender: '東海道本線223さん',
+        q: 'トラブルON・OFFの選択肢なしで、リアルみたいに乗客がホームから落ちたり、踏切が故障して全部止まったり、倒木で止まったりしたら面白いしリアルでいいと思います',
+        a: 'ご提案ありがとうございます！v2.9.84 で、トラブルのON/OFF設定を廃止し、走行中は常にリアルなトラブルが発生するようにしました！\n・乗客のホーム転落：ホームの乗客が線路に転落し、周りの人が反応・非常ボタンと警告音が鳴って列車が非常停止します。救出活動が終わると運転を再開できます。\n・踏切故障：遮断機が上がったままになる故障が発生すると、自列車と関係するAI列車がすべて停車します。復旧・安全確認が終わると再開します。\n・倒木：線路上に倒木があらわれて列車が停車します。撤去作業が終わると再開します。\n（地下線には倒木や踏切は出ません。発生するのは地上の区間だけです）\n・トラブルは乗務開始から数分以内に1回、その後は10〜20分以上あけて発生します。復旧作業が終わると自動で運転再開できるので、そのまま詰まることはありません。\nぜひ走って確かめてみてください！',
+      },
       {
         id: 145,
         date: '2026/12/27',
