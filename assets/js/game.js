@@ -13236,8 +13236,9 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
         }
         if(VYM){ /* v2.9.87：山線専用車両 ドア上の白基調2画面LCD（左：案内・注意、右：駅名・次駅・路線図）＋ドア内の黄色警告ライン＋床の黄色すべり止めライン＋空調スリット */
           for(const dz of LY.doors){for(const k2 of [-1,1]){const lz=dz+k2*0.36;if(lz<LY.z0+0.4||lz>LY.z1-0.4)continue;
-              box('dark',0.66,0.34,0.03,sg*1.345,2.76,lz);
-              pl(k2<0?'ylcdL':'ylcdR',0.60,0.28,IX-sg*0.012,2.76,lz,iry);}
+              /* v2.9.88：枠は壁に沿う薄い横長ベゼル（厚み0.03mは車体の幅方向、幅0.66mは車体の長さ方向）。以前は w と d が逆で壁を貫通していた */
+              box('dark',0.03,0.34,0.66,sg*1.368,2.76,lz);
+              pl(k2<0?'ylcdL':'ylcdR',0.60,0.28,IX-sg*0.014,2.76,lz,iry);} /* LCD面は枠の前面より手前（zファイティング防止） */
             for(const k2 of [-1,1])box('ywarn',0.02,1.86,0.05,sg*1.352,2.125,dz+k2*0.70);
             box('ywarn',0.02,0.05,1.4,sg*1.352,3.06,dz);
             if(sg>0)put('ywarn',UNIT_PLANE,0,1.165,dz,-Math.PI/2,0,0,1.9,0.11,1);
@@ -13413,10 +13414,13 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
       box('ywhite',2.74,0.40,0.14,0,1.70,z+dir*0.07);
       box('ywhite',2.74,0.34,0.14,0,3.50,z+dir*0.07);
       box('ywhite',0.18,1.52,0.14,-1.28,2.58,z+dir*0.07);box('ywhite',0.18,1.52,0.14,1.28,2.58,z+dir*0.07);
-      /* ブラックフェイス */
-      box('yface',2.40,1.46,0.10,0,2.60,z+dir*0.115);
-      /* 大型1枚前面ガラス */
-      pl('glassF',1.76,0.90,0,2.86,z+dir*0.172,ry);
+      /* ブラックフェイス：v2.9.88 窓の開口を空けた回り枠（下帯＋左右の柱）にして、車内からも前面ガラス越しに外が見えるようにする。
+         以前は 2.40×1.46 の黒い板が窓全体を塞いでいたため、客室側からは真っ黒な壁に見えていた。 */
+      box('yface',2.40,0.54,0.10,0,2.14,z+dir*0.115);                 /* 窓の下（1.87〜2.41m） */
+      box('yface',0.32,0.92,0.10,-1.04,2.87,z+dir*0.115);              /* 左の柱（x -1.20〜-0.88） */
+      box('yface',0.32,0.92,0.10,1.04,2.87,z+dir*0.115);               /* 右の柱（x 0.88〜1.20） */
+      /* 大型1枚前面ガラス（両面透明・窓いっぱい 2.41〜3.33m） */
+      pl('glassF',1.76,0.92,0,2.87,z+dir*0.172,ry);
       /* 緩い傾斜の上庇（ブラック） */
       put('yface',boxGeo(2.30,0.05,0.26),0,3.35,z+dir*0.20,0.42,0,0);
       /* 上部の前照灯（LED） */
@@ -17859,9 +17863,14 @@ const SM=CABOLD?OLDI:(LN_SM?Object.assign({},TM,LN_SM):TM);
         else{const a=cplane(0.86,0.14,TM.ioled,x-sg*0.045,3.30,dz);a.rotation.y=iry;const l=cplane(0.44,0.05,sg>0?TM.ilampR:TM.ilampL,x-sg*0.045,3.14,dz);l.rotation.y=iry;}});
       else if(VYMC){ /* v2.9.87：山線 白基調2画面LCD（ドア上）＋黄色ライン＋床の黄色ライン（中吊り・窓上広告なし） */
         for(const dz of DOORC){for(const k2 of [-1,1]){const lz=dz+k2*0.36;if(lz<Z0+0.4||lz>Z1-0.4)continue;
-          cbox(0.66,0.34,0.03,CM.frame,x-sg*0.05,2.76,lz);const q=cplane(0.60,0.28,k2<0?SM.ylcdL:SM.ylcdR,x-sg*0.056,2.76,lz);q.rotation.y=iry;}
-          for(const k2 of [-1,1])cbox(0.02,1.86,0.05,SM.ywarn,x-sg*0.006,2.125,dz+k2*0.70);
-          cbox(0.02,0.05,1.4,SM.ywarn,x-sg*0.006,3.06,dz);
+          /* v2.9.88：枠は壁に沿う薄い横長ベゼル（厚み0.03mは幅方向、幅0.66mは長さ方向）。以前は w と d が逆で壁を貫通していた。
+             また SM(=TM) には ylcdL/ylcdR/ywarn が無く、白い無地の板が文字画面の手前に被さっていた → ここで共有マテリアルを用意する */
+          const YLCDL=(SM.ylcdL||(SM.ylcdL=new THREE.MeshBasicMaterial({map:yamaTex().lcdL.tex})));
+          const YLCDR=(SM.ylcdR||(SM.ylcdR=new THREE.MeshBasicMaterial({map:yamaTex().lcdR.tex})));
+          const YWRN=(SM.ywarn||(SM.ywarn=new THREE.MeshBasicMaterial({color:0xf2c118,side:DS})));
+          cbox(0.03,0.34,0.66,CM.frame,x-sg*0.030,2.76,lz);const q=cplane(0.60,0.28,k2<0?YLCDL:YLCDR,x-sg*0.048,2.76,lz);q.rotation.y=iry;} /* LCD面は枠の前面より手前（zファイティング防止） */
+          for(const k2 of [-1,1])cbox(0.02,1.86,0.05,(SM.ywarn||new THREE.MeshBasicMaterial({color:0xf2c118,side:DS})),x-sg*0.006,2.125,dz+k2*0.70);
+          cbox(0.02,0.05,1.4,(SM.ywarn||new THREE.MeshBasicMaterial({color:0xf2c118,side:DS})),x-sg*0.006,3.06,dz);
           cbox(1.9,0.006,0.11,SM.ywarn,0,1.176,dz);}
       }
       else{for(const dz of DOORC){
@@ -18395,16 +18404,16 @@ if(YAMACAB){
     {const yd=new THREE.Group();yd.position.set(0,2.04,0.50);yd.rotation.x=0.30;cab.add(yd);
      cbox(2.74,0.055,0.56,CM.top,0,0,0,yd);cbox(2.74,0.30,0.05,CM.desk,0,-0.17,0.285,yd);cbox(2.74,0.035,0.10,CM.frame,0,0.035,-0.28,yd);}
     /* 中央のグラスコックピット2画面（左：速度計、右：TIMS）＋右にスリムな乗務員支援モニター */
-    {const yc=new THREE.Group();yc.position.set(-0.30,2.47,0.40);yc.rotation.set(-0.10,0,0,'YXZ');cab.add(yc);
+    {const yc=new THREE.Group();yc.position.set(-0.36,2.50,0.40);yc.rotation.set(-0.10,0,0,'YXZ');cab.add(yc); /* v2.9.88：右の計器盤と重ならない位置へ */
      cbox(0.88,0.36,0.05,CM.frame,0,0,-0.03,yc);cbox(0.94,0.05,0.24,CM.desk,0,0.20,-0.11,yc);cbox(0.02,0.36,0.10,CM.desk,-0.45,0,-0.06,yc);cbox(0.02,0.36,0.10,CM.desk,0.45,0,-0.06,yc);
      const pS=cplane(0.38,0.285,basic(YC.S.tex),-0.205,0,0.001,yc);pS.userData.act='ymSpeed';INTER.push(pS);
      const pT=cplane(0.38,0.285,basic(YC.T.tex),0.205,0,0.001,yc);pT.userData.act='ymMon';INTER.push(pT);
      cbox(0.016,0.33,0.025,CM.frame,0,0,0.002,yc);}
-    {const yt=new THREE.Group();yt.position.set(0.235,2.46,0.44);yt.rotation.set(-0.10,0,0,'YXZ');cab.add(yt);
+    {const yt=new THREE.Group();yt.position.set(0.37,2.50,0.44);yt.rotation.set(-0.10,0,0,'YXZ');cab.add(yt); /* v2.9.88：右計器盤の上へ（重なり解消） */
      cbox(0.24,0.14,0.04,CM.frame,0,0,-0.02,yt);
      const p=cplane(0.22,0.122,basic(CANV.T.tex),0,0,0.001,yt);p.userData.act='panel';INTER.push(p);}
     /* 左手操作のワンハンドルマスコン（L字グリップ） */
-    {const ym=new THREE.Group();ym.position.set(-0.88,2.02,0.56);ym.rotation.x=0.30;cab.add(ym);
+    {const ym=new THREE.Group();ym.position.set(-0.94,2.02,0.56);ym.rotation.x=0.30;cab.add(ym); /* v2.9.88：左端へ寄せてスイッチバーと干渉しないように */
      cbox(0.22,0.06,0.30,CM.desk,0,0.03,0,ym);
      const mp=cplane(0.17,0.25,basic(MC_PLATE.tex),0,0.0615,-0.01,ym);mp.rotation.x=-Math.PI/2;
      cbox(0.05,0.02,0.28,CM.metal,0,0.072,-0.01,ym);
@@ -18423,14 +18432,15 @@ if(YAMACAB){
       const m=new THREE.MeshBasicMaterial({map:tex});cplane(w2,h2,m,0,0,0.002,g2);
       const hit=cplane(w2+0.012,h2+0.012,CM.hit,0,0,0.018,g2);hit.userData.act=act;INTER.push(hit);return g2;};
     /* 中央下段のスイッチ（ATO・警笛・空気笛・ミュージックホーン） */
-    {const yb=new THREE.Group();yb.position.set(-0.30,2.17,0.56);yb.rotation.set(-0.46,0,0,'YXZ');cab.add(yb);
-     cbox(0.54,0.115,0.03,CM.frame,0,0,-0.015,yb);
-     mkYBtn(yb,'ATO','#1f7a4a','#fff',-0.195,0,0.105,0.075,'ato');
-     mkYBtn(yb,'警笛','#d9dde2','#111',-0.065,0,0.105,0.075,'hornE');
-     mkYBtn(yb,'空気笛','#d9dde2','#111',0.065,0,0.105,0.075,'hornA');
-     mkYBtn(yb,'MH','#6a3fa0','#fff',0.195,0,0.105,0.075,'ymMH');}
+    /* v2.9.88：スイッチバーを左寄せ・少し小ぶりにして、右の計器盤（短／長・戸閉）と1mmも重ならないようにした */
+    {const yb=new THREE.Group();yb.position.set(-0.52,2.15,0.56);yb.rotation.set(-0.46,0,0,'YXZ');cab.add(yb);
+     cbox(0.47,0.115,0.03,CM.frame,0,0,-0.015,yb);
+     mkYBtn(yb,'ATO','#1f7a4a','#fff',-0.1695,0,0.095,0.075,'ato');
+     mkYBtn(yb,'警笛','#d9dde2','#111',-0.0565,0,0.095,0.075,'hornE');
+     mkYBtn(yb,'空気笛','#d9dde2','#111',0.0565,0,0.095,0.075,'hornA');
+     mkYBtn(yb,'MH','#6a3fa0','#fff',0.1695,0,0.095,0.075,'ymMH');}
     /* 右手側：戸閉/連絡スイッチ盤・デジタル時計・スタフ差し・乗降促進（短／長） */
-    {const yr=new THREE.Group();yr.position.set(0.12,2.22,0.50);yr.rotation.set(-0.50,-0.10,0,'YXZ');cab.add(yr);
+    {const yr=new THREE.Group();yr.position.set(0.37,2.22,0.50);yr.rotation.set(-0.50,-0.10,0,'YXZ');cab.add(yr); /* v2.9.88：右へ移動し、中央2画面・左スイッチバーと非重複に */
      cbox(0.52,0.40,0.035,CM.frame,0,0,-0.018,yr);
      cbox(0.22,0.088,0.012,CM.frame,-0.135,0.125,0.005,yr);
      cplane(0.20,0.075,basic(YC.CLK.tex),-0.135,0.125,0.013,yr);
