@@ -1399,6 +1399,10 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
 .mh-opt .chk{margin-left:auto;font-size:11.5px;font-weight:800;color:#7dd3fc}
 .mh-opt.on{border-color:#38bdf8;background:rgba(14,116,144,.35)}
 .mh-opt.on .chk{color:#a5f3fc}
+#mhStationSearch{width:100%;box-sizing:border-box;background:rgba(30,41,59,.95);border:1.5px solid rgba(56,189,248,.5);border-radius:10px;color:#fff;font:inherit;font-size:13.5px;padding:9px 12px;margin-bottom:6px;-webkit-user-select:text;user-select:text}
+.mh-st-list{max-height:30dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px}
+.mh-st-list .mh-opt{padding:8px 12px}
+.mh-st-list .mh-opt .oe{font-size:16px}
 .mh-wiz-preview{margin-top:10px;font-size:12.5px;line-height:1.6;background:rgba(15,23,42,.8);border:1px dashed rgba(56,189,248,.4);border-radius:12px;padding:10px 12px;color:#cbd5e1}
 .mh-wiz-preview b{color:#7dd3fc}
 #mhVisitBar{position:absolute;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top,0px));z-index:8;display:flex;align-items:center;gap:8px;background:rgba(8,15,28,.9);border:1.5px solid rgba(74,222,128,.6);border-radius:14px;padding:7px 10px;font-size:12.5px;font-weight:800;color:#d1fae5;flex-wrap:wrap;max-width:94vw}
@@ -1573,7 +1577,10 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button type="button" id="mhWizNext1" class="mh-btn mh-duty">次へ →</button></div>
       </div>
       <div id="mhWizStep2" class="hide">
-        <div class="mh-step-title"><span class="mh-step-badge green">STEP 2</span>家のタイプをえらぶ</div>
+        <div class="mh-step-title"><span class="mh-step-badge">STEP 2</span>住む駅をえらぶ<span id="mhStCount" style="font-size:11.5px;font-weight:600;color:#94a3b8"></span></div>
+        <input id="mhStationSearch" type="search" placeholder="駅名で絞り込み（例：白峰・温泉）" autocomplete="off">
+        <div id="mhStationList" class="mh-opt-list mh-st-list"></div>
+        <div class="mh-step-title" style="margin-top:14px"><span class="mh-step-badge green">STEP 3</span>家のタイプをえらぶ</div>
         <div id="mhTypeList" class="mh-opt-list"></div>
         <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;">
           <button type="button" id="mhWizBack2" class="mh-btn mh-ghost">← 沿線選択に戻る</button>
@@ -1798,7 +1805,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.88)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.89)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1864,7 +1871,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.88 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.89 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2153,7 +2160,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.88)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.89)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2257,6 +2264,20 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.89</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.89 (2026.12.27)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🧑‍🤝‍🧑 乗客モードで他のプレイヤーが線路の上に立って見える不具合を修正</strong>：相手が歩いている場所（ホーム・コンコース・出口の階段・駅前の街・地下ホーム）の高さを通信で伝えるようにしました。コンコースや駅前の街で空中に浮いたり、ホーム以外の場所に立ったりしなくなります。また、列車に乗っている人の相手の列車が見つからないとき（運転士が退出した等）は、古いホーム位置＝線路の上に立たせず、見つかるまで隠すようにしました。</li>
+            <li><strong>👥 フレンド・列車の同期を強化（「フレンドが表示されない」「片側にだけ列車が見えない」の対策）</strong>：予備の通信接続を、メイン以外の全ブローカーへ張るようにしました（ブローカーの組合せが違う同士でも届く）。プレゼンスにセッションIDを追加し、相手がリロードして送信連番が1に戻っても正しく追従します。メイン接続が切れている間も予備接続から配信し、相手の表示が消えるまでの猶予も30秒に延ばしました（再接続やアプリのバックグラウンド復帰で一瞬消えるのを防ぐ）。</li>
+            <li><strong>🏠 マイホーム：住まいを全12路線の駅から選べるように</strong>：環状線85駅に加えて、空港支線・紫雲地下線・天峰線・翠雲線・天宮高架線・港見支線・白樺ローカル線・蒼凪観光線・四嶺連絡高速線・白峰支線・山線の各駅から最寄り駅を選べます（駅名で絞り込みも可能）。選んだ駅の駅前エリアに、家のタイプに合わせた3Dのマイホームと「🏠 マイホーム」の看板が建ち、窓の外の駅名表示も選んだ駅になります。</li>
+            <li><strong>🚶 街にも歩行者を追加</strong>：駅前広場と駅前通りの歩道に、歩いたり立ち止まったりする歩行者を追加しました（近くの駅のまわりだけに最大14人・既存の歩行者の仕組みを共用する軽量な作りで、動作の重さや描画の負荷はほぼ変わりません）。</li>
+            <li><strong>🚉 山線の運転台の視界を改善・「ホームへ出る」ボタンを復活</strong>：山線専用車両の運転席の目線を上げ、計器類をダッシュボードの低い位置へ下げて、前面の大きな窓から線路と前方の山並みが広く見えるようにしました。また、山線の運転台に消えていた「ホームへ出る」ボタンを左右の壁に付け直し、停車中に長押しでホームに出られるようにしました。</li>
+            <li><strong>🗺️ 路線図の修正</strong>：「白峰支線（6駅）」のラベルを路線本体のすぐ右側へ移動しました。「蒼海中央（新幹線）」は駅の上空を走る飾りの新幹線（乗車・運転はできません）であることを注記し、駅一覧の表記も「新幹線（乗車不可）」にしました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.88</span>
@@ -5935,7 +5956,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261227f', function () {});
+      loadScript('assets/js/game.js?v=20261227g', function () {});
     });
   });
 })();
@@ -6091,7 +6112,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.88';
+  window.__SHIOMI_VER='2.9.89';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
