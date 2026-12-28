@@ -7729,9 +7729,10 @@ if(B2Q)for(const st of STATIONS){if(st.cls!=='Q')continue;const s0=st.s,AA=s=>0,
   if(s0+360<TRK1-2){seg(s0+200,s0+360,AA,BB);seg(s0+200,s0+360,BB,AA);}
   if(s0-360>TRK0+2){seg(s0-360,s0-200,AA,BB);seg(s0-360,s0-200,BB,AA);}}
 for(const cp of CITYPAIRS){const st=STATIONS[cp.ci];TRACKS.push({k:'E2',off:cp.t1,a:st.s-662,b:st.s+538});TRACKS.push({k:'E2',off:cp.t2,a:st.s-662,b:st.s+538});}
-if(BRANCH&&!MINI&&!B6Q&&!B5Q){const mk=(a,b,rev)=>({k:'X',off:s=>sepB(s)*clamp(rev?(b-s)/(b-a):(s-a)/(b-a),0,1),a,b});let s0=STATIONS[0],sN=STATIONS[NST-1];
+if(BRANCH&&!MINI&&!B6Q&&!B5Q){/* v2.9.93：終点の分岐器は駅のホーム長 PBof(sN) に合わせ、実際の転線（XA/XB の smooth）と同じ位置・カーブで描く（蒼凪観光線は2両でホームが短く、見た目と転線位置が79mずれていた） */
+  const mk=(a,b,rev)=>({k:'X',off:s=>sepB(s)*(rev?1-smooth(a,b,s):smooth(a,b,s)),a,b});let s0=STATIONS[0],sN=STATIONS[NST-1],_pbn=PBof(sN);
   TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,false));TRACKS.push(mk(s0.s+PF+30,s0.s+PF+95,true)); /* 両渡り（シーサスクロッシング） */
-  TRACKS.push(mk(sN.s-PB-95,sN.s-PB-30,true));TRACKS.push(mk(sN.s-PB-95,sN.s-PB-30,false));
+  TRACKS.push(mk(sN.s-_pbn-95,sN.s-_pbn-30,true));TRACKS.push(mk(sN.s-_pbn-95,sN.s-_pbn-30,false));
   /* v2.9.28c：地下鉄3路線（紫雲地下線・翠雲線・天峰線）の1番駅（銀杏坂・紫雲台・天宮西＝地上駅0番の一つ手前の折り返し駅）の前後に両渡り線（A↔B）を3Dの線路・枕木で設置。
      折り返した列車が物理的にも反対側の線路へ渡れる見た目にする。 */
   if(CFG&&(CFG.id==='branch2'||CFG.id==='branch8'||CFG.id==='branch9')&&STATIONS[1]){const st1=STATIONS[1],pbs=PBof(st1);
@@ -18675,19 +18676,19 @@ if(YAMACAB){
     for(const sg2 of [-1,1]){const x2=sg2*1.37;cbox(0.06,1.05,2.56,CM.shell,x2,1.675,1.38);cbox(0.06,0.46,2.56,CM.shell,x2,3.44,1.38);
       cbox(0.06,1.02,0.4,CM.shell,x2,2.71,0.3);cbox(0.06,1.02,0.54,CM.shell,x2,2.71,2.37);const g2=cplane(1.55,1.02,CM.glass,x2,2.71,1.275);g2.rotation.y=Math.PI/2;}
     /* 傾斜ダッシュボード（マットブラック） */
-    {const yd=new THREE.Group();yd.position.set(0,2.04,0.50);yd.rotation.x=0.30;cab.add(yd);
+    {const yd=new THREE.Group();yd.position.set(0,2.11,0.50);yd.rotation.x=0.30;cab.add(yd);
      cbox(2.74,0.055,0.56,CM.top,0,0,0,yd);cbox(2.74,0.30,0.05,CM.desk,0,-0.17,0.285,yd);cbox(2.74,0.035,0.10,CM.frame,0,0.035,-0.28,yd);}
     /* 中央のグラスコックピット2画面（左：速度計、右：TIMS）＋右にスリムな乗務員支援モニター */
-    {const yc=new THREE.Group();yc.position.set(-0.36,2.20,0.40);yc.rotation.set(-0.16,0,0,'YXZ');cab.add(yc); /* v2.9.88：右の計器盤と重ならない位置へ／v2.9.89：下げて前の視界を確保 */
+    {const yc=new THREE.Group();yc.position.set(-0.36,2.28,0.40);yc.rotation.set(-0.16,0,0,'YXZ');cab.add(yc); /* v2.9.88：右の計器盤と重ならない位置へ／v2.9.89：下げて前の視界を確保／v2.9.93：下げすぎると画面外に出るため少し上げて画面内に収める */
      cbox(0.88,0.36,0.05,CM.frame,0,0,-0.03,yc);cbox(0.94,0.05,0.24,CM.desk,0,0.20,-0.11,yc);cbox(0.02,0.36,0.10,CM.desk,-0.45,0,-0.06,yc);cbox(0.02,0.36,0.10,CM.desk,0.45,0,-0.06,yc);
      const pS=cplane(0.38,0.285,basic(YC.S.tex),-0.205,0,0.001,yc);pS.userData.act='ymSpeed';INTER.push(pS);
      const pT=cplane(0.38,0.285,basic(YC.T.tex),0.205,0,0.001,yc);pT.userData.act='ymMon';INTER.push(pT);
      cbox(0.016,0.33,0.025,CM.frame,0,0,0.002,yc);}
-    {const yt=new THREE.Group();yt.position.set(0.37,2.26,0.46);yt.rotation.set(-0.16,0,0,'YXZ');cab.add(yt); /* v2.9.88：右計器盤の上へ（重なり解消）／v2.9.89：下げて視界を確保 */
+    {const yt=new THREE.Group();yt.position.set(0.37,2.35,0.46);yt.rotation.set(-0.16,0,0,'YXZ');cab.add(yt); /* v2.9.88：右計器盤の上へ（重なり解消）／v2.9.89：下げて視界を確保／v2.9.93：画面内に収まる高さへ */
      cbox(0.24,0.14,0.04,CM.frame,0,0,-0.02,yt);
      const p=cplane(0.22,0.122,basic(CANV.T.tex),0,0,0.001,yt);p.userData.act='panel';INTER.push(p);}
     /* 左手操作のワンハンドルマスコン（L字グリップ） */
-    {const ym=new THREE.Group();ym.position.set(-0.94,2.02,0.56);ym.rotation.x=0.30;cab.add(ym); /* v2.9.88：左端へ寄せてスイッチバーと干渉しないように */
+    {const ym=new THREE.Group();ym.position.set(-0.94,2.04,0.56);ym.rotation.x=0.30;cab.add(ym); /* v2.9.88：左端へ寄せてスイッチバーと干渉しないように */
      cbox(0.22,0.06,0.30,CM.desk,0,0.03,0,ym);
      const mp=cplane(0.17,0.25,basic(MC_PLATE.tex),0,0.0615,-0.01,ym);mp.rotation.x=-Math.PI/2;
      cbox(0.05,0.02,0.28,CM.metal,0,0.072,-0.01,ym);
@@ -18707,14 +18708,14 @@ if(YAMACAB){
       const hit=cplane(w2+0.012,h2+0.012,CM.hit,0,0,0.018,g2);hit.userData.act=act;INTER.push(hit);return g2;};
     /* 中央下段のスイッチ（ATO・警笛・空気笛・ミュージックホーン） */
     /* v2.9.88：スイッチバーを左寄せ・少し小ぶりにして、右の計器盤（短／長・戸閉）と1mmも重ならないようにした */
-    {const yb=new THREE.Group();yb.position.set(-0.52,2.03,0.58);yb.rotation.set(-0.46,0,0,'YXZ');cab.add(yb); /* v2.9.89：下げて視界を確保 */
+    {const yb=new THREE.Group();yb.position.set(-0.52,2.14,0.58);yb.rotation.set(-0.46,0,0,'YXZ');cab.add(yb); /* v2.9.89：下げて視界を確保／v2.9.93：ボタンが画面外に出ない高さへ */
      cbox(0.47,0.115,0.03,CM.frame,0,0,-0.015,yb);
      mkYBtn(yb,'ATO','#1f7a4a','#fff',-0.1695,0,0.095,0.075,'ato');
      mkYBtn(yb,'警笛','#d9dde2','#111',-0.0565,0,0.095,0.075,'hornE');
      mkYBtn(yb,'空気笛','#d9dde2','#111',0.0565,0,0.095,0.075,'hornA');
      mkYBtn(yb,'MH','#6a3fa0','#fff',0.1695,0,0.095,0.075,'ymMH');}
     /* 右手側：戸閉/連絡スイッチ盤・デジタル時計・スタフ差し・乗降促進（短／長） */
-    {const yr=new THREE.Group();yr.position.set(0.37,2.08,0.52);yr.rotation.set(-0.50,-0.10,0,'YXZ');cab.add(yr); /* v2.9.88：右へ移動し、中央2画面・左スイッチバーと非重複に／v2.9.89：下げて視界を確保 */
+    {const yr=new THREE.Group();yr.position.set(0.37,2.26,0.52);yr.rotation.set(-0.50,-0.10,0,'YXZ');cab.add(yr); /* v2.9.88：右へ移動し、中央2画面・左スイッチバーと非重複に／v2.9.89：下げて視界を確保／v2.9.93：乗降促進（短/長）・戸閉ボタンが画面内に収まる高さへ */
      cbox(0.52,0.40,0.035,CM.frame,0,0,-0.018,yr);
      cbox(0.22,0.088,0.012,CM.frame,-0.135,0.125,0.005,yr);
      cplane(0.20,0.075,basic(YC.CLK.tex),-0.135,0.125,0.013,yr);
@@ -18864,9 +18865,10 @@ if(CABOLD)for(const side of [-1,1]){ /* v2.9.48：旧型運転台（四嶺緩行
   g.traverse(o=>o.layers.set(1));LEANP[side]=g;} /* 外から見える（ホームからも見える）。運転席からは見えない */
 function relayoutLean(){for(const side of [-1,1]){const g=LEANP[side];if(!g)continue;const car=ownTrain.cars[0];car.add(g);
   if(ownTrain.rev){g.position.set(-side*1.46,2.52,CARHALF-1.9);g.rotation.y=Math.atan2(side*0.866,-0.5)+Math.PI;}else{g.position.set(side*1.46,2.52,1.9-CARHALF);g.rotation.y=Math.atan2(side*0.866,-0.5);}}}
-/* v2.9.89：山線専用車両（グラスコックピット）は運転士の目を少し高く・後ろへ。前面窓（y2.29〜3.51）越しに線路と先行きが広く見えるようにする */
-const YAMA_EYE=(typeof YAMACAB!=='undefined'&&YAMACAB)?{y:3.04,z:1.36,pitch:-0.115}:null;
-const EYE_L={p:CONDV?new THREE.Vector3(XE+0.05,YE,ZE+0.12):new THREE.Vector3(XE,YAMA_EYE?YAMA_EYE.y:YE,YAMA_EYE?YAMA_EYE.z:ZE),pitch:CONDV?-0.14:(YAMA_EYE?YAMA_EYE.pitch:-0.19)},EYE_P={p:CONDV?new THREE.Vector3(XE+0.05,YE,ZE+0.75):new THREE.Vector3(XE,(YAMA_EYE?YAMA_EYE.y:YE)+0.12,(YAMA_EYE?YAMA_EYE.z:ZE)+0.75),pitch:YAMA_EYE?(YAMA_EYE.pitch-0.06):-0.3};
+/* v2.9.89：山線専用車両（グラスコックピット）は運転士の目を少し高く・後ろへ。前面窓（y2.29〜3.51）越しに線路と先行きが広く見えるようにする
+   v2.9.93：下げすぎてダッシュボード・2画面LCD・乗降促進（短/長）・マスコンが画面外に出ていたため、目線を少し下げ・少し後ろへ・やや下方ピッチにして、前面窓いっぱいの視界を保ちながら計器盤が下1/4に見えるように調整 */
+const YAMA_EYE=(typeof YAMACAB!=='undefined'&&YAMACAB)?{y:3.00,z:1.66,pitch:-0.21}:null;
+const EYE_L={p:CONDV?new THREE.Vector3(XE+0.05,YE,ZE+0.12):new THREE.Vector3(XE,YAMA_EYE?YAMA_EYE.y:YE,YAMA_EYE?YAMA_EYE.z:ZE),pitch:CONDV?-0.14:(YAMA_EYE?YAMA_EYE.pitch:-0.19)},EYE_P={p:CONDV?new THREE.Vector3(XE+0.05,YE,ZE+0.75):new THREE.Vector3(XE,(YAMA_EYE?YAMA_EYE.y:YE)+0.12,YAMA_EYE?(YAMA_EYE.z+0.25):(ZE+0.75)),pitch:YAMA_EYE?(YAMA_EYE.pitch-0.06):-0.3};
 camera.position.copy(EYE_L.p);camera.rotation.set(EYE_L.pitch,0,0);
 rig.updateMatrixWorld(true);
 const ZOOM={};
@@ -32607,6 +32609,21 @@ window.__T.trafInfo=()=>({pb:TRAF.ready?TRAF.pb.count:null, ph:TRAF.ready?TRAF.p
 window.__T.plazaPedPts=()=>(TRAF.ready&&TRAF.ppeds?TRAF.ppeds.map(q=>({s:+q.s.toFixed(1),o:+q.o.toFixed(1)})):[]);
 window.__T.quality=()=>({mode:QMODE,loopUltra:isQLU(),pixelRatio:renderer.getPixelRatio(),qualPr:QUAL.pr,fogFar:scene.fog.far,fogNear:scene.fog.near,builtChunks:CHUNKS.filter(c=>c.built).length,visibleChunks:CHUNKS.filter(c=>c.built&&c.g&&c.g.visible).length,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,instances:(()=>{let n=0;for(const c of CHUNKS){if(!c.built||!c.g)continue;c.g.traverse(o=>{if(o.isInstancedMesh)n+=o.count;});}return n;})(),trafficCars:(TRAF.ready?TRAF.cars.length:0),trafficPeds:(TRAF.ready?TRAF.peds.length:0),plazaPeds:(TRAF.ready&&TRAF.ppeds?TRAF.ppeds.length:0),people:(typeof active!=='undefined'?active.length:0),frameN});
 window.__T.__b6={split:b6SplitAtAoba,couple:b6CoupleAtAoba,spawnHalf:b6SpawnHalf,rebuild:b6RebuildOwn,tick:b6CouplingTick,ownCars:b6OwnCars,ownSo:b6OwnSo,ot:()=>ownTrain,onClosed:onClosed};
+/* v2.9.93：分岐器（X渡り線）の描画位置と実際の転線位置（XA/XB・TK.off）の一致検証用 */
+window.__T.crossTracks=()=>TRACKS.filter(t=>t.k==='X').map(t=>({a:+t.a.toFixed(2),b:+t.b.toFixed(2),offA:+t.off(t.a).toFixed(3),offB:+t.off(t.b).toFixed(3),offMid:+t.off((t.a+t.b)/2).toFixed(3)}));
+/* v2.9.93：運転台の部品（userData.act）が画面内に収まっているかをNDCで検証する */
+window.__T.projectAct=(acts)=>{try{const cam=camera;cam.updateMatrixWorld(true);scene.updateMatrixWorld(true);const out={};const tg={};scene.traverse(o=>{const a=o.userData&&o.userData.act;if(a&&acts.indexOf(a)>=0&&!tg[a])tg[a]=o;});
+  for(const a of acts){const o=tg[a];if(!o){out[a]={missing:true};continue;}const b=new THREE.Box3().setFromObject(o);const xs=[b.min.x,b.max.x],ys=[b.min.y,b.max.y],zs=[b.min.z,b.max.z];let minx=9,maxx=-9,miny=9,maxy=-9;
+    for(const x of xs)for(const y of ys)for(const z of zs){const v=new THREE.Vector3(x,y,z).project(cam);minx=Math.min(minx,v.x);maxx=Math.max(maxx,v.x);miny=Math.min(miny,v.y);maxy=Math.max(maxy,v.y);}
+    out[a]={ndc:[+minx.toFixed(3),+maxx.toFixed(3),+miny.toFixed(3),+maxy.toFixed(3)],inView:(minx>=-1&&maxx<=1&&miny>=-1&&maxy<=1),bbox:[+b.min.x.toFixed(2),+b.min.y.toFixed(2),+b.min.z.toFixed(2),+b.max.x.toFixed(2),+b.max.y.toFixed(2),+b.max.z.toFixed(2)]};}
+  return {camPos:[+cam.position.x.toFixed(2),+cam.position.y.toFixed(2),+cam.position.z.toFixed(2)],camRotX:+cam.rotation.x.toFixed(3),fov:+cam.fov.toFixed(1),out};}catch(e){return String(e&&e.message||e);}};
+window.__T.pointVerify=()=>{try{const sN=STATIONS[NST-1],s0=STATIONS[0],pbn=PBof(sN);const a=sN.s-pbn-95,b=a+65;
+  const samp=[];for(const f of [0,0.25,0.5,0.75,1]){const s=a+(b-a)*f;samp.push({s:+s.toFixed(1),tkA:+TK.A.off(s).toFixed(3),tkB:+TK.B.off(s).toFixed(3),sep:+sepB(s).toFixed(3)});}
+  const xs=TRACKS.filter(t=>t.k==='X'&&Math.abs(t.a-a)<0.01&&Math.abs(t.b-b)<0.01);
+  let maxDiffA=null,maxDiffB=null;
+  if(xs.length===2){maxDiffA=0;maxDiffB=0;for(let i=0;i<=20;i++){const s=a+(b-a)*i/20;const offs2=xs.map(t=>+t.off(s).toFixed(3));const ta=+TK.A.off(s).toFixed(3),tb=+TK.B.off(s).toFixed(3);
+    maxDiffA=Math.max(maxDiffA,Math.min(Math.abs(offs2[0]-ta),Math.abs(offs2[1]-ta)));maxDiffB=Math.max(maxDiffB,Math.min(Math.abs(offs2[0]-tb),Math.abs(offs2[1]-tb)));maxDiffA=+maxDiffA.toFixed(4);maxDiffB=+maxDiffB.toFixed(4);}}
+  return {line:(typeof LINE_ID!=='undefined'?LINE_ID:''),nst:NST,sN:+sN.s.toFixed(1),PBof_stN:pbn,XA_a:+a.toFixed(1),XA_b:+b.toFixed(1),samp,termCrossTrack:xs.length,termA:+a.toFixed(1),termB:+b.toFixed(1),termX0:xs[0]?{a:+xs[0].a.toFixed(2),b:+xs[0].b.toFixed(2),offMid:+xs[0].off((a+b)/2).toFixed(3)}:null,maxDiffA,maxDiffB,cross:window.__T.crossTracks()};}catch(e){return String(e&&e.message||e);}};
 /* v2.9.26：乗務員一覧の「🚃 この人の電車に乗る」で乗客モード起動後、相手の列車が届くのを待って乗車する */
 if(window.__PENDING_RIDE){try{startPendingRide(window.__PENDING_RIDE);}catch(e){console.warn('pending ride',e);window.__PENDING_RIDE=null;}}
 
@@ -33584,43 +33601,50 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const st = loopSts[i], p = loopPts[i], ang = (-90 + i * 360 / nLoop) * Math.PI / 180;
       let ox = Math.cos(ang) * 17, oy = Math.sin(ang) * 17;
       if (i === 0){ ox = 0; oy = -20; }
-      else if (i === 17){ ox = 0; oy = -16; }
-      else if (i === 38){ ox = -15; oy = 0; }
+      /* v2.9.93：路線名・駅名・列車アイコンとの重なりを解消するためラベル位置を調整 */
+      else if (i === 17){ ox = 20; oy = -16; }   /* 港見：蒼凪観光線と重ならないよう右上へ */
+      else if (i === 21){ ox = 18; oy = -24; }   /* 翠湖：分岐部の線・接続駅に重ならないよう右上へ */
+      else if (i === 38){ ox = 14; oy = -21; }   /* 白峰：接続駅マークと天峰線に重ならないよう右上へ */
       else if (i === 41){ ox = -15; oy = 9; }
-      else if (i === 64){ ox = 0; oy = -18; }
+      else if (i === 64){ ox = -16; oy = -16; }  /* 紫雲新都：紫雲台の駅名と重ならないよう左上へ */
       else if (i === 81){ ox = 16; oy = 4; }
       const anchor = ox > 3 ? 'start' : (ox < -3 ? 'end' : 'middle');
       addL(p[0] + ox, p[1] + oy, st.name + (i === 55 ? '（新幹線）' : ''), { anchor, size: i === 0 ? 15 : 12.5, fill: st.cls === 'M' ? '#ffe08a' : '#f1f5f9', weight: 800, tab: 'loop' });
     });
     // 白峰支線
     ['山吹','渓谷口','滝見','杜の里'].forEach((n, k) => { const p = P.branch[k + 1]; addL(p[0] + 11, p[1] + 4, n, { tab:'branch' }); });
-    addL(P.branch[5][0] + 12, P.branch[5][1] + 4, '奥峰', { weight:800, tab:'branch' });
+    addL(P.branch[5][0] + 30, P.branch[5][1] + 26, '奥峰', { weight:800, tab:'branch' }); /* v2.9.93：四嶺連絡高速線の線・接続駅に被らないよう右下へ */
     /* v2.9.89：白峰支線ラベルが路線から離れていた（(590,858)は山線の蛇行付近だった）→ 路線本体のすぐ右側へ */
-    { const _bp = P.branch; addL((_bp[2][0] + _bp[3][0]) / 2 + 14, (_bp[2][1] + _bp[3][1]) / 2 + 8, '白峰支線（6駅）', { anchor:'start', fill:col('branch'), weight:800, tab:'branch' }); }
+    /* v2.9.93：路線の上（列車アイコン・駅）に重なっていたため右の余白へ */
+    { addL(900, 920, '白峰支線（6駅）', { anchor:'start', fill:col('branch'), weight:800, tab:'branch' }); }
     // 紫雲地下線
     addL(P.branch2[14][0] - 12, P.branch2[14][1] + 5, '深雪', { anchor:'end', weight:800, tab:'branch2' });
-    addL(278, 622, '紫雲地下線（15駅）', { anchor:'end', fill:col('branch2'), weight:800, tab:'branch2' });
+    addL(262, 656, '紫雲地下線（15駅）', { anchor:'end', fill:col('branch2'), weight:800, tab:'branch2' }); /* v2.9.93：線・駅に重ならないよう線の下へ */
     // 天宮高架線
     addL(164, 98, '峰月', { anchor:'end', weight:800, tab:'branch3' });
     addL(P.branch3[38][0] + 10, P.branch3[38][1] + 19, '遠峰', { weight:800, tab:'branch3' });
-    addL(335, 96, '天宮高架線（40駅）', { anchor:'middle', fill:col('branch3'), weight:800, tab:'branch3' });
+    addL(335, 140, '天宮高架線（40駅）', { anchor:'middle', fill:col('branch3'), weight:800, tab:'branch3' }); /* v2.9.93：青い路線の線・駅に重ならないよう線の下へ */
     // 港見支線
     addL(P.branch4[1][0], P.branch4[1][1] - 11, '軍港', { anchor:'middle', tab:'branch4' });
     addL(P.branch4[2][0], P.branch4[2][1] - 11, '港前', { anchor:'middle', tab:'branch4' });
-    addL(P.branch4[3][0] + 11, P.branch4[3][1] + 5, '奥港', { tab:'branch4' });
+    addL(P.branch4[3][0] - 12, P.branch4[3][1] + 34, '奥港', { anchor:'end', tab:'branch4' }); /* v2.9.93：四嶺連絡高速線の分岐部に被らないよう左下へ */
     addL(1085, 466, '港見支線', { anchor:'middle', fill:col('branch4'), weight:800, tab:'branch4' });
     // 四嶺連絡高速線
     addL(P.branch5[2][0] - 10, P.branch5[2][1] + 18, '白嶺', { anchor:'end', tab:'branch5' });
     addL(P.branch5[15][0] - 10, P.branch5[15][1] + 5, '紫嶺', { anchor:'end', tab:'branch5' });
     addL(P.branch5[24][0] + 10, P.branch5[24][1] + 12, '天嶺', { tab:'branch5' });
-    addL(P.branch5[35][0] + 12, P.branch5[35][1] + 5, '四嶺', { weight:800, fill:'#ffe08a', tab:'branch5' });
-    addL(700, 54, '四嶺連絡高速線（41駅・環状）', { anchor:'middle', fill:col('branch5'), weight:800, tab:'branch5' });
+    addL(P.branch5[35][0] - 22, P.branch5[35][1] + 5, '四嶺', { anchor:'end', weight:800, fill:'#ffe08a', tab:'branch5' }); /* v2.9.93：右端で見切れていたのを左へ */
+    addL(660, 92, '四嶺連絡高速線（41駅・環状）', { anchor:'middle', fill:col('branch5'), weight:800, tab:'branch5' }); /* v2.9.93：路線の線に重ならないよう下の余白へ */
     // 空港支線
     const b6names = D.branch6.sts.map(s => s.name);
-    [1,2,3,4,5,6,7].forEach(i => { addL(P.branch6[i][0] - 10, P.branch6[i][1] + 4, b6names[i], { anchor:'end', size:11.5, tab:'branch6' }); });
+    [1,2,4,5,6,7].forEach(i => { addL(P.branch6[i][0] - 10, P.branch6[i][1] + 4, b6names[i], { anchor:'end', size:11.5, tab:'branch6' }); });
+    addL(P.branch6[3][0] + 15, P.branch6[3][1] + 18, b6names[3], { anchor:'start', size:11.5, tab:'branch6' }); /* v2.9.93：山線と交差する位置のため右側へ */
     addL(P.branch6[8][0] - 10, P.branch6[8][1] + 4, b6names[8], { anchor:'end', size:12, weight:800, tab:'branch6' });
-    [9,10,11,12,13].forEach(i => { addL(P.branch6[i][0] - 10, P.branch6[i][1] + 4, b6names[i], { anchor:'end', size:11.5, tab:'branch6' }); });
-    addL(P.branch6[14][0] + 10, P.branch6[14][1] - 9, b6names[14], { size:11.5, tab:'branch6' });
+    [9,10,12].forEach(i => { addL(P.branch6[i][0] - 10, P.branch6[i][1] + 4, b6names[i], { anchor:'end', size:11.5, tab:'branch6' }); });
+    addL(P.branch6[11][0] + 15, P.branch6[11][1] + 18, b6names[11], { anchor:'start', size:11.5, tab:'branch6' }); /* v2.9.93：空港貨物は山線と重なるため右下へ */
+    addL(P.branch6[13][0] - 10, P.branch6[13][1] + 4, b6names[13], { anchor:'end', size:11.5, tab:'branch6' });
+    /* v2.9.93：汐見臨海公園は山線の線にかからないよう右へ */
+    addL(P.branch6[14][0] + 33, P.branch6[14][1] - 17, b6names[14], { anchor:'start', size:11.5, tab:'branch6' });
     addL(P.branch6[15][0] + 8, P.branch6[15][1] - 11, b6names[15], { size:11.5, tab:'branch6' });
     addL(P.branch6[16][0] - 14, P.branch6[16][1] + 22, b6names[16], { anchor:'end', size:11.5, weight:800, tab:'branch6' });
     addL(690, 1130, '空港支線（14駅）', { anchor:'middle', fill:col('branch6'), weight:800, tab:'branch6' });
@@ -33630,40 +33654,49 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const p = P.branch7[k + 1];
       addL(p[0] - 10, p[1] + 4, n, { anchor:'end', tab:'branch7', weight: k === 6 ? 800 : 700 });
     });
-    addL(258, 236, '白樺ローカル線（8駅・乗客専用）', { fill:col('branch7'), weight:800, rotate: 90, tab:'branch7' });
+    addL(252, 300, '白樺ローカル線（8駅・乗客専用）', { fill:col('branch7'), weight:800, tab:'branch7' }); /* v2.9.93：縦向きで読みにくく線にも近かったため、線の右の余白に横向きで */
     /* 新地下鉄：駅名（中央付近は混むので左右に振り分け） */
     const b8n = D.branch8.sts.map(s => s.name), b9n = D.branch9.sts.map(s => s.name);
-    [[8,'end'],[7,'start'],[6,'start'],[5,'start'],[3,'end'],[2,'end'],[1,'end']].forEach(([k,an]) => {
-      const p = P.branch8[k]; addL(p[0] + (an === 'start' ? 9 : -9), p[1] + 4, b8n[k], { anchor:an, size:11.5, tab:'branch8' });
-    });
-    [[8,'end'],[7,'end'],[6,'end'],[5,'start'],[3,'start'],[2,'start'],[1,'start']].forEach(([k,an]) => {
-      const p = P.branch9[k]; addL(p[0] + (an === 'start' ? 9 : -9), p[1] + 13, b9n[k], { anchor:an, size:11.5, tab:'branch9' });
-    });
-    addL(P.branch8[4][0] - 8, P.branch8[4][1] - 14, '汐見中央', { anchor:'end', size:12, weight:800, fill:'#ffd23f', tab:'branch8' });
-    addL(520, 447, '翠雲線（10駅・地下鉄）', { anchor:'middle', fill:col('branch8'), weight:800, tab:'branch8' });
-    addL(760, 708, '天峰線（10駅・地下鉄）', { anchor:'middle', fill:col('branch9'), weight:800, tab:'branch9' });
+    /* v2.9.93：駅名どうし・線・駅に重ならないよう1駅ずつ位置を調整（上に表示／左右に振り分け） */
+    { const b8off = { 8:[-20,-20,'middle'], 7:[0,-20,'middle'], 6:[0,-20,'middle'], 5:[-10,20,'end'], 3:[-9,-14,'end'], 2:[-6,32,'middle'], 1:[-9,-14,'end'] };
+      Object.keys(b8off).forEach(k => { const p = P.branch8[k], o = b8off[k]; addL(p[0] + o[0], p[1] + o[1], b8n[k], { anchor:o[2], size:11.5, tab:'branch8' }); }); }
+    { const b9off = { 8:[-9,31,'end'], 7:[-9,10,'end'], 6:[-9,-14,'end'], 5:[9,28,'start'], 3:[-12,8,'end'], 2:[6,-12,'start'], 1:[10,-10,'start'] };
+      Object.keys(b9off).forEach(k => { const p = P.branch9[k], o = b9off[k]; addL(p[0] + o[0], p[1] + o[1], b9n[k], { anchor:o[2], size:11.5, tab:'branch9' }); }); }
+    addL(P.branch8[4][0] - 8, P.branch8[4][1] - 24, '汐見中央', { anchor:'end', size:12, weight:800, fill:'#ffd23f', tab:'branch8' });
+    addL(520, 424, '翠雲線（10駅・地下鉄）', { anchor:'middle', fill:col('branch8'), weight:800, tab:'branch8' }); /* v2.9.93：下の駅名と重ならないよう上へ */
+    addL(800, 622, '天峰線（10駅・地下鉄）', { anchor:'start', fill:col('branch9'), weight:800, tab:'branch9' }); /* v2.9.93：路線の線の上に重なっていたため右の余白へ */
     /* v2.9.69：蒼凪観光線（6駅） */
     { const b10n = D.branch10.sts.map(s => s.name);
-      [[1,'start'],[2,'start'],[3,'start'],[4,'end'],[5,'end']].forEach(([k,an]) => {
-        const p = P.branch10[k]; addL(p[0] + (an === 'start' ? 9 : -9), p[1] + (k>=4?16:4), b10n[k], { anchor:an, size:11.5, weight:(k===5?800:700), tab:'branch10' }); });
-      addL(1005, 902, '蒼凪観光線（6駅・複線）', { anchor:'middle', fill:col('branch10'), weight:800, tab:'branch10' }); }
+      /* v2.9.93：潮風浜・岬ヶ浦・湯の里温泉は線に重ならない位置へ／路線名は展望台前の駅名と重なっていたため右下へ */
+      addL(P.branch10[1][0] - 24, P.branch10[1][1] + 1, b10n[1], { anchor:'end', size:11.5, tab:'branch10' });
+      addL(P.branch10[2][0] - 12, P.branch10[2][1] + 15, b10n[2], { anchor:'end', size:11.5, tab:'branch10' });
+      addL(P.branch10[3][0] + 9, P.branch10[3][1] + 4, b10n[3], { anchor:'start', size:11.5, tab:'branch10' });
+      addL(P.branch10[4][0] - 24, P.branch10[4][1] + 8, b10n[4], { anchor:'end', size:11.5, tab:'branch10' });
+      addL(P.branch10[5][0] - 9, P.branch10[5][1] + 16, b10n[5], { anchor:'end', size:11.5, weight:800, tab:'branch10' });
+      addL(1030, 906, '蒼凪観光線（6駅・複線）', { anchor:'start', fill:col('branch10'), weight:800, tab:'branch10' }); }
     /* v2.9.87：山線（20駅・山岳路線） */
-    { [[9,'高原台'],[15,'湯瀬温泉'],[19,'雲頂']].forEach(([k,nm]) => { const p = P.branch11[k]; addL(p[0], p[1] + (k===19?14:-8), nm, { anchor:'middle', size:11.5, weight:(k===19?800:700), tab:'branch11' }); });
-      addL(560, 872, '山線（20駅）', { anchor:'end', fill:col('branch11'), weight:800, tab:'branch11' }); }
+    { addL(P.branch11[9][0] - 14, P.branch11[9][1] - 7, '高原台', { anchor:'end', size:11.5, tab:'branch11' });
+      addL(P.branch11[15][0] - 4, P.branch11[15][1] - 20, '湯瀬温泉', { anchor:'middle', size:11.5, tab:'branch11' });
+      addL(P.branch11[19][0] + 4, P.branch11[19][1] - 6, '雲頂', { anchor:'start', size:11.5, weight:800, tab:'branch11' });
+      addL(528, 858, '山線（20駅）', { anchor:'end', fill:col('branch11'), weight:800, tab:'branch11' }); }
     /* v2.9.91：曙光横断線（14駅・環状線を貫通）。ラベルは他の路線名・駅名と重ならない位置に配置 */
-    { [[0,'西野原',-12,'middle'],[3,'光ヶ丘',-6,'middle'],[6,'初音台',-4,'middle'],[13,'朝日野',-12,'middle']].forEach(([k,nm,dy,an]) => { const p = P.branch12[k]; addL(p[0], p[1] + dy, nm, { anchor:an, size:11.5, weight:800, tab:'branch12' }); });
-      addL(390, 625, '曙光横断線（14駅・環状線貫通）', { anchor:'start', fill:col('branch12'), weight:800, tab:'branch12' });
-      addL(930, 639, '快速停車（9駅）：西野原・碧浜・光ヶ丘・星ノ宮', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' });
-      addL(1052, 661, '桂坂・翠湖・東陽台・青柳町・朝日野', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' }); }
+    /* v2.9.93：光ヶ丘・初音台・朝日野・路線名・快速停車の注記が線や駅名に被っていたため配置し直し */
+    { addL(P.branch12[0][0], P.branch12[0][1] - 22, '西野原', { anchor:'middle', size:11.5, weight:800, tab:'branch12' });
+      addL(P.branch12[3][0] + 13, P.branch12[3][1] + 34, '光ヶ丘', { anchor:'middle', size:11.5, weight:800, tab:'branch12' });
+      addL(P.branch12[6][0], P.branch12[6][1] - 18, '初音台', { anchor:'middle', size:11.5, weight:800, tab:'branch12' });
+      addL(P.branch12[13][0] - 8, P.branch12[13][1] - 16, '朝日野', { anchor:'end', size:11.5, weight:800, tab:'branch12' });
+      addL(1095, 534, '曙光横断線（14駅・環状線貫通）', { anchor:'middle', fill:col('branch12'), weight:800, tab:'branch12' }); /* v2.9.93：列車・駅名に被らない右側の余白へ */
+      addL(1012, 1150, '快速停車（9駅）：西野原・碧浜・光ヶ丘・星ノ宮', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' });
+      addL(1012, 1172, '桂坂・翠湖・東陽台・青柳町・朝日野', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' }); }
 
     labels.forEach(L => {
       g += '<text x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" text-anchor="' + L.anchor + '" font-size="' + L.size + '" font-weight="' + L.weight + '" fill="' + L.fill + '"' + STROKE + (L.tab ? ' data-rm-tab="' + L.tab + '" style="cursor:pointer"' : '') + (L.rotate ? ' transform="rotate(' + L.rotate + ' ' + L.x.toFixed(1) + ' ' + L.y.toFixed(1) + ')"' : '') + '>' + escapeHtml(L.txt) + '</text>';
     });
 
-    /* --- 環状線の中央タイトル --- */
-    g += '<text x="640" y="548" text-anchor="middle" font-size="28" font-weight="800" fill="#dcfce7">汐見環状線</text>';
-    g += '<text x="640" y="576" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・7複線14線</text>';
-    g += '<text x="640" y="600" text-anchor="middle" font-size="12.5" fill="#8aa0b8">各駅停車／快速／快速特急／特急</text>';
+    /* --- 環状線のタイトル（v2.9.93：曙光横断線・天峰線の線に重なっていたため、環状線内の下側の余白へ移動） --- */
+    g += '<text x="490" y="636" text-anchor="middle" font-size="28" font-weight="800" fill="#dcfce7">汐見環状線</text>';
+    g += '<text x="490" y="660" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・7複線14線</text>';
+    g += '<text x="490" y="680" text-anchor="middle" font-size="12.5" fill="#8aa0b8">各駅停車／快速／快速特急／特急</text>';
 
     /* --- 凡例 --- */
     g += '<rect x="16" y="968" width="252" height="182" rx="12" fill="rgba(8,17,32,0.88)" stroke="#1e293b"/>';
@@ -33674,7 +33707,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     g += '<line x1="32" y1="1088" x2="52" y2="1088" stroke="' + col('loop') + '" stroke-width="4" stroke-linecap="round"/><text x="58" y="1092" font-size="12" fill="#cbd5e1">路線の色は下の路線一覧</text>';
     g += '<text x="32" y="1122" font-size="11.5" fill="#7dd3fc">👆 路線や駅をタップすると駅一覧へ</text>';
     g += '<text x="32" y="1140" font-size="11.5" fill="#94a3b8">🔍 「＋」「−」で拡大・縮小できます</text>';
-    g += '<text x="16" y="1180" font-size="12" fill="#94a3b8">※「黎明中央（新幹線）」は、駅の上空を走る飾りの新幹線です（乗車・運転はできません）</text>'; /* v2.9.89：新幹線は乗れないことを明記／v2.9.90：駅名は黎明中央（蒼海中央の誤記を訂正） */
+    /* v2.9.93：四嶺連絡高速線の線に重なっていたため2行に分けて線の下の余白へ */
+    g += '<text x="16" y="1200" font-size="12" fill="#94a3b8">※「黎明中央（新幹線）」は、駅の上空を走る飾りの新幹線です</text>';
+    g += '<text x="28" y="1220" font-size="12" fill="#94a3b8">（乗車・運転はできません）</text>'; /* v2.9.89：新幹線は乗れないことを明記／v2.9.90：駅名は黎明中央（蒼海中央の誤記を訂正） */
 
     g += '<g id="rmLiveLayer" pointer-events="none"></g>'; /* v2.9.29：全列車の現在地マーカー（リアルタイム） */
     return '<svg id="rmSvg" viewBox="0 0 1320 1240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="汐見環状線 全12路線 路線図" font-family=\'' + FONT + '\'>' + g + '</svg>';
@@ -35900,7 +35935,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   };
   /* v2.9.59：🧑‍✈️ 駅員モード 路線選択（ホーム画面の路線選択・マイホームの玄関ドアから） */
   const STAFF_LINE_LIST=[
-    ['stf','🔁 汐見環状線','全85駅・四複線の環状線。汐見・朱雀台などの主要駅でも勤務できます。'],
+    ['stf','🔁 汐見環状線','全85駅・7複線14線の環状線。汐見・朱雀台などの主要駅でも勤務できます。'],
     ['stfb','🌿 白峰支線','白峰〜奥峰（複線・各駅停車）'],
     ['stf2','🚇 紫雲地下線','紫雲新都〜深雪（地下15駅）'],
     ['stf3','🌉 天宮高架線','天宮〜峰月（高架40駅）'],
@@ -37463,6 +37498,41 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         a: 'ご提案ありがとうございます！\n環状線から他路線への乗り入れ運転、今後のアップデートで検討します。'
       },
       {
+        id: 159,
+        date: '2026/12/28',
+        sender: '名無し運転士さん',
+        q: '路線図でいくつかの路線名の表示がおかしくなっているところがある（駅名にかぶる・電車にかぶる・向き）',
+        a: 'ご報告ありがとうございます！v2.9.93 で路線図のラベルを整理しました！\n・路線名が線路や駅・列車のアイコンに重なっていた箇所（四嶺連絡高速線・天宮高架線・紫雲地下線・天峰線・蒼凪観光線・白峰支線・曙光横断線など）を、重ならない位置へ移動しました。\n・白樺ローカル線の路線名を読みやすい横向きに変えました。\n・「翠湖」など分岐駅の駅名や、中央の「汐見環状線」タイトルが線路に被っていた箇所も修正しました。\nぜひ路線図を開いて確かめてみてください！'
+      },
+      {
+        id: 160,
+        date: '2026/12/28',
+        sender: '名無し運転士さん',
+        q: '蒼凪観光線の展望台前の前のポイントの見た目の位置と実際に転線する場所がズレてる',
+        a: 'ご報告ありがとうございます！v2.9.93 で修正しました！\n【原因】蒼凪観光線は2両編成の短いホームのため、終点・展望台前のポイント（分岐器）の位置をホームの長さに合わせて計算する必要がありましたが、見た目のポイントだけ一般のホーム長（6両用）で描かれていました。そのため見た目の分岐器が、実際に列車が線路を渡る位置より約79m手前にズレていました。\n【修正】見た目のポイントの位置と曲がり方を、実際の転線位置・カーブと完全に一致させました。\n展望台前の手前で確かめてみてください！'
+      },
+      {
+        id: 161,
+        date: '2026/12/28',
+        sender: '名無し運転士さん',
+        q: '曙光横断線の運転台が下すぎる',
+        a: 'ご報告ありがとうございます！v2.9.93 で修正しました！\n曙光横断線の専用運転台の目線の位置と向きを調整し、正面の大きな窓からの視界をしっかり保ちながら、2画面の計器（速度計・TIMS）・ダッシュボード・マスコン・乗降促進（短／長）などのスイッチ類が画面内にきちんと見えるようになりました。\nぜひ曙光横断線で確かめてみてください！'
+      },
+      {
+        id: 162,
+        date: '2026/12/28',
+        sender: '名無し運転士さん',
+        q: '山線の運転台も下すぎる',
+        a: 'ご報告ありがとうございます！v2.9.93 で修正しました！\n山線専用車両の運転台も、正面の視界を保ったまま、2画面の計器・ダッシュボード・マスコン・乗降促進（短／長）のスイッチ類が画面内に収まる高さに調整しました。\nぜひ山線で確かめてみてください！'
+      },
+      {
+        id: 163,
+        date: '2026/12/28',
+        sender: '名無し運転士さん',
+        q: '運転台を環状線仕様に統一してほしい',
+        a: 'ご提案ありがとうございます！\n運転台を環状線仕様に統一する案は、山線・曙光横断線それぞれの専用車両ならではの運転台の雰囲気を残したいため、今回は見送らせていただきます。\nその代わりに、v2.9.93 で山線・曙光横断線の専用運転台の高さと視界を調整し、2画面の計器やスイッチ類がきちんと見えて、前も見やすいように改善しました。\n引き続きよろしくお願いします！'
+      },
+      {
         id: 149,
         date: '2026/12/27',
         sender: '名無し運転士さん',
@@ -38751,7 +38821,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       km = Number(s.km || 0);
     } catch(e) {}
     const distStr = km > 0 ? `（累計走行距離: ${km.toFixed(1)} km）` : '';
-    const text = `『汐見環状線 3Dトレインシミュレーター』をプレイ中！${distStr}\n全85駅・四複線を走る無料ブラウザ3D電車ゲーム！\n#汐見環状線3D #電車ゲーム #ブラウザゲーム`;
+    const text = `『汐見環状線 3Dトレインシミュレーター』をプレイ中！${distStr}\n全85駅・7複線14線を走る無料ブラウザ3D電車ゲーム！\n#汐見環状線3D #電車ゲーム #ブラウザゲーム`;
     const url = 'https://riku06568.github.io/train-driver-3d/';
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
   });
