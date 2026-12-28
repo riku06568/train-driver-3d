@@ -24438,11 +24438,11 @@ function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まって
   if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
   if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
   if(G.v>0.05){toast('走行中は扉を開けられません','warn');return;}
-  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v),G.key))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');try{if(window.__COIN)window.__COIN.onArrive(v,nowMs());}catch(e){}return;}}
+  if(G.depCheck!==null){const v=G.depCheck;if(local===localSide(stOf(v))&&Math.abs(stopDist(v))<20){G.atStation=v;G.nv=v;G.depCheck=null;G.autoPass=null;D.local=local;D.side=local*G.dir;if(semiOn(stOf(v),G.key))semiBeginOwn();else D.state='opening';G.sq=(G.sq|0)+1;doorOpenSnd();if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');try{if(window.__COIN)window.__COIN.onArrive(v,nowMs());}catch(e){}return;}}
   const v=G.nv,st=stOf(v),d=stopDist(v);
   if(d>17.9||d<-6.5){toast('ホームがありません','warn');return;}
   if(local!==localSide(st)){toast('ホームは'+(localSide(st)<0?'左':'右')+'側です','warn');return;}
-  G.atStation=v;D.local=local;D.side=local*G.dir;if(semiOn(st,G.key))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');try{if(window.__COIN)window.__COIN.onArrive(v,nowMs());}catch(e){}
+  G.atStation=v;G.autoPass=null;D.local=local;D.side=local*G.dir;if(semiOn(st,G.key))semiBeginOwn();else{D.state='opening';G.flowPending=true;}G.sq=(G.sq|0)+1;doorOpenSnd();toast(st.name+' に到着','ok');try{if(window.__COIN)window.__COIN.onArrive(v,nowMs());}catch(e){}
   if(typeof broadcastEvent==='function')broadcastEvent('doorOpen');
   const end=v>=lastStop();if(!G.said['arr_'+v]){G.said['arr_'+v]=true;setTimeout(()=>sayJE(arriveAnn(st,end),arriveAnnEn(st,end)),400);}
   if(!G.list&&(st.cls==='M'||st.i===0)&&G.nv>0)askStation(st,false);
@@ -25928,7 +25928,10 @@ function drawCrewStaf(force){
   body.innerHTML=html;
 }
 /* 停止信号で止まっている（駅の停止位置より手前）か */
-function sigStopped(){if(G.atStation!==null||G.depCheck!==null||G.v>0.3)return false;const d=stopDist(G.nv);return !!(G.sig&&G.sig.asp==='R'&&G.sig.dist<90&&d>2.5);}
+/* v2.9.95：信号停止の判定は「停止位置の許容範囲（戸開できる範囲 d>-6.5〜17.9）より手前で止まっている」ときだけにする。
+   オーバーランから後退して停止位置の範囲内に停めても、出口の信号が赤だと d>2.5 で戸開を拒否され、
+   少し前進して2.5m以内に入らないと扉が開かなかった不具合の修正。 */
+function sigStopped(){if(G.atStation!==null||G.depCheck!==null||G.v>0.3)return false;const d=stopDist(G.nv);return !!(G.sig&&G.sig.asp==='R'&&G.sig.dist<90&&d>17.9);}
 function shouldAutoNextAnn(){
   if(typeof G === 'undefined' || !G) return false;
   if(typeof window !== 'undefined' && typeof window.__AUTO_ANN !== 'undefined') return !!window.__AUTO_ANN;
@@ -27620,11 +27623,20 @@ function physics(dt){
       say(Math.abs(d)<1?'停止位置、よし。':'停止位置。','drv');
     }
     /* v2.5.3：ご意見箱（鉄道君さん）停止位置を大きく超えたら「通過」として次の駅へ進む（行き詰まらないように） */
-    if(d<-25&&G.nv<=lastStop()){G.nv++;G.ovrT=0;preloadStationAnnounce(stOf(G.nv));
+    if(d<-25&&G.nv<=lastStop()){G.autoPass=G.nv;G.nv++;G.ovrT=0;preloadStationAnnounce(stOf(G.nv));
       if(!G._passToast){G._passToast=true;toast('停止位置を大きく超えたため、この駅は通過扱いで次の駅へ進みます','warn');setTimeout(()=>{G._passToast=false;},6000);}
     }else if(d<-6.5&&d>-25&&G.v<0.15){G.ovrT=(G.ovrT||0)+dt;
-      if(G.ovrT>2.5&&G.nv<=lastStop()){G.nv++;G.ovrT=0;preloadStationAnnounce(stOf(G.nv));toast('停止位置を大きく超えたため、この駅は通過扱いで次の駅へ進みます','warn');}
+      if(G.ovrT>2.5&&G.nv<=lastStop()){G.autoPass=G.nv;G.nv++;G.ovrT=0;preloadStationAnnounce(stOf(G.nv));toast('停止位置を大きく超えたため、この駅は通過扱いで次の駅へ進みます','warn');}
     }else if(d>-6.5)G.ovrT=0;}
+  /* v2.9.95：通過扱いになった駅へ後退で戻り、停止位置の許容範囲内に停まったら、その駅の到着扱いに戻す
+     （オーバーラン後に「⏪ バック」で戻ったとき、通過扱いのままだと「ホームがありません」になり戸開できなかった） */
+  if(G.autoPass!=null&&G.nv>0&&G.autoPass===G.nv-1&&G.atStation===null&&!G.slowMode){
+    const _dp=stopDist(G.autoPass);
+    if(_dp>-6.5&&_dp<17.9){G.nv=G.autoPass;G.autoPass=null;G.ovrT=0;
+      try{toast('↩️ '+stOf(G.nv).name+'駅の停止位置にもどりました。戸開できます','ok');}catch(e){}
+      try{if(typeof drawPanel==='function')drawPanel();}catch(e){}
+    }
+  }
   if(G.atStation!==null){
     /* 駅に停まったときだけ次の区間の放送を許可する。途中の信号停車・一時停車ではリセットしない */
     G.tabDepAnnDone = false;
@@ -37874,6 +37886,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         a: 'ご提案ありがとうございます！v2.9.94 で対応しました！\n折り返しできる2線以上の終点駅（紫雲地下線・深雪駅／紫雲新都駅の2面4線、環状線の途中折り返し駅）で、行き先のホームに先行列車（AI列車やほかのプレイヤーの列車）が停まっているときは、空いているもう片方のホーム（番線）に入線するようにしました。\n・AI列車もプレイヤーの列車も、在線している列車の位置を見て空き番線を選びます。\n・空き番線に入線した列車は、駅に着くとそのホームのドアが開き、折り返しもその番線から発車します。\n・既定のホームが空いているときは、これまでどおり既定のホームに入ります。\nぜひ終点駅で、先行列車が停まっているときと空いているときを見比べてみてください！'
       },
       {
+        id: 166,
+        date: '2026/12/29',
+        sender: '名無し運転士さん',
+        q: 'スマホでプレイしているのですが、運転士タブレットを開く際などで他のボタンと戻る・閉じるボタンが接触していて、タップしても閉じれないので閉じるボタンは出来る限りすべて下に移して欲しいです。あとオーバランしたときに後退して停止位置に停めても扉を開くことができません。オーバランしたら後退して停止位置前に停めてまた前進しないと開かないので修正して欲しいです。',
+        a: 'ご報告ありがとうございます！v2.9.95 で2件とも修正しました！\n【① スマホの「閉じる」ボタンの重なり】運転士用タブレット・乗務中の乗務員一覧・路線図・ショップ・乗務員チャットなどの画面に、スマホでは一番下に大きく押しやすい「✕ 閉じる」ボタンを追加しました。モーダルを開いている間は、運転画面の浮遊ボタン（☰ メニュー・乗務中・天気/ダイヤ表示など）を隠して重ならないようにし、右上の「✕」も押しやすい大きさにしました。\n【② オーバーラン後に後退して止めてもドアが開かない】オーバーランから「⏪ バック」で戻ったとき、停止位置の手前で停まると、出口の信号が赤いと「停止信号で止まっている」と判定されて戸開が拒否され、停止位置の近く（2.5m以内）まで前進しないと開けませんでした。停止位置の許容範囲内（戸開できる範囲）に停まっていれば、信号が赤でも戸開できるように修正しました。あわせて、オーバーランで「通過扱い」になった駅へ後退で戻った場合も、その駅の到着扱いに戻して戸開できるようにしました。\nスマホでも快適に運転できるようになっています。ぜひお試しください！'
+      },
+      {
         id: 163,
         date: '2026/12/28',
         sender: '名無し運転士さん',
@@ -43288,4 +43307,21 @@ mhInit();
 })();
 
 
+})();
+
+/* ===== v2.9.95：スマホ向け 下部「✕ 閉じる」ボタン＋モーダル表示中は運転画面の浮遊ボタンを隠す ===== */
+(function(){
+  function run(){ try{
+    function wire(id, fn){ var b=document.getElementById(id); if(b&&!b.__mb95){ b.__mb95=1; b.addEventListener('click', function(ev){ try{ev.preventDefault();ev.stopPropagation();}catch(e){} try{fn();}catch(e){} }); } }
+    wire('dtCloseBottom', function(){ var m=document.getElementById('driverTabletModal'); if(m) m.classList.add('hide'); });
+    wire('opCloseBottom', function(){ var p=document.getElementById('onlinePanel'); if(p) p.classList.add('hide'); });
+    wire('btnCabRouteMapCloseBottom', function(){ var c=document.getElementById('btnCabRouteMapClose'); if(c) c.click(); });
+    wire('shopCloseBottom', function(){ var c=document.getElementById('shopClose'); if(c) c.click(); });
+    wire('crewChatCloseBottom', function(){ var c=document.getElementById('crewChatClose'); if(c) c.click(); });
+    var ids=['driverTabletModal','onlinePanel','cabRouteMapModal','shopModal','chatTray','crewChatPanel','qualSheet','crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel','sendConfirmModal','crewReqModal','dmMediaModal','troubleConfirmModal'];
+    function upd(){ var open=false; for(var i=0;i<ids.length;i++){ var e=document.getElementById(ids[i]); if(!e) continue; if(e.classList.contains('hide')) continue; var cs=getComputedStyle(e); if(cs.display==='none'||cs.visibility==='hidden') continue; open=true; break; } document.body.classList.toggle('hud-behind-modal', open); }
+    try{ var mo=new MutationObserver(upd); for(var i2=0;i2<ids.length;i2++){ var e2=document.getElementById(ids[i2]); if(e2) mo.observe(e2,{attributes:true,attributeFilter:['class','style']}); } }catch(e){}
+    upd(); try{ setInterval(upd, 800); }catch(e){}
+  }catch(e){} }
+  if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', run); } else { run(); }
 })();
