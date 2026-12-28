@@ -1805,7 +1805,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.90)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.91)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1842,7 +1842,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <button id="btnNavRouteMap" class="menu-btn" style="border-color:rgba(45,212,191,0.55);background:linear-gradient(135deg, rgba(20,184,166,0.16), rgba(56,189,248,0.14));">
           <span class="m-icon">🗺️</span>
           <div class="m-info">
-            <span class="m-title">路線図（全11路線）</span>
+            <span class="m-title">路線図（全12路線）</span>
             <span class="m-desc">汐見環状線・全支線・空港支線＆臨海支線の接続関係と全駅</span>
           </div>
         </button>
@@ -1871,7 +1871,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.90 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.91 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1952,6 +1952,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
             <option value="nextgen">🚄 最新通勤電車（次世代ステンレス）</option>
             <option value="kiha110">🚃 キハ110系風 気動車（2両・白×フレッシュグリーン）</option>
             <option value="yama">🏔️ 山線専用 新型ステンレス車両（6両・グラスコックピット・2画面LCD）</option>
+            <option value="shoko">🌇 曙光横断線専用 新型ステンレス車両（8両・4・5号車は2階建て特別車）</option>
             <option value="russell" hidden disabled>❄️ ラッセル車（雪運休時のみ）</option>
           </select>
         </div>
@@ -1968,9 +1969,9 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
 
         <button id="btnSelectBranch" class="duty-cat-card cat-branch">
           <div class="cat-badge">支線</div>
-          <h3>🔀 各支線（11路線）</h3>
-          <p>白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線・空港支線・白樺ローカル線（乗客モード専用）・翠雲線・天峰線・蒼凪観光線・山線。港見支線と白樺ローカル線以外はオンライン対応です。</p>
-          <div class="meta"><span>11路線</span><span>新規：山線（複線・電化・20駅・山線専用の新型ステンレス車両）</span><span>白樺ローカル線は乗客モード専用（運転不可）</span></div>
+          <h3>🔀 各支線（12路線）</h3>
+          <p>白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線・空港支線・白樺ローカル線（乗客モード専用）・翠雲線・天峰線・蒼凪観光線・山線・曙光横断線。港見支線と白樺ローカル線以外はオンライン対応です。</p>
+          <div class="meta"><span>12路線</span><span>新規：曙光横断線（環状線を貫通・14駅・専用8両・4・5号車は2階建て特別車）</span><span>白樺ローカル線は乗客モード専用（運転不可）</span></div>
         </button>
 
         <button id="btnSelectBus" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(15,155,215,0.22), rgba(244,123,32,0.20));border:1px solid #0f9bd7;">
@@ -1984,7 +1985,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
           <div class="cat-badge" style="background:#f59e0b;color:#1c0d02;">駅員</div>
           <h3>🧑‍✈️ 駅員モード</h3>
           <p>制服・制帽・白手袋の駅員として、好きな駅のホームに立ちます。駅の巡回、出発合図・停止合図、ホーム放送、乗客への案内ができます。環状線・各支線・地下鉄のどの駅でも選べます。</p>
-          <div class="meta"><span>全11路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
+          <div class="meta"><span>全12路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
         </button>
 
         <button id="btnSelectDispatch" class="duty-cat-card hide" style="background:linear-gradient(135deg, rgba(245,158,11,0.18), rgba(180,83,9,0.22));border:1px solid #f59e0b;">
@@ -2160,7 +2161,7 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.90)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.91)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">方向別四複線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2264,6 +2265,23 @@ body.coin-clock-gold #condClockPanel{border-color:#fbbf24!important;box-shadow:0
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.91</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.91 (2026.12.28)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🌇 新路線「曙光横断線（しょこうおうだんせん）」を追加（全14駅・環状線を貫通する横断線）</strong>：西の郊外・西野原から、汐見環状線の碧浜駅（高架）→都心の地下区間（光ヶ丘・星ノ宮・桂坂・初音台）→汐見環状線の翠湖駅→東の郊外・朝日野までを結ぶ、複線・電化・8両の横断線です（全長約19.4km）。汐見環状線の碧浜駅と翠湖駅の2駅で乗り換えられます。</li>
+            <li><strong>🚆 曙光横断線の専用車両（8両）</strong>：ステンレス銀の車体にローズレッドの帯とゴールドのアクセント。グラスコックピットの専用運転台、2画面の車内LCD、専用の自動放送と駅名音声（全14駅）、駅ごとの発車メロディを用意しました。</li>
+            <li><strong>🪑 4号車と5号車は2階建ての特別車</strong>：屋根が高い2階建ての車体に上下2段の側面窓と、ゴールドの「特別車」エンブレム。車内は落ち着いたワイン×青グレーのリクライニング風クロスシートです。発車後・到着前の自動放送で「4号車と5号車は特別車です。ご利用の際は特別車券が必要です。」のご案内を流します（車内LCDにも案内を表示します）。</li>
+            <li><strong>⚡ 各駅停車と快速</strong>：快速は西野原・碧浜・光ヶ丘・星ノ宮・桂坂・翠湖・東陽台・青柳町・朝日野の9駅に停車し、途中の5駅は通過します。快速も各駅停車と同じホームに停まります。</li>
+            <li><strong>🗺️ 路線図・駅選択・マイホーム・AI運行にも対応</strong>：路線図（全12路線）に、環状線を東西に貫く線として追加しました。路線・種別の選択、マイホームの住まい選び（全13路線・全14駅）、AI列車の運行、乗客モード、駅員モード、保安装置（ATS）、都心の地下駅のホームドアにも対応しています。</li>
+            <li><strong>🚆 使用車両に「曙光横断線専用 新型ステンレス車両（8両）」を追加</strong>：路線を問わず選んで運転できます。</li>
+            <li><strong>⏻ 主電源OFF→ONで画面が暗転する不具合を修正</strong>：主電源を切ったあと「⏻ 電源を入れる」を押すと、車体や窓などの色・質感の情報が空になってしまい、描画エラーが続いて画面が暗転・操作できなくなっていました。電源を入れたときに、消灯した車内の照明・座席・床だけを元の明るさに戻すように修正しました。環状線・山線・曙光横断線で、電源OFF→ONのあとも暗転せず運転を再開できることを確認しています。</li>
+            <li><strong>🚄 環状線の「待避（通過するまで発車できません）」表示を廃止</strong>：環状線は7複線14線で、各停・快速・準急・特急・快特・超快速がそれぞれ専用の線路を走るため、退避する必要はありません。4複線時代（v2.9.51）の待避ロジックが残っていて、各停が一部の駅で「後ろから快速が接近中です。通過するまで発車をお待ちください」と表示されて発車できなくなっていました。環状線では通過待ちの強制・表示・AI列車の停車延長を行わないように修正しました（天宮高架線など支線側の待避・行き違いはそのまま残しています）。</li>
+            <li><strong>💬 ご意見箱の公開返信を3件追加</strong>（id: 156〜158）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.90</span>
@@ -5974,7 +5992,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261228a', function () {});
+      loadScript('assets/js/game.js?v=20261228b', function () {});
     });
   });
 })();
@@ -6130,7 +6148,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.90';
+  window.__SHIOMI_VER='2.9.91';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
