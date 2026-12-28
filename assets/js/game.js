@@ -2472,7 +2472,7 @@ function initPeerClients() {
       pc.on('connect', function () {
         clearTimeout(e.failT); e.connecting = false;
         if (!PEER_CLIENT) PEER_CLIENT = pc;
-        try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); } catch (err) {}
+        try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 }); } catch (err) {}
         try { publishPresence(true); } catch (err) {}
       });
       pc.on('error', function () { e.connecting = false; });
@@ -2480,6 +2480,7 @@ function initPeerClients() {
       pc.on('message', function (topic, message) {
         try {
           if (topic === 'shiomi3d/v1/events') { const ev = JSON.parse(message.toString()); if (ev && ev.type === 'devNotice') receiveDevNotice(ev); return; }
+          if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/world_delta/') === 0) { try { if (window.__WD && window.__WD.handleMessage) window.__WD.handleMessage(topic, message.toString()); else { window.__WD_INBOX = window.__WD_INBOX || []; window.__WD_INBOX.push({ topic: topic, payload: message.toString() }); if (window.__WD_INBOX.length > 200) window.__WD_INBOX.shift(); } } catch (err) {} return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/crew/') === 0) { try { crewHandleTopic(topic, message.toString()); } catch (err) {} return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/home/') === 0) { try { if (window.__MYHOME && window.__MYHOME.handleNet) window.__MYHOME.handleNet(topic, message.toString()); } catch (err) {} return; }
           if (!topic.startsWith('shiomi3d/v1/players/')) return;
@@ -2579,6 +2580,7 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/home/#', { qos: 0 }); /* v2.9.55：マイホーム招待（招待・承認・チャット・退室） */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/dispatch/#', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/ai/#', { qos: 0 });
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 }); /* v2.9.92：ハイブリッド同期の差分（retained） */
       startOnlinePublishLoop();
       kickOlderSameAccountSessions();
       publishPresence(true);
@@ -2659,6 +2661,10 @@ function initOnlineClient() {
           if (ev && ev.id && ev.id !== ONLINE_CLIENT_ID) {
             handleIncomingEvent(ev);
           }
+          return;
+        }
+        if (topic.startsWith('shiomi3d/v1/world_delta/')) {
+          try { if (window.__WD && window.__WD.handleMessage) window.__WD.handleMessage(topic, message.toString()); else { window.__WD_INBOX = window.__WD_INBOX || []; window.__WD_INBOX.push({ topic: topic, payload: message.toString() }); if (window.__WD_INBOX.length > 200) window.__WD_INBOX.shift(); } } catch (_wd) {}
           return;
         }
         if (topic.startsWith('shiomi3d/v1/ai/')) {
@@ -7160,6 +7166,7 @@ function publishPresence(force) {
     })() : null,
     ts: worldNowMs()
   };
+  try { if (window.__WD && window.__WD.notePresence) window.__WD.notePresence(payload); } catch(e) {} /* v2.9.92：変化した時だけ差分を保存 */
   try {
     if (ONLINE_CLIENT && ONLINE_CLIENT.connected) ONLINE_CLIENT.publish('shiomi3d/v1/players/' + ONLINE_CLIENT_ID, JSON.stringify(payload), { qos: 0 });
   } catch(e) {}
@@ -17199,7 +17206,7 @@ function paxRunAction(p,action,n){
     case 'strap':return false;    /* v2.9.34：車内の姿勢変更（つり革）は廃止 */
     case 'alight':{
       /* 乗り降り：車内なら次の駅で降りる（席からは動かず、駅に着いたら降りる）。ホームなら出口（階段）へ。 */
-      if(inCar){p.wantAlight=true;return true;}
+      if(inCar){p.wantAlight=true;try{ const _cn=paxCarOf(p); const _an=_cn?PAX_TRAIN_OF(_cn):null; const _kn=(_an&&_an.tr)?_an.tr.cars.indexOf(_cn):-1; if(window.__WD&&window.__WD.onPaxEvent) window.__WD.onPaxEvent('alight',p,{train:_an?_an.name:null,car:_kn,si:-1,st:p.st>=0?p.st:null,want:1}); }catch(e){} return true;}
       const st=p.st>=0?STATIONS[p.st]:null;
       if(st){
         const Z=paxZonesOf(st);const zn=paxZoneFind(st,p.s,p.o,p._zid);
@@ -17721,7 +17728,7 @@ function updPaxChatSelf(dt){
       :['今日は'+ctx.wx+'ですね。','すみません、'+((ctx.st||'この駅'))+'は初めてなんですけど、乗り換えはどこですか？','お疲れさまです。'];
     return opts[(Math.random()*opts.length)|0];
   };
-  const say=(t)=>{PAXCHAT.lastSelf={say:t};paxBubble(p,t,4.2);};
+  const say=(t)=>{PAXCHAT.lastSelf={say:t};paxBubble(p,t,4.2);try{ if(window.__WD&&window.__WD.onPaxEvent) window.__WD.onPaxEvent('talk',p,{text:t}); }catch(e){};};
   PAXCHAT.busy=true;
   let settled=false;
   try{
@@ -21348,7 +21355,7 @@ window.handleAiPacket=(topic,ap)=>{
   if(!ap)return;
   if(window.__DET_ACTIVE&&topic==='shiomi3d/v1/ai/cmd'&&ap.name&&ap.cmd){
     /* v2.9.60：指令所コマンドは世界時刻つきの一時イベントとして決定論ダイヤに反映（重複はtsで無視） */
-    try{ const _ts=(ap.ts!=null?ap.ts:null); if(_ts==null||(_detCmdSeen[ap.name]||0)<_ts){ if(_ts!=null)_detCmdSeen[ap.name]=_ts; const _tw=(ap.tw!=null&&isFinite(ap.tw))?ap.tw:worldNowMs(); detCmd(ap.name,ap.cmd,_tw); } }catch(e){}
+    try{ const _ts=(ap.ts!=null?ap.ts:null); if(_ts==null||(_detCmdSeen[ap.name]||0)<_ts){ if(_ts!=null)_detCmdSeen[ap.name]=_ts; const _tw=(ap.tw!=null&&isFinite(ap.tw))?ap.tw:worldNowMs(); detCmd(ap.name,ap.cmd,_tw,true); } }catch(e){}
   }
   if(window.__DET_ACTIVE&&topic==='shiomi3d/v1/ai/state') return; /* v2.9.60：位置は各端末が世界時刻から計算するため状態配信は使わない */
   const MYLN=(typeof CFG!=='undefined'&&CFG)?(CFG.id||'loop'):'loop';
@@ -21692,7 +21699,7 @@ function detBuildPlan(){
   }catch(e){ try{ console.warn('detBuildPlan error',e); }catch(_e){} }
   return D;
 }
-function detEnsure(){ if(!DET) detBuildPlan(); return DET; }
+function detEnsure(){ if(!DET){ detBuildPlan(); try{ if(window.__WD&&window.__WD.applyStored) window.__WD.applyStored(); }catch(e){} } return DET; }
 function detCoreOf(a,wms){
   const plan=a&&a._det; if(!plan) return null;
   const Pms=plan.Pms;
@@ -21773,14 +21780,14 @@ function detApplyStaffSignal(kind,stIdx,keys,tw){
   }catch(e){}
   return n;
 }
-function detCmd(name,cmd,tw){
+function detCmd(name,cmd,tw,silent){
   const D=detEnsure(); if(!D||!D.active) return false;
   const a=D.byName[name]||OT.find(x=>x&&x.name===name);
   if(!a||!a._det) return false;
   tw=(tw!=null&&isFinite(tw))?tw:worldNowMs();
   try{
     if(cmd==='stop'||cmd==='trouble'){
-      if(!a._detHold){ a._detHold=true; a._detHoldAbs=detAbsOf(a,tw); }
+      if(!a._detHold){ a._detHoldAbs=detAbsOf(a,tw); a._detHold=true; } /* v2.9.92：先にdetAbsOfで現在位置を記録してから停止（停止時に先頭へ飛ぶ不具合を修正） */
       a.dispHold=true;
     } else if(cmd==='resume'){
       if(a._detHold){ a._detShiftMs=a._detHoldAbs-(tw-a._det.phaseMs); a._detHold=false; }
@@ -21794,6 +21801,7 @@ function detCmd(name,cmd,tw){
       if(a._detHold){ a._detShiftMs=a._detHoldAbs-(tw-a._det.phaseMs); a._detHold=false; }
       a.dispHold=false; a.troubleActive=false;
     }
+    if(!silent){ try{ if(window.__WD&&window.__WD.onTrainCmd) window.__WD.onTrainCmd(name,cmd,tw); }catch(e){} } /* v2.9.92：変化した列車の差分を保存 */
     return true;
   }catch(e){ return false; }
 }
@@ -29058,6 +29066,7 @@ function intPerson(body){body=body||pickKind();
     if(!p){p={g:makePerson(child?'child':null),body:bb,used:false};INTP.push(p);}
     setPersonLook(p.g,vi,child,sc);
     p.voiceId=null;p.mid=null;p.mem=null;p.pref=null;p.quiet=false;p.quietUntil=0;p.talkMode=0;p.talkT=0;p.chatSeen=false;p.coatMode=null;p.cmdPose=null;p.wantAlight=false;p.doorReady=false;
+    p._pid=_crowdSeedKey+'#'+(_crowdSeedSeq++); /* v2.9.92：車内の乗客も全端末で同じID（差分イベントの照合用） */
     p.used=true;p.g.visible=true;p.path=null;p.sit=null;p.onDone=null;p.strapI=null;p.strapYaw=null;p.tgt=null;p.standYaw=null;p.fidget=null;p.annReact=0;return p;
   }
   let p=INTP.find(x=>!x.used&&x.body===body);if(!p){p={g:makePerson(body==='child'?'child':null),body,used:false};INTP.push(p);}else{const child=body==='child';const vi=pickPaxVi(child);const sc=child?(0.60+Math.random()*0.20):(0.90+Math.random()*0.16);setPersonLook(p.g,vi,child,sc);
@@ -29166,14 +29175,14 @@ function sitFromStand(stand,strapArr,seatArr,si,st,rel){let bi=-1,bd=3.5;
   if(bi<0||rng01()>0.75)return false;const q=stand.splice(bi,1)[0];
   if(q.strapI!=null&&strapArr&&strapArr[q.strapI]===q)strapArr[q.strapI]=null;q.strapI=null;q.strapYaw=null;
   pbRemove(q);seatArr[si]=q;q.sit=st;const g=q.g;g.position.y=1.16;personPose(g,'walk');q.path=[[st.x*0.45,g.position.z],[st.x*0.5,st.z],[st.x,st.z]];if(!INTW.includes(q))INTW.push(q);return true;}
-function seatRefill(a,k,si){if(!isPop(a,k))return;const sl=carSlots(a,k),SE=seatsOf(a,k);if(sl.seat[si]||!SE[si])return;sitFromStand(sl.stand,sl.strap,sl.seat,si,SE[si]);}
+function seatRefill(a,k,si){if(!isPop(a,k))return;const sl=carSlots(a,k),SE=seatsOf(a,k);if(sl.seat[si]||!SE[si])return;const _okS=sitFromStand(sl.stand,sl.strap,sl.seat,si,SE[si]);if(_okS){try{ const _q=sl.seat[si]; if(_q&&window.__WD&&window.__WD.onPaxEvent) window.__WD.onPaxEvent('sit',_q,{train:a.name,car:k,si:si}); }catch(e){}}}
 function alightInside(a,k,dz,ls,done){const key='alight|'+LINE_ID+'|'+trainStopSeed(a)+'|'+k+'|'+Math.round(dz*100)+'|'+Math.round(ls*100)+'|'+(a._alSeq=(a._alSeq||0)+1);return withCrowdSeed(key,()=>alightInsideBody(a,k,dz,ls,done));}
-function alightInsideBody(a,k,dz,ls,done){if(a.tr&&a.tr.rev)dz=-dz; /* 折り返して逆向きの編成 */const sl=carSlots(a,k),SE=seatsOf(a,k);let p=null,si=-1;
+function alightInsideBody(a,k,dz,ls,done){if(a.tr&&a.tr.rev)dz=-dz; /* 折り返して逆向きの編成 */const sl=carSlots(a,k),SE=seatsOf(a,k);let p=null,si=-1,_wdWant=false;
   /* v2.9.34：「次の駅で降りて」と言われた乗客を最優先で降ろす（乗り降りは許可された動き） */
   try{
     for(let i2=0;i2<sl.seat.length;i2++){const q=sl.seat[i2];if(q&&q.used&&q!=='RES'&&q.wantAlight){p=q;sl.seat[i2]=null;si=i2;if(!a.tr.cars[k].userData.green){const fs=i2;JOBS.push({t:rand(1.2,2.4),fn:()=>{try{withCrowdSeed('refill|'+LINE_ID+'|'+trainStopSeed(a)+'|'+k+'|'+fs+'|'+(a.sq|0),()=>seatRefill(a,k,fs));}catch(e){}}});}break;}}
     if(!p){for(let i2=0;i2<sl.stand.length;i2++){const q=sl.stand[i2];if(q&&q.used&&q.wantAlight){p=sl.stand.splice(i2,1)[0];if(p&&p.strapI!=null&&sl.strap)sl.strap[p.strapI]=null;if(p){p.strapI=null;p.strapYaw=null;}break;}}}
-    if(p)p.wantAlight=false;
+    if(p){_wdWant=!!p.wantAlight;p.wantAlight=false;}
   }catch(e){}
   if(!p){
   const fromSeat=sl.seat.some(q=>q&&q.used)&&(!sl.stand.length||rng01()<0.4); /* 座っている人も一部降りる */
@@ -29182,6 +29191,7 @@ function alightInsideBody(a,k,dz,ls,done){if(a.tr&&a.tr.rev)dz=-dz; /* 折り返
   else{si=pickSeatedNear(sl.seat,SE,dz);if(si>=0){p=sl.seat[si];sl.seat[si]=null;
       if(!a.tr.cars[k].userData.green){const fs=si;JOBS.push({t:rand(1.2,2.4),fn:()=>{try{withCrowdSeed('refill|'+LINE_ID+'|'+trainStopSeed(a)+'|'+k+'|'+fs+'|'+(a.sq|0),()=>seatRefill(a,k,fs));}catch(e){}}});}}}
   }
+  try{ if(p&&p.used&&_wdWant&&window.__WD&&window.__WD.onPaxEvent) window.__WD.onPaxEvent('alight',p,{train:a.name,car:k,si:si,st:(a.stSt?a.stSt.i:null)}); }catch(e){} /* v2.9.92：プレイヤーが「降りて」と頼んだ降車だけ共有（通常の降車は決定論ベース） */
   if(!p||!p.used){done();return;}
   pbRemove(p);const g=p.g;personPose(g,'walk');const x0=g.position.x;g.position.y=1.16;g.position.x=x0*0.8;
   p.path=[[x0*0.4,g.position.z],[ls*0.45,dz],[ls*1.25,dz]];p.sit=null;p.onDone=()=>{const sg=p.g;releaseOne(a,p);done(sg);};if(!INTW.includes(p))INTW.push(p);}
@@ -29423,7 +29433,7 @@ function paxAutoThink(p){
         if(paxWalk(p,[[x*0.45,z],[st.x*0.55,st.z],[st.x,st.z]])){
           sl.seat[best[0]]=p;p.sit=st;
           paxLearnSpot(p,st);p.doorReady=false;
-          PAXAUTO.stats.seat++;PAXAUTO.moves++;PAXAUTO.last={t:'seat',x:Math.round(st.x*10)/10,z:Math.round(st.z*10)/10,ts:Date.now()};return true;}
+          PAXAUTO.stats.seat++;PAXAUTO.moves++;PAXAUTO.last={t:'seat',x:Math.round(st.x*10)/10,z:Math.round(st.z*10)/10,ts:Date.now()};try{ if(window.__WD&&window.__WD.onPaxEvent) window.__WD.onPaxEvent('sit',p,{train:c.a.name,car:c.k,si:best[0]}); }catch(e){} return true;}
       }
     }
   }
@@ -32708,6 +32718,579 @@ try{
   _on(window,'keydown',_kbHandler);
   try{ if(window.__T) window.__T.kb={help:window.__kbHelpToggle, emergency:()=>emergStopInfo(), kbEmergency:_kbEmergency, neutral:_kbNeutral, cycleView:_kbCycleView, modal:_kbModal, canvases:()=>({ads:ADS.c,dled:DLED.c,dledR:DLED_R.c,dled2:DLED2.c,s:CANV.S.c,i:CANV.I.c,m:CANV.M.c,t:CANV.T.c,ind:IND_CANV.c,led:LEDLIVE[0].c,gate:(typeof GATE_LIVE!=='undefined'&&GATE_LIVE[0])?GATE_LIVE[0].c:null,hd:HD_LIVE_POOL[0].c})}; }catch(e){}
 }catch(_kbe){ try{console.warn('kb init',_kbe);}catch(e){} }
+
+/* =====================================================================
+   v2.9.92：☁ ハイブリッド同期（決定論的シード基準 ＋ 変化した差分だけクラウド保存）
+   ・ベース（通信ゼロ・全端末一致）：worldNowMs()×駅ID/列車ID の決定論的シード。
+      AI列車は __DET（v2.9.60）、AI乗客は withCrowdSeed（v2.9.61/90）で全端末同じ。
+   ・差分レイヤー（WD）：変わった出来事だけを小さなレコードにして、
+      MQTT retained「shiomi3d/v1/world_delta/...」に保存（TTL付き・間引き・件数上限）。
+      Supabase の world_delta テーブルが使える環境では REST にもミラー保存し、
+      途中参加・リロード端末は起動時に最新差分を読み込んでシード基準の上に重ねる。
+   ・毎秒の座標送信は一切しない（プレイヤー位置は「変化したとき＋60秒に1回」だけ）。
+   ===================================================================== */
+try {
+  if (window.__WD_TIMERS) {
+    var _wt = window.__WD_TIMERS;
+    if (_wt.int) for (var _wi = 0; _wi < _wt.int.length; _wi++) { try { clearInterval(_wt.int[_wi]); } catch (e) {} }
+    if (_wt.to) for (var _wj = 0; _wj < _wt.to.length; _wj++) { try { clearTimeout(_wt.to[_wj]); } catch (e) {} }
+  }
+} catch (e) {}
+window.__WD_TIMERS = { int: [], to: [] };
+(function initWorldDelta() {
+  var WD_TTL_P = 180000;        /* プレイヤー位置差分の有効期限 3分 */
+  var WD_TTL_E = 150000;        /* AI乗客イベントの有効期限 2.5分 */
+  var WD_TTL_THOLD = 600000;    /* 列車停止(hold)差分の有効期限 10分 */
+  var WD_TTL_TSHIFT = 1800000;  /* 列車遅延(shift)差分の有効期限 30分 */
+  var WD_P_MIN_MS = 5000;       /* 同じプレイヤーの最短再送間隔 */
+  var WD_P_BEAT_MS = 60000;     /* 同じ状態でも残しておく間隔（毎秒送らない） */
+  var WD_T_MIN_MS = 3000;       /* 同じ列車の最短再送間隔 */
+  var WD_E_BATCH_MS = 250;      /* 乗客イベントのまとめて送る待ち */
+  var WD_MAX_EV = 12;           /* 1路線あたり残すイベント上限 */
+  var WD_BUCKET_N = 30;         /* 60秒あたりの最大差分送信数（無料枠保護） */
+  var WD_SUPA_URL = 'https://wwpkafkmbzuknebvukgz.supabase.co';
+  var WD_SUPA_KEY = 'sb_publishable_FOndPkcPT2C6znKuD2ovxg_o7-xnFbt';
+  var WD_SUPA_TABLE = 'world_delta';
+
+  var S = { tx: 0, skip: 0, rx: 0, rxApplied: 0, rxExpired: 0, rxOld: 0, rxErr: 0, rxTrainApplied: 0, rxPlayer: 0, evApplied: 0, evExpired: 0, evPending: 0, supaOk: false, supaRx: 0, supaTx: 0, supaErr: 0, supaLastAt: 0 };
+  var Store = window.__WD_STORE || (window.__WD_STORE = { t: {}, p: {}, e: {}, seen: {} });
+  var Rec = { t: Store.t, p: Store.p, e: Store.e };   /* key -> record（bootをまたいで共有） */
+  var SeenEv = Store.seen;                            /* event id -> exp */
+  var PendingEv = {};                   /* event id -> event（該当の乗客がまだ生成されていない） */
+  var Own = { last: null, pending: false, lastPayload: null, seq: 0 };
+  var EvBuf = [];
+  var EvTimer = null;
+  var LastEvFlush = 0;
+  var TxTimes = [];
+  var TrainTxAt = {};
+  var SupaQ = [];
+  var SupaTimer = null;
+  var Log = [];
+
+  function wdNow() { try { return worldNowMs(); } catch (e) { return Date.now(); } }
+  function wdLine() { try { return (typeof LINE_ID !== 'undefined' && LINE_ID) ? LINE_ID : ((CFG && CFG.id) || 'loop'); } catch (e) { return 'loop'; } }
+  function wdCid() { try { return ONLINE_CLIENT_ID || ''; } catch (e) { return ''; } }
+  function wdLog(kind, detail) {
+    try {
+      Log.push({ t: Date.now(), kind: kind, d: detail });
+      if (Log.length > 60) Log.shift();
+      window.__WD_LOG = Log;
+    } catch (e) {}
+  }
+  function wdAllow() {
+    var now = Date.now();
+    while (TxTimes.length && now - TxTimes[0] > 60000) TxTimes.shift();
+    if (TxTimes.length >= WD_BUCKET_N) { S.skip++; return false; }
+    TxTimes.push(now);
+    return true;
+  }
+  function wdPub(topic, obj) {
+    if (!wdAllow()) return false;
+    var s = JSON.stringify(obj);
+    var sent = false;
+    try {
+      if (typeof ONLINE_CLIENT !== 'undefined' && ONLINE_CLIENT && ONLINE_CLIENT.connected) {
+        ONLINE_CLIENT.publish(topic, s, { qos: 1, retain: true });
+        sent = true;
+      }
+    } catch (e) {}
+    try {
+      if (typeof PEER_CLIENTS !== 'undefined' && PEER_CLIENTS) {
+        for (var i = 0; i < PEER_CLIENTS.length; i++) {
+          var pc = PEER_CLIENTS[i] && PEER_CLIENTS[i].client;
+          if (pc && pc.connected) { pc.publish(topic, s, { qos: 1, retain: true }); sent = true; }
+        }
+      }
+    } catch (e) {}
+    if (sent) { S.tx++; wdLog('tx', { topic: topic, bytes: s.length }); }
+    return sent;
+  }
+
+  /* ---------- 列車側の差分（停止・遅延・運用） ---------- */
+  function wdTrainTopic(rec) { return 'shiomi3d/v1/world_delta/t/' + encodeURIComponent(rec.line) + '/' + encodeURIComponent(rec.name); }
+  function wdRecTrainFromA(a, cmd) {
+    var line = (DET && DET.line) ? DET.line : wdLine();
+    var wms = wdNow();
+    var hold = !!a._detHold;
+    var shift = Number(a._detShiftMs) || 0;
+    var ttl = hold ? WD_TTL_THOLD : (shift ? WD_TTL_TSHIFT : 60000);
+    return {
+      v: 1, k: 't', line: String(line), name: String(a.name), key: String(a.key || ''),
+      hold: hold, holdAbs: hold ? (Number(a._detHoldAbs) || 0) : 0, shiftMs: shift, cmd: String(cmd || ''),
+      tw: Math.round(wms), exp: Math.round(wms + ttl), by: wdCid()
+    };
+  }
+  function wdTrainOnCmd(name, cmd, tw) {
+    try {
+      if (!DET || !DET.byName) return false;
+      var a = DET.byName[name];
+      if (!a || !a._det) return false;
+      var key = 't:' + DET.line + ':' + name;
+      var now = Date.now();
+      var rec = wdRecTrainFromA(a, cmd);
+      var prev = Rec.t[key];
+      if (prev && prev.hold === rec.hold && prev.holdAbs === rec.holdAbs && prev.shiftMs === rec.shiftMs) { return false; }
+      TrainTxAt[key] = now;
+      Rec.t[key] = rec;
+      a._wdTw = rec.tw;
+      a._wdRec = rec;
+      wdPub(wdTrainTopic(rec), rec);
+      wdSupaEnqueue(key, rec);
+      return true;
+    } catch (e) { return false; }
+  }
+  function wdApplyTrain(rec, fromRemote) {
+    try {
+      if (!rec || rec.k !== 't') return 'bad';
+      var wms = wdNow();
+      if (!(Number(rec.exp) > wms)) { S.rxExpired++; return 'expired'; }
+      if (typeof DET === 'undefined' || !DET || !DET.byName) return 'no-det';
+      if (String(DET.line) !== String(rec.line)) return 'other-line';
+      var a = DET.byName[rec.name];
+      if (!a || !a._det) return 'no-train';
+      var key = 't:' + rec.line + ':' + rec.name;
+      var prev = Rec.t[key];
+      if (!fromRemote && prev && Number(rec.tw) <= Number(prev.tw)) return 'same';
+      if (prev && Number(rec.tw) < Number(prev.tw)) { S.rxOld++; return 'old'; }
+      if (a._wdTw && Number(rec.tw) < a._wdTw) { S.rxOld++; return 'old'; }
+      if (a._wdRec && Number(a._wdRec.tw) === Number(rec.tw) && Number(a._wdRec.exp) === Number(rec.exp) && !!a._wdRec.hold === !!rec.hold && Number(a._wdRec.shiftMs) === Number(rec.shiftMs)) return 'same';
+      Rec.t[key] = rec;
+      a._wdTw = Number(rec.tw);
+      a._wdRec = rec;
+      a._detHold = !!rec.hold;
+      a._detHoldAbs = rec.hold ? Number(rec.holdAbs) : 0;
+      a._detShiftMs = Number(rec.shiftMs) || 0;
+      a.dispHold = !!rec.hold;
+      S.rxApplied++;
+      S.rxTrainApplied++;
+      wdLog('train-apply', { name: rec.name, hold: !!rec.hold, shiftMs: Number(rec.shiftMs) || 0, line: rec.line });
+      return 'applied';
+    } catch (e) { S.rxErr++; return 'err'; }
+  }
+  function wdApplyStored() {
+    try {
+      if (typeof DET === 'undefined' || !DET || !DET.byName) return 0;
+      var n = 0, wms = wdNow();
+      for (var key in Rec.t) {
+        var rec = Rec.t[key];
+        if (!rec || rec.line !== DET.line) continue;
+        if (!(rec.exp > wms)) continue;
+        var a = DET.byName[rec.name];
+        if (!a || !a._det) continue;
+        if (a._wdRec && Number(a._wdRec.tw) === Number(rec.tw)) continue;
+        if (a._wdTw && Number(rec.tw) <= a._wdTw) continue;
+        if (wdApplyTrain(rec, true) === 'applied') n++;
+      }
+      return n;
+    } catch (e) { return 0; }
+  }
+
+  /* ---------- 乗客側の差分：AI乗客の明確な変化イベント（座った・降りた・話しかけた） ---------- */
+  function wdFindPax(pid) {
+    try {
+      if (!pid) return null;
+      var i;
+      for (i = 0; i < active.length; i++) {
+        var p = active[i];
+        if (p && p._pid === pid && p.g) return p;
+      }
+      try {
+        for (i = 0; i < INTP.length; i++) {
+          var q = INTP[i];
+          if (q && q._pid === pid && q.used && q.g) return q;
+        }
+      } catch (e) {}
+    } catch (e) {}
+    return null;
+  }
+  function wdOnPaxEvent(kind, p, extra) {
+    try {
+      if (!p) return;
+      var pid = p._pid;
+      if (!pid) return;
+      var wms = wdNow();
+      var ev = { id: wdCid() + '-' + (++Own.seq), kind: String(kind), pid: String(pid), line: wdLine(), tw: Math.round(wms), exp: Math.round(wms + WD_TTL_E), by: wdCid() };
+      if (extra) {
+        if (extra.train != null) ev.train = String(extra.train);
+        if (extra.car != null) ev.car = extra.car | 0;
+        if (extra.si != null) ev.si = extra.si | 0;
+        if (extra.st != null) ev.st = extra.st | 0;
+        if (extra.want) ev.want = 1;
+        if (extra.text) ev.text = String(extra.text).slice(0, 90);
+      }
+      SeenEv[ev.id] = ev.exp;
+      EvBuf.push(ev);
+      if (!EvTimer) {
+        var _wEvWait = WD_E_BATCH_MS;
+        var _wEvSince = Date.now() - LastEvFlush;
+        if (LastEvFlush && _wEvSince < 4000) _wEvWait = 4000 - _wEvSince; /* v2.9.92：イベント送信も最大4秒に1回へ間引き */
+        EvTimer = setTimeout(function () { EvTimer = null; wdFlushEvents(); }, _wEvWait);
+        window.__WD_TIMERS.to.push(EvTimer);
+      }
+    } catch (e) {}
+  }
+  function wdFlushEvents() {
+    try {
+      if (!EvBuf.length) return;
+      LastEvFlush = Date.now();
+      var wms = wdNow();
+      var line = EvBuf[0].line;
+      var cur = Rec.e[line];
+      var list = (cur && cur.ev) ? cur.ev.slice() : [];
+      for (var i = 0; i < EvBuf.length; i++) list.push(EvBuf[i]);
+      EvBuf = [];
+      var seen = {}, out = [];
+      for (var j = list.length - 1; j >= 0; j--) {
+        var e = list[j];
+        if (!e || !e.id || !(e.exp > wms)) continue;
+        if (seen[e.id]) continue;
+        seen[e.id] = 1;
+        out.unshift(e);
+      }
+      if (out.length > WD_MAX_EV) out = out.slice(out.length - WD_MAX_EV);
+      var rec = { v: 1, k: 'e', line: line, ev: out, tw: Math.round(wms) };
+      Rec.e[line] = rec;
+      wdPub('shiomi3d/v1/world_delta/e/' + encodeURIComponent(line), rec);
+      wdSupaEnqueue('e:' + line, rec);
+    } catch (e) {}
+  }
+  function wdApplyPaxSit(p, ev) {
+    try {
+      var c = paxCtxOf(p);
+      if (!c) return false;
+      if (ev.train && c.a && String(c.a.name) !== String(ev.train)) return false;
+      if (ev.car != null && (c.k | 0) !== (ev.car | 0)) return false;
+      var sl = c.sl, SE = c.SE, si = ev.si | 0;
+      if (!sl || !SE || si < 0 || si >= SE.length) return false;
+      if (sl.seat[si] === p) return true;
+      if (sl.seat[si] && sl.seat[si] !== p && sl.seat[si] !== 'RES') return false;
+      var i = sl.stand.indexOf(p);
+      if (i >= 0) sl.stand.splice(i, 1);
+      if (p.strapI != null && sl.strap && sl.strap[p.strapI] === p) sl.strap[p.strapI] = null;
+      p.strapI = null; p.strapYaw = null; p.path = [];
+      try { if (p.pb) pbRemove(p, true); } catch (e) {}
+      sl.seat[si] = p;
+      var st = SE[si];
+      p.sit = st;
+      sitPose(p, st);
+      try { pbAdd(p); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  function wdApplyPaxEvent(ev) {
+    try {
+      if (!ev || !ev.id) return 'bad';
+      var wms = wdNow();
+      if (!(ev.exp > wms)) { S.evExpired++; return 'expired'; }
+      if (SeenEv[ev.id]) return 'seen';
+      if (ev.line && ev.line !== wdLine()) return 'other-line';
+      if (ev.by && ev.by === wdCid()) { SeenEv[ev.id] = ev.exp; return 'own'; }
+      var p = wdFindPax(ev.pid);
+      if (!p) {
+        PendingEv[ev.id] = ev;
+        S.evPending = Object.keys(PendingEv).length;
+        return 'pending';
+      }
+      if (ev.kind === 'talk') {
+        if (ev.text && typeof paxBubble === 'function' && p.g && p.g.visible) { try { paxBubble(p, ev.text, 4.2); } catch (e) {} }
+      } else if (ev.kind === 'sit') {
+        wdApplyPaxSit(p, ev);
+      } else if (ev.kind === 'alight') {
+        p.wantAlight = true;
+        p._wdAlightTw = ev.tw;
+      }
+      SeenEv[ev.id] = ev.exp;
+      delete PendingEv[ev.id];
+      S.evApplied++;
+      wdLog('ev-apply', { kind: ev.kind, pid: ev.pid, tw: ev.tw });
+      return 'applied';
+    } catch (e) { return 'err'; }
+  }
+  function wdApplyPendingEvents() {
+    try {
+      var wms = wdNow();
+      for (var id in PendingEv) {
+        var ev = PendingEv[id];
+        if (!(ev.exp > wms)) { delete PendingEv[id]; S.evExpired++; continue; }
+        var r = wdApplyPaxEvent(ev);
+        if (r !== 'pending') delete PendingEv[id];
+      }
+      S.evPending = Object.keys(PendingEv).length;
+    } catch (e) {}
+  }
+
+  /* ---------- プレイヤー本人の現在地差分（駅・ホーム・乗車中列車・座席／運転中なら列車の状態） ---------- */
+  function wdRideSig(pr) {
+    if (!pr) return '';
+    return (pr.isAi ? 'ai:' + (pr.n || '') : 'p:' + (pr.pid || '')) + '/' + (pr.k != null ? pr.k : -1) + '/' + (pr.seat != null ? pr.seat : '-') + '/' + (pr.fl || '');
+  }
+  function wdNotePresence(payload, force) {
+    try {
+      if (!payload) return;
+      var st = payload.state || '';
+      if (st !== 'driving' && st !== 'passenger' && st !== 'dispatch') return;
+      var wms = wdNow();
+      var ride = payload.paxRide ? { isAi: !!payload.paxRide.isAi, n: payload.paxRide.n || null, pid: payload.paxRide.pid || null, k: payload.paxRide.k, seat: (payload.paxRide.seat != null) ? payload.paxRide.seat : null, fl: payload.paxRide.fl || null } : null;
+      var sig = [st, payload.line || '', payload.service || '', payload.key || '', payload.stName || '', (payload.atStation != null ? payload.atStation : ''), payload.door || '', payload.detailKind || '', payload.paxArea || '', (payload.paxSt != null ? payload.paxSt : ''), wdRideSig(ride)].join('|');
+      var now = Date.now();
+      if (!force && Own.last && Own.last.sig === sig && (now - Own.last.at) < WD_P_BEAT_MS) return;
+      if (!force && Own.last && (now - Own.last.at) < WD_P_MIN_MS) { Own.pending = true; Own.lastPayload = payload; return; }
+      Own.pending = false;
+      Own.last = { sig: sig, at: now };
+      var sid = payload.sid || wdCid() || 'me';
+      var rec = {
+        v: 1, k: 'p', sid: sid, name: payload.name || '', line: payload.line || 'loop', state: st,
+        svc: payload.service || '', key: payload.key || '', stName: payload.stName || '',
+        atStation: (payload.atStation != null ? payload.atStation : null), nv: (payload.nv != null ? payload.nv : null),
+        door: payload.door || '', detailKind: payload.detailKind || '', area: payload.paxArea || '',
+        paxSt: (payload.paxSt != null ? payload.paxSt : null), ride: ride,
+        tw: Math.round(wms), exp: Math.round(wms + WD_TTL_P), by: wdCid()
+      };
+      Rec.p[sid] = rec;
+      var _sent = wdPub('shiomi3d/v1/world_delta/p/' + encodeURIComponent(String(rec.line)) + '/' + encodeURIComponent(String(sid)), rec);
+      if (!_sent) { Own.pending = true; Own.lastPayload = payload; }
+      wdSupaEnqueue('p:' + sid, rec);
+      wdLog('player-tx', { state: st, line: rec.line, stName: rec.stName, ride: !!ride });
+    } catch (e) {}
+  }
+
+  /* ---------- 受信（MQTT retained / Supabase 共通） ---------- */
+  function wdHandleMessage(topic, str) {
+    try {
+      if (typeof topic !== 'string' || topic.indexOf('shiomi3d/v1/world_delta/') !== 0) return;
+      var rec = null;
+      try { rec = JSON.parse(str); } catch (e) { return; }
+      if (!rec || typeof rec !== 'object') return;
+      S.rx++;
+      var parts = topic.split('/');
+      if (rec.k === 't') {
+        var key = 't:' + rec.line + ':' + rec.name;
+        var prev = Rec.t[key];
+        if (prev && Number(rec.tw) < Number(prev.tw)) { S.rxOld++; return; }
+        if (rec.by && rec.by === wdCid()) { if (!prev) Rec.t[key] = rec; return; }
+        Rec.t[key] = rec;
+        wdApplyTrain(rec, true);
+      } else if (rec.k === 'p') {
+        var sid = rec.sid || (parts[5] ? decodeURIComponent(parts[5]) : '');
+        if (!sid) sid = rec.name || 'unknown';
+        var pv = Rec.p[sid];
+        if (pv && Number(rec.tw) < Number(pv.tw)) { S.rxOld++; return; }
+        if (rec.by && rec.by === wdCid()) { if (!pv || Number(rec.tw) >= Number(pv.tw)) Rec.p[sid] = rec; return; } /* 自分のエコーは数えない */
+        if (rec.exp > wdNow()) { Rec.p[sid] = rec; S.rxApplied++; S.rxPlayer++; wdLog('player-rx', { sid: sid, state: rec.state, stName: rec.stName, ride: !!rec.ride }); }
+        else S.rxExpired++;
+      } else if (rec.k === 'e') {
+        var line = rec.line || (parts[4] ? decodeURIComponent(parts[4]) : '');
+        var cur = Rec.e[line];
+        var seen = {}, merged = [];
+        var arr = (rec.ev || []).concat((cur && cur.ev) ? cur.ev : []);
+        for (var i = 0; i < arr.length; i++) {
+          var e = arr[i];
+          if (!e || !e.id || seen[e.id]) continue;
+          seen[e.id] = 1;
+          merged.push(e);
+        }
+        merged.sort(function (a, b) { return (a.tw | 0) - (b.tw | 0); });
+        if (merged.length > WD_MAX_EV) merged = merged.slice(merged.length - WD_MAX_EV);
+        var maxTw = Math.max(Number(rec.tw) || 0, (cur && cur.tw) ? cur.tw : 0);
+        Rec.e[line] = { v: 1, k: 'e', line: line, ev: merged, tw: maxTw };
+        for (var j = 0; j < merged.length; j++) {
+          var ev = merged[j];
+          if (ev && (!ev.line || ev.line === wdLine()) && !SeenEv[ev.id]) wdApplyPaxEvent(ev);
+        }
+      }
+    } catch (e) { S.rxErr++; }
+  }
+
+  /* ---------- Supabase world_delta ミラー（テーブルが無い環境では何もしない） ---------- */
+  function wdSupaHeaders(extra) {
+    var h = { 'apikey': WD_SUPA_KEY, 'Authorization': 'Bearer ' + WD_SUPA_KEY, 'Content-Type': 'application/json' };
+    if (extra) for (var k in extra) h[k] = extra[k];
+    return h;
+  }
+  function wdSupaEnqueue(key, rec) {
+    try {
+      if (!S.supaOk) return;
+      var item = { key: key, kind: rec.k, line: rec.line || '', name: String(rec.name || rec.sid || ''), payload: rec, tw: rec.tw || wdNow(), exp: rec.exp || (wdNow() + 300000) };
+      var _rep = false;
+      for (var _qi = 0; _qi < SupaQ.length; _qi++) { if (SupaQ[_qi].key === key) { SupaQ[_qi] = item; _rep = true; break; } }
+      if (!_rep) SupaQ.push(item);
+      if (SupaQ.length > 40) SupaQ = SupaQ.slice(SupaQ.length - 40);
+      if (!SupaTimer) {
+        SupaTimer = setTimeout(function () { SupaTimer = null; wdFlushSupa(); }, 6000);
+        window.__WD_TIMERS.to.push(SupaTimer);
+      }
+    } catch (e) {}
+  }
+  function wdFlushSupa() {
+    try {
+      if (!S.supaOk) return;
+      /* 5分に1回：期限切れ行だけ削除（テーブルを小さく保つ） */
+      if (Date.now() - (S.supaLastClean || 0) > 300000) {
+        S.supaLastClean = Date.now();
+        try { if (typeof fetch === 'function') fetch(WD_SUPA_URL + '/rest/v1/' + WD_SUPA_TABLE + '?exp=lt.' + Math.floor(wdNow()), { method: 'DELETE', headers: wdSupaHeaders({ 'Prefer': 'return=minimal' }) }).then(function (r) { if (r && r.ok) S.supaDel++; }).catch(function () {}); } catch (e) {}
+      }
+      if (!SupaQ.length) return;
+      if (typeof fetch !== 'function') return;
+      var batch = SupaQ.slice(-20);
+      SupaQ = [];
+      S.supaTx += batch.length;
+      S.supaLastAt = Date.now();
+      try {
+        fetch(WD_SUPA_URL + '/rest/v1/' + WD_SUPA_TABLE + '?on_conflict=key', {
+          method: 'POST', headers: wdSupaHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(batch)
+        }).then(function (r) { if (!r || !r.ok) S.supaErr++; }).catch(function () { S.supaErr++; });
+      } catch (e) { S.supaErr++; }
+    } catch (e) {}
+  }
+  function wdSupaLoad() {
+    try {
+      if (typeof fetch !== 'function') return;
+      fetch(WD_SUPA_URL + '/rest/v1/' + WD_SUPA_TABLE + '?select=key,kind,line,name,payload,tw,exp&order=tw.desc&limit=120', { headers: wdSupaHeaders() })
+        .then(function (r) { if (!r || !r.ok) { S.supaOk = false; return null; } return r.json(); })
+        .then(function (rows) {
+          if (!rows) return;
+          S.supaOk = true;
+          /* テーブルが使えることを確認できたら、すでに手元にある最新差分もミラーへ送る */
+          try {
+            for (var _tk in Rec.t) wdSupaEnqueue(_tk, Rec.t[_tk]);
+            for (var _pk in Rec.p) wdSupaEnqueue('p:' + _pk, Rec.p[_pk]);
+            for (var _ek in Rec.e) wdSupaEnqueue('e:' + _ek, Rec.e[_ek]);
+          } catch (e) {}
+          if (!rows.length) { wdFlushSupa(); return; }
+          S.supaRx += rows.length;
+          for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            var rec = row && row.payload;
+            if (typeof rec === 'string') { try { rec = JSON.parse(rec); } catch (e) { rec = null; } }
+            if (!rec || typeof rec !== 'object') continue;
+            if (!rec.k) rec.k = row.kind;
+            if (rec.tw == null) rec.tw = row.tw;
+            if (rec.exp == null) rec.exp = row.exp;
+            var q = '';
+            if (rec.k === 't') q = 'shiomi3d/v1/world_delta/t/' + encodeURIComponent(rec.line || '') + '/' + encodeURIComponent(rec.name || '');
+            else if (rec.k === 'p') q = 'shiomi3d/v1/world_delta/p/' + encodeURIComponent(rec.line || '') + '/' + encodeURIComponent(rec.sid || '');
+            else q = 'shiomi3d/v1/world_delta/e/' + encodeURIComponent(rec.line || '');
+            wdHandleMessage(q, JSON.stringify(rec));
+          }
+        }).catch(function () { S.supaErr++; });
+    } catch (e) { S.supaErr++; }
+  }
+
+  /* ---------- 定期整理（TTL切れを全端末で同じように無視・破棄） ---------- */
+  var _sweeping = false;
+  function wdSweep() {
+    if (_sweeping) return;
+    _sweeping = true;
+    try {
+      var wms = wdNow(), now = Date.now(), k;
+      for (k in Rec.t) { if (!(Rec.t[k].exp > wms)) delete Rec.t[k]; }
+      for (k in Rec.p) { if (!(Rec.p[k].exp > wms)) delete Rec.p[k]; }
+      for (k in Rec.e) {
+        var r = Rec.e[k];
+        if (!r || !r.ev) continue;
+        var alive = [];
+        for (var i = 0; i < r.ev.length; i++) if (r.ev[i] && r.ev[i].exp > wms) alive.push(r.ev[i]);
+        r.ev = alive;
+        if (!alive.length) delete Rec.e[k];
+      }
+      for (k in SeenEv) { if (!(SeenEv[k] > now + 1000)) delete SeenEv[k]; }
+      /* 列車の期限切れ：接続中の全端末もベース（決定論ダイヤ）へ戻す＝途中参加端末と一致し続ける */
+      try {
+        if (typeof DET !== 'undefined' && DET && DET.byName) {
+          for (var n in DET.byName) {
+            var a = DET.byName[n];
+            if (!a || !a._det) continue;
+            if (a._wdRec && !(a._wdRec.exp > wms)) {
+              a._detShiftMs = 0; a._detHold = false; a.dispHold = false; a._wdRec = null; a._wdTw = 0;
+              wdLog('train-expire', { name: n });
+            }
+          }
+        }
+      } catch (e) {}
+      wdApplyPendingEvents();
+      if (Own.pending && Own.lastPayload && now - (Own.last ? Own.last.at : 0) >= WD_P_MIN_MS) wdNotePresence(Own.lastPayload, true);
+      wdFlushSupa();
+    } catch (e) {}
+    _sweeping = false;
+  }
+
+  /* 起動前（ホーム画面で接続中）に届いていたretained差分を読み込む */
+  try {
+    var _inbox = window.__WD_INBOX || [];
+    window.__WD_INBOX = [];
+    for (var _bi = 0; _bi < _inbox.length; _bi++) { try { wdHandleMessage(_inbox[_bi].topic, _inbox[_bi].payload); } catch (e) {} }
+    try { wdApplyStored(); } catch (e) {}
+  } catch (e) {}
+
+  /* ---------- 公開API（検証・読み取り用） ---------- */
+  window.__WD = {
+    version: 1,
+    stats: function () {
+      return {
+        tx: S.tx, skip: S.skip, rx: S.rx, rxApplied: S.rxApplied, rxExpired: S.rxExpired, rxOld: S.rxOld, rxErr: S.rxErr,
+        rxTrainApplied: S.rxTrainApplied, rxPlayer: S.rxPlayer, evApplied: S.evApplied, evExpired: S.evExpired, evPending: S.evPending,
+        supaOk: S.supaOk, supaRx: S.supaRx, supaTx: S.supaTx, supaErr: S.supaErr, supaLastAt: S.supaLastAt, supaDel: S.supaDel || 0,
+        bucketUsed: TxTimes.length, bucketMax: WD_BUCKET_N
+      };
+    },
+    state: function () {
+      var trains = {}, players = {}, evm = {};
+      for (var k in Rec.t) trains[k] = Rec.t[k];
+      for (var s in Rec.p) players[s] = Rec.p[s];
+      for (var l in Rec.e) evm[l] = (Rec.e[l].ev || []).slice();
+      return {
+        ttl: { p: WD_TTL_P, e: WD_TTL_E, thold: WD_TTL_THOLD, tshift: WD_TTL_TSHIFT },
+        floors: { pMs: WD_P_MIN_MS, pBeatMs: WD_P_BEAT_MS, tMs: WD_T_MIN_MS, eBatchMs: WD_E_BATCH_MS },
+        maxEventsPerLine: WD_MAX_EV, bucketMax: WD_BUCKET_N,
+        trains: trains, players: players, events: evm,
+        pendingEvents: Object.keys(PendingEv).length, seen: Object.keys(SeenEv).length,
+        own: Own.last ? { sig: Own.last.sig, at: Own.last.at, pending: !!Own.pending } : null,
+        log: Log.slice(-20)
+      };
+    },
+    handleMessage: wdHandleMessage,
+    notePresence: wdNotePresence,
+    onTrainCmd: wdTrainOnCmd,
+    onPaxEvent: wdOnPaxEvent,
+    applyStored: wdApplyStored,
+    applyRecord: function (rec) {
+      if (!rec) return 'bad';
+      if (rec.k === 't') return wdApplyTrain(rec, true);
+      if (rec.k === 'p') { Rec.p[rec.sid] = rec; return 'applied'; }
+      if (rec.k === 'e') {
+        var l = rec.line;
+        Rec.e[l] = rec;
+        var out = [];
+        for (var i = 0; i < (rec.ev || []).length; i++) out.push(wdApplyPaxEvent(rec.ev[i]));
+        return out;
+      }
+      return 'bad';
+    },
+    publishTrainSnapshot: function (name) {
+      try {
+        if (!DET || !DET.byName || !DET.byName[name]) return false;
+        var a = DET.byName[name];
+        var rec = wdRecTrainFromA(a, 'snap');
+        var key = 't:' + rec.line + ':' + rec.name;
+        Rec.t[key] = rec;
+        a._wdTw = rec.tw; a._wdRec = rec;
+        wdPub(wdTrainTopic(rec), rec);
+        wdSupaEnqueue(key, rec);
+        return rec;
+      } catch (e) { return false; }
+    },
+    sweep: wdSweep,
+    supaLoad: wdSupaLoad,
+    playerLocations: function () { return Rec.p; },
+    paxEvents: function () { var o = {}; for (var l in Rec.e) o[l] = (Rec.e[l].ev || []).slice(); return o; },
+    findPax: wdFindPax,
+    _rec: Rec
+  };
+
+  try { window.__WD_TIMERS.int.push(setInterval(function () { try { wdSweep(); } catch (e) {} }, 5000)); } catch (e) {}
+  try { if (typeof MINI !== 'undefined' && !MINI) window.__WD_TIMERS.to.push(setTimeout(function () { try { wdSupaLoad(); } catch (e) {} }, 3500)); } catch (e) {}
+})();
+
 }
 /* ================= home screen (before the world is built) ================= */
 /* v20261216h：タイトル画面・運転士ログイン・利用規約の同意など、ゲーム本体（boot）より前に出すトースト。
@@ -32735,7 +33318,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 (function(){
   const RM_LINES = [
     { id:'loop',    name:'汐見環状線',         short:'環状線',   color:'#2ec27e',
-      route:'汐見（環状）', services:'各駅停車・快速・快速特急・特急', note:'四複線・全85駅' },
+      route:'汐見（環状）', services:'各駅停車・快速・快速特急・特急', note:'7複線・全85駅' },
     { id:'branch',  name:'白峰支線',           short:'白峰',     color:'#7bc043',
       route:'白峰 → 奥峰', services:'各駅停車', note:'全6駅・環状線 白峰駅から分岐' },
     { id:'branch2', name:'紫雲地下線',         short:'紫雲地下', color:'#b06cf2',
@@ -33079,7 +33662,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     /* --- 環状線の中央タイトル --- */
     g += '<text x="640" y="548" text-anchor="middle" font-size="28" font-weight="800" fill="#dcfce7">汐見環状線</text>';
-    g += '<text x="640" y="576" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・方向別四複線</text>';
+    g += '<text x="640" y="576" text-anchor="middle" font-size="14" font-weight="700" fill="#9fb3c8">全85駅・7複線14線</text>';
     g += '<text x="640" y="600" text-anchor="middle" font-size="12.5" fill="#8aa0b8">各駅停車／快速／快速特急／特急</text>';
 
     /* --- 凡例 --- */
