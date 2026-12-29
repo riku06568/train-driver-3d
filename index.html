@@ -2323,6 +2323,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
             <li><strong>🌅 空港支線 朝6〜8時台に「青葉新都行き」</strong>：6:00〜8:59のあいだ、波止場口発の青葉新都行き（各駅停車・4両）が最大4本運転され、青葉新都で折り返します。駅の発車案内と列車の方向幕にも「青葉新都行」と表示します。</li>
             <li><strong>🟡 優等列車の待避（通過待ち）</strong>：運転士用タブレットに「🟡 待避（優等列車を先に）」ボタンを追加しました。環状線（各停→準急・快速・快速特急／快速→準急・快速特急／準急→快速特急）、四嶺連絡高速線（各停→快速）、空港支線（各停→空港快速）で、後続の優等列車を先に行かせられます。環状線は種別ごとの専用線路のため、自動で発車できなくなる通過待ちロックはしません。</li>
             <li><strong>📢 車内放送を4種類追加（全8種類）</strong>：車内マナー（優先席・スマホ）、駆け込み乗車の注意、空調のご協力、遅れ回復のお知らせを追加しました（運転台タッチパネルの放送パネルと車掌モードの放送パネルから選べます）。</li>
+            <li><strong>🚆 並走するAI列車のカクつきを修正</strong>：AI列車の位置を計算する時計を高精度（performance.now 基準の連続時刻）にしました。Windows など時刻の刻みが粗い環境でも、隣を並走・追い越すAI列車が滑らかに動きます。</li>
             <li><strong>📝 公開返信</strong>：ご意見箱の4件（放送追加／速度超過ブレーキ／青葉新都行き／優等列車の待避）へのお返事を追加しました（返信 170〜173）。</li>
           </ul>
         </div>
@@ -6144,7 +6145,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261230b', function () {});
+      loadScript('assets/js/game.js?v=20261230c', function () {});
     });
   });
 })();

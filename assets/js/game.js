@@ -475,13 +475,31 @@ let _worldCalibPromise=null,_worldCalibCount=0;
 /* v2.9.90：時計合わせでオフセットが変わったとき、1.2秒かけて少しずつ反映する。
    以前は瞬間的に切り替わっていたため、補正のたびに決定論ダイヤのAI列車が一斉に v×Δoff だけワープして「カクッ」と見えていた。 */
 let _wcRamp=null;
-function worldNowMsNoShift(){ return Date.now()+_worldClock.off; }
+/* ===== v2.9.99b：並走するAI列車がカクカクするのを修正 =====
+   決定論ダイヤのAI列車の位置は worldNowMs()（これまで Date.now() 基準）から計算していたが、
+   Windows の Chrome/Edge（および一部環境）は Date.now() の精度が約15.6msに粗く、フレーム間の
+   経過時間が 0/15.6/31.2ms と段々にしか進まないため、毎フレーム滑らかに動く自列車・カメラに対して
+   AI列車だけが v×15.6ms（快速31m/sで約0.5m）ずつ飛び飛びに進んで見えていた。
+   高精度の performance.now() を Date.now() に基準合わせした連続時刻を使い、乖離が120msを超えたら
+   （スリープ復帰・時計変更など）基準を取り直す。 */
+let _wcHrBase={d:0,p:0};
+function _wcHrDateNow(){
+  try{
+    if(typeof performance!=='undefined'&&performance&&typeof performance.now==='function'){
+      const pn=performance.now(), dn=Date.now();
+      if(!_wcHrBase.d||Math.abs((_wcHrBase.d+(pn-_wcHrBase.p))-dn)>120){ _wcHrBase.d=dn; _wcHrBase.p=pn; return dn; }
+      return _wcHrBase.d+(pn-_wcHrBase.p);
+    }
+  }catch(e){}
+  return Date.now();
+}
+function worldNowMsNoShift(){ return _wcHrDateNow()+_worldClock.off; }
 function worldNowMs(){
   let off=_worldClock.off;
   if(_wcRamp){ const el=Date.now()-_wcRamp.t0;
     if(el>=_wcRamp.dur){ off=_wcRamp.to; _worldClock.off=off; _wcRamp=null; }
     else { const u=el/_wcRamp.dur; off=_wcRamp.from+(_wcRamp.to-_wcRamp.from)*u; } }
-  return Date.now()+off+(typeof timeOffset==='number'?timeOffset:0);
+  return _wcHrDateNow()+off+(typeof timeOffset==='number'?timeOffset:0);
 }
 function worldClockInfo(){ return {now:worldNowMs(),off:_worldClock.off,rtt:_worldClock.rtt,src:_worldClock.src,syncedAt:_worldClock.syncedAt,samples:_worldClock.samples,localDiff:(Date.now()-(worldNowMs()-(typeof timeOffset==='number'?timeOffset:0))),calibs:_worldCalibCount}; }
 window.worldNowMs=worldNowMs; window.worldNowMsNoShift=worldNowMsNoShift; window.worldClockInfo=worldClockInfo;
