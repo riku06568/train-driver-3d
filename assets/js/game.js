@@ -28066,7 +28066,7 @@ function paxEnsureTrain(st){
     return;
   }
 }
-function closeTransferPanel(){const el=document.getElementById('transferPanel');if(el)el.classList.add('hide');}
+function closeTransferPanel(){const el=document.getElementById('transferPanel');if(el){el.classList.add('hide');el._tpScroll=0;}try{if(window.__hudBehindUpd)window.__hudBehindUpd();}catch(e){}}
 window.__closeTransfer=closeTransferPanel;
 function transferSameStation(list,kind){
   const curSt=paxCurStation();
@@ -28146,9 +28146,12 @@ function openTransferPanel(){
   let el=document.getElementById('transferPanel');
   if(!el){
     el=document.createElement('div');el.id='transferPanel';el.className='hide';
-    el.style.cssText='position:fixed;inset:0;z-index:70;background:rgba(3,7,15,0.8);display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow:auto;';
+    el.style.cssText='position:fixed;inset:0;z-index:130;background:rgba(3,7,15,0.86);display:flex;align-items:stretch;justify-content:center;padding:8px;overflow:hidden;';
     document.body.appendChild(el);
   }
+  /* v2.9.97：☰ メニューを閉じ、浮遊HUDを隠してから開く（ボタン被り解消） */
+  try{document.body.classList.remove('mm-open');var _mmb=document.getElementById('btnMobileMenu');if(_mmb){_mmb.classList.remove('on');_mmb.setAttribute('aria-expanded','false');}}catch(e){}
+  try{if(window.__hudBehindUpd)window.__hudBehindUpd();}catch(e){}
   const btnStyle='padding:9px 8px;border-radius:10px;border:1px solid rgba(148,163,184,0.35);background:#16233a;color:#e2e8f0;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;';
   const onBtn='border-color:#38bdf8;background:rgba(56,189,248,0.22);color:#7dd3fc;';
   const online=(IS_ONLINE&&ONLINE_CLIENT&&ONLINE_CLIENT.connected);
@@ -28173,7 +28176,7 @@ function openTransferPanel(){
   const rss=[['','自動（行先表示）'],['各停①','各停①'],['各停②','各停②'],['快速','快速'],['準急','準急'],['快速特急','快速特急'],['空港快速','空港快速'],['臨海','臨海'],['試運転','試運転'],['臨時','臨時'],['団体','団体'],['回送','回送'],['貨物','貨物']]; /* v2.9.96：特急・超快速・区間快速は廃止 */
   const dias=[['auto','自動（毎月日替わり）'],['normal','通常ダイヤ'],['extra','臨時・団体ダイヤ'],['change','変更ダイヤ']];
   const titleTxt=PAX?('🚉 乗り換え（現在駅：'+(curName||'—')+'）'):'🚃 方向幕・ダイヤ';
-  let bodyHtml='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;"><div style="font-size:16px;font-weight:800;color:#7dd3fc;">'+titleTxt+'</div><button id="tpClose" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;">✕</button></div>';
+  let bodyHtml='';
   if(PAX){
     bodyHtml+='<div style="font-size:12px;line-height:1.6;color:'+(online?'#34d399':'#f59e0b')+';margin-bottom:10px;">'+(online?'🌐 オンライン接続中：乗換駅では接続を保ったまま乗り換えできます':'📴 オフライン接続中')+'</div>';
     if(!canBoardNow){
@@ -28217,9 +28220,13 @@ function openTransferPanel(){
   }
   bodyHtml+='<div style="font-size:13px;font-weight:800;color:#fbbf24;margin:12px 0 6px;">🗓️ ダイヤ設定（保存して再出発）</div>'
     +'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">'+dias.map(([v,lb])=>'<button data-dia="'+v+'" style="'+btnStyle+((man||'auto')===v?onBtn:'')+'">'+lb+'</button>').join('')+'</div>';
-  el.innerHTML='<div style="width:min(560px,100%);background:#0b1220;border:1px solid rgba(56,189,248,0.35);border-radius:16px;padding:14px;color:#e2e8f0;">'+bodyHtml+'</div>';
+  const keepScroll=(el._tpScroll||0);
+  el.innerHTML='<div class="tp-card"><div class="tp-head"><div style="font-size:16px;font-weight:800;color:#7dd3fc;">'+titleTxt+'</div><button id="tpClose" type="button" aria-label="閉じる">✕</button></div><div class="tp-body" id="tpBody">'+bodyHtml+'</div><div class="tp-foot"><button id="tpCloseBottom" type="button">✕ 閉じる</button></div></div>';
   el.classList.remove('hide');
+  const _tb=document.getElementById('tpBody');if(_tb){_tb.scrollTop=keepScroll;_tb.addEventListener('scroll',function(){try{el._tpScroll=_tb.scrollTop;}catch(e){}},{passive:true});}
   const c=document.getElementById('tpClose');if(c)c.onclick=closeTransferPanel;
+  const cb=document.getElementById('tpCloseBottom');if(cb)cb.onclick=closeTransferPanel;
+  try{if(window.__hudBehindUpd)window.__hudBehindUpd();}catch(e){}
   el.querySelectorAll('[data-svc]').forEach(bt=>bt.onclick=()=>window.__transferTo(bt.dataset.svc));
   el.querySelectorAll('[data-chg]').forEach(bt=>bt.onclick=()=>window.__changeSvc(bt.dataset.chg)); /* v2.9.51：列車種別の変更 */
   el.querySelectorAll('[data-rs]').forEach(bt=>bt.onclick=()=>{window.__setRollSign(bt.dataset.rs);openTransferPanel();});
@@ -31359,8 +31366,8 @@ function etaTo(a,st){if(!a.key||!serves(st,a.key))return null;if(a.state==='dwel
 function crowdLbl(a){const r=(a.load||0)/(carsFor(a.key)*72);return r<0.35?['空いています','#7fe3a0']:r<0.7?['座れる程度','#c9e36a']:r<1.1?['やや混雑','#ffd23f']:r<1.5?['混雑','#ff9d2e']:['大変混雑','#ff5a4a'];}
 function destName(a){const d=TK[a.key].dir;if(BRANCH)return b6term(a.key,d).name+'行';for(let q=1;q<NST;q++){const s2=STATIONS[mod((a.stSt?a.stSt.i:0)+d*q,NST)];if(s2.big)return s2.name+'方面';}return d>0?'外回り':'内回り';}
 function devEl(){return document.getElementById('devScreen');}
-function openDev(kind){if(!PAX)return;DEV.kind=kind;const d=document.getElementById('dev');d.classList.remove('hide');d.className=kind;devHome();}
-function closeDev(){devStop();document.getElementById('dev').classList.add('hide');DEV.kind=null;}
+function openDev(kind){if(!PAX)return;DEV.kind=kind;const d=document.getElementById('dev');d.classList.remove('hide');d.className=kind;devHome();try{if(window.__hudBehindUpd)window.__hudBehindUpd();}catch(e){}}
+function closeDev(){devStop();document.getElementById('dev').classList.add('hide');DEV.kind=null;try{if(window.__hudBehindUpd)window.__hudBehindUpd();}catch(e){}}
 function devStop(){clearInterval(DEV.timer);DEV.timer=null;cancelAnimationFrame(DEV.raf);DEV.raf=null;DEV.app=null;}
 function devHome(){devStop();document.getElementById('devTitle').textContent=DEV.kind==='phone'?'スマートフォン':'タブレット';
   const apps=DEV.kind==='phone'?[['shiomi','しおみ','🚃','#1f7a4a'],['map','マップ','🗺️','#2c5aa0'],['cam','カメラ','📷','#3a3f4a'],['photo','写真','🖼️','#8a3f5f'],['rec','録音','🎙️','#c8322b']]
@@ -31475,7 +31482,7 @@ function player(e,v,anime){e.innerHTML='<div class="note">'+v[0]+'</div><canvas 
   on('mcDn',()=>{const inv=(typeof window.__MC_INV==='boolean')?window.__MC_INV:true;setMNotch(G.mnotch+(inv?1:-1));});
   on('mcN',()=>setMNotch(0));on('mcEB',()=>setMNotch(-8));
   on('paxPhone',()=>openDev('phone'));on('paxTab',()=>openDev('tablet'));on('paxResv',()=>goReserved());
-  on('devClose',()=>closeDev());on('devHome',()=>devHome());
+  on('devClose',()=>closeDev());on('devHome',()=>devHome());on('devCloseBottom',()=>closeDev());
   _on(window,'keydown',e=>{if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT'||e.target.isContentEditable))return;if(typeof window.__kbBlocksPlay==='function'&&window.__kbBlocksPlay(e))return;if(G.phase==='play'&&e.code==='KeyV'&&(PAX||G.crew==='twoC'))toggle3P();});
   on('cMore',()=>toggleCondMenu());on('cPanelClose',()=>setCondMenu(false));
   on('crewPanelBackdrop',()=>closeCrewPanels());
@@ -34577,7 +34584,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const svg = rmBuildSvg();
     const z = Math.round(rmZoom * 100);
     let h = '';
-    h += '<div class="rm-topbar"><div class="rm-map-hint">🗺️ 全10路線の路線図です。<b style="color:#7dd3fc;">🚃 線路上の全列車（AI・自分・オンライン他プレイヤー）の現在地・種別・状況をリアルタイム表示中</b>／路線や駅をタップすると駅一覧に切り替わります</div>'
+    h += '<div class="rm-topbar"><div class="rm-map-hint">🗺️ 全' + RM_LINES.length + '路線の路線図です。<b style="color:#7dd3fc;">🚃 線路上の全列車（AI・自分・オンライン他プレイヤー）の現在地・種別・状況をリアルタイム表示中</b>／路線や駅をタップすると駅一覧に切り替わります</div>'
        + '<div class="rm-zoomctl"><button type="button" id="rmZoomOut" title="縮小">−</button><span id="rmZoomVal">' + z + '%</span><button type="button" id="rmZoomIn" title="拡大">＋</button><button type="button" id="rmZoomReset">全体</button></div></div>';
     h += '<div id="rmLivePanel" class="rm-live-panel"></div>'; /* v2.9.29：全列車リアルタイム一覧 */
     h += rmKindLegendHtml(); /* v2.9.63：種別ごとの色の凡例 */
@@ -34656,7 +34663,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       th += '<button type="button" class="crm-tab' + (rmCurTab === l.id ? ' on' : '') + '" data-rm-tab="' + l.id + '"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + l.color + ';margin-right:4px;vertical-align:middle;"></i>' + l.name + '（' + D[l.id].sts.length + '）</button>';
     });
     tabs.innerHTML = th;
-    if (sub) sub.textContent = rmCurTab === 'all' ? '全10路線・全駅' : (RM_BY_ID[rmCurTab].name + '（全' + D[rmCurTab].sts.length + '駅）');
+    if (sub) sub.textContent = rmCurTab === 'all' ? ('全' + RM_LINES.length + '路線・全駅') : (RM_BY_ID[rmCurTab].name + '（全' + D[rmCurTab].sts.length + '駅）');
     body.innerHTML = rmCurTab === 'all' ? rmAllHtml() : rmLineHtml(rmCurTab, rmCtx);
     body.scrollTop = 0;
     try {
@@ -37622,6 +37629,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 167,
+        date: '2026/12/29',
+        sender: '名無し運転士さん',
+        q: 'アップデートにより、新しく閉じるボタンが追加され閉じれるようになりましたありがとうございます！\nまた、ボタンが押せないところがあったので報告します。\n乗務中に、方向ダイヤボタンを押すと他のボタンとかぶっていて押せないので修正お願いします。\nまた、乗客モードのときに、スマホ、タブレットを開くと閉じるボタンがないので戻ることができませんこちらも修正お願いします。',
+        a: 'ご報告ありがとうございます！v2.9.97 で2件とも修正しました！\n【① 乗務中の「方向幕・ダイヤ」画面のボタン被り】「方向幕・ダイヤ」画面を開いている間は、運転画面の浮遊ボタン（☰ メニュー・乗務中・天気/ダイヤ表示・下部の操作ボタンなど）を隠して、画面のボタンと重ならないようにしました。あわせて、画面の中身をスクロールできる形にして、上と下に「✕ 閉じる」ボタンを付けました（下の「✕ 閉じる」は画面の一番下に固定表示）。列車種別の変更・方向幕・行先・ダイヤ設定のボタンは、すべて重ならず押せることをスマホ縦・横・タブレット・PCで確認しました。\n【② 乗客モードのスマホ・タブレットの閉じるボタン】乗客モードで📱 スマホ・📲 タブレットを開いている間も、画面の浮遊ボタンやメニューを隠し、スマホ・タブレットを手前に表示するようにしました。さらに、スマホ・タブレットの画面の一番下に大きく押しやすい「✕ 閉じる」ボタンを追加し、右上の「✕」も押しやすい大きさにしました。アプリ（しおみ・マップ・カメラ・写真・録音・ゲーム・動画など）を開いているときも、いつでも「✕ 閉じる」で元の画面に戻れます。\nあわせて、運転士用タブレットの下部「✕ 閉じる」とメッセージ入力欄の重なり、路線図の「全10路線」の表記も直しました。\nぜひスマホでも快適に遊んでみてください！'
+      },
       {
         id: 151,
         date: '2026/12/28',
@@ -43153,9 +43167,10 @@ mhInit();
     wire('btnCabRouteMapCloseBottom', function(){ var c=document.getElementById('btnCabRouteMapClose'); if(c) c.click(); });
     wire('shopCloseBottom', function(){ var c=document.getElementById('shopClose'); if(c) c.click(); });
     wire('crewChatCloseBottom', function(){ var c=document.getElementById('crewChatClose'); if(c) c.click(); });
-    var ids=['driverTabletModal','onlinePanel','cabRouteMapModal','shopModal','chatTray','crewChatPanel','qualSheet','crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel','sendConfirmModal','crewReqModal','dmMediaModal','troubleConfirmModal'];
+    var ids=['driverTabletModal','onlinePanel','cabRouteMapModal','shopModal','chatTray','crewChatPanel','qualSheet','crewMicPanel','crewItvPanel','crewStafPanel','crewAnnPanel','sendConfirmModal','crewReqModal','dmMediaModal','troubleConfirmModal','transferPanel','b3Panel','dev','paxSel','ask'];
     function upd(){ var open=false; for(var i=0;i<ids.length;i++){ var e=document.getElementById(ids[i]); if(!e) continue; if(e.classList.contains('hide')) continue; var cs=getComputedStyle(e); if(cs.display==='none'||cs.visibility==='hidden') continue; open=true; break; } document.body.classList.toggle('hud-behind-modal', open); }
     try{ var mo=new MutationObserver(upd); for(var i2=0;i2<ids.length;i2++){ var e2=document.getElementById(ids[i2]); if(e2) mo.observe(e2,{attributes:true,attributeFilter:['class','style']}); } }catch(e){}
+    try{ window.__hudBehindUpd=upd; }catch(e){}
     upd(); try{ setInterval(upd, 800); }catch(e){}
   }catch(e){} }
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', run); } else { run(); }
