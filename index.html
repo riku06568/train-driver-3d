@@ -1282,6 +1282,14 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
   <div style="font-size:12px;color:#94a3b8;margin-top:6px;">手動運転で駅に近づくと、停止位置を超えないよう自動でブレーキをかけます（停止位置にぴったり停車）。ホーム画面の「設定・操作」と同じ設定で、ここで切り替えても保存され、すぐに反映されます</div>
 </div>
 <div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
+  <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🛑 速度超過の自動ブレーキ</div>
+  <div style="display:flex;gap:8px;">
+    <button id="qOverBrakeOn" class="q-tut-btn on" style="font-size:12.5px;">ON（自動ブレーキ）</button>
+    <button id="qOverBrakeOff" class="q-tut-btn" style="font-size:12.5px;">OFF（警告のみ）</button>
+  </div>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px;">ONは速度を超えると自動でブレーキ、OFFは警告（表示・音）のみで自動ブレーキをかけません。ホーム画面の「設定・操作」と同じ設定で、ここで切り替えても保存され、すぐに反映されます</div>
+</div>
+<div style="margin:14px 0 6px;border-top:1px solid rgba(255,255,255,0.15);padding-top:12px;">
   <div style="font-weight:700;font-size:14.5px;margin-bottom:8px;color:#38bdf8;">🤖 AI乗客</div>
   <div style="display:flex;gap:8px;">
     <button id="qPaxAiOn" class="q-tut-btn on">ON</button>
@@ -1843,7 +1851,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.98)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.99)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1909,7 +1917,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.98 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.9.99 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2166,6 +2174,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
       <div id="mcInvRow" style="margin-top:12px;"><span class="ql">マスコン操作</span><button id="btnMcInvOn" class="on">↓力行 / ↑ブレーキ</button><button id="btnMcInvOff">↑力行 / ↓ブレーキ</button><div class="qd" id="mcInvDesc">手動運転時の↑↓キーとマスコンボタンの向きを選びます（標準は実車風の「↓で力行／↑でブレーキ」）。</div></div>
       <div id="mcSizeRow" style="margin-top:12px;"><span class="ql">🎛️ マスコンの大きさ</span><button id="btnMcSizeSmall">小</button><button id="btnMcSizeStd" class="on">標準</button><button id="btnMcSizeLarge">大</button><div class="qd" id="mcSizeDesc">右側のブレーキ・加速・速度表示（マスコン）の大きさを選べます。選ぶとすぐに画面に反映され、保存されます。</div></div>
       <div id="tascRow" style="margin-top:12px;"><span class="ql">🛑 オーバーラン防止（駅接近の自動ブレーキ）</span><button id="btnTascOn" class="on">あり</button><button id="btnTascOff">なし</button><div class="qd" id="tascDesc">手動運転で駅に近づいたとき、停止位置を超えないように自動でブレーキをかけ、停止位置にぴったり停めます。「なし」にすると自分でブレーキをかけます（停止位置を大きく超えた場合は通過扱いで次の駅へ進みます）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
+      <div id="overBrakeRow" style="margin-top:12px;"><span class="ql">🛑 速度超過の自動ブレーキ</span><button id="btnOverBrakeOn" class="on">ON（自動ブレーキ）</button><button id="btnOverBrakeOff">OFF（警告のみ）</button><div class="qd" id="overBrakeDesc">制限速度を超えたときの自動ブレーキを選べます。<b>ON</b>はこれまでどおり、制限を3km/h超えると警告と自動ブレーキ、5km/h超えると非常ブレーキがかかります。<b>OFF</b>は警告の表示と音だけで、自動ではブレーキをかけません（赤信号・注意信号・先行列車・車止めなどの保安装置はON／OFFに関係なく作動します）。<br>※運転中の「⚙ 画質」→「画質・設定」からも同じ項目を切り替えられます（どちらで変えても保存され、すぐ反映されます）。</div></div>
       <div id="driveModeRow" style="margin-top:12px;"><span class="ql">自動運転モード</span><button id="btnDriveManual" class="on">手動</button><button id="btnDriveArrive">到着時だけ自動</button><button id="btnDriveAuto">完全オート</button><div class="qd" id="driveModeDesc"><b>到着時だけ自動</b>：発車から駅間は手動のまま、次の駅まで<b>200m</b>を切ったところから停車するまでだけ自動運転（ATO）になります。停車すると自動で解除され、ドア操作・次の発車はまた手動です。<br>設定は次の乗務から反映されます（運転中に切り替えたときも、その場で反映されます）。</div></div>
       <div id="shareRow" style="margin-top:12px;"><span class="ql">📺 画面共有（映像のみ）</span><button id="btnShareOff" class="on">しない</button><button id="btnShareFriends">フレンドのみ</button><button id="btnShareAll">みんな</button><div style="display:flex;gap:8px;margin-top:8px;width:100%;align-items:center;flex-wrap:wrap;"><span style="font-size:13px;font-weight:700;">次回ログイン時：</span><button id="btnShareAutoOn">自動で再開</button><button id="btnShareAutoOff" class="on">確認する</button></div><div class="qd" id="shareDesc">現在は画面共有していません。公開範囲を選ぶと画面共有が始まります（映像のみ・音声は送信しません）。</div></div>
       <div id="paxAiRow" style="margin-top:12px;"><span class="ql">🤖 AI乗客</span><button id="btnPaxAiOn" class="on">ON</button><button id="btnPaxAiOff">OFF</button><div class="qd" id="paxAiDesc">乗客が多関節モデルになり、服やマフラーが揺れます。乗客をタップするとテキストで会話でき、返事は無料のAIが年齢・性格・駅・天気・記憶に合わせて作ります（通信できないときも自動で切り替わり、会話は止まりません。登録・課金・APIキーは不要）。手足や体を自由に動かし、周りに見えるもの（ベンチ・トイレ・階段・線路・空き席など）や人を実測して会話・行動に使います。話しかけられた名前・約束・指示も覚えています。車内では勝手には動きません（手を振る・おじぎ・挙手・拍手などの姿勢はでき、指示された移動はできます）。音声は鳴りません（テキストのみ）。ON/OFFはすぐに切り替わり、保存されます。</div></div>
@@ -2200,7 +2209,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.98)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.99)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">5複線10線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2304,6 +2313,19 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.99</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.9.99 (2026.12.30)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🛑 速度超過の自動ブレーキを設定で切り替え</strong>：「設定・操作」と運転中の「⚙ 画質」→「画質・設定」に「速度超過の自動ブレーキ」を追加しました。ON（初期値）はこれまでどおり自動ブレーキとATS過速の非常ブレーキ、OFF（警告のみ）は警告の表示・音だけで自動ブレーキをかけません（赤信号・注意信号・先行列車・車止め・戸閉の保安装置はそのまま作動します）。</li>
+            <li><strong>🌅 空港支線 朝6〜8時台に「青葉新都行き」</strong>：6:00〜8:59のあいだ、波止場口発の青葉新都行き（各駅停車・4両）が最大4本運転され、青葉新都で折り返します。駅の発車案内と列車の方向幕にも「青葉新都行」と表示します。</li>
+            <li><strong>🟡 優等列車の待避（通過待ち）</strong>：運転士用タブレットに「🟡 待避（優等列車を先に）」ボタンを追加しました。環状線（各停→準急・快速・快速特急／快速→準急・快速特急／準急→快速特急）、四嶺連絡高速線（各停→快速）、空港支線（各停→空港快速）で、後続の優等列車を先に行かせられます。環状線は種別ごとの専用線路のため、自動で発車できなくなる通過待ちロックはしません。</li>
+            <li><strong>📢 車内放送を4種類追加（全8種類）</strong>：車内マナー（優先席・スマホ）、駆け込み乗車の注意、空調のご協力、遅れ回復のお知らせを追加しました（運転台タッチパネルの放送パネルと車掌モードの放送パネルから選べます）。</li>
+            <li><strong>📝 公開返信</strong>：ご意見箱の4件（放送追加／速度超過ブレーキ／青葉新都行き／優等列車の待避）へのお返事を追加しました（返信 170〜173）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.98</span>
@@ -5513,6 +5535,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
       <button id="dtBtnResume" class="dt-btn ok">▶️ 運転再開</button>
       <button id="dtBtnPrev" class="dt-btn warn">⏮️ 一駅前まで戻る</button>
       <button id="dtBtnNext" class="dt-btn">⏭️ 一駅先まで運転再開</button>
+      <button id="dtBtnWait" class="dt-btn" style="grid-column:1 / -1;background:rgba(234,179,8,0.18);border-color:rgba(250,204,21,0.5);">🟡 待避（優等列車を先に）</button>
     </div>
     <div style="font-size:12px;color:#93c5fd;font-weight:700;">指令室との連絡</div>
     <div id="dtLog" class="dt-log"></div>
@@ -5723,7 +5746,7 @@ body.pax-uihide #walkUI *{display:none!important}
   </div>
   <div id="crewStafBody" style="overflow-y:auto;max-height:50vh;font-size:13px;"></div>
 </div>
-<div id="crewAnnPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(380px,94vw);background:rgba(10,18,34,0.95);border:2px solid #3b82f6;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
+<div id="crewAnnPanel" class="hide" style="position:fixed;top:calc(54px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:72;width:min(380px,94vw);max-height:calc(100vh - 64px - env(safe-area-inset-top,0px));overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(10,18,34,0.95);border:2px solid #3b82f6;border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,0.65);color:#fff;pointer-events:auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
     <div style="font-weight:800;font-size:14px;color:#93c5fd;">📢 放送</div>
     <button id="crewAnnClose" style="background:#334155;color:#fff;border:none;border-radius:9px;padding:8px 14px;min-height:36px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;position:relative;z-index:2;">✕ 閉じる</button>
@@ -5737,6 +5760,10 @@ body.pax-uihide #walkUI *{display:none!important}
     <button id="annBtn1" style="padding:12px 8px;border:none;border-radius:10px;background:#1e40af;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">🙇 遅れのお詫び<br><span style="font-size:11px;font-weight:500;opacity:0.85;">遅延案内</span></button>
     <button id="annBtn2" style="padding:12px 8px;border:none;border-radius:10px;background:#0369a1;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">🛑 しばらく停車<br><span style="font-size:11px;font-weight:500;opacity:0.85;">停車案内</span></button>
     <button id="annBtn3" style="padding:12px 8px;border:none;border-radius:10px;background:#0f766e;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">🔔 まもなく発車<br><span style="font-size:11px;font-weight:500;opacity:0.85;">発車案内</span></button>
+    <button id="annBtn4" style="padding:12px 8px;border:none;border-radius:10px;background:#4338ca;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">🚫 車内マナー<br><span style="font-size:11px;font-weight:500;opacity:0.85;">優先席・スマホ</span></button>
+    <button id="annBtn5" style="padding:12px 8px;border:none;border-radius:10px;background:#b45309;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">🏃 駆け込み注意<br><span style="font-size:11px;font-weight:500;opacity:0.85;">おやめください</span></button>
+    <button id="annBtn6" style="padding:12px 8px;border:none;border-radius:10px;background:#0e7490;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">❄ 空調のご協力<br><span style="font-size:11px;font-weight:500;opacity:0.85;">体温調節</span></button>
+    <button id="annBtn7" style="padding:12px 8px;border:none;border-radius:10px;background:#166534;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">♻ 遅れ回復<br><span style="font-size:11px;font-weight:500;opacity:0.85;">平常どおり運転</span></button>
   </div>
   <div id="annOutGrid" style="display:none;grid-template-columns:1fr 1fr;gap:8px;">
     <button id="annOutBtn0" style="padding:12px 8px;border:none;border-radius:10px;background:#7c3aed;color:#fff;font-weight:800;font-size:13.5px;cursor:pointer;">🚉 到着案内<br><span style="font-size:11px;font-weight:500;opacity:0.85;">まもなく参ります・黄色い線の内側</span></button>
@@ -6117,7 +6144,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261230a', function () {});
+      loadScript('assets/js/game.js?v=20261230b', function () {});
     });
   });
 })();
@@ -6274,7 +6301,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.98';
+  window.__SHIOMI_VER='2.9.99';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
