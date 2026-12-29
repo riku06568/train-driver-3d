@@ -427,7 +427,7 @@ window.__refreshDailyCond=refreshDailyCond;
 
 /* 画質・動作の設定：loopx=環状線超軽量 extreme=最軽量 ultralight=超軽量（低スペック向け） light=軽い normal=普通 heavy=重い（最高画質） */
 /* v2.9.85：非表示のグループ（列車・乗客）は行列更新を丸ごとスキップして軽くする */
-function mwSkipWhenHidden(force){ if(this.visible===false&&!force)return; return THREE.Object3D.prototype.updateMatrixWorld.call(this,force); }
+function mwSkipWhenHidden(force){ if(this.visible===false)return; return THREE.Object3D.prototype.updateMatrixWorld.call(this,force); } /* v2.9.98：force が来ても非表示なら丸ごとスキップ（見えるようになった時に updateMatrix で再計算） */
 const AV_DEF={female:false,height:170,skin:0,hair:0,hairLong:false,tails:false,topStyle:'shirt',top:0x2f3b52,sleeve:'long',bottom:'long',bottomC:0x2b2d33,skirtType:1,skirtLen:0.36,sock:0,sockC:0xf4f2ec,shoeC:0x2a2a2a,bag:0,glasses:false,hat:0};
 let AVATAR=(()=>{try{return Object.assign({},AV_DEF,JSON.parse(localStorage.getItem('td_avatar')||'{}'));}catch(e){return Object.assign({},AV_DEF);}})(); /* 乗客モードの自分の見た目 */
 let CREWSEL=(()=>{try{const v=localStorage.getItem('td_crew');return v==='twoD'||v==='twoC'?v:'one';}catch(e){return 'one';}})(); /* 快速特急の乗務：one=ワンマン twoD=ツーマン（運転士） twoC=ツーマン（車掌） */
@@ -14513,6 +14513,7 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
     if(carDoors&&SEMI_LINES[LINE_ID]&&VEH!=='steam')buildSemiButtons(g,gr); /* v20261213e：港見支線（MINI）・環状線でも3Dドア横ボタンを付ける */
     /* v20261216h：客室のつり革（揺れる振り子）。実際のメッシュは、その車両に乗ったときに ensureCarStraps で作る */
     if(!gr&&carDoors&&VEH!=='steam'){try{g.userData.strapDef={list:strapListFor(k===0,k===NC-1,B6V),mats:mm,b6:B6V,ym:VYM};}catch(e){}}
+    try{g.updateMatrixWorld=mwSkipWhenHidden;}catch(e){} /* v2.9.98：霧の外などで非表示にした車両の行列更新を省く */
     cars.push(g);grp.add(g);}
   scene.add(grp);try{grp.updateMatrixWorld=mwSkipWhenHidden;}catch(e){}const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old,veh:VEH,b6v:B6V};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);if(VEH==='steam'){try{addSteamSmoke(tr);}catch(e){}}if(VEH==='russell'){try{addRussellFx(tr);}catch(e){}}return tr;
 }
@@ -21934,7 +21935,7 @@ function detUpdPools(dt,on){
   const dispSel=(window.__DISP&&window.__DISP.on)?window.__DISP.sel:null;
   const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
   const _qlu=isQLU();
-  const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(1900,Math.min(3600,_fogFar-60));
+  const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない */
   const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
   const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
   const driving=!PAX&&!window.__DISP_MONITOR&&G.phase==='play';
@@ -22109,7 +22110,7 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
        またプレイヤーと同じ線路のAI列車は置かない（始発時に取りこぼした分もここで片付ける）。 */
     const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
     const _qlu=isQLU();
-    const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(1900,Math.min(3600,_fogFar-60));
+    const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない */
     const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
     const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
     for(const k of KEYS)for(const a of POOL[k]){
@@ -24283,7 +24284,7 @@ function b3Update(dt){
   if((b.state==='depart'||b.state==='at')&&Math.abs(sdiff(G.s,st.s))>720){b.state='done';G.trackKey=null;G.b3=null;G.b3Asked=null;}
 }
 
-function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.backRun){toast('⏪ バック（後退）中は扉を開けられません。停車して「⏩ 前進にもどす」で戻ってから開けてください','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&!G.lean&&!window.__CREW_SYS_EXEC){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
+function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まっているときは扉を開けられません','warn');return;}if(G.backRun){toast('⏪ バック（後退）中は扉を開けられません。停車して「⏩ 前進にもどす」で戻ってから開けてください','warn');return;}if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!sys&&!G.lean&&!window.__CREW_SYS_EXEC){toast('戸開は乗務員室のドア近く：窓から顔を出して操作します','warn');return;} /* v2.9.98：ツーマン（車掌）の車掌パネル／ツーマン（運転士）の自動車掌は旧型車でも戸開できる（戸閉・メロディと同じ扱い） */
   if(G.phase!=='play')return;const D=G.door;
   if(D.state==='semi'){if(D.local===local)semiOpenAllOwn();else toast('反対側の扉が開いています','warn');return;}
   if(D.state!=='closed'){if(D.local===local){if(D.state==='closing'){D.state='opening';D.semi=null;if(typeof ownTrain!=='undefined')ownTrain.semiWait=false;G.noBoard=false;G.closeWait=null;doorOpenSnd();}}else toast('反対側の扉が開いています','warn');return;}
@@ -24297,7 +24298,7 @@ function openDoor(local,sys){if(sigStopped()){toast('停止信号で止まって
   const end=v>=lastStop();if(!G.said['arr_'+v]){G.said['arr_'+v]=true;setTimeout(()=>sayJE(arriveAnn(st,end),arriveAnnEn(st,end)),400);}
   if(!G.list&&(st.cls==='M'||st.i===0)&&G.nv>0)askStation(st,false);
 }
-function closeDoor(local,sys){if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!G.lean&&!window.__CREW_SYS_EXEC){toast('戸閉は乗務員室のドア近く：窓から顔を出して操作します','warn');return;}
+function closeDoor(local,sys){if(G.crew==='twoD'&&!sys){toast('ツーマン運転：ドアは車掌が扱います','warn');return;}if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!sys&&!G.lean&&!window.__CREW_SYS_EXEC){toast('戸閉は乗務員室のドア近く：窓から顔を出して操作します','warn');return;} /* v2.9.98：ツーマン（運転士）の自動車掌は旧型車でも戸閉できる */
   if(G.phase!=='play')return;const D=G.door;
   if(D.state==='closed'||D.state==='closing')return;
   if(D.local!==local){toast('そちら側の扉は開いていません','warn');return;}
@@ -24390,7 +24391,7 @@ function promote(n,sys){ // n: 0 classic melody+voice, 1 voice only, 2/3 new mel
   if(G.phase!=='play')return;n=n||0;
   if(G.autoMelOn&&!G.autoMelFired){G.autoMelFired=true;clearAutoMelTimers();} /* 手動で鳴らしたら自動再生は行わない */
   if(G.crew==='twoD'&&!sys){toast('ツーマン運転：乗降促進は車掌が扱います','warn');return;}
-  if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!G.lean&&!nearMeloBox()&&!window.__CREW_SYS_EXEC){toast('発車メロディのボタンはホームにあります（外に出るか、窓から顔を出して押す）','warn');return;}
+  if(CABOLD&&!CABB5&&G.crew!=='twoC'&&!sys&&!G.lean&&!nearMeloBox()&&!window.__CREW_SYS_EXEC){toast('発車メロディのボタンはホームにあります（外に出るか、窓から顔を出して押す）','warn');return;} /* v2.9.98：ツーマン（運転士）の自動車掌は旧型車でも発車メロディを鳴らせる */
   if(!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi')){toast('乗降促進は扉が開いているときに使います','warn');return;}
   if(G.promoLoop){stopPromoLoop(true);return;} /* もう一度押すと止まる */
   if(G.promoOn){toast('放送中です','info');return;}
@@ -24608,6 +24609,9 @@ function apLimit(){if(!BRANCH)return 650;return apIsSubway()?480:300;}
    停車前に放送が終わるよう手前から鳴らし始める（各停は従来どおり）。 */
 function annDurEst(parts){let s=0;for(const u of parts){const v=_annDurMap.get(u);s+=(v!=null?v/1000:2.9)+0.16;}return s;}
 function apSeqDurEst(seq){const key=seq.join('|');if(_apDurCache.has(key))return _apDurCache.get(key);return annDurEst(seq);}
+/* v2.9.98：駅・種別ごとに接近放送のパーツ列とキーを作り置き（毎フレーム数百回の配列生成＋join をやめる） */
+const _apSeqMemo=new Map();
+function apSeqDurFor(st,k){const ck=st.i+':'+k;let c=_apSeqMemo.get(ck);if(!c){const seq=approachAnnSeq(st,k);c={seq:seq,key:seq.join('|')};_apSeqMemo.set(ck,c);}const d=_apDurCache.get(c.key);return d!=null?d:annDurEst(c.seq);}
 /* v2.9.64：快速特急・快速の到着前放送。駅間が短く多言語の全長が間に合わないときは、日本語＋英語の到着案内に絞って停車前に終わるようにする */
 function annTrimCoreParts(parts){
   const keep=[];
@@ -24620,7 +24624,7 @@ function apLimitFor(st,k,v){
   const base=apLimit(); if(BRANCH)return base;
   const kd=KIND[k]||'local'; if(kd==='local')return base;
   let vv=(v&&isFinite(v)&&v>2)?v:(kd==='ltd'?34:31);
-  let T=apSeqDurEst(approachAnnSeq(st,k))+1.4; /* 接近放送＋前後のメロディ余白 */
+  let T=apSeqDurFor(st,k)+1.4; /* v2.9.98：接近放送＋前後のメロディ余白（キャッシュ参照） */
   const need=Math.round(vv*T + vv*vv/(2*0.75) + 80);
   return clamp(Math.max(base,need), base, kd==='ltd'?5600:4600);
 }
@@ -30687,13 +30691,13 @@ function update(dt,now){
   ledT+=dt;if(ledT>(_emg?0.6:(isQLU()?4.0:0.5))){ledT=0;updLEDs();}
   gateT+=dt;if(gateT>(_emg?0.8:(isQLU()?4.5:0.6))){gateT=0;try{updGateLEDs();}catch(e){console.error(e);}}
   panT+=dt;if(panT>(semiLcdWait()?((!BRANCH&&!MINI)?0.07:0.05):((!BRANCH&&!MINI)?(_emg?0.3:(isQLU()?1.6:0.38)):0.25))){panT=0;drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();}
-  adT+=dt;if(adT>((!BRANCH&&!MINI)?(_emg?0.3:(isQLU()?1.0:0.13)):0.09)){adT=0;drawAds();}
+  adT+=dt;if(adT>((!BRANCH&&!MINI)?(_emg?0.3:(isQLU()?1.0:(QMODE==='light'?0.2:0.13))):0.09)){adT=0;drawAds();} /* v2.9.98：軽い設定は車内広告の更新を0.2秒ごとに */
   const _emgNow=_emg?_emg.why:'';
   if(_emgNow!==(window.__emgPrev||'')){window.__emgPrev=_emgNow;try{drawInfoPanel();if(typeof drawWidePanel==='function')drawWidePanel();drawAds();if(!PAX&&!G.walkOn&&!CABOLD){drawSpeed();drawInfo();drawMap();drawPanel();try{drawIndicatorLamps();}catch(e){}}if(typeof updLEDs==='function')updLEDs();if(typeof updGateLEDs==='function')updGateLEDs();}catch(e){}}}
   if(G.promoLoop&&!(G.door.state==='open'||G.door.state==='opening'||G.door.state==='semi'))stopPromoLoop(false);
   try{updLive();}catch(e){}
   try{updAtoStaffUI();}catch(e){}
-  updSideLEDs(dt);pbFlush();try{updTraffic(dt);}catch(e){console.error(e);}try{updSea(dt);}catch(e){console.error(e);}try{if(typeof updAonagi==='function')updAonagi(dt);}catch(e){}try{if(typeof updYama==='function')updYama(dt);}catch(e){}try{mhWorldHomeTick();}catch(e){}
+  updSideLEDs(dt);pbFlush();try{if(QMODE!=='light'||(frameN&1)===0)updTraffic(QMODE==='light'?dt*2:dt);}catch(e){console.error(e);} /* v2.9.98：軽い設定は街の車を2フレームに1回更新 */try{updSea(dt);}catch(e){console.error(e);}try{if(typeof updAonagi==='function')updAonagi(dt);}catch(e){}try{if(typeof updYama==='function')updYama(dt);}catch(e){}try{mhWorldHomeTick();}catch(e){}
   CABT=(typeof CABT==='number'?CABT:0)+dt;if(CABT>0.8){CABT=0;try{updCabModels();}catch(e){console.error(e);}try{updOwnCrew();}catch(e){console.error(e);}if(PAX)updResv();}
   else{if(!PAX)try{updOwnCrew();}catch(e){}}
   if(BRANCH){OLS.t=(OLS.t||0)+dt;if(OLS.t>0.07){drawOLED(OLS.t);updDoorLamps();OLS.t=0;}}
@@ -30778,7 +30782,7 @@ function update(dt,now){
   const ex=canExit();if(G.hold&&ex){G.hold.t+=dt;if(G.hold.t>=HOLD_T){G.hold=null;enterWalk();}}
   for(const k of ['L','R'])drawExitBtn(k,G.hold&&G.hold.k===k?Math.min(1,G.hold.t/HOLD_T):0,ex);
   updMascon3D(dt);
-  monT+=dt;if(monT>(emergStopInfo()?0.25:(isQLU()?0.62:0.28))&&!G.walkOn&&!PAX){monT=0;if(CABOLD){if(!G.paperT||nowMs()-G.paperT>2000){G.paperT=nowMs();drawPaper();}}else{drawSpeed();drawInfo();drawMap();drawPanel();if(typeof drawCabSide==='function')drawCabSide();if(typeof drawIndicatorLamps==='function')drawIndicatorLamps();if(!G.stafT||nowMs()-G.stafT>3000){G.stafT=nowMs();if(typeof drawStaf==='function')drawStaf();}const ms=monStation();
+  monT+=dt;if(monT>(emergStopInfo()?0.25:(isQLU()?0.62:(QMODE==='light'?0.36:0.28)))&&!G.walkOn&&!PAX){monT=0; /* v2.9.98：軽い設定は運転台モニターの更新を0.36秒ごとに */if(CABOLD){if(!G.paperT||nowMs()-G.paperT>2000){G.paperT=nowMs();drawPaper();}}else{drawSpeed();drawInfo();drawMap();drawPanel();if(typeof drawCabSide==='function')drawCabSide();if(typeof drawIndicatorLamps==='function')drawIndicatorLamps();if(!G.stafT||nowMs()-G.stafT>3000){G.stafT=nowMs();if(typeof drawStaf==='function')drawStaf();}const ms=monStation();
     if(typeof drawYamaCab==='function')drawYamaCab();if(typeof drawYamaLcd==='function'&&typeof VEH!=='undefined'&&(VEH==='yama'||VEH==='shoko'))drawYamaLcd();
     drawSideOverlay('L',ms,ms&&localSide(ms)*SIDEINV<0);drawSideOverlay('R',ms,ms&&localSide(ms)*SIDEINV>0);}}
   if(G.lean&&G.v>0.05&&G.crew!=='twoC')leanBack();
@@ -37629,6 +37633,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 169,
+        date: '2026/12/29',
+        sender: '名無し運転士さん',
+        q: 'つーまん運転が上手くいきません',
+        a: 'ご報告ありがとうございます！v2.9.98 でツーマン運転（車掌・運転士の2人乗務）の不具合を調べて修正しました！\n【見つかった不具合】旧型車両の路線（天宮高架線など）で、\n・ツーマン（車掌）で乗務したとき、「戸開」ボタンを押しても扉が開かず、次の駅で止まってしまう\n・ツーマン（運転士）で乗務したとき、車掌（自動）が発車メロディ→戸閉→合図まで進まず、ブザーが鳴らない\nという状態になっていました。旧型車両でもツーマン運転のときは車掌の操作・自動車掌がそのまま動くように直しました。\n【v2.9.98で通しで確認したところ】各停②（外回り・内回り）・準急・快速特急の「ツーマン（運転士）」「ツーマン（車掌）」、天宮高架線・空港支線・四嶺連絡高速線の快速のツーマン運転で、戸開→乗降促進→戸閉→合図（ブザー）→発車→次の駅、まで一通り動きました。\n【ツーマン運転の操作】\n・ツーマン（運転士）：ドア・乗降促進・放送は車掌（自動）が行います。車掌からの合図（ブザー）が鳴ったら ATO を押して発車できます。\n・ツーマン（車掌）：停車したら「戸開」→ホームや車内を確認→「乗降促進」→「戸閉」→「合図」の順に押すと、運転士（自動）が発車します。\nもしほかにも上手くいかないところがあれば、路線・種別・乗務形態と、どの画面で止まるかを教えてください！'
+      },
+      {
+        id: 168,
+        date: '2026/12/29',
+        sender: '鉄オタさん',
+        q: '運転するときにラグいくてかたまります。',
+        a: 'ご報告ありがとうございます！v2.9.98 で、運転中のかくつき・フリーズを減らす改善を行いました！\n【v2.9.98で軽くしたところ】\n・接近放送の長さを毎回計算し直していたのを、駅と種別ごとに1回だけ計算して使い回すようにしました\n・霧（きり）などで完全に見えなくなっている距離のAI列車は描かないようにしました（見える範囲の列車は今までどおりです）\n・画面に見えていない列車の車両の計算を省きました\n・「軽い」画質では、車内のモニター・広告の更新と、沿線の車の動きの更新を少し間引きました（見た目はほぼ変わりません）\n【確認した結果】運転中の1フレームあたりの処理時間が約13％短くなり、フレームレートが上がってカクつき（長い処理）が減ったことを確認しました。\nもし、まだ重いと感じるときは「⚙ 画質」から「環状線超軽量」または「最軽量」を選ぶと、もっと軽く遊べます（スマホで環状線に乗るときは自動で「環状線超軽量」になります）。重くなる場所（駅に着いたとき・走り出したときなど）や、使っている端末も教えていただけると助かります！'
+      },
       {
         id: 167,
         date: '2026/12/29',
