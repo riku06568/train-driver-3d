@@ -6465,7 +6465,7 @@ var CREW_TOPIC={
 };
 /* v2.9.48：各停①(lo/li)=ワンマン専用、各停②(lo2/li2)=運転士・車掌専用（選択UI・開始時の両方で使う共通判定） */
 /* v2.9.96：各停②(lo2/li2)もワンマン運転を選択できるように（ワンマン／ツーマン運転士／ツーマン車掌の3モード） */
-function crewOptionsForService(id){ if(id==='lo'||id==='li') return ['one']; return ['one','twoD','twoC']; }
+function crewOptionsForService(id){ if(id==='lo'||id==='li') return ['one']; if((typeof vehSelGet==='function')&&onemanCarsOf(vehSelGet())) return ['one']; /* v3.0.2：ワンマン専用車はワンマン専用 */ return ['one','twoD','twoC']; }
 function crewDefaultForService(id){ const o=crewOptionsForService(id); return o.indexOf(CREWSEL)>=0?CREWSEL:o[0]; }
 function crewEffectiveForService(id){ if(id==='lo'||id==='li') return 'one'; const o=crewOptionsForService(id); return o.indexOf(CREWSEL)>=0?CREWSEL:'one'; }
 var CREW_NET={ applied:null, pendingReq:null, link:null, chatLog:[], unread:0, panelOpen:false, mirror:null, lastPeerMsgTs:0, _seen:{} };
@@ -7482,12 +7482,19 @@ function sendPlayNotification(lineId, svcKey, startI, stName) {
    freight=貨物列車（電気機関車＋コンテナ貨車）／steam=蒸気機関車（SL＋レトロ客車）
    選んだ車種は localStorage（td_vehicle）に保存し、次の乗務（boot）から反映する。 */
 const VEH_KEY='td_vehicle';
-const VEH_TYPES=['auto','modern','old','old_cream','old_sky','old_ton','old_steel','airport','diesel','freight','steam','russell','nextgen','kiha110','yama','shoko','successor','swift']; /* v2.10.0：昭和レトロ風の旧形バリエーション4種（old_*）とシャープな前面のオリジナル新車両 swift */ /* v2.9.94：環状線特急専用 後継車両 */ /* v2.9.69：キハ110系風 2両気動車／v2.9.78：ライナー車両は超快速専用（選択肢から外す。超快速はおまかせで自動的にライナー） */
+const VEH_TYPES=['auto','modern','old','old_cream','old_sky','old_ton','old_steel','airport','diesel','freight','steam','russell','nextgen','kiha110','yama','shoko','successor','swift','oneman2','oneman4']; /* v3.0.2：ショップで買えるワンマン専用車（2両/4両）を追加 */ /* v2.10.0：昭和レトロ風の旧形バリエーション4種（old_*）とシャープな前面のオリジナル新車両 swift */ /* v2.9.94：環状線特急専用 後継車両 */ /* v2.9.69：キハ110系風 2両気動車／v2.9.78：ライナー車両は超快速専用（選択肢から外す。超快速はおまかせで自動的にライナー） */
+/* v3.0.2：🚃 ショップで購入するワンマン専用車（2両・4両）。既存の路線・車両は無料のまま。 */
+const ONEMAN_ITEM='veh_oneman', ONEMAN_PRICE=700;
+function onemanCarsOf(v){return v==='oneman2'?2:(v==='oneman4'?4:0);}
+function onemanOwned(){try{const j=JSON.parse(localStorage.getItem('shiomi_coin_v1')||'{}');return !!(j&&j.owned&&j.owned[ONEMAN_ITEM]);}catch(e){return false;}}
+window.__ONEMAN={item:ONEMAN_ITEM, price:ONEMAN_PRICE, name:'ワンマン専用車', c2:'oneman2', c4:'oneman4'};
+window.__onemanOwned=onemanOwned;
 function vehSelGet(){
   try{
     let v=localStorage.getItem(VEH_KEY);
     /* v2.9.33：ラッセル車は雪運休中のみ。通常日／全路線除雪完了後に開いたら自動で「おまかせ」に戻す */
     if(v==='russell' && typeof snowRussellAvailable==='function' && !snowRussellAvailable()){ try{localStorage.setItem(VEH_KEY,'auto');}catch(e){} v='auto'; }
+    if((v==='oneman2'||v==='oneman4') && !onemanOwned()){ try{localStorage.setItem(VEH_KEY,'auto');}catch(e){} v='auto'; } /* v3.0.2：ワンマン専用車は購入するまで使えない */
     return VEH_TYPES.indexOf(v)>=0?v:'auto';
   }catch(e){return 'auto';}
 }
@@ -7505,6 +7512,9 @@ function vehSyncOptions(){
     const opt=vs.querySelector('option[value="russell"]');
     if(opt){ opt.hidden=!avail; opt.disabled=!avail; }
     if(!avail && vs.value==='russell'){ vs.value='auto'; vehSelSet('auto'); }
+    const omOwn=(typeof onemanOwned==='function')?onemanOwned():false; /* v3.0.2：ワンマン専用車は購入したときだけ選べる */
+    for(const ov of ['oneman2','oneman4']){ const o=vs.querySelector('option[value="'+ov+'"]'); if(o){ o.hidden=!omOwn; o.disabled=!omOwn; } }
+    if(!omOwn && (vs.value==='oneman2'||vs.value==='oneman4')){ vs.value='auto'; vehSelSet('auto'); }
     const hint=document.getElementById('vehSnowHint'); if(hint) hint.classList.toggle('hide',!avail);
   }catch(e){}
 }
@@ -7840,12 +7850,13 @@ const VEH_SEL=(VEH_SEL0==='russell' && (SNOW_EVT.phase<2 || snowIsSubwayLine(LIN
 const VEH_DEF=(LINE_ID==='branch6')?'airport':(LINE_ID==='branch10'?'kiha110':(LINE_ID==='branch11'?'yama':(LINE_ID==='branch12'?'shoko':(OWNOLD?'old':((SERVICES[SVC]&&(SERVICES[SVC].kind==='super'))?'liner':((SERVICES[SVC]&&SERVICES[SVC].kind==='ltexp'&&LINE_ID==='loop')?'successor':'modern')))))); /* v2.9.94：環状線特急(EX/EY)は後継車両 successor */ /* v2.9.78：ライナー車両（新型特急・有料ライナー風）は超快速（SX/SY）のみ。特急・快特・快速・準急・各停は通勤形 */
 const VEH=(SERVICES[SVC]&&SERVICES[SVC].kind==='freight')?'freight':((VEH_SEL==='auto')?VEH_DEF:VEH_SEL); /* v2.9.50：貨物列車の運用では貨物列車（電気機関車＋コンテナ貨車）で走る */
 window.__VEH=VEH;
+const VEH_ONEMAN_CARS=(typeof onemanCarsOf==='function')?onemanCarsOf(VEH):0; /* v3.0.2：ワンマン専用車（2両/4両）の両数。0=普通の車両 */
 /* v2.9.46：運転台の形式も選択した使用車両（VEH）に追従させる。
    旧型運転台（アナログ計器・行路表・乗降モニターなし・押しボタン）＝ old / diesel / steam / freight / russell。
    新型運転台（5面モニター・タッチパネル・TIMS）＝ modern / airport。
    四嶺連絡高速線 緩行の専用4画面運転台（B5OLD）は、路線標準の旧型車（おまかせ／旧形車両）を選んだときだけ残す。 */
 const YAMACAB=(VEH==='yama'||VEH==='shoko'); /* v2.9.87：山線専用車両の運転台（グラスコックピット・左手操作ワンハンドル）／v2.9.88：曙光横断線専用車両 */
-const CABOLD=!(VEH==='modern'||VEH==='airport'||VEH==='nextgen'||VEH==='liner'||VEH==='yama'||VEH==='shoko'||VEH==='successor'||VEH==='swift');
+const CABOLD=!(VEH==='modern'||VEH==='airport'||VEH==='nextgen'||VEH==='liner'||VEH==='yama'||VEH==='shoko'||VEH==='successor'||VEH==='swift'||VEH==='oneman2'||VEH==='oneman4'); /* v3.0.2：ワンマン専用車は新形運転台 */
 const SCCAB=(typeof VEH!=='undefined'&&VEH==='successor'); /* v2.9.94：環状線特急専用 後継車両の3画面モニタ運転台 */
 const KIHACAB=(VEH==='kiha110'); /* v2.9.69：キハ110系風グレーのフラットコンソール＋丸形アナログ計器＋2ハンドル */
 const CABB5=B5OLD&&(VEH_SEL==='auto'||VEH_SEL==='old');
@@ -13294,6 +13305,19 @@ const carGeoNC=noCaps(carGeo),carGeoGNC=noCaps(carGeoG);
 const capHole=(()=>{const sh=new THREE.Shape(carShape.getPoints(8));const h=new THREE.Path();h.moveTo(-1.33,2.37);h.lineTo(-1.33,3.47);h.lineTo(1.33,3.47);h.lineTo(1.33,2.37);h.lineTo(-1.33,2.37);sh.holes.push(h);return new THREE.ShapeGeometry(sh,8);})();
 const wheelGeo=new THREE.CylinderGeometry(0.43,0.43,0.12,12);
 const leafGeo=boxGeo(0.035,1.85,0.70);
+/* v3.0.2：角が少し丸いドアの戸（幅0.70m・高さ1.85m・厚さ0.035m）。x=厚み、y=高さ、z=幅 */
+let _ONLEAF=null;
+function roundLeafGeo(){ if(_ONLEAF)return _ONLEAF;
+  const w=0.70,h=1.85,rr=0.085,th=0.035,s=new THREE.Shape();
+  s.moveTo(-w/2+rr,-h/2);s.lineTo(w/2-rr,-h/2);s.quadraticCurveTo(w/2,-h/2,w/2,-h/2+rr);
+  s.lineTo(w/2,h/2-rr);s.quadraticCurveTo(w/2,h/2,w/2-rr,h/2);
+  s.lineTo(-w/2+rr,h/2);s.quadraticCurveTo(-w/2,h/2,-w/2,h/2-rr);
+  s.lineTo(-w/2,-h/2+rr);s.quadraticCurveTo(-w/2,-h/2,-w/2+rr,-h/2);
+  const geo=new THREE.ExtrudeGeometry(s,{depth:th,bevelEnabled:false,curveSegments:4});
+  geo.translate(0,0,-th/2); geo.rotateY(Math.PI/2);
+  const uv=geo.attributes.uv; if(uv){for(let i=0;i<uv.count;i++){uv.setXY(i,(uv.getX(i)+w/2)/w,(uv.getY(i)+h/2)/h);} uv.needsUpdate=true;}
+  geo.computeVertexNormals(); _ONLEAF=geo; return geo;
+}
 function mergeGeos(list){let total=0;const parts=[];
   for(const [g,m] of list){const ng=g.index?g.toNonIndexed():g.clone();ng.applyMatrix4(m);parts.push(ng);total+=ng.attributes.position.count;}
   const pos=new Float32Array(total*3),nor=new Float32Array(total*3),uv=new Float32Array(total*2);let o=0;
@@ -13624,7 +13648,7 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
   put('body',green?(staticDoors?carGeoG:carGeoGNC):(staticDoors?carGeo:carGeoNC),0,0,0);
   const WZ=green?WINZ_G:WINZ;const BANDS=green?GBANDS:[[2.27,3.05]];
   const TOPY=green?4.50:3.42,ITOP=green?4.46:3.41,FLO=green?0.50:1.0;
-  const VNG=(sty==='ng'),VLN=(sty==='ln'),VKH=(sty==='kh'),VYM=(sty==='ym'||sty==='sk'),VSC=(sty==='sc'); /* v2.9.64：最新通勤電車／新型特急・有料ライナー風／v2.9.69：キハ110系風／v2.9.87：山線専用車両／v2.9.88：曙光横断線専用車両(sk)／v2.9.94：後継車両(sc) */
+  const VNG=(sty==='ng'),VLN=(sty==='ln'),VKH=(sty==='kh'),VYM=(sty==='ym'||sty==='sk'),VSC=(sty==='sc'),VON=(sty==='on'); /* v3.0.2：ワンマン専用車 */ /* v2.9.64：最新通勤電車／新型特急・有料ライナー風／v2.9.69：キハ110系風／v2.9.87：山線専用車両／v2.9.88：曙光横断線専用車両(sk)／v2.9.94：後継車両(sc) */
   const WY0=BANDS[0][0],WY1=BANDS[BANDS.length-1][1],WH=WY1-WY0,WC=(WY0+WY1)/2;
   const SEG=green?[[-9.75,-8.25],[-6.95,6.95],[8.25,9.75]]:[[-9.75,-6.95],[-5.65,-0.65],[0.65,5.65],[6.95,9.75]];
   box('dark',2.8,0.04,19.5,0,1.0,0);
@@ -13640,7 +13664,7 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
       pl('liv1',b-a,B6?0.20:0.16,X+sg*0.003,green?2.35:2.1,mid2,ry);
       if(B6)pl('liv2',b-a,0.05,X+sg*0.003,2.245,mid2,ry);}
     /* クリスマスラッピング（期間限定イベント）：外板の上に重ねる。v20261216f：空港支線の専用塗装は隠さない */
-    if(XMAS_WRAP&&!B6&&!VNG&&!VLN&&!VKH&&!VYM&&!VSC)pl(green?'wrapG':(staticDoors?'wrapS':'wrapN'),19.4,green?3.46:2.40,X+sg*0.0063,green?2.73:2.20,0,ry); /* v2.9.64：新車両は専用塗装を優先 */
+    if(XMAS_WRAP&&!B6&&!VNG&&!VLN&&!VKH&&!VYM&&!VSC&&!VON)pl(green?'wrapG':(staticDoors?'wrapS':'wrapN'),19.4,green?3.46:2.40,X+sg*0.0063,green?2.73:2.20,0,ry); /* v2.9.64：新車両は専用塗装を優先 */
     pl('liv2',19.4,0.06,X+sg*0.003,green?4.05:(VLN?3.37:3.18),0,ry); /* v2.9.65：ライナーの大型側窓（上端3.32）を避けて上へ */
     if(VSC){ /* v2.9.94：後継車両のサイド：白銀ボディの下にティール帯＋オレンジ細線（窓上にオレンジのアクセントライン） */
       for(const [a,b] of SEG){pl('liv1',b-a,0.62,X+sg*0.0042,1.31,(a+b)/2,ry);pl('liv2',b-a,0.085,X+sg*0.0048,1.6625,(a+b)/2,ry);}
@@ -13936,6 +13960,37 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
       box('scmask',2.34,0.40,0.26,0,0.70,z+dir*0.15);
       box('dark',0.44,0.30,0.44,0,0.96,z+dir*0.33);
     }
+    else if(VON){ /* v3.0.2：ワンマン専用車の前面（中央に貫通路＝貫通扉、左右に前面ガラス、上部に行先表示） */
+      put('body',capHole,0,0,z+dir*0.003,0,dir<0?Math.PI:0,0);
+      if(staticDoors){box('iwall',2.72,1.22,0.06,0,1.76,z-dir*0.04);box('dark',2.2,0.48,0.45,0,2.08,z-dir*0.35);}
+      /* 黒いフェイス（窓の下の帯・上の帯・左右の柱） */
+      box('mask',2.78,0.84,0.15,0,1.95,z+dir*0.07);
+      box('mask',2.78,0.36,0.15,0,3.50,z+dir*0.07);
+      box('mask',0.12,0.95,0.15,-1.34,2.845,z+dir*0.07);box('mask',0.12,0.95,0.15,1.34,2.845,z+dir*0.07);
+      /* 左右の前面ガラス（中央の貫通扉をはさんで2枚） */
+      pl('glassF',0.78,0.92,-0.88,2.84,z+dir*0.145,ry);pl('glassF',0.78,0.92,0.88,2.84,z+dir*0.145,ry);
+      /* 中央の貫通路（貫通扉）：枠・扉板・窓・取っ手・帯 */
+      box('mask',0.98,2.06,0.13,0,2.31,z+dir*0.135);
+      box('body',0.86,0.62,0.13,0,1.61,z+dir*0.152);
+      box('body',0.10,1.42,0.13,-0.38,2.61,z+dir*0.152);box('body',0.10,1.42,0.13,0.38,2.61,z+dir*0.152);
+      box('body',0.86,0.12,0.13,0,3.26,z+dir*0.152);
+      pl('glassF',0.66,1.28,0,2.56,z+dir*0.156,ry);
+      pl('liv1',0.86,0.14,0,1.72,z+dir*0.222,ry);
+      pl('accent',0.86,0.05,0,1.93,z+dir*0.223,ry);
+      box('mask',0.05,0.26,0.06,0.30,2.05,z+dir*0.222); /* 貫通扉の取っ手 */
+      /* 行先表示（上部中央のLCD） */
+      box('dark',1.45,0.26,0.06,0,3.50,z+dir*0.145);
+      pl('dest',1.32,0.21,0,3.50,z+dir*0.179,ry);
+      /* 前照灯・尾灯（左右） */
+      for(const sx of [-1,1])pl('lampOff',0.74,0.085,sx*0.98,2.16,z+dir*0.147,ry);
+      for(const sx of [-1,1])pl('lampOff',0.26,0.085,sx*0.98,1.70,z+dir*0.147,ry);
+      /* 前面の帯（左右の腰板） */
+      pl('liv1',0.84,0.14,-0.87,1.72,z+dir*0.148,ry);pl('liv1',0.84,0.14,0.87,1.72,z+dir*0.148,ry);
+      pl('accent',0.84,0.05,-0.87,1.93,z+dir*0.149,ry);pl('accent',0.84,0.05,0.87,1.93,z+dir*0.149,ry);
+      /* スカート・連結器カバー */
+      box('mask',2.34,0.46,0.26,0,0.70,z+dir*0.15);
+      box('dark',0.44,0.34,0.5,0,0.99,z+dir*0.33);
+    }
     else{ /* 前面：新形は外から見ても前面ガラス・窓が透明で運転席・車内と完全一致 */
       put('body',capHole,0,0,z+dir*0.003,0,dir<0?Math.PI:0,0);
       if(staticDoors){box('iwall',2.72,1.22,0.06,0,1.76,z-dir*0.04);box('dark',2.2,0.48,0.45,0,2.08,z-dir*0.35);box('accent',0.55,0.22,0.04,-0.55,2.36,z-dir*0.38);}
@@ -13959,8 +14014,8 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
         box('mask',2.34,0.10,0.05,0,2.38,z+dir*0.148);
       }
     }
-    pl('liv1',2.8,0.12,0,2.1,z+dir*0.146,ry);
-    if(XMAS_WRAP&&!B6&&!VNG&&!VLN&&!VKH&&!VYM&&!VSC)pl('wrapF',2.72,0.34,0,1.34,z+dir*0.150,ry);};
+    if(!VON)pl('liv1',2.8,0.12,0,2.1,z+dir*0.146,ry); /* v3.0.2：ワンマン専用車は前面の帯を専用に描く */
+    if(XMAS_WRAP&&!B6&&!VNG&&!VLN&&!VKH&&!VYM&&!VSC&&!VON)pl('wrapF',2.72,0.34,0,1.34,z+dir*0.150,ry);};
   if(front)cabEnd(-1,true);else box('dark',1.1,2.2,0.5,0,2.2,-9.95);
   if(rear)cabEnd(1,false);else box('dark',1.1,2.2,0.5,0,2.2,9.95);
   const out={};for(const k in parts)out[k]=mergeGeos(parts[k]);TPL[key]=out;return out;
@@ -14615,11 +14670,12 @@ function yamaMonitorTap(u,v){
 try{window.__YAMA={promoShort:yamaPromoShort,promoLong:yamaPromoLong,doorTap:yamaMonitorTap,tex:yamaTex,semiOK:()=>{try{return semiLineOK();}catch(e){return null;}},semiAt:(i)=>{try{return semiOn(STATIONS[i],'A');}catch(e){return null;}}};}catch(e){}
 function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv){
   const VEH=vehOv||'';
+  const VON=(VEH==='oneman2'||VEH==='oneman4'),ONC=VON?(VEH==='oneman2'?2:4):0; /* v3.0.2：ワンマン専用車（2両/4両） */
   const VNG=(VEH==='nextgen'),VLN=(VEH==='liner'),VKH=(VEH==='kiha110'),VYM=(VEH==='yama'||VEH==='shoko'),VSK=(VEH==='shoko'),VSC=(VEH==='successor'),VSW=(VEH==='swift'); /* v2.10.0：swift（シャープな前面のオリジナル新車両） */ /* v2.9.64：新車両／v2.9.69：キハ110系風／v2.9.87：山線専用車両／v2.9.88：曙光横断線専用車両／v2.9.94：後継車両 */
   const B6V=(VEH==='airport')||(!vehOv&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6');
-  const GC=(VEH==='liner')?[]:(greenCars||[]),NC=(VEH==='diesel'||VEH==='russell')?1:(nCar||NCAR),old=VEH?((VEH==='old'||VEH==='old_cream'||VEH==='old_sky'||VEH==='old_ton'||VEH==='old_steel'||VEH==='diesel'||VEH==='steam')?true:false):(oldOv!==undefined?(oldOv&&withDoors):(BRANCH&&withDoors)); /* 支線の電車は古い形式（天宮支線は一部が本線と同じ電車）。v2.9.25：vehOv で使用車両を指定 */
+  const GC=(VEH==='liner')?[]:(greenCars||[]),NC=(VEH==='diesel'||VEH==='russell')?1:(ONC||nCar||NCAR),old=VEH?((VEH==='old'||VEH==='old_cream'||VEH==='old_sky'||VEH==='old_ton'||VEH==='old_steel'||VEH==='diesel'||VEH==='steam')?true:false):(oldOv!==undefined?(oldOv&&withDoors):(BRANCH&&withDoors)); /* 支線の電車は古い形式（天宮支線は一部が本線と同じ電車）。v2.9.25：vehOv で使用車両を指定 */
   const c1=new THREE.Color(liv),c2=c1.clone().lerp(new THREE.Color(0xffffff),0.45);
-  const mats={liv1:new THREE.MeshLambertMaterial({color:c1,side:DS}),liv2:new THREE.MeshLambertMaterial({color:c2,side:DS}),dest:null};const _lcdDisp=(VEH==='nextgen'||VEH==='liner'||VEH==='kiha110'||VEH==='yama'||VEH==='shoko'||VEH==='successor'||VEH==='swift');const dk=mkCanvas(_lcdDisp?512:256,_lcdDisp?96:48);dk.lcd=_lcdDisp;drawDest(dk,dest);mats.dest=new THREE.MeshBasicMaterial({map:dk.tex,side:DS});if(old){mats.body=OLDBODY;mats.iwall=OLDI.iwall;mats.iseat=OLDI.iseat;mats.ifloor=OLDI.ifloor;mats.pseat=OLDI.pseat;mats.pstrap=OLDI.pstrap;drawDestRoll(dk,dest);}
+  const mats={liv1:new THREE.MeshLambertMaterial({color:c1,side:DS}),liv2:new THREE.MeshLambertMaterial({color:c2,side:DS}),dest:null};const _lcdDisp=(VEH==='nextgen'||VEH==='liner'||VEH==='kiha110'||VEH==='yama'||VEH==='shoko'||VEH==='successor'||VEH==='swift'||VON); /* v3.0.2：ワンマン専用車もLCD */const dk=mkCanvas(_lcdDisp?512:256,_lcdDisp?96:48);dk.lcd=_lcdDisp;drawDest(dk,dest);mats.dest=new THREE.MeshBasicMaterial({map:dk.tex,side:DS});if(old){mats.body=OLDBODY;mats.iwall=OLDI.iwall;mats.iseat=OLDI.iseat;mats.ifloor=OLDI.ifloor;mats.pseat=OLDI.pseat;mats.pstrap=OLDI.pstrap;drawDestRoll(dk,dest);}
   /* v2.10.0：昭和レトロ風 旧形車両のバリエーション（クリーム×朱色／スカイブルー／オレンジ×グリーン／ステンレス）。
      実在の社名・形式名は使わず、色と帯だけで味を出す。車体は old と同じ丸い前面・幕式の方向幕。 */
   const OLDLIV={'old_cream':{body:0xf2ead6,spec:0x4a4438,sh:20,l1:0xa8342a,l2:0xf2ead6},
@@ -14768,6 +14824,22 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
     mats.ilight=new THREE.MeshBasicMaterial({color:0xf4fbff,side:DS});
     mats.swlite=new THREE.MeshBasicMaterial({color:0xdff3ff,side:DS});
   }
+  if(VON){ /* v3.0.2：ワンマン専用車（2両・4両）— 生成り白の車体に青緑×橙の帯・ブラックの前面・明るい暖色の車内 */
+    mats.body=new THREE.MeshPhongMaterial({color:0xf1f4f2,specular:0xffffff,shininess:70,side:DS});
+    mats.liv1=new THREE.MeshPhongMaterial({color:0x0e8f86,specular:0x7fe0d8,shininess:60,side:DS});
+    mats.liv2=new THREE.MeshPhongMaterial({color:0xf29a1f,specular:0xffc98a,shininess:55,side:DS});
+    mats.band=new THREE.MeshPhongMaterial({color:0x1b2228,specular:0x6b7783,shininess:65,side:DS});
+    mats.accent=new THREE.MeshBasicMaterial({color:0xf29a1f,side:DS});
+    mats.iwall=new THREE.MeshLambertMaterial({color:0xf7f5ef,emissive:0xf7f5ef,emissiveIntensity:0.40,side:DS});
+    mats.iseat=new THREE.MeshLambertMaterial({color:0x1d7a76,emissive:0x1d7a76,emissiveIntensity:0.24});
+    mats.pseat=new THREE.MeshLambertMaterial({color:0x12555c,emissive:0x12555c,emissiveIntensity:0.24});
+    mats.pstrap=new THREE.MeshLambertMaterial({color:0xf2c11c,emissive:0xf2c11c,emissiveIntensity:0.30});
+    mats.ifloor=new THREE.MeshLambertMaterial({color:0x7d858c,emissive:0x7d858c,emissiveIntensity:0.24,side:DS});
+    mats.pole=new THREE.MeshPhongMaterial({color:0xd0d5da,shininess:80});
+    mats.grack=new THREE.MeshLambertMaterial({color:0xc6ccd2,emissive:0x8b939c,emissiveIntensity:0.20});
+    mats.ilight=new THREE.MeshBasicMaterial({color:0xf6fbff,side:DS});
+    mats.oncam=new THREE.MeshPhongMaterial({color:0x15181c,specular:0x8a94a0,shininess:80,side:DS});
+  }
   if(VEH==='nextgen'){ /* v2.9.64：最新通勤電車（次世代ステンレス／アルミ）・シルバーメタリック＋ブルー／シアンの帯） */
     mats.liv1.color.setHex(0x0f3d6b);mats.liv2.color.setHex(0x17c3d9);
     mats.body=new THREE.MeshPhongMaterial({color:0xe9eef3,specular:0xdfe8f0,shininess:110,side:DS});
@@ -14806,13 +14878,13 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
   }:{});
   const SPECIAL=(VEH==='freight'||VEH==='steam'||VEH==='russell');
   for(let k=0;k<NC;k++){
-    const gr=(SPECIAL||VEH==='diesel')?false:(GC.indexOf(k)>=0);
-    const cross=(SPECIAL||VEH==='diesel')?false:(VEH==='liner'?true:(VEH==='kiha110'?true:(VEH==='successor'?true:isCrossCar(k,gr,B6V))));
+    const gr=(SPECIAL||VEH==='diesel'||VON)?false:(GC.indexOf(k)>=0);
+    const cross=(SPECIAL||VEH==='diesel'||VON)?false:(VEH==='liner'?true:(VEH==='kiha110'?true:(VEH==='successor'?true:isCrossCar(k,gr,B6V))));
     let tpl;
     if(VEH==='freight')tpl=(k===0)?specialTemplate('frLoco'):specialTemplate('frWagon');
     else if(VEH==='steam')tpl=(k===0)?specialTemplate('stLoco'):carTemplate(false,false,false,false,false,true,false,false,false);
     else if(VEH==='russell')tpl=specialTemplate('rsLoco'); /* v2.9.33：ラッセル車（1両・専用モデル） */
-    else tpl=carTemplate(k===0,k===NC-1,(!VKH)&&k%3===1,!withDoors,gr,old,flatGreen&&gr,cross,B6V,(VEH==='nextgen')?'ng':(VEH==='liner')?'ln':(VKH?'kh':(VYM?(VSK?'sk':'ym'):(VSC?'sc':(VEH==='swift'?'sw':'')))));
+    else tpl=carTemplate(k===0,k===NC-1,(!VKH)&&k%3===1,!withDoors,gr,old,flatGreen&&gr,cross,B6V,(VON?'on':((VEH==='nextgen')?'ng':(VEH==='liner')?'ln':(VKH?'kh':(VYM?(VSK?'sk':'ym'):(VSC?'sc':(VEH==='swift'?'sw':'')))))));
     const g=new THREE.Group();g.rotation.order='YXZ';g.userData.green=gr;g.userData.gflat=!!(flatGreen&&gr);
     g.userData.cabF=(VEH==='steam'&&k>0)?false:(k===0);g.userData.cabR=(VEH==='steam'&&k>0)?false:(k===NC-1);
     g.userData.noSaloon=(VEH==='freight')||(VEH==='russell')||(VEH==='steam'&&k===0);g.userData.loco=((VEH==='freight'||VEH==='steam'||VEH==='russell')&&k===0);
@@ -14827,6 +14899,22 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
         const lip=new THREE.Mesh(boxGeo(1.34,0.16,0.10),TM.dark);lip.position.set(0,0.58,dirN*10.92);g.add(lip);
         for(const sx of [-1,1]){const hl=new THREE.Mesh(boxGeo(0.24,0.075,0.04),TM.lampOff);hl.position.set(sx*0.52,0.80,dirN*10.975);g.add(hl);}
       }
+    }
+    if(VON){ /* v3.0.2：ワンマン専用車 — 側面の帯・屋根上クーラー・ワンマン用車外カメラ */
+      const addB=(mat,w,h,d,x,y,z)=>{const m=new THREE.Mesh(boxGeo(w,h,d),mat);m.position.set(x,y,z);g.add(m);return m;};
+      const addP=(mat,w,h,x,y,z,ry)=>{const m=new THREE.Mesh(UNIT_PLANE,mat);m.scale.set(w,h,1);m.position.set(x,y,z);m.rotation.y=ry||0;g.add(m);return m;};
+      for(const sg of [-1,1]){
+        for(const [a,b] of [[-9.75,-6.95],[-5.65,-0.65],[0.65,5.65],[6.95,9.75]]) addP(mats.accent,b-a,0.05,sg*1.403,1.98,(a+b)/2,sg*Math.PI/2);
+        for(const dz of DOORZ) addP(mats.accent,1.24,0.05,sg*1.405,1.98,dz,sg*Math.PI/2);
+        /* ワンマン用車外カメラ：先頭車は乗務員扉の上と一番後ろの窓の上、中間車は一番前の窓の上と一番後ろの窓の上 */
+        const cams=(k===0)?[-5.55,8.2]:((k===NC-1)?[5.55,-8.2]:[-8.2,8.2]); g.userData.onCams=cams.slice(); /* 乗務員扉の上（側面の行先表示のすぐわき・ドア上端） */
+        for(const cz of cams){
+          addB(mats.oncam,0.10,0.11,0.22,sg*1.445,3.355,cz);          /* カメラ本体 */
+          addB(mats.oncam,0.06,0.05,0.14,sg*1.50,3.292,cz);          /* レンズ側の出っ張り */
+          const lens=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.02,12),mats.iwall); lens.rotation.z=Math.PI/2; lens.position.set(sg*1.525,3.292,cz); g.add(lens);
+        }
+      }
+      for(const zr of [-3.4,3.4]){addB(mats.grack,1.52,0.26,2.9,0,3.80,zr);addB(TM.dark,1.30,0.05,2.5,0,3.96,zr);} /* 屋根上クーラー */
     }
     if((VNG||VLN||VSW)&&(k===0||k===NC-1)){ /* v2.9.64：新車両の流線形ノーズ・LEDライト・アクセント／v2.10.0：swift はシャープなロングノーズ */
       const dirN=k===0?-1:1,noseLen=VSW?11.55:(VLN?12.0:10.8);
@@ -14843,9 +14931,9 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
     }
     g.userData.doors={'-1':[],'1':[]};
     const carDoors=withDoors&&(VEH!=='freight')&&(VEH!=='russell')&&!(VEH==='steam'&&k===0);
-    if(carDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const kk of [-1,1]){const m=new THREE.Mesh(leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+kk*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k:kk});}
+    if(carDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const kk of [-1,1]){const m=new THREE.Mesh(VON?roundLeafGeo():leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+kk*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k:kk,pocket:VON,sg:sg});} /* v3.0.2：ワンマン専用車は角丸ドア（開くと戸袋の中へ） */
     if(carDoors&&VEH!=='steam'){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
-    if(carDoors&&SEMI_LINES[LINE_ID]&&VEH!=='steam')buildSemiButtons(g,gr); /* v20261213e：港見支線（MINI）・環状線でも3Dドア横ボタンを付ける */
+    if(carDoors&&VEH!=='steam'&&(SEMI_LINES[LINE_ID]||VON))buildSemiButtons(g,gr,VON); /* v20261213e：港見支線（MINI）・環状線でも3Dドア横ボタンを付ける／v3.0.2：ワンマン専用車は全線で「開」ボタン付き */
     /* v20261216h：客室のつり革（揺れる振り子）。実際のメッシュは、その車両に乗ったときに ensureCarStraps で作る */
     if(!gr&&carDoors&&VEH!=='steam'){try{g.userData.strapDef={list:strapListFor(k===0,k===NC-1,B6V),mats:mm,b6:B6V,ym:VYM};}catch(e){}}
     try{g.updateMatrixWorld=mwSkipWhenHidden;}catch(e){} /* v2.9.98：霧の外などで非表示にした車両の行列更新を省く */
@@ -14917,9 +15005,20 @@ function semiResetAll(){_SEMICFG={};semiSave();try{updSemiPanel();}catch(e){}}
 function semiJFromCD(ci,di,gc,nc){let n=0;for(let k=0;k<ci;k++)n+=((gc&&gc.indexOf(k)>=0)?2:3);return n+di;}
 const SEMIBTN_GEO=new THREE.BoxGeometry(0.055,0.22,0.14);
 const SEMIBTN_MAT={off:new THREE.MeshBasicMaterial({color:0xcfd9e4}),on:new THREE.MeshBasicMaterial({color:0x22e06a})};
-function buildSemiButtons(car,gr){
+/* v3.0.2：ワンマン専用車の「開」ボタン（文字入り） */
+const SEMIBTN_OPEN_TEX=canvasTex(64,96,(x,w,h)=>{x.fillStyle='#eef3f8';x.fillRect(0,0,w,h);x.strokeStyle='#2a3138';x.lineWidth=8;x.strokeRect(4,4,w-8,h-8);x.fillStyle='#0c2f52';x.textAlign='center';x.textBaseline='middle';x.font='800 54px '+FONT;x.fillText('開',w/2,h/2+3);});
+const SEMIBTN_OPEN_MAT=new THREE.MeshBasicMaterial({map:SEMIBTN_OPEN_TEX,side:DS});
+function buildSemiButtons(car,gr,oneman){
   const u=car.userData;u.semiLamps=[];
   const dzs=(gr?GDOORZ:DOORZ);
+  if(oneman){ /* v3.0.2：ワンマン専用車 — 各ドア横に「開」ボタンのみ（車外に「閉じる」ボタンは付けない） */
+    for(const sg of [-1,1])for(let di=0;di<dzs.length;di++){
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.30,0.20),SEMIBTN_OPEN_MAT);
+      m.position.set(sg*1.467,1.30,dzs[di]+0.80); car.add(m);
+      u.semiLamps.push({m:m,sg:sg,di:di,f:0,fixed:true});
+    }
+    return;
+  }
   for(const sg of [-1,1])for(let di=0;di<dzs.length;di++)for(const ext of [true,false]){
     const m=new THREE.Mesh(SEMIBTN_GEO,SEMIBTN_MAT.off);
     /* ドアの戸袋側に「開」ボタン（車外・車内の両方）。半自動の駅で待機中はランプが緑に点く */
@@ -14930,7 +15029,7 @@ function buildSemiButtons(car,gr){
 function semiLampRefresh(tr){
   if(!tr||!tr.cars)return;const on=!!tr.semiWait;
   for(const car of tr.cars){const u=car.userData;if(!u.semiLamps)continue;
-    for(const L of u.semiLamps){const lit=on&&(L.f||0)<0.15;const mt=lit?SEMIBTN_MAT.on:SEMIBTN_MAT.off;if(L.m.material!==mt)L.m.material=mt;}}
+    for(const L of u.semiLamps){if(L.fixed)continue;const lit=on&&(L.f||0)<0.15;const mt=lit?SEMIBTN_MAT.on:SEMIBTN_MAT.off;if(L.m.material!==mt)L.m.material=mt;}}
 }
 /* --- 自分の列車（運転士・車掌） --- */
 function semiOwnList(st){const gc=ownGreenFor(),NC=b6OwnCars();return {gc:gc,NC:NC,doors:doorList(st.s+sdiff(st.s,G.s),G.dir<0,gc,NC)};}
@@ -15160,17 +15259,18 @@ function setDoors(tr,worldSide,frac,per){
          ドア番号（2戸で1ドア）を渡す。以前は戸番号を渡していたため、半自動ドアで
          押した扉の片側の戸だけが開き「ドアが半分しか開かない」状態になっていた。 */
       for(let di=0;di<list.length;di++){const d=list[di];const f=open?(per?per(ci,(di/2)|0,frac):frac):0;
-        d.g.position.z=d.base+d.k*(0.35+f*0.62);d.f=f;}}} 
+        d.g.position.z=d.base+d.k*(0.35+f*0.62);d.f=f;
+        if(d.pocket){d.g.position.x=d.sg*(1.42-0.055*Math.min(1,f*2.5));d.g.visible=(f<0.96);} /* v3.0.2：角丸ドアは開くと戸袋の中に入る */}}} 
   semiLampRefresh(tr);
 }
 const SVCLOOK={A:[0x14935f,'普通'],B:[0x14935f,'普通'],A2:[0x14935f,'普通'],B2:[0x14935f,'普通'],C:[0xe8731e,'快速'],D:[0xe8731e,'快速'],E:[0xc8322b,'快速特急'],F:[0xc8322b,'快速特急'],G:[0x1f5fbf,'特急'],H:[0x1f5fbf,'特急'],I:[0x14935f,'臨時'],J:[0x14935f,'臨時'],DA:[0x14935f,'回送'],DO:[0x14935f,'回送'],M:[0xf47b20,'空港快速'],N:[0xf47b20,'空港快速'],SE:[0x16a34a,'準急'],SF:[0x16a34a,'準急']}; /* v2.9.96：区間快速(SR/SI)・特急(EX/EY)・超快速(SX/SY)は廃止 */
 if(B14Q)Object.assign(SVCLOOK,{GA:[0x8a6d3b,'各停'],GB:[0x8a6d3b,'各停'],HA:[0x8a6d3b,'各停'],HB:[0x8a6d3b,'各停'],IA:[0x8a6d3b,'各停'],IB:[0x8a6d3b,'各停'],QA:[0x2563c9,'区間準急'],QB:[0x2563c9,'区間準急'],SA:[0x0f7a54,'準急'],SB:[0x0f7a54,'準急'],EA:[0xe8731e,'急行'],EB:[0xe8731e,'急行'],XA:[0xb91c1c,'特急'],XB:[0xb91c1c,'特急']});
 const OWNK=(SERVICES[SVC]&&SERVICES[SVC].key)||'A',OWNCARS=BRANCH?NCAR:(NCARS[OWNK]||NCAR);
-const GREENCARS=(BRANCH&&LINE_ID==='branch12')?[3,4]:(SERVICES[SVC]&&SERVICES[SVC].kind==='ltd')?[3,4]:(SERVICES[SVC]&&SERVICES[SVC].kind==='exp')?Array.from({length:OWNCARS},(_,i)=>i):[]; /* v2.9.88：曙光横断線は4・5号車が2階建ての特別車 */
+const GREENCARS=(VEH==='oneman2'||VEH==='oneman4')?[]:(BRANCH&&LINE_ID==='branch12')?[3,4]:(SERVICES[SVC]&&SERVICES[SVC].kind==='ltd')?[3,4]:(SERVICES[SVC]&&SERVICES[SVC].kind==='exp')?Array.from({length:OWNCARS},(_,i)=>i):[]; /* v3.0.2：ワンマン専用車は普通車のみ */ /* v2.9.88：曙光横断線は4・5号車が2階建ての特別車 */
 const GREENFLAT=!!(SERVICES[SVC]&&SERVICES[SVC].kind==='exp');
 /* v2.9.48：貨物列車の後ろの貨車・コンテナを運転席（レイヤー2）からも見えるようにする（運転台から後ろを振り返ったとき・窓から顔を出したとき） */
 function freightRearLayerFix(tr){try{if(VEH!=='freight'||!tr||!tr.cars||tr.cars.length<2)return;for(let k=1;k<tr.cars.length;k++){tr.cars[k].traverse(o=>{if(o&&o.isMesh)o.layers.enable(2);});}}catch(e){}}
-let ownTrain=buildTrain('普通',false,0x14935f,true,GREENCARS,(VEH==='diesel'||VEH==='russell')?1:OWNCARS,BRANCH?OWNOLD:undefined,GREENFLAT,VEH);ownTrain.grp.traverse(o=>o.layers.set(1));freightRearLayerFix(ownTrain);
+let ownTrain=buildTrain('普通',false,0x14935f,true,GREENCARS,(VEH==='diesel'||VEH==='russell')?1:(VEH_ONEMAN_CARS||OWNCARS),BRANCH?OWNOLD:undefined,GREENFLAT,VEH); /* v3.0.2：ワンマン専用車は2両/4両 */ownTrain.grp.traverse(o=>o.layers.set(1));freightRearLayerFix(ownTrain);
 window.__ownTrainGet=()=>ownTrain; /* v2.9.26：publishPresence 等のモジュール関数から最新の自列車を参照 */
 const cityTrains=[0,1,2,3].map(j=>buildTrain('',j%2===1,0x1f5fbf,false));
 const followT=buildTrain('普通',false,0x14935f,true,undefined,undefined,B3?false:undefined);
@@ -24637,11 +24737,11 @@ function updEnv(){
 
 /* ================= doors ================= */
 /* v2.9.25：自列車の両数（diesel=1両ディーゼルは1両）。停止位置・ドア・乗降・車内表示はすべてこの両数を使う */
-function ownCarCountNow(){if(VEH==='diesel'||VEH==='russell')return 1;if(B6Q&&typeof G!=='undefined'&&G&&G.b6n)return G.b6n;return carsFor((typeof G!=='undefined'&&G&&G.key)||'A');}
-function ownGreenFor(){return (VEH==='diesel'||VEH==='freight'||VEH==='steam'||VEH==='russell'||VEH==='liner'||VEH==='kiha110')?[]:greenCarsFor((typeof G!=='undefined'&&G&&G.key)||'A');} /* v2.9.88：曙光横断線は専用車両でも4・5号車の2階建て特別車を連結 */
-const b6OwnCars=()=>((VEH==='diesel'||VEH==='russell')?1:((B6Q&&typeof G!=='undefined'&&G&&G.b6n)?G.b6n:(typeof G!=='undefined'&&G?carsFor(G.key):6)));
-const b6OwnSo=k=>{if(!B6Q)return (VEH==='diesel'||VEH==='russell')?((TK[k]&&TK[k].dir<0)?-(CARL):0):((TK[k]&&TK[k].so)||0);if(k==='N')return (VEH==='diesel'||VEH==='russell')?-(CARL):-8*CARL;return (TK[k]&&TK[k].dir<0)?-(b6OwnCars()*CARL):0;};
-function ownStopOff(k){k=k||G.key;if(B6Q)return b6OwnSo(k);if(B3&&G.trackKey)return G.dir>0?0:((VEH==='diesel'||VEH==='russell')?-(CARL):soFor(k));if(VEH==='diesel'||VEH==='russell')return (TK[k]&&TK[k].dir<0)?-(CARL):0;return (TK[k]&&TK[k].so)||0;}
+function ownCarCountNow(){if(VEH==='diesel'||VEH==='russell')return 1;if(VEH==='oneman2')return 2;if(VEH==='oneman4')return 4;if(B6Q&&typeof G!=='undefined'&&G&&G.b6n)return G.b6n;return carsFor((typeof G!=='undefined'&&G&&G.key)||'A');} /* v3.0.2：ワンマン専用車は2両/4両 */
+function ownGreenFor(){return (VEH==='diesel'||VEH==='freight'||VEH==='steam'||VEH==='russell'||VEH==='liner'||VEH==='kiha110'||VEH==='oneman2'||VEH==='oneman4')?[]:greenCarsFor((typeof G!=='undefined'&&G&&G.key)||'A');} /* v3.0.2：ワンマン専用車は普通車のみ */ /* v2.9.88：曙光横断線は専用車両でも4・5号車の2階建て特別車を連結 */
+const b6OwnCars=()=>((VEH==='diesel'||VEH==='russell')?1:(VEH==='oneman2'?2:(VEH==='oneman4'?4:((B6Q&&typeof G!=='undefined'&&G&&G.b6n)?G.b6n:(typeof G!=='undefined'&&G?carsFor(G.key):6))))); /* v3.0.2：ワンマン専用車は2両/4両 */
+const b6OwnSo=k=>{if(!B6Q)return (VEH==='diesel'||VEH==='russell')?((TK[k]&&TK[k].dir<0)?-(CARL):0):((TK[k]&&TK[k].so)||0);if(k==='N')return (VEH==='diesel'||VEH==='russell'||VEH==='oneman2'||VEH==='oneman4')?-(b6OwnCars()*CARL):-8*CARL;return (TK[k]&&TK[k].dir<0)?-(b6OwnCars()*CARL):0;};
+function ownStopOff(k){k=k||G.key;const _oc=(VEH==='oneman2')?2:(VEH==='oneman4')?4:0;/* v3.0.2：ワンマン専用車は同じ両数ぶんの停止位置 */if(B6Q)return b6OwnSo(k);if(B3&&G.trackKey)return G.dir>0?0:((VEH==='diesel'||VEH==='russell')?-(CARL):(_oc?-(_oc*CARL):soFor(k)));if(VEH==='diesel'||VEH==='russell')return (TK[k]&&TK[k].dir<0)?-(CARL):0;if(_oc)return (TK[k]&&TK[k].dir<0)?-(_oc*CARL):0;return (TK[k]&&TK[k].so)||0;}
 const stopS=v=>{const st=stOf(v);return st.s+ownStopOff(G.key);};
 function stopDist(v){return G.dir*sdiff(G.s,stopS(v));}
 /* ===== v20261219a：空港支線 8両編成（前4両＋後ろ4両）の増解結 ===== */
@@ -28513,7 +28613,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.destManual=(()=>{try{const sv=JSON.parse(localStorage.getItem('td_dest')||'null');if(sv&&sv.line===LINE_ID&&sv.name){const i=STATIONS.findIndex(s=>s.name===sv.name);if(i>=0)return i;}}catch(e){}return null;})();
   if(R.kind==='depot'||R.kind==='depotOut')G.destManual=null;
   {const bEx=document.getElementById('btnExtraStopToggle');if(bEx){const showEx=!!((G.isExtra||G.isCharter)&&!PAX);bEx.classList.toggle('hide',!showEx);bEx.classList.remove('pass');bEx.textContent='🛑 各駅停車: ON';if(!bEx._bound){bEx._bound=true;bEx.onclick=()=>{if(!G||( (!G.isExtra)&&(!G.isCharter) ))return;G.extraPass=!G.extraPass;bEx.classList.toggle('pass',!!G.extraPass);bEx.textContent=G.extraPass?'⏩ 駅通過: ON':'🛑 各駅停車: ON';toast(G.extraPass?'臨時・団体：駅に停車しない（通過・自由停車）に切り替えました':'臨時・団体：駅に停車する（自動停車）に切り替えました','info');};}}}
-  {const needCars=(VEH==='diesel'||VEH==='russell')?1:((B6Q&&G.b6n)?G.b6n:carsFor(G.key)),needGreen=ownGreenFor();
+  {const needCars=(VEH==='diesel'||VEH==='russell')?1:(VEH_ONEMAN_CARS||((B6Q&&G.b6n)?G.b6n:carsFor(G.key))),needGreen=ownGreenFor();
     if(ownTrain.cars.length!==needCars){disposeTrain(ownTrain);ownTrain=buildTrain('普通',false,0x14935f,true,needGreen,needCars,BRANCH?OWNOLD:undefined,undefined,VEH);ownTrain.grp.traverse(o=>o.layers.set(1));freightRearLayerFix(ownTrain);if(OWNAI)OWNAI.tr=ownTrain;}}
   if(R.branch&&!B5Q){let idx=STATIONS.filter(s=>serves(s,R.key)).map(s=>s.i);
     if(R.kind!=='pax'&&R.kind!=='staff'&&SNOW_EVT.phase>=4&&snowIsSubwayLine(LINE_ID)){idx=idx.filter(i=>i!==0);} /* v2.9.28b：地下鉄は1番駅折り返し（0番地上駅へ行かない） */
@@ -28523,6 +28623,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   G.manual=(MINI&&!PAX)||G.depotRun;G.mnotch=-4;setTimeout(()=>{updMascon();if(G.depotRun)toast(G.depotOut?'出庫作業：手動運転です。右のマスコン（Q加速／Zブレーキ）で汐見駅へ進みます':'入庫作業：手動運転です。右のマスコン（Q加速／Zブレーキ）で車庫へ進みます','info');else if(G.manual)toast('港見支線は手動運転：右のマスコンで加速（Q）・ブレーキ（Z）','info');},1200);
   /* v2.9.48：各停①(lo/li)=ワンマン専用（開始時の選択ガード）／v2.9.96：各停②(lo2/li2)もワンマン・ツーマン（運転士/車掌）を選択可能 */
   if(r==='lo'||r==='li') G.crew='one';
+  else if(VEH_ONEMAN_CARS) G.crew='one'; /* v3.0.2：ワンマン専用車はワンマン（おひとり運転）のみ */
   else if(r==='lo2'||r==='li2') G.crew=(CREWSEL==='twoC')?'twoC':((CREWSEL==='twoD')?'twoD':'one');
   else G.crew=(R&&(R.kind==='ltd'||R.kind==='local'||R.sr||R.kind==='semiexp'||R.kind==='ltexp'||R.kind==='super'||R.line==='branch3'||R.line==='branch6'||(R.line==='branch5'&&R.rapid))&&!PAX)?CREWSEL:'one'; /* v2.9.37：四嶺連絡高速線の快速のみ3モード、緩行はワンマン固定 */
   G.crewLinked=null; G.crewLinkedAuto=false; G.twoMan=G.crew!=='one';G.condOK=false;G.cPh='';G.cT=0;
@@ -28542,7 +28643,7 @@ function startRoute(r,si){const R=SERVICES[r];initAudio();unlockSpeech();try{pre
   /* v2.5.3：入庫作業：汐見駅の滞泊位置から、車庫の2番留置線へ向かう専用線に載せる */
   if(G.depotRun){G.list=null;G.nv=0;G.atStation=null;G.depCheck=null;G.depotDone=false;
     if(G.depotOut){G.key='DO';G.mainKey='A';G.dir=1;G.s=mod(DEPOT_ENTRY.stopS,L);G.depotTargetS=STATIONS[0].s;} /* v2.9.51：出庫（車庫2番留置線 → 汐見駅） */
-    else{G.key='DA';G.mainKey='A';G.dir=TK.DA.dir;G.s=mod(STATIONS[0].s-((VEH==='diesel'||VEH==='russell')?CARL:carsFor('DA')*CARL),L);G.depotTargetS=DEPOT_ENTRY.stopS;}
+    else{G.key='DA';G.mainKey='A';G.dir=TK.DA.dir;G.s=mod(STATIONS[0].s-((VEH==='diesel'||VEH==='russell')?CARL:(VEH_ONEMAN_CARS||carsFor('DA'))*CARL),L);G.depotTargetS=DEPOT_ENTRY.stopS;}
     G.depAt=G.s;}
   /* 車庫（汐見車両基地）からの出庫：本線に入った位置から扉を閉めてスタート */
   if(DEPOT_START&&!BRANCH&&!PAX&&!MINI&&TK[G.key].dir>0){
@@ -33065,6 +33166,7 @@ window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;
 /* v2.9.70 検証用（読み取りのみ）：増解結で作り直された最新の ownTrain の両数・向き */
 window.__T.ownCars=()=> (typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.cars)?ownTrain.cars.length:0;
 window.__T.ownRev=()=> !!(typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.rev);
+window.__T.oneman=()=>{try{const cs=(ownTrain&&ownTrain.cars)||[];return {veh:(typeof VEH!=='undefined'?VEH:''),cars:cs.length,crew:G.crew,roleCrew:(typeof CREWSEL!=='undefined'?CREWSEL:''),carDoors:cs.map(c=>{const d=c.userData&&c.userData.doors?c.userData.doors:{};return ((d['-1']||[]).length+((d['1']||[]).length));}),doorPocket:cs.map(c=>{const l=c.userData&&c.userData.doors?c.userData.doors['-1']||[]:[];return l.length?{x:+l[0].g.position.x.toFixed(3),vis:!!l[0].g.visible&&l[0].g.visible}:null;}),semiBtns:cs.map(c=>(c.userData&&c.userData.semiLamps||[]).map(l=>({x:+l.m.position.x.toFixed(2),y:+l.m.position.y.toFixed(2),z:+l.m.position.z.toFixed(2),fixed:!!l.fixed}))),cams:cs.map(c=>(c.userData&&c.userData.onCams)||[])};}catch(e){return {err:String(e)}}}; /* v3.0.2：ワンマン専用車の検証用（読み取りのみ） */
 window.__T.turnback={can:()=>turnbackTermNow(),do:()=>doTurnback(),back:()=>toggleBackMode(),valvePull:()=>condValvePull(),valveRelease:()=>condValveRelease()};
 window.__DBG={st:()=>STATIONS,tk:()=>TK,sepB:(s)=>sepB(s),serves:(st,k)=>serves(st,k),platRange:(st,k)=>platRange(st,k),lastStop:()=>lastStop(),ownStopOff:(k)=>ownStopOff(k),computeLoopTerm:()=>computeLoopTerm(),loopAtTerm:()=>loopAtTerm(),loopTerm:()=>G.loopTerm||null,turnbackTermNow:()=>turnbackTermNow(),doTurnback:()=>doTurnback(),turnaround:()=>turnaround(),limitFor:(k,s)=>limitFor(k||G.key,s!=null?s:G.s),tkOff:(k,s)=>TK[k].off(s),setDest:(v)=>window.__setDest(v),veh:()=>VEH,ownKey:()=>G.key,obj:()=>({key:G.key,dir:G.dir,route:G.route,s:G.s,nv:G.nv,at:G.atStation,dep:G.depCheck,cpos:G.cpos,cyc:G.cyc&&G.cyc.length,lt:G.loopTerm||null,dest:G.destManual,loopTurn:G.loopTurn?1:0,ato:G.ato,door:G.door&&G.door.state}),lineCfg:(typeof CFG!=='undefined'?CFG.id:null),branch:(typeof BRANCH!=='undefined'?BRANCH:null),carsFor:(k)=>carsFor(k),ncars:(typeof NCARS!=='undefined'?NCARS:null),ot:()=>OT,pool:()=>POOL,termBusy:(i,k,ex)=>termPlatBusy(STATIONS[i],k,ex==='own'?'own':(ex||null)),openDoor:(l)=>openDoor(l),closeDoor:(l)=>closeDoor(l),doAct:(a)=>doAct(a),toggleATO:()=>toggleATO(),localSide:(i)=>localSide(STATIONS[i]),termAltB2:(i,d,k)=>termAltKeyB2(STATIONS[i],d,k),loopAlt:(i,d,k)=>loopAltKey(STATIONS[i],d,k),aiOff:(a)=>aiOffFn(a),routes:(typeof ROUTES!=='undefined'?ROUTES:null),stations:()=>STATIONS.map(s=>({i:s.i,name:s.name,s:+s.s.toFixed(1),cls:s.cls})),setOnline:(v)=>{IS_ONLINE=!!v;},online:()=>window.ONLINE_PLAYERS||null};
 /* v2.9.84：リアルトラブルの検証用フック */
@@ -35933,7 +36035,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   }
 
   /* 画面遷移制御 */
-  const VIEWS = ['viewMain', 'viewDutySelect', 'viewStaffLines', 'viewLoop', 'viewBranch', 'viewSettings', 'viewCredits', 'viewFeedback', 'viewPrivateFb', 'viewFaq', 'viewChangelog', 'viewNews'];
+  const VIEWS = ['viewMain', 'viewDutySelect', 'viewPaxLines', 'viewStaffLines', 'viewLoop', 'viewBranch', 'viewSettings', 'viewCredits', 'viewFeedback', 'viewPrivateFb', 'viewFaq', 'viewChangelog', 'viewNews'];
   let currentDutyView = 'viewLoop';
   function showHomeView(id) {
     try{updateSnowBanner();}catch(e){}
@@ -36895,6 +36997,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   }
   window.__openStaffLineView=openStaffLineView;
   const btnSelectStaff=document.getElementById('btnSelectStaff');if(btnSelectStaff)btnSelectStaff.onclick=()=>openStaffLineView();
+  /* v3.0.2：🚶 乗客モードを運転モードと分けた別枠（専用の路線選択画面）へ */
+  const btnSelectPax=document.getElementById('btnSelectPax');if(btnSelectPax)btnSelectPax.onclick=()=>showHomeView('viewPaxLines');
+  const btnBackFromPaxLines=document.getElementById('btnBackFromPaxLines');if(btnBackFromPaxLines)btnBackFromPaxLines.onclick=()=>showHomeView('viewDutySelect');
   const btnBackFromStaffLines=document.getElementById('btnBackFromStaffLines');if(btnBackFromStaffLines)btnBackFromStaffLines.onclick=()=>showHomeView('viewDutySelect');
 
   const btnBackToDutyFromLoop = document.getElementById('btnBackToDutyFromLoop');
@@ -36908,6 +37013,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   /* 路線別カード生成 */
   const contLoop = document.getElementById('cardsLoop');
   const contBranch = document.getElementById('cardsBranch');
+  const contPax = document.getElementById('cardsPaxLines'); /* v3.0.2：乗客モード専用の路線一覧 */
   for (const [id, S] of Object.entries(SERVICES)) {
     const b = document.createElement('button');
     b.className = 'card';
@@ -36946,18 +37052,16 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       if (S.paxOnly) {
         /* v20261216a：白樺ローカル線は乗客モード専用（運転不可）。1両編成のワンマンディーゼルカーに乗る */
         b.innerHTML = '<div class="no">' + S.short + '</div><h2>' + S.name.replace(/　/g, ' ') + '</h2><p>遠峰（天宮高架線）から分岐する北海道風の単線ローカル線。1両編成のワンマンディーゼルカーに乗って、雪原の車窓・停車・ドア開閉をのんびり楽しめる<strong style="color:#fbbf24;">乗客モード専用</strong>の路線です。<strong style="color:#f87171;">🚫 運転士モード・車掌モードでは選べません（運転はできません）</strong>。AIが自動で運転する列車に乗車します。</p><div class="meta"><span>全' + n + '駅</span><span>1両編成・ワンマンディーゼルカー</span><span style="border-color:#f59e0b;color:#f59e0b;">🚫 運転不可・乗客モード専用</span></div>';
-        b.addEventListener('click', () => { currentDutyView = isBranch ? 'viewBranch' : 'viewLoop'; pickStation(id); });
-        if (isBranch && contBranch) contBranch.appendChild(b);
-        else if (!isBranch && contLoop) contLoop.appendChild(b);
+        b.addEventListener('click', () => { currentDutyView = 'viewPaxLines'; pickStation(id); }); /* v3.0.2：乗客モードは別枠の路線選択画面 */
+        if (contPax) contPax.appendChild(b);
         continue;
       }
       b.innerHTML = '<div class="no">' + S.short + '</div><h2>' + S.name.replace(/　/g, ' ') + '</h2><p>ホームを歩いて見学。階段から別のホームへ、電車にも乗れます。</p><div class="meta"><span>全' + n + '駅</span><span>歩いて見学</span>' + (isMinatomi ? '<span style="border-color:#f59e0b;color:#f59e0b;">📴 オフライン</span>' : '<span style="border-color:#38bdf8;color:#38bdf8;background:rgba(56,189,248,0.12);">🌐 常時オンライン</span>') + '</div>';
       b.addEventListener('click', () => {
-        currentDutyView = isBranch ? 'viewBranch' : 'viewLoop';
+        currentDutyView = 'viewPaxLines'; /* v3.0.2：乗客モードは別枠の路線選択画面 */
         pickStation(id);
       });
-      if (isBranch && contBranch) contBranch.appendChild(b);
-      else if (!isBranch && contLoop) contLoop.appendChild(b);
+      if (contPax) contPax.appendChild(b);
       continue;
     }
     /* ===== v2.10.0：星海リゾート線（汐見コインで解放する特別路線）のカード ===== */
@@ -38426,6 +38530,20 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 193,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: 'いつもこのゲームで遊んでいる者です。 ショップで購入して、運転できる車両を作って欲しいです。2両または、4両のワンマン専用列車で前面中央に、貫通路がついていて、側面にはワンマン用車外カメラ、半自動用のドアを開く、閉じるボタンをつけて欲しいです。できればドアは開いている時は戸袋の中に入っている状態にして欲しいです。ドアは角が少し丸くなっているような形にして欲しいです。条件が多くなってしまいすみません🙇（18:45の追加：ワンマン用半自動ドアのボタンは各ドア横で、閉じるボタンは車外にはありません。ワンマン用車外カメラは先頭車は乗務員扉の上・一番後ろの窓の上、中間車は一番前の窓の上と一番後ろの窓の上です）',
+        a: 'ご要望ありがとうございます！v3.0.2 で、ショップで汐見コイン（無料）で購入できる「🚃 ワンマン専用車（2両・4両）」を追加しました！\n【編成】\n・2両編成と4両編成があり、買うと路線選択の「🚆 使用車両」から「ワンマン専用車（2両）」「ワンマン専用車（4両）」を選んで運転できます\n・ワンマン運転専用です（ツーマンは選べません）\n【車両のしつらえ】\n・前面の中央に貫通路（貫通扉）があります\n・ドアは角が少し丸い形で、開いているときは戸袋の中に入っています\n・半自動ドアのボタンは各ドア横に「開」ボタンだけです（車外に「閉じる」ボタンはありません）\n・ワンマン用車外カメラは、先頭車は乗務員扉の上と一番後ろの窓の上、中間車は一番前の窓の上と一番後ろの窓の上に付けています\n【買い方】\n・マイスマホの🛒ショップ（または運転士証の🛒ショップ）→「🚃 車両」から🪙 700 で購入できます\nぜひ買って走らせてみてください！'
+      },
+      {
+        id: 192,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '乗客モードは乗客モードで分けて欲しい',
+        a: 'ご要望ありがとうございます！v3.0.2 で、乗客モードと駅員モードを「運転モード」と分けた別枠に整理しました。\n【変わったところ】\n・「乗務路線の選択」の画面で、運転する路線（汐見環状線・各支線・空港連絡バス）と、乗る・見学するモード（🚶 乗客モード・🧑‍✈️ 駅員モード）を別のセクションに分けました\n・「🚶 乗客モード」を押すと、乗客モード専用の路線選択画面が開きます\n・運転する種別の一覧（汐見環状線・各支線）には、乗客モードのカードが混ざらないようにしました\nぜひ見てみてください！'
+      },
       {
         id: 191,
         date: '2026/12/31',
@@ -43684,6 +43802,8 @@ mhInit();
     { id:'model_ltd',     cat:'decor',   emoji:'🚄', name:'鉄道模型：特急',       price:650,  desc:'マイホームの棚に特急のミニチュア模型を飾ります' },
     /* v2.10.0：汐見コインで解放する特別路線（路線パス）。既存の路線はすべて無料のまま */
     { id:'route_hoshiumi', cat:'route',  emoji:'🎫', name:'特別路線パス：星海リゾート線', price:600, desc:'汐見コインで解放する特別路線（星ヶ浦〜星見ヶ丘・全5駅・2両・海と温泉のミニ観光線）の運転ができるようになります。買うとすぐ乗務できます。' },
+    /* v3.0.2：🚃 ショップで買えるワンマン専用車（2両・4両）。買うと「使用車両」から選べる */
+    { id:'veh_oneman', cat:'vehicle', emoji:'🚃', name:'ワンマン専用車（2両・4両）', price:700, desc:'汐見コインで買えるワンマン専用の電車です。2両編成と4両編成があり、買うと路線選択の「🚆 使用車両」から選んで運転できます（前面中央に貫通路・角が少し丸いドア・各ドア横の「開」ボタン・ワンマン用車外カメラ付き）。ワンマン運転専用です。' },
     /* v2.10.1：🃏 電車カード（各車両を実レンダリングした高精細PNG 1280×720。画像の軽量化・縮小はしない） */
     { id:'card_modern', cat:'card', emoji:'🃏', name:'電車カード：新形通勤車', price:300, rarity:1, img:'assets/cards/modern.png', desc:'環状線の標準通勤車両のカード（★1）' },
     { id:'card_old', cat:'card', emoji:'🃏', name:'電車カード：旧形車両', price:300, rarity:1, img:'assets/cards/old.png', desc:'丸い前面の昭和レトロな旧型車両のカード（★1）' },
@@ -43870,7 +43990,8 @@ mhInit();
     for (var i = 0; i < ITEMS.length; i++){
       var it = ITEMS[i];
       if (SHOP_TAB === 'card' && it.cat !== 'card') continue;          /* v2.10.1：🃏 電車カードタブ */
-      if (SHOP_TAB === 'other' && it.cat === 'card') continue;
+      if (SHOP_TAB === 'vehicle' && it.cat !== 'vehicle') continue;     /* v3.0.2：🚃 車両タブ */
+      if (SHOP_TAB === 'other' && (it.cat === 'card' || it.cat === 'vehicle')) continue;
       var own = owned(it.id), eq = equipped(it.id);
       html += '<div class="shop-card' + (own ? ' owned' : '') + (eq ? ' eq' : '') + (it.cat === 'card' ? ' shop-cardtype' : '') + '" data-shop-item="' + it.id + '">';
       if (it.cat === 'card'){
@@ -43883,9 +44004,9 @@ mhInit();
       html += '<div class="shop-desc">' + it.desc + (it.cat === 'card' ? ' ／ ' + ('★'.repeat(it.rarity || 1)) : '') + '</div>';
       html += '<div class="shop-foot">';
       if (own){
-        if (it.cat === 'route'){
-          /* v2.10.0：路線パスは装着の概念がないので「解放済み」だけ表示する */
-          html += '<span class="shop-badge">🔓 解放済み</span>';
+        if (it.cat === 'route' || it.cat === 'vehicle'){
+          /* v2.10.0：路線パスは装着の概念がないので「解放済み」だけ表示する／v3.0.2：車両も購入のまま */
+          html += '<span class="shop-badge">' + (it.cat === 'vehicle' ? '🔓 購入済み（使用車両で選べます）' : '🔓 解放済み') + '</span>';
         } else if (it.cat === 'card'){
           html += '<span class="shop-badge">🃏 所持</span>';
           html += '<button type="button" class="shop-btn eq" data-shop-act="cardview" data-shop-id="' + it.id + '">🔍 拡大</button>';
@@ -43942,11 +44063,12 @@ mhInit();
     if (it.cat === 'frame'){
       for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].cat === 'frame') delete ST.equip[ITEMS[i].id];
     }
-    if (it.cat !== 'route' && it.cat !== 'card') ST.equip[id] = true; /* 買ったらすぐ使える状態に（v2.10.0：路線パスは装備しない／v2.10.1：電車カードはコレクションなので装備しない） */
+    if (it.cat !== 'route' && it.cat !== 'card' && it.cat !== 'vehicle') ST.equip[id] = true; /* 買ったらすぐ使える状態に（v2.10.0：路線パスは装備しない／v2.10.1：電車カードはコレクションなので装備しない／v3.0.2：車両は使用車両で選ぶ） */
     dirty = true; save();
     applyEquip(); syncUI(); renderShop();
     if (it.cat === 'route') { try{ (window.__SPLINE_CARDS||[]).forEach(function(fn){ try{ fn(); }catch(e){} }); }catch(e){} }
-    shopMsg(it.cat === 'route' ? ('🛒「' + it.name + '」を購入しました！乗務路線に ' + (window.__SPLINE ? window.__SPLINE.name : '特別路線') + ' が追加されました') : (it.cat === 'card' ? ('🃏「' + it.name + '」を購入しました！コレクションに追加しました（🔍 拡大で大きく見られます）') : ('🛒「' + it.name + '」を購入しました！すぐに使えるようにしました')), 'ok');
+    if (it.cat === 'vehicle') { try{ if(typeof vehSyncOptions==='function') vehSyncOptions(); }catch(e){} } /* v3.0.2：買ったらすぐ使用車両で選べるように */
+    shopMsg(it.cat === 'route' ? ('🛒「' + it.name + '」を購入しました！乗務路線に ' + (window.__SPLINE ? window.__SPLINE.name : '特別路線') + ' が追加されました') : (it.cat === 'card' ? ('🃏「' + it.name + '」を購入しました！コレクションに追加しました（🔍 拡大で大きく見られます）') : (it.cat === 'vehicle' ? ('🚃「' + it.name + '」を購入しました！路線選択の「🚆 使用車両」から「ワンマン専用車（2両）」「ワンマン専用車（4両）」を選んで運転できます') : ('🛒「' + it.name + '」を購入しました！すぐに使えるようにしました'))), 'ok');
     try{ if (typeof toast === 'function') toast((it.cat === 'card' ? '🃏「' : '🛒「') + it.name + '」を購入しました（🪙 ' + fmt(it.price) + '）', 'ok'); }catch(e){}
     return { ok:true, item:it };
   }

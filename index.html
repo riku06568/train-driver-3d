@@ -1875,7 +1875,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.0.1)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.0.2)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1941,7 +1941,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v3.0.1 更新情報・修正内容一覧</span>
+            <span class="m-desc">v3.0.2 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2029,6 +2029,8 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
             <option value="shoko">🌇 曙光横断線専用 新型ステンレス車両（8両・4・5号車は2階建て特別車）</option>
             <option value="successor">🚄 後継車両（6両・流線形ブラックフェイス・3画面モニタ）</option>
             <option value="swift">🔴 シャープな前面の新車両（深紅の流線型・スピード感・運転OK）</option>
+            <option value="oneman2" hidden disabled>🚃 ワンマン専用車（2両・前面中央に貫通路）</option>
+            <option value="oneman4" hidden disabled>🚃 ワンマン専用車（4両・前面中央に貫通路）</option>
             <option value="russell" hidden disabled>❄️ ラッセル車（雪運休時のみ）</option>
           </select>
         </div>
@@ -2057,13 +2059,6 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <div class="meta"><span>停留所6か所</span><span>運転・乗車OK</span><span>1路線限定</span></div>
         </button>
 
-        <button id="btnSelectStaff" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(245,158,11,0.24), rgba(180,83,9,0.24));border:1px solid #f59e0b;--c:#f59e0b;">
-          <div class="cat-badge" style="background:#f59e0b;color:#1c0d02;">駅員</div>
-          <h3>🧑‍✈️ 駅員モード</h3>
-          <p>制服・制帽・白手袋の駅員として、好きな駅のホームに立ちます。駅の巡回、出発合図・停止合図、ホーム放送、乗客への案内ができます。環状線・各支線・地下鉄のどの駅でも選べます。</p>
-          <div class="meta"><span>全15路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
-        </button>
-
         <button id="btnSelectDispatch" class="duty-cat-card hide" style="background:linear-gradient(135deg, rgba(245,158,11,0.18), rgba(180,83,9,0.22));border:1px solid #f59e0b;">
           <div class="cat-badge" style="background:#f59e0b;color:#111827;">指令専用</div>
           <h3>📡 指令業務（総合指令所）</h3>
@@ -2071,6 +2066,40 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <div class="meta"><span>製作者手動対応</span><span>全線リアルタイム監視</span></div>
         </button>
       </div>
+
+      <!-- v3.0.2：🚶 乗客モード・🧑‍✈️ 駅員モードは「運転モード」と分けた別枠のセクション -->
+      <div id="rideSection" style="margin:6px auto 10px;max-width:1180px;padding:16px 14px 6px;border-top:2px dashed rgba(56,189,248,0.45);border-radius:0 0 14px 14px;background:rgba(14,116,144,0.08);">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px;">
+          <span class="cat-badge" style="background:#38bdf8;color:#04263c;font-weight:800;">乗る・見学</span>
+          <h3 style="margin:0;font-size:18px;color:#e0f2fe;">🚶 乗客モード・🧑‍✈️ 駅員モード</h3>
+        </div>
+        <div class="sub" style="margin:4px 0 2px;text-align:left;font-size:12.5px;">ここは「運転しない」モードです。列車に乗って車窓を楽しむ「乗客モード」と、駅のホームでお仕事をする「駅員モード」を、運転する路線とは別の棚にまとめました。</div>
+        <div class="duty-cat-grid" id="rideCatGrid" style="margin:14px 0 12px;">
+          <button id="btnSelectPax" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(56,189,248,0.22), rgba(14,116,144,0.26));border:1px solid #38bdf8;--c:#38bdf8;">
+            <div class="cat-badge" style="background:#38bdf8;color:#04263c;">乗客</div>
+            <h3>🚶 乗客モード</h3>
+            <p>列車に乗って車窓を楽しんだり、駅のホーム・改札・街を歩いたりするモードです。好きな路線を選んで、自分のアバターと乗る駅を選びます。AIが運転する列車や、ほかの運転士の列車にも乗れます。</p>
+            <div class="meta"><span>全14路線</span><span>歩いて見学・乗車</span><span>🌐 常時オンライン</span></div>
+          </button>
+          <button id="btnSelectStaff" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(245,158,11,0.24), rgba(180,83,9,0.24));border:1px solid #f59e0b;--c:#f59e0b;">
+            <div class="cat-badge" style="background:#f59e0b;color:#1c0d02;">駅員</div>
+            <h3>🧑‍✈️ 駅員モード</h3>
+            <p>制服・制帽・白手袋の駅員として、好きな駅のホームに立ちます。駅の巡回、出発合図・停止合図、ホーム放送、乗客への案内ができます。環状線・各支線・地下鉄のどの駅でも選べます。</p>
+            <div class="meta"><span>全15路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 2P: v3.0.2 🚶 乗客モード 路線選択（運転モードとは別枠） -->
+    <div id="viewPaxLines" class="home-view hide">
+      <div class="view-header">
+        <button id="btnBackFromPaxLines" class="backbtn">← 路線選択に戻る</button>
+        <h2>🚶 乗客モード 路線選択</h2>
+      </div>
+      <div class="sub">乗る路線を選んでください（次の画面でアバターと乗る駅を選びます）</div>
+      <div class="menu-tut-tip">💡 乗客モードは運転しません。列車に乗って車窓を楽しんだり、ホーム・改札・街を散策できます。</div>
+      <div class="cards" id="cardsPaxLines"></div>
     </div>
 
     <!-- View 2A: 駅員モード 路線選択 -->
@@ -2342,6 +2371,16 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.0.2</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v3.0.2 (2026.12.31)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚶 乗客モード・駅員モードを別枠に整理</strong>：路線選択の画面で、運転する路線（汐見環状線・各支線・空港連絡バス）と「🚶 乗客モード・🧑‍✈️ 駅員モード」を別のセクションに分けました。乗客モードは専用の路線選択画面から選べるようになり、運転する種別の一覧に乗客モードのカードが混ざらなくなりました。</li>
+            <li><strong>🚃 ショップに「ワンマン専用車（2両・4両）」を追加</strong>：汐見コイン（無料）で購入できるワンマン専用の電車です。2両編成と4両編成があり、購入すると「🚆 使用車両」から選んで運転できます。前面の中央に貫通路、角が少し丸いドア（開くと戸袋の中に入る）、各ドア横に「開」ボタンのみ（車外に閉じるボタンはありません）、ワンマン用車外カメラ（先頭車は乗務員扉の上と一番後ろの窓の上、中間車は一番前の窓の上と一番後ろの窓の上）を備えています。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.0.1</span>
@@ -5699,6 +5738,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
     <div id="shopTabs" class="shop-tabs">
       <button type="button" class="shop-tab on" data-shop-tab="all">すべて</button>
       <button type="button" class="shop-tab" data-shop-tab="card">🃏 電車カード</button>
+      <button type="button" class="shop-tab" data-shop-tab="vehicle">🚃 車両</button>
       <button type="button" class="shop-tab" data-shop-tab="other">🎒 その他</button>
       <span class="shop-cardcnt">🃏 電車カード <b id="shopCardCount">0/16</b></span>
     </div>
@@ -6289,7 +6329,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261231a', function () {});
+      loadScript('assets/js/game.js?v=20261231b', function () {});
     });
   });
 })();
@@ -6446,7 +6486,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='3.0.1';
+  window.__SHIOMI_VER='3.0.2';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
