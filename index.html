@@ -1851,7 +1851,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.9.99)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.10.0)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1917,7 +1917,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.9.99 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.10.0 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -1991,6 +1991,10 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
             <option value="auto">おまかせ（路線標準）</option>
             <option value="modern">新形通勤車（環状線タイプ）</option>
             <option value="old">旧形車両（幕式タイプ）</option>
+            <option value="old_cream">旧形車両（クリーム×朱色・昭和レトロ）</option>
+            <option value="old_sky">旧形車両（スカイブルー・昭和レトロ）</option>
+            <option value="old_ton">旧形車両（オレンジ×グリーンのツートン）</option>
+            <option value="old_steel">旧形車両（ステンレス・つや消しシルバー）</option>
             <option value="airport">空港線専用車（流線形ノーズ）</option>
             <option value="diesel">1両ディーゼル気動車</option>
             <option value="freight">貨物列車（電気機関車＋コンテナ）</option>
@@ -2000,6 +2004,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
             <option value="yama">🏔️ 山線専用 新型ステンレス車両（6両・グラスコックピット・2画面LCD）</option>
             <option value="shoko">🌇 曙光横断線専用 新型ステンレス車両（8両・4・5号車は2階建て特別車）</option>
             <option value="successor">🚄 後継車両（6両・流線形ブラックフェイス・3画面モニタ）</option>
+            <option value="swift">🔴 シャープな前面の新車両（深紅の流線型・スピード感・運転OK）</option>
             <option value="russell" hidden disabled>❄️ ラッセル車（雪運休時のみ）</option>
           </select>
         </div>
@@ -2016,9 +2021,9 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
 
         <button id="btnSelectBranch" class="duty-cat-card cat-branch">
           <div class="cat-badge">支線</div>
-          <h3>🔀 各支線（12路線）</h3>
-          <p>白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線・空港支線・白樺ローカル線（乗客モード専用）・翠雲線・天峰線・蒼凪観光線・山線・曙光横断線。港見支線と白樺ローカル線以外はオンライン対応です。</p>
-          <div class="meta"><span>12路線</span><span>新規：曙光横断線（環状線を貫通・14駅・専用8両・4・5号車は2階建て特別車）</span><span>白樺ローカル線は乗客モード専用（運転不可）</span></div>
+          <h3>🔀 各支線（12路線＋特別路線）</h3>
+          <p>白峰支線・紫雲地下線・天宮高架線・港見支線・四嶺連絡高速線・空港支線・白樺ローカル線（乗客モード専用）・翠雲線・天峰線・蒼凪観光線・山線・曙光横断線。港見支線と白樺ローカル線以外はオンライン対応です。<br><b style="color:#5eead4;">🌊 星海リゾート線</b>は、ショップの「🎫 特別路線パス」（汐見コイン）で解放される特別なミニ路線です（いまある路線は全部無料のまま遊べます）。</p>
+          <div class="meta"><span>12路線＋特別1</span><span>新規：🌊 星海リゾート線（5駅・汐見コインで解放）</span><span>白樺ローカル線は乗客モード専用（運転不可）</span></div>
         </button>
 
         <button id="btnSelectBus" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(15,155,215,0.22), rgba(244,123,32,0.20));border:1px solid #0f9bd7;">
@@ -2209,7 +2214,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.9.99)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.10.0)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">5複線10線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2313,6 +2318,22 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.10.0</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.10.0 (2026.12.30)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🌊 汐見コインで解放する特別路線「星海リゾート線」を追加</strong>：星ヶ浦（汐見環状線）から分岐して、汐浜・灯台口・入江温泉・星見ヶ丘までの全5駅・2両のミニ観光線です。ショップの「🎫 特別路線パス：星海リゾート線」（🪙600）を買うと乗務できるようになります。<b>いまある路線（環状線・各支線）はこれまでどおり全部無料</b>で、ロックしていません（リアルマネーの課金もありません）。</li>
+            <li><strong>🚃 古い車両（旧形車両）を4種類追加</strong>：クリーム×朱色／スカイブルー／オレンジ×グリーンのツートン／ステンレスの4種類から選べます。「🚆 使用車両」で、どの路線・種別でも運転できます（丸い前面・幕式の方向幕・旧型運転台もそのまま）。</li>
+            <li><strong>🔴 シャープな前面のオリジナル新車両を追加（運転OK）</strong>：長く低く尖った流線形のノーズ・深紅のボディ＋白いライン・黒いフェイスにLEDライトの新車両です。少し加速を良くしてスピード感を出し、「🚆 使用車両」から選んでそのまま乗務できます。</li>
+            <li><strong>🚀 制限速度を上げました（+10km/h）</strong>：環状線は各停90→100・快速／準急120→130・快速特急150→160km/h、各支線は80→90km/h（空港支線は110→120km/h）。カーブの徐行（55〜70km/h）や駅の進入・車止めの安全制限は今までどおり残しています。</li>
+            <li><strong>🛑 非常ブレーキ（EB）の効きを約13%アップ</strong>：EBの減速度を1.15→1.30にしました（常用ブレーキB1〜B8は今までどおり）。ATSが作動したときの非常ブレーキも同じように少し強くなります。</li>
+            <li><strong>🚨 ツーマン（車掌）の非常弁を、走行中でも車掌側で解除できるように</strong>：完全に停車する前でも「🔓 非常弁を戻す」で解除でき、ブレーキが常用に切り替わって運転を続けられます（いたずら・誤操作の防止）。2人乗務でつながっているときは運転士側にもすぐ伝わります。</li>
+            <li><strong>🕒 到着時刻だけでなく発車時刻も表示</strong>：運転台モニタの「停車駅」一覧に<b>着（到着）・発（発車）</b>の2列を並べ、停車中の駅の発車予定と、次の駅の着・発の時刻も表示します（運転台の紙の行路表・車掌の行路表と同じ時刻）。</li>
+            <li><strong>💬 ご意見箱の公開返信を7件追加</strong>（id 174〜180）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.9.99</span>
@@ -6145,7 +6166,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261230c', function () {});
+      loadScript('assets/js/game.js?v=20261230d', function () {});
     });
   });
 })();
@@ -6302,7 +6323,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.9.99';
+  window.__SHIOMI_VER='2.10.0';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
