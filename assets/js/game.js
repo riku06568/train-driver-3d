@@ -694,7 +694,7 @@ function pickEven(pool,n){const r=[];for(let j=0;j<n;j++){r.push(pool[Math.min(p
    支線の起点駅が同じ高さになるよう、支線の高さプロファイルの先頭に「すりつけ区間」を足す。
    これで「環状線では地下なのに、支線の同じ駅は地上」という高さのズレがなくなる。
    vertProfile() はゲーム本体（boot）と支線のすりつけ計算の両方が使う共通の高さ計算。 */
-const JUNC_LOOP={branch:38,branch2:64,branch3:81,branch4:17,branch6:41,branch10:13,branch11:34,branch12:72,branch13:24}; /* v2.10.0：星海リゾート線は環状線 星ヶ浦(24) */ /* 支線 → 環状線の接続駅（駅番号） */
+const JUNC_LOOP={branch:38,branch2:64,branch3:81,branch4:17,branch6:41,branch10:13,branch11:34,branch12:72,branch13:23}; /* v2.10.0：星海リゾート線は環状線 星ヶ浦(23) */ /* v3.0.1：星ヶ浦は23番（24番は萩野）で1駅ずれていたため修正 */ /* 支線 → 環状線の接続駅（駅番号） */
 const PBV=135,PFV=10;                                        /* ホーム長の基準（本体のPB/PFと同じ値） */
 function vertProfile(cfg,sts){
   const L=cfg.L||1;
@@ -907,7 +907,7 @@ function _lineConfig(id){
        1,000m先の銀杏坂（駅1）まで勾配が残ると、ホーム上が -6.8m より浅くなって
        トンネルの天井が作られず、空と高層ビルが見えてしまうため短くする。 */
     juncRamp:700,sections:[{k:'under',a:0,b:14,h:-14}],cross:[],limits:[],trackRange:true};
-  if(id==='branch13'){ /* v2.10.0：星海リゾート線（汐見コインで解放する特別路線・5駅・2両・海と温泉のミニ観光線）。環状線 星ヶ浦(24)から分岐。 */
+  if(id==='branch13'){ /* v2.10.0：星海リゾート線（汐見コインで解放する特別路線・5駅・2両・海と温泉のミニ観光線）。環状線 星ヶ浦(23)から分岐。 */
     return {id,branch:true,mini:{loop:2,coast:[1,3],port:2},ncar:2,L:12000,s0:1500,R:1100,names:B13_NAMES,seed:13110,gapBase:2100,extra:{1:300},mains:[],junction:0,isl:false,
       sections:[],cross:[],limits:[],trackRange:true};}
   if(id==='branch4')return {id,branch:true,mini:{loop:2,coast:[1,2],port:1},ncar:3,L:16000,s0:1800,R:1500,names:B4_NAMES.split('|').map(x=>x.split(',')),seed:4421,gapBase:1750,extra:{1:350},mains:[],junction:0,isl:false,
@@ -9133,7 +9133,7 @@ const JUNC_PAIRS=[
   {a:'loop',ai:34,b:'branch11',bi:0}, /* v2.9.87：山線（環状線 楓原） */
   {a:'loop',ai:72,b:'branch12',bi:2}, /* v2.9.88：曙光横断線（環状線 碧浜・西側接続） */
   {a:'loop',ai:21,b:'branch12',bi:7}, /* v2.9.88：曙光横断線（環状線 翠湖・東側接続） */
-  {a:'loop',ai:24,b:'branch13',bi:0}, /* v2.10.0：星海リゾート線（環状線 星ヶ浦） */
+  {a:'loop',ai:23,b:'branch13',bi:0}, /* v2.10.0：星海リゾート線（環状線 星ヶ浦） */ /* v3.0.1：23=星ヶ浦（24=萩野） */
   /* 翠雲線と天峰線の相互乗換駅（汐見中央） */
   {a:'branch8',ai:4,b:'branch9',bi:4}
 ];
@@ -9185,7 +9185,7 @@ function juncMake(partId,partIdx,curId,curSt,selfId,selfSt,selfIdx){
   let tracks,plats,pLo,pHi;
   const cls=P.sts[partIdx].cls;
   /* 相手駅のうち「こちらを向いている側」のホームと線路だけを作る（駅の形は路線ごとの決まりどおり） */
-  if(partId==='branch4'||partId==='branch7'){tracks=[0];plats=[[-6.3,-1.72]];pLo=-6.3;pHi=3.2;}
+  if(partId==='branch4'||partId==='branch7'||partId==='branch13'){tracks=[0];plats=[[-6.3,-1.72]];pLo=-6.3;pHi=3.2;} /* v3.0.1：星海リゾート線も単線（ミニ観光線）なので同じ形で描く */
   else if(partId==='loop'){ /* v2.9.96：5複線10線。手前から A / A2 / C の3線とホームで近似 */
     const isl=(cls==='L'||cls==='M'||cls==='X')?1:0,wR=cls==='R'?1:0;
     const oA2=4.2+6.8*isl, oC=oA2+4.2+6.8*wR;
@@ -9201,8 +9201,8 @@ function juncMake(partId,partIdx,curId,curSt,selfId,selfSt,selfIdx){
   const nearEdge=pHi, farEdge=pLo;   /* 相手はこちらの-o側に置くので、こちらに近いのは相手の+pHi側 */
   return {partId,ps:P.sts,pS,smp,mode,tracks,plats,nearEdge,farEdge,curSide:-1,
     name:P.sts[partIdx].name,
-    lineName:(partId==='loop'?'汐見環状線':partId==='branch2'?'紫雲地下線':partId==='branch3'?'天宮高架線':partId==='branch4'?'港見支線':partId==='branch5'?'四嶺連絡高速線':partId==='branch6'?'空港支線':partId==='branch7'?'白樺ローカル線':partId==='branch8'?'翠雲線':partId==='branch9'?'天峰線':partId==='branch10'?'蒼凪観光線':partId==='branch11'?'山線':partId==='branch12'?'曙光横断線':'白峰支線'),
-    col:(partId==='loop'?'#14935f':partId==='branch2'?'#7a3fa0':partId==='branch3'?'#2aa6d8':partId==='branch4'?'#2a5caa':partId==='branch5'?'#6b7f3a':partId==='branch6'?'#0f9bd7':partId==='branch7'?'#a2582a':partId==='branch8'?'#00a99d':partId==='branch9'?'#d4a017':partId==='branch10'?'#1aa377':partId==='branch11'?'#2e7d32':partId==='branch12'?'#c2185b':'#5aa832')};
+    lineName:(partId==='loop'?'汐見環状線':partId==='branch2'?'紫雲地下線':partId==='branch3'?'天宮高架線':partId==='branch4'?'港見支線':partId==='branch5'?'四嶺連絡高速線':partId==='branch6'?'空港支線':partId==='branch7'?'白樺ローカル線':partId==='branch8'?'翠雲線':partId==='branch9'?'天峰線':partId==='branch10'?'蒼凪観光線':partId==='branch11'?'山線':partId==='branch12'?'曙光横断線':partId==='branch13'?'星海リゾート線':'白峰支線'),
+    col:(partId==='loop'?'#14935f':partId==='branch2'?'#7a3fa0':partId==='branch3'?'#2aa6d8':partId==='branch4'?'#2a5caa':partId==='branch5'?'#6b7f3a':partId==='branch6'?'#0f9bd7':partId==='branch7'?'#a2582a':partId==='branch8'?'#00a99d':partId==='branch9'?'#d4a017':partId==='branch10'?'#1aa377':partId==='branch11'?'#2e7d32':partId==='branch12'?'#c2185b':partId==='branch13'?'#0d9488':'#5aa832')};
 }
 function buildJuncPartner(c,j){
   const smp=j.smp,plat=jm('plat'),conc=jm('conc'),concD=jm('concD');
@@ -11264,17 +11264,22 @@ function buildStation(st,c){
     else{const sb2=i===0?TRK0+3:B6APEND-3;for(const o of [0,b6AC(sb2),b6DO(sb2),sepB(sb2)]){inst(c,'bumper',sb2,o,0.75,2.4,0.9,0.7);inst(c,'bumper',sb2+(i===0?-0.6:0.6),o,0.45,2.6,0.25,0.5);}}
   } else if(BRANCH&&(i===0||i===NST-1)){const sb2=i===0?TRK0+3:TRK1-3;const _dvC=sidDev(sb2);const os=B2Q?[-_dvC,0,sepB(sb2),sepB(sb2)+_dvC]:[0,sepB(sb2)];for(const o of os){inst(c,'bumper',sb2,o,0.75,2.4,0.9,0.7);inst(c,'bumper',sb2+(i===0?-0.6:0.6),o,0.45,2.6,0.25,0.5);}
     if(LINE_ID==='branch2'&&i===NST-1){const _dvW=sidDev(TRK1+4);const ew=new THREE.Mesh(boxGeo(12+2*_dvW,7.5,1.2),cmat(c,MATS.tunnel));ew.position.copy(offsG(TRK1+4,sepB(TRK1+4)*0.5,Yat(TRK1+4)+3.75));ew.rotation.y=-P(TRK1+4)[2];addTo(c,ew);}} /* 車止め・深雪終点壁（v2.9.81：2面4線の4線ぶん） */
-  /* 停止位置目標（運転士から見えるホーム端の両数標識：進行方向に合わせて表を向ける） */
-  for(const k of panKeys)if(hasPlat(st,k)&&!physDup(st,k)){
-    const T=TK[k],sd=T.side(st),flip=T.dir<0,fr=B6Q?(k==='B'||k==='M'?st.s-8*CARL:st.s):(st.s+T.so),len=(B6Q?8:carsFor(k))*CARL;
+  /* 停止位置目標（運転士から見えるホーム端の両数標識：進行方向に合わせて表を向ける）
+     v3.0.1：同じホームを上下・複数の種別で共有する駅でも「先頭が止まる位置」が違う場合は両方に標識を置く
+     （港見支線・星海リゾート線・白樺ローカル線の単線ホームの反対方向、支線の起点・終点駅の反対方向、汐見駅13・14番線など）。 */
+  {const _smKeys=(!BRANCH&&i===0)?panKeys.concat(['I','J']):panKeys;const _smSeen=new Set();
+   for(const k of _smKeys){if(!hasPlat(st,k))continue;
+    const T=TK[k];if(!T)continue;const sd=T.side(st),flip=T.dir<0,fr=B6Q?(k==='B'||k==='M'?st.s-8*CARL:st.s):(st.s+T.so);
     let sn=fr;
     /* v20261216b：空港支線は停止位置目標を先頭車の運転台（運転士の目線の位置）に合わせる。
        先頭車の先端（ノーズ）より前に出ないので、運転台を標識に合わせて停車すれば、そのまま正しい停止位置（fr）に一致する。 */
     if(LINE_ID==='branch6')sn=stopDoorS(fr,flip,0,ZE+0.3-CARHALF);
     const om=T.off(sn)+sd*(1.72+0.34); /* 停止位置目標は必ず「先頭が止まる位置」（以前は逆方向だけ後ろの車両の端に付いていた） */
+    const _sk=Math.round(sn*10)+'|'+Math.round(om*10)+'|'+(flip?1:0);
+    if(_smSeen.has(_sk))continue;_smSeen.add(_sk); /* まったく同じ位置・向きに重なる標識だけ省く */
     plane(c,cmat(c,new THREE.MeshBasicMaterial({map:stopTexFor(carsFor(k)),side:THREE.FrontSide})),0.6,0.76,sn,om,PH+1.5,-P(sn)[2]+(flip?Math.PI:0));
     const pl=new THREE.Mesh(boxGeo(0.07,1.15,0.07),IMATS.fpost);pl.position.copy(offs(sn,om,PH+0.58));addTo(c,pl);
-  }
+  }}
   if(!BRANCH)for(const k of ['E','F','A','B'])if(serves(st,k)){const T=TK[k],sd=T.side(st),sm=st.s+T.so-T.dir*(carsFor(k)*CARL-6),om=T.off(st.s)+sd*(1.72+1.3); /* 車掌用：最後尾の横（発車メロディ箱＋ホームITVモニタ） */
     if(k==='E'||k==='F'){inst(c,'fpost',sm,om,PH+0.6,0.07,1.2,0.07);inst(c,'melo',sm,om,PH+1.28,0.2,0.26,0.12);}
     inst(c,'fpost',sm-T.dir*1.4,om,PH+1.8,0.06,3.6,0.06);
@@ -23929,6 +23934,50 @@ const SONG_B = {
     [48, 55, 60, 64]  // C (Grand resolution)
   ]
 };
+/* v3.0.1：完全オリジナル発車メロディ「潮騒（しおさい）」（明るく爽やかな海辺の旋律） */
+const SONG_C = {
+  name: '潮騒',
+  bpm: 126,
+  bar: 4,
+  pad: 'triangle',
+  bellEvery: true,
+  voices: [['triangle', 1.4, 0.34, 0], ['sine', 1.2, 0.2, 12]],
+  lead: [
+    [74, 1], [78, 1], [81, 1], [83, 1], [86, 2], [83, 2],
+    [81, 1], [78, 1], [81, 1], [83, 1], [86, 2], [88, 2],
+    [86, 1], [83, 1], [81, 1], [78, 1], [76, 1], [78, 1], [81, 2],
+    [83, 1], [81, 1], [78, 1], [76, 1], [74, 4]
+  ],
+  chords: [
+    [50, 57, 62, 66], // D
+    [43, 50, 55, 59], // G
+    [45, 52, 57, 61], // A
+    [50, 57, 62, 66], // D
+    [43, 50, 55, 59]  // G
+  ]
+};
+/* v3.0.1：完全オリジナル発車メロディ「星空のワルツ」（やさしい三拍子の夜景の旋律） */
+const SONG_D = {
+  name: '星空のワルツ',
+  bpm: 108,
+  bar: 6,
+  pad: 'sine',
+  bellEvery: true,
+  voices: [['sine', 1.5, 0.3, 0], ['triangle', 1.2, 0.14, -12], ['sine', 0.9, 0.08, 12]],
+  lead: [
+    [69, 1], [72, 1], [76, 1], [81, 2], [79, 1],
+    [76, 1], [72, 1], [74, 1], [76, 2], [72, 1],
+    [69, 1], [72, 1], [76, 1], [79, 1], [81, 1], [79, 1],
+    [76, 1], [74, 1], [72, 1], [69, 3]
+  ],
+  chords: [
+    [45, 52, 57, 60], // Am
+    [41, 48, 53, 57], // F
+    [48, 55, 60, 64], // C
+    [43, 50, 55, 59], // G
+    [45, 52, 57, 60]  // Am
+  ]
+};
 let promoOnce=null;
 /* 支線の駅ごとの発車メロディ（駅ごとに調・音階・テンポ・拍子・音色・和音進行・旋律がすべて違う） */
 /* 駅ごとの発車メロディの通し番号。路線ごとに別の番号帯にして、全支線・快速特急停車駅で重複しないようにする */
@@ -24856,6 +24905,8 @@ function promoRun(n,ctx,dest,vol){
   if(ltdLike&&n==='st'&&stIdx!=null&&STATIONS[stIdx])return playSong(ltdLikeSong(key,stIdx,dir),d,V);
   if(n===2)return playSong(SONG_A,d,V);
   if(n===3)return playSong(SONG_B,d,V);
+  if(n===5)return playSong(SONG_C,d,V); /* v3.0.1：オリジナル新曲「潮騒」 */
+  if(n===6)return playSong(SONG_D,d,V); /* v3.0.1：オリジナル新曲「星空のワルツ」 */
   return melody(d,V,undefined,dir);
 }
 /* v2.9.73：右側HUDの重なり回避。右側のボタン列とマスコンの縦位置がぶつかる幅（PC・タブレット・小さいノートPC）では、
@@ -24875,7 +24926,7 @@ function layoutRightHud(){
   return {mm:false,compact:col.classList.contains('rfc-compact'),tight:col.classList.contains('rfc-tight'),colBottom:Math.round(col.getBoundingClientRect().bottom),mcTop:Math.round(mcTop)};
 }
 window.__layoutRightHud=layoutRightHud;
-const PROMO_NAMES=['外回り「汐鳴り」','乗降促進（音声のみ）','内回り「潮風」','快特専用「グラン汐見」','乗降促進（オリジナルチャイム）'];
+const PROMO_NAMES=['外回り「汐鳴り」','乗降促進（音声のみ）','内回り「潮風」','快特専用「グラン汐見」','乗降促進（オリジナルチャイム）','新曲「潮騒」','新曲「星空のワルツ」'];
 const PROMO_DEF={local:0,rapid:2,ltd:3,exp:2,branch:0}; // 支線は駅ごとのメロディ
 function defaultPromo(){
   const S=SERVICES[G.route];
@@ -27482,7 +27533,7 @@ function panelAct(u,v){ // touch panel hit (u,v in 0..1)
   const x=u*512,y=(1-v)*284;
   const back=()=>{G.panel='main';if(G.panelZoomed){G.zoom=null;G.panelZoomed=false;}};
   if(G.panel==='ann'||G.panel==='promo'){if(y<52){if(x>380)back();return;}
-    let i;if(G.panel==='ann'){i=(y<168?0:4)+Math.max(0,Math.min(3,Math.floor(x/128)));}else{i=(y<168?0:2)+(x<256?0:1);}if(G.panel==='ann')broadcast(i);else{const _lk=(!BRANCH&&(G.key==='E'||G.key==='F'||G.key==='G'||G.key==='H'));promote((i===0&&_lk)?'st':i);}back();return;}
+    let i;if(G.panel==='ann'){i=(y<168?0:4)+Math.max(0,Math.min(3,Math.floor(x/128)));}else{const _col=x<256?0:1,_row=Math.max(0,Math.min(2,Math.floor((y-58)/74)));i=_row*2+_col;}if(G.panel==='ann')broadcast(i);else{const _lk=(!BRANCH&&(G.key==='E'||G.key==='F'||G.key==='G'||G.key==='H'));const _pm=(LINE_ID==='branch2')?[0,1,2,3]:[0,1,2,3,5,6];const _pn=(i<_pm.length)?_pm[i]:undefined;if(_pn!==undefined)promote((i===0&&_lk)?'st':_pn);}back();return;} /* v3.0.1：乗降促進パネルを2列×3段（6種類）に */
 
   if(G.tabNextAnn && x < 2 * (512 / 3)){
     triggerNextStationAnnounce(G.tabAnnMode || 'next');
@@ -28096,7 +28147,7 @@ function drawInfo(){
     x.fillStyle='#9fb0c8';x.font='500 19px '+FONT;x.fillText((G.s<2183&&G.s>380)?'構内制限 15km/h 以下':'引込線 40km/h 以下',16,178);
     x.fillStyle='#fff';x.font='700 44px '+FONT;x.fillText(Math.round(G.v*3.6)+' km/h',16,236);
     x.fillStyle=G.depotDone?'#7cf0b0':'#ffb03a';x.font='700 19px '+FONT;x.fillText(G.depotDone?(_dOut?'出庫完了':'入庫完了'):'手動：Q加速／Zブレーキ',258,228);
-  }else{header(x,ROUTES[G.route].name+'　ワンマン');x.textAlign='left';
+  }else{header(x,ROUTES[G.route].name+(G.twoMan?'　ツーマン':'　ワンマン'));x.textAlign='left'; /* v3.0.1：ツーマン乗務のときは「ツーマン」と表示 */
     const si=G.atStation!==null?G.atStation:G.depCheck;
     if(si!==null&&si!==undefined){const st=stOf(si);x.fillStyle=G.waiting?'#ffd23f':'#9fb0c8';x.font='500 20px '+FONT;x.fillText(G.waiting?'待ち合わせ中（後続 '+G.waiting.n+' 本）':'停車中'+(st.type==='twin'?'　'+PLATNO[G.key]+'番線':''),16,80);
       x.fillStyle='#fff';x.font='700 60px '+FONT;x.fillText(st.name,16,144);
@@ -28111,8 +28162,8 @@ function drawInfo(){
     }else{const st=stOf(G.nv),d=stopDist(G.nv);x.fillStyle='#9fb0c8';x.font='500 20px '+FONT;x.fillText('次は　'+(localSide(st)<0?'左扉':'右扉')+(transferLines(st).length?'　乗換駅':''),16,80);
       x.fillStyle='#fff';x.font='700 60px '+FONT;x.fillText(st.name,16,144);
       x.fillStyle='#bfe3ff';x.font='600 21px '+FONT;x.fillText(st.yomi||'',18,172);
-      x.fillStyle='#9fb0c8';x.font='500 20px '+FONT;x.fillText('停止位置まで',16,202);
-      x.fillStyle=Math.abs(d)<100?'#ffd23f':'#fff';x.font='700 50px '+FONT;x.fillText(Math.abs(d)>=100?Math.round(d)+' m':d.toFixed(1)+' m',16,248);
+      x.fillStyle='#9fb0c8';x.font='500 20px '+FONT;x.fillText('次の停車駅まで（残距離）',16,202); /* v3.0.1：残距離を大きく表示（符号ミスも修正） */
+      x.fillStyle=Math.abs(d)<100?'#ffd23f':'#fff';x.font='700 50px '+FONT;x.fillText(Math.abs(d)>=100?Math.round(Math.abs(d))+' m':Math.abs(d).toFixed(1)+' m',16,248);
       /* v2.10.0：到着予定に加えて発車予定も表示 */
       if(G.plan[G.nv]){const _p=G.plan[G.nv];
         x.fillStyle='#9fb0c8';x.font='500 17px '+FONT;x.fillText('着予定',300,182);x.fillText('発予定',392,182);
@@ -28245,12 +28296,15 @@ function drawPanel(){const x=CANV.T.x,W=512,H=284;x.fillStyle='#07101e';x.fillRe
       [bS?'駅メロディ':(_lkd?'駅メロディ（停車駅ごと）':'外回り「汐鳴り」'),bS?'「'+branchSongFor(bS).name+'」＋放送':(_lkd?(G.atStation!=null?'「'+ltdLikeSong(G.key,stOf(G.atStation).i,G.dir).name+'」＋放送':'停車駅ごとの専用メロディ＋放送'):'外回り専用（明るく爽快）')],
       ['音声のみ','ドアが閉まります'],
       ['内回り「潮風」','内回り専用（温かく落ち着き）'],
-      ['快特「グラン汐見」','快速特急専用（豪華旋律）']
+      ['快特「グラン汐見」','快速特急専用（豪華旋律）'],
+      ['「潮騒」','オリジナル新曲①（明るく爽やか）'],
+      ['「星空のワルツ」','オリジナル新曲②（やさしい三拍子）']
     ]).map((o,i)=>i===(dp==='st'?0:dp)?[o[0],'★既定　'+o[1]]:o)
       :[['案内放送',G.atStation!==null||G.depCheck!==null?'〇〇方面行き':'この先の停車駅'],['遅れのお詫び','遅延案内'],['しばらく停車','停車案内'],['まもなく発車','ドアが閉まります'],
         ['車内マナー','優先席・スマホ'],['駆け込み注意','おやめください'],['空調のご協力','体温調節'],['遅れ回復','平常どおり運転']];
-    if(pr){opts.forEach(([t,sub],i)=>{const bx=(i%2)*256+6,by=58+Math.floor(i/2)*113;x.fillStyle='#6b4f12';x.fillRect(bx,by,244,105);x.fillStyle='#fff';x.font='700 28px '+FONT;x.fillText((i+1)+'. '+t,bx+122,by+(sub?42:52));
-      if(sub){x.fillStyle='#d6dde8';x.font='500 17px '+FONT;x.fillText(sub,bx+122,by+76);}});}
+    if(pr){const bw=248;opts.forEach(([t,sub],i)=>{const bx=(i%2)*256+4,by=58+Math.floor(i/2)*74;x.fillStyle='#6b4f12';x.fillRect(bx,by,bw,68);
+      x.fillStyle='#fff';x.textBaseline='middle';x.textAlign='center';fitText(x,(i+1)+'. '+t,bx+bw/2,by+(sub?24:38),bw-8,20,'700','center');
+      if(sub){x.fillStyle='#d6dde8';fitText(x,sub,bx+bw/2,by+50,bw-8,12,'500','center');}});x.textBaseline='middle';x.textAlign='center';} /* v3.0.1：2列×3段（6種類） */
     else{opts.forEach(([t,sub],i)=>{const bx=(i%4)*128+2,by=58+Math.floor(i/4)*113;x.fillStyle='#1c3d6e';x.fillRect(bx,by,124,105);x.fillStyle='#fff';x.font='700 19px '+FONT;x.fillText((i+1)+'. '+t,bx+62,by+(sub?42:52));
       if(sub){x.fillStyle='#d6dde8';x.font='500 12px '+FONT;x.fillText(sub,bx+62,by+76);}});}}
   else if(G.tabNextAnn){
@@ -28275,7 +28329,7 @@ function drawPanel(){const x=CANV.T.x,W=512,H=284;x.fillStyle='#07101e';x.fillRe
     else{x.fillStyle=mOn?'#f2c230':'#6a3fa0';x.fillRect(bx,146,cw,130);x.fillStyle=mOn?'#111':'#fff';x.font='700 24px '+FONT;x.fillText('ミュージック',bx+cw/2,196);x.fillText('ホーン',bx+cw/2,228);}
   }
   else{const cw=W/3-10;
-    [['乗降促進',G.promoOn?'#e0a21a':'#5a4410',G.promoOn?'再生中':'4種類'],['放送','#2e63a3','4種類']].forEach(([t,c,sub],i)=>{const bx=i*(W/3)+5;x.fillStyle=c;x.fillRect(bx,8,cw,H-16);
+    [['乗降促進',G.promoOn?'#e0a21a':'#5a4410',G.promoOn?'再生中':(LINE_ID==='branch2'?'4種類':'6種類')],['放送','#2e63a3','4種類']].forEach(([t,c,sub],i)=>{const bx=i*(W/3)+5;x.fillStyle=c;x.fillRect(bx,8,cw,H-16);
       x.fillStyle=(G.promoOn&&i===0)?'#111':'#fff';x.font='700 38px '+FONT;x.fillText(t,bx+cw/2,H/2-16);x.font='500 18px '+FONT;x.fillText(sub,bx+cw/2,H/2+30);});
     const bx=2*(W/3)+5,isB2=(LINE_ID==='branch2'),hElecOn=(!!_activeHorn&&_activeHorn.kind==='elec')||(!_activeHorn&&nowMs()-G.hornT<600&&(!isB2||G.hornKind==='elec')),hAirOn=(!!_activeHorn&&_activeHorn.kind==='air')||(!_activeHorn&&nowMs()-G.hornT<600&&G.hornKind==='air'),mOn=nowMs()-(G.mhornT||0)<1600;
     x.fillStyle=hElecOn?'#e8e8e8':'#3a3e44';x.fillRect(bx,8,cw,126);x.fillStyle=hElecOn?'#111':'#fff';x.font='700 34px '+FONT;x.fillText(isB2?'電気笛':'警笛',bx+cw/2,56);x.font='600 16px '+FONT;x.fillText('長押しで鳴動',bx+cw/2,98);
@@ -31874,10 +31928,28 @@ const ms=monStation(),side=ms?localSide(ms):0;
   pbFlush();cullFor(camera);renderer.render(scene,camera);
   if(PHOTO_REQ){PHOTO_REQ=false;try{PHOTOS.unshift(renderer.domElement.toDataURL('image/jpeg',0.82));if(PHOTOS.length>40)PHOTOS.pop();}catch(e){}}}
 /* 毎フレーム：先に次のフレームを予約してから処理する。途中でエラーが起きてもゲームは止まらずに続く */
+/* v3.0.1：運転台HUDに次の停車駅までの残距離を表示（新形・旧型・山線など、どの運転台でも同じ位置に表示） */
+let _remHudT=0,_remHudTxt='';
+function updRemainHud(force){
+  try{
+    const el=document.getElementById('remainHud');if(!el)return;
+    const now=nowMs();if(!force&&now-_remHudT<120)return;_remHudT=now;
+    let show=false,txt='';
+    if(typeof G!=='undefined'&&G&&G.phase==='play'&&!PAX&&!window.__BUS_MODE&&!G.walkOn&&!G.depotRun&&G.atStation===null&&G.depCheck===null&&typeof stopDist==='function'&&typeof stOf==='function'){
+      const st=stOf(G.nv);
+      if(st){const d=Math.abs(stopDist(G.nv));
+        show=true;txt='次の停車駅「'+(st.name||'')+'」まで 残り '+(d>=100?Math.round(d).toLocaleString('ja-JP'):d.toFixed(1))+' m';}
+    }
+    if(txt!==_remHudTxt){_remHudTxt=txt;el.textContent=txt;}
+    el.classList.toggle('hide',!show);
+  }catch(e){}
+}
+window.__remainHud=updRemainHud;
 const LOOPERR={n:0,t:0,shown:0};
 function frame(now){if(window.__FRAME_TOKEN!==TOKEN)return;requestAnimationFrame(frame);
   if(CTXLOST)return;
   try{updSemiUI();}catch(e){}
+  try{updRemainHud();}catch(e){}
   try{frameBody(now);if(isFinite(G.s)&&isFinite(G.v))G.lastGood={s:G.s,v:G.v};else if(G.lastGood){G.s=G.lastGood.s;G.v=0;}}
   catch(e){try{renderer.setRenderTarget(null);}catch(_){}last=now;LOOPERR.n++;if(!LOOPERR.t)LOOPERR.t=now;console.error('frame error',e);
     if(now-LOOPERR.shown>20000){LOOPERR.shown=now;try{toast('一時的な不具合を自動で回復しました','warn');}catch(_){}}}
@@ -34341,8 +34413,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const p3 = rmResample([lp[21], [995,560], [1055,572], [1115,582], [1172,591], [1226,599], [1276,606]], 7);
       P.branch12 = p1.concat(p2.slice(1), p3.slice(1));
     }
-    /* v2.10.1：星海リゾート線（環状線 星ヶ浦(24)から海沿いに右下へ・5駅） */
-    P.branch13 = rmResample([loopPts[24], [1005,660], [1085,715], [1160,778], [1240,850]], D.branch13.sts.length);
+    /* v2.10.1：星海リゾート線（環状線 星ヶ浦(23)から海沿いに右下へ・5駅） */
+    P.branch13 = rmResample([loopPts[23], [1005,660], [1085,715], [1160,778], [1240,850]], D.branch13.sts.length);
     /* v3.0.0：汐夕本線（汐見・朝霧橋・若葉野から東へ分かれて右下の夕館へ・51駅） */
     { const b14n = D.branch14.sts.length;
       const tail = rmResample([loopPts[2], [770,240], [900,140], [1100,130], [1240,250], [1300,480], [1295,750], [1230,960], [1100,1100], [950,1170]], Math.max(2,b14n-2));
@@ -34388,7 +34460,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     /* --- 駅の点 --- */
     const dot = (x, y, r, fill, stroke, sw, tab) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r + '" fill="' + fill + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + (sw || 1.5) + '"' : '') + ' data-rm-tab="' + tab + '" style="cursor:pointer"/>';
     const xdot = (x, y, tab) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="6.5" fill="#081120" stroke="#ffd23f" stroke-width="2.4" data-rm-tab="' + tab + '" style="cursor:pointer"/>' + dot(x, y, 3, '#ffffff', '', 0, tab);
-    const loopConnTab = { 17:'branch4', 21:'branch12', 24:'branch13', 38:'branch', 41:'branch6', 64:'branch2', 72:'branch12', 81:'branch3', 13:'branch10', 34:'branch11' }; /* v2.10.1：24=星ヶ浦（星海リゾート線） */
+    const loopConnTab = { 17:'branch4', 21:'branch12', 23:'branch13', 38:'branch', 41:'branch6', 64:'branch2', 72:'branch12', 81:'branch3', 13:'branch10', 34:'branch11' }; /* v2.10.1：23=星ヶ浦（星海リゾート線） */
     // 環状線の駅（接続駅以外）
     for (let i = 0; i < nLoop; i++){
       const st = loopSts[i], p = loopPts[i];
@@ -34517,7 +34589,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       addL(1012, 1150, '快速停車（9駅）：西野原・碧浜・光ヶ丘・星ノ宮', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' });
       addL(1012, 1172, '桂坂・翠湖・東陽台・青柳町・朝日野', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' }); }
     /* v2.10.1：星海リゾート線（5駅・特別路線）のラベル */
-    { addL(loopPts[24][0] - 10, loopPts[24][1] - 10, '星ヶ浦', { anchor:'end', size:12, weight:800, fill:'#ffe08a', tab:'branch13' });
+    { addL(loopPts[23][0] - 10, loopPts[23][1] - 10, '星ヶ浦', { anchor:'end', size:12, weight:800, fill:'#ffe08a', tab:'branch13' });
       const b13n = D.branch13.sts.map(s => s.name);
       addL(P.branch13[1][0] + 9, P.branch13[1][1] - 8, b13n[1], { anchor:'start', size:11.5, tab:'branch13' });
       addL(P.branch13[2][0] + 10, P.branch13[2][1] + 4, b13n[2], { anchor:'start', size:11.5, tab:'branch13' });
@@ -38354,6 +38426,55 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 191,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '運転台を残距離がわかるように',
+        a: 'ご要望ありがとうございます！v3.0.1 で、運転中に次の停車駅までの残距離がひと目でわかるようにしました。\n【追加したところ】\n・画面の上に「次の停車駅「○○」まで 残り ○○ m」の表示を追加しました（新形運転台・旧型運転台のどちらでも表示されます）\n・運転台中央のモニタにも「次の停車駅まで（残距離）」を大きく表示します\n【ポイント】\n・100m以上あるときは整数（m）、100mを切ると0.1m単位で表示されます\n・停車中は表示されません\nぜひ使ってみてください！'
+      },
+      {
+        id: 190,
+        date: '2026/12/31',
+        sender: 'ブレーキ練習中ウテシさん',
+        q: '新形通勤車等でツーマン乗務を選択すると、運転台にある真ん中のパネルにワンマンと表示されます。支障は無いのですが、気になるので修正して欲しいです！お願いします',
+        a: 'ご報告ありがとうございます！v3.0.1 で修正しました。\n【直したところ】\n・運転台中央モニタの見出しに、乗務形態（ワンマン／ツーマン）を正しく表示するようにしました\n・ツーマン（運転士）を選んだときは「ツーマン」と表示され、「ワンマン」は出ません\n・ワンマンのときはこれまでどおり「ワンマン」と表示されます\nご確認ください！'
+      },
+      {
+        id: 189,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '発車メロディー増やして',
+        a: 'ご要望ありがとうございます！v3.0.1 で、新しい完全オリジナルの発車メロディを2曲追加しました！\n【追加した曲】\n・「潮騒（しおさい）」…海辺を想う、明るく爽やかな旋律\n・「星空のワルツ」…夜の丘を想う、やさしい三拍子の旋律\n【聴き方・選び方】\n・運転台下の乗降促進パネルで「乗降促進」を開くと、これまでの4種類に新しい2曲を加えた6種類から選べます（パネルは2列×3段になりました）\n・どちらもこのゲームのための完全オリジナル曲です\nぜひ聴いてみてください！'
+      },
+      {
+        id: 188,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '停止目標がないところが多々ある',
+        a: 'ご報告ありがとうございます！v3.0.1 で、停止位置目標の標識がなかったホームを点検して補完しました。\n【直したところ】\n・港見支線・星海リゾート線・白樺ローカル線の単線ホームで、反対方向の列車が止まる位置に停止位置目標がなかったため追加しました\n・各支線の起点・終点駅で、反対方向の停止位置目標が抜けていたところを追加しました\n・汐見駅の13・14番線にも停止位置目標を追加しました\nこれで停車するホーム・方向すべてに停止位置目標があります。ご確認ください！'
+      },
+      {
+        id: 187,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '一つの線路に特急とか普通をいれてほしい。頑張ってダイヤくんで下さい！',
+        a: 'ご要望ありがとうございます！v3.0.0 で追加した新路線「汐夕本線（しおゆうほんせん）」で、一つの路線に各停から特急までいろいろな種別を走らせています！\n【汐夕本線の種別】\n・各停／区間準急／準急／急行／特急の5種別\n・駅20〜40は方向別複々線（外側＝各停・内側＝優等）で、優等列車が各停を追い越す待避ダイヤです\n・60分パターンダイヤで、全51駅（汐見〜夕館）を走ります\n【遊び方】\n・汐夕本線は乗客モード・駅員モードで乗車して楽しめます\n・駅員モードでも、開いたドアから列車に乗り降りできます\nぜひ乗ってみてください！'
+      },
+      {
+        id: 186,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '汐見線運転してる時に、発車時刻もつけてほしい！',
+        a: 'ご要望ありがとうございます！v2.10.0 で、停車駅モニタに到着時刻と発車時刻の2列（着・発）を表示するようにしました！\n【表示される内容】\n・各駅の「着（到着予定）」と「発（発車予定）」\n・停車中はその駅の発車予定時刻も大きく表示します\n・運転台中央のモニタでも、次に停まる駅の着予定・発予定を確認できます\nぜひご確認ください！'
+      },
+      {
+        id: 185,
+        date: '2026/12/31',
+        sender: '名無し運転士さん',
+        q: '観光線の分岐のところの線路がないです',
+        a: 'ご報告ありがとうございます！v3.0.1 で修正しました。\n【原因】\n・星海リゾート線（海と温泉のミニ観光線）の分岐が、環状線の星ヶ浦駅ではなく隣の萩野駅につながっていたため、星ヶ浦駅の分岐点には線路・ホームが表示されていませんでした\n【直したところ】\n・分岐を本来の環状線 星ヶ浦駅につなぎ直し、星ヶ浦駅のとなりに星海リゾート線の線路とホームが並ぶようにしました\n・星海リゾート線側から見える環状線の駅も「星ヶ浦」になりました\n・路線図でも星海リゾート線が星ヶ浦駅から分かれるように直しました\nご確認ください！'
+      },
       {
         id: 184,
         date: '2026/12/30',
