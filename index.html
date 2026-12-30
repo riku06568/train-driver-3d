@@ -229,8 +229,8 @@ body.cond-walk #condUI,body.cond-lean #condUI{bottom:calc(126px + env(safe-area-
 #cPanel #cPanelClose{grid-column:1 / -1;height:32px;background:#334155;color:#cbd5e1;font-size:11.5px}
 #crewPanelBackdrop{position:fixed;inset:0;z-index:67;background:rgba(2,6,14,.18);pointer-events:auto;touch-action:none}
 #crewPanelBackdrop.hide{display:none}
-body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnCabWalk,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #btnMuteFab,body.crew-panel-open #btnMainPower,body.crew-panel-open #mascon{display:none!important}
-body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut{display:none!important}
+body.crew-panel-open #btnTitleReturn,body.crew-panel-open #btnChatFab,body.crew-panel-open #btnDriverTablet,body.crew-panel-open #btnCrewMicFab,body.crew-panel-open #btnCabRouteMap,body.crew-panel-open #btnLeanOut,body.crew-panel-open #btnBinocular,body.crew-panel-open #btnCabWalk,body.crew-panel-open #btnTransfer,body.crew-panel-open #btnExtraStopToggle,body.crew-panel-open #btnMuteFab,body.crew-panel-open #btnMainPower,body.crew-panel-open #mascon{display:none!important}
+body.crew-cond #btnCrewMicFab,body.crew-cond #btnLeanOut,body.crew-cond #btnBinocular{display:none!important}
 @media (min-width:700px){#condUI button{height:44px;font-size:13px;padding:0 12px}#condUI .lt{font-size:12.5px}#cPanel button{height:42px;font-size:13px}}
 #leanUI{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 #leanUI .lt{background:rgba(8,12,22,.75);color:#fff;padding:6px 14px;border-radius:10px;font-size:13px}
@@ -529,7 +529,7 @@ body.disp-monitor #btnExtraStopToggle{display:none!important}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}}
 /* 総合指令所の指令モニター中は3D側の運転UIを隠す */
-body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnCabWalk,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI,body.disp-monitor #btnBack,body.disp-monitor #btnTurnback,body.disp-monitor #cabCtlCol,body.disp-monitor #backHud,body.disp-monitor #valveHud,body.disp-monitor #mwHud,body.disp-monitor #coinHud,body.disp-monitor #mascon,body.disp-monitor #sidingHud,body.disp-monitor #powerOffHud,body.disp-monitor #btnExtraStopToggle,body.disp-monitor #btnTransfer,body.disp-monitor #btnCrewChatFab{display:none!important}
+body.disp-monitor #btnTitleReturn,body.disp-monitor #btnChatFab,body.disp-monitor #btnDriverTablet,body.disp-monitor #btnCrewMicFab,body.disp-monitor #btnCabRouteMap,body.disp-monitor #btnLeanOut,body.disp-monitor #btnBinocular,body.disp-monitor #btnCabWalk,body.disp-monitor #btnOnlineHud,body.disp-monitor #btnMuteFab,body.disp-monitor #btnMainPower,body.disp-monitor #gameTutorialHUD,body.disp-monitor #walkUI,body.disp-monitor #btnBack,body.disp-monitor #btnTurnback,body.disp-monitor #cabCtlCol,body.disp-monitor #backHud,body.disp-monitor #valveHud,body.disp-monitor #mwHud,body.disp-monitor #coinHud,body.disp-monitor #mascon,body.disp-monitor #sidingHud,body.disp-monitor #powerOffHud,body.disp-monitor #btnExtraStopToggle,body.disp-monitor #btnTransfer,body.disp-monitor #btnCrewChatFab{display:none!important}
 
 /* ===== v1.9.7 総合指令所（TID風） ===== */
 body.disp-monitor{background:#04070d!important}
@@ -625,7 +625,7 @@ body.exgo-on #xmasBadge{bottom:calc(130px + env(safe-area-inset-bottom,0px))}
   #btnMobileMenu.on{border-color:#ffd23f;color:#ffe9a8;background:rgba(58,47,14,.95)}
   body.crew-panel-open #btnMobileMenu,body.disp-monitor #btnMobileMenu{display:none!important}
   /* 運転中は右上のボタン列を隠しておく（☰の中に同じボタンを出す） */
-  #btnTitleReturn,#btnChatFab,#btnCrewChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnExtraStopToggle,#btnMuteFab,#btnMainPower{display:none!important}
+  #btnTitleReturn,#btnChatFab,#btnCrewChatFab,#btnDriverTablet,#btnCrewMicFab,#btnTransfer,#btnCabRouteMap,#btnLeanOut,#btnBinocular,#btnExtraStopToggle,#btnMuteFab,#btnMainPower{display:none!important}
   body.mm-open #mmBack{display:block;top:calc(96px + env(safe-area-inset-top,0px));right:calc(4px + env(safe-area-inset-right,0px));
     width:min(322px,calc(100vw - 8px));height:298px;border-radius:16px;background:rgba(8,14,24,.96);
     border:1px solid rgba(148,163,184,.45);box-shadow:0 12px 30px rgba(0,0,0,.6)}
@@ -633,13 +633,14 @@ body.exgo-on #xmasBadge{bottom:calc(130px + env(safe-area-inset-bottom,0px))}
     width:min(310px,calc(100vw - 16px));height:34px;align-items:center;justify-content:center;border-radius:11px;
     border:1px solid rgba(148,163,184,.45);background:#334155;color:#e2e8f0;font:inherit;font-weight:700;font-size:12px;cursor:pointer;touch-action:manipulation}
   body.mm-open #btnTitleReturn:not(.hide),body.mm-open #btnChatFab:not(.hide),body.mm-open #btnCrewChatFab:not(.hide),body.mm-open #btnDriverTablet:not(.hide),body.mm-open #btnCrewMicFab:not(.hide),
-  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnCabWalk:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide),body.mm-open #btnMuteFab:not(.hide),body.mm-open #btnMainPower:not(.hide){
+  body.mm-open #btnTransfer:not(.hide),body.mm-open #btnCabRouteMap:not(.hide),body.mm-open #btnLeanOut:not(.hide),body.mm-open #btnBinocular:not(.hide),body.mm-open #btnCabWalk:not(.hide),body.mm-open #btnExtraStopToggle:not(.hide),body.mm-open #btnMuteFab:not(.hide),body.mm-open #btnMainPower:not(.hide){
     display:flex!important;position:fixed;z-index:44;width:146px;min-width:0;height:44px;padding:0 6px;border-radius:11px;
     font-size:11.5px;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:none}
   body.mm-open #btnTitleReturn{top:calc(102px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
   body.mm-open #btnDriverTablet{top:calc(150px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
   body.mm-open #btnTransfer{top:calc(198px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
   body.mm-open #btnLeanOut{top:calc(246px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+  body.mm-open #btnBinocular{top:calc(286px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
   body.mm-open #btnChatFab{top:calc(102px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
   body.mm-open #btnCrewMicFab{top:calc(150px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
   body.mm-open #btnCabRouteMap{top:calc(198px + env(safe-area-inset-top,0px));right:calc(162px + env(safe-area-inset-right,0px))}
@@ -983,6 +984,9 @@ html[lang="ar"] body,html[lang="ur"] body,html[lang="hi"] body,html[lang="bn"] b
 #backHud{position:fixed;top:calc(46px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:41;background:rgba(120,53,15,.96);border:1.5px solid #fdba74;color:#ffedd5;font-weight:800;font-size:13px;padding:7px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.5);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 #backHud.hide{display:none!important}
 body.back-on #btnCabWalk{display:none!important} /* v2.9.69：バック中はマスコンのブレーキ操作と重ならないよう非表示 */
+#binocHud{position:fixed;top:calc(124px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:42;background:rgba(8,47,73,.95);border:2px solid #38bdf8;color:#e0f2fe;font-weight:900;font-size:13px;padding:8px 18px;border-radius:999px;box-shadow:0 0 0 2px rgba(56,189,248,.35),0 4px 16px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#binocHud.hide{display:none!important}
+#rightFabCol>button.bn-on{background:linear-gradient(160deg,#075985,#0c4a6e)!important;border-color:#38bdf8!important;color:#e0f2fe!important}
 #valveHud{position:fixed;top:calc(86px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:42;background:rgba(127,29,29,.96);border:2px solid #fca5a5;color:#fff;font-weight:900;font-size:13.5px;padding:8px 18px;border-radius:999px;box-shadow:0 0 0 2px rgba(239,68,68,.4),0 4px 16px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;animation:vhPulse 1s infinite}
 @keyframes vhPulse{0%,100%{opacity:1}50%{opacity:.72}}
 #valveHud.hide{display:none!important}
@@ -1025,6 +1029,22 @@ body.pax-uihide #coinHud{display:none!important}
 .shop-balance b{font-size:18px;color:#fde68a}
 #shopEarnHint{font-size:10.5px;color:#94a3b8}
 .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:10px 14px 4px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.shop-tabs{display:flex;align-items:center;gap:7px;padding:0 14px 8px;flex-wrap:wrap}
+.shop-tab{border-radius:999px;padding:7px 13px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;border:1px solid rgba(148,163,184,.45);background:rgba(15,23,42,.8);color:#cbd5e1}
+.shop-tab.on{background:linear-gradient(160deg,#0ea5e9,#0369a1);border-color:#7dd3fc;color:#fff}
+.shop-cardcnt{margin-left:auto;font-size:12px;color:#94a3b8;font-weight:700}
+.shop-cardtype{padding:8px}
+.shop-cardpic-btn{display:block;padding:0;border:none;background:none;cursor:zoom-in;width:100%}
+.shop-cardpic{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:9px;display:block;margin-bottom:6px;border:1px solid rgba(56,189,248,.35)}
+.shop-empty{grid-column:1/-1;padding:24px 10px;text-align:center;color:#94a3b8;font-size:13px}
+#cardViewModal{position:fixed;inset:0;z-index:340;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(2,6,23,.86)}
+#cardViewModal.hide{display:none!important}
+.cardview-box{width:min(1100px,100%);max-height:96vh;display:flex;flex-direction:column;gap:8px;background:rgba(9,16,32,.96);border:1px solid rgba(56,189,248,.45);border-radius:16px;padding:12px}
+.cardview-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cardview-title{font-weight:900;font-size:15px;color:#fbbf24}
+.cardview-img{width:100%;height:auto;display:block;border-radius:10px;background:#020617}
+.cardview-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.cardview-foot a.shop-btn{text-decoration:none;display:inline-block;line-height:1.4}
 .shop-card{background:rgba(15,23,42,.85);border:1px solid rgba(56,189,248,.28);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:4px}
 .shop-card.owned{border-color:rgba(52,211,153,.55)}
 .shop-card.eq{border-color:#fbbf24;box-shadow:0 0 0 1px rgba(251,191,36,.35),inset 0 0 18px rgba(251,191,36,.10)}
@@ -1112,6 +1132,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
 <button id="btnTransfer" class="hide" title="タイトルに戻らず、オンラインのまま別の列車・路線に乗り換え／方向幕・ダイヤの設定">🚉 乗り換え・方向幕</button>
 <button id="btnCabRouteMap" class="hide" title="運転中の路線・全駅路線図を表示">🗺️ 路線図</button>
 <button id="btnLeanOut" class="hide" title="運転席の窓から顔を出してホームや前後の線路を確認する">🪟 窓から顔を出す</button>
+<button id="btnBinocular" class="hide" type="button" title="望遠鏡：風景を遠くまで拡大して見る（タップで ×2 → ×4 → 通常）">🔭 望遠鏡</button>
 <button id="btnCabWalk" class="hide" type="button" title="車内を歩く（運転士モードでも運転席と客室を行き来できます・停車中も走行中もOK）">🚶 車内を歩く</button>
 <button id="btnCrewChatFab" class="hide" type="button" title="乗務員チャット（運転士と車掌だけの専用チャット）">👥 乗務員チャット <span id="crewChatBadge" class="unread-badge hide">0</span></button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
@@ -1125,6 +1146,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
 </div>
 <div id="backHud" class="hide">⏪ バック（後退）中 — 上限 20km/h ／「⏩ 前進にもどす」で解除</div>
 <div id="valveHud" class="hide">🚨 車掌が非常弁を引きました — 非常ブレーキ作動中</div>
+<div id="binocHud" class="hide">🔭 望遠鏡 ×2</div>
 <div id="mwHud" class="hide">👷 保線作業中：前方注意</div>
 <!-- v20261215d：スマホでは右上のボタン列をこの「☰ メニュー」にまとめる -->
 <button id="btnMobileMenu" class="hide" type="button" aria-expanded="false" title="メニュー（タイトル・チャット・タブレット・マイク・方向幕・路線図・窓）">☰ メニュー <span id="mmChatBadge" class="unread-badge hide">0</span></button>
@@ -1851,7 +1873,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.10.0)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v2.10.1)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1888,7 +1910,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <button id="btnNavRouteMap" class="menu-btn" style="border-color:rgba(45,212,191,0.55);background:linear-gradient(135deg, rgba(20,184,166,0.16), rgba(56,189,248,0.14));">
           <span class="m-icon">🗺️</span>
           <div class="m-info">
-            <span class="m-title">路線図（全12路線）</span>
+            <span class="m-title">路線図（全14路線）</span>
             <span class="m-desc">汐見環状線・全支線・空港支線＆臨海支線の接続関係と全駅</span>
           </div>
         </button>
@@ -1917,7 +1939,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v2.10.0 更新情報・修正内容一覧</span>
+            <span class="m-desc">v2.10.1 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2037,7 +2059,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <div class="cat-badge" style="background:#f59e0b;color:#1c0d02;">駅員</div>
           <h3>🧑‍✈️ 駅員モード</h3>
           <p>制服・制帽・白手袋の駅員として、好きな駅のホームに立ちます。駅の巡回、出発合図・停止合図、ホーム放送、乗客への案内ができます。環状線・各支線・地下鉄のどの駅でも選べます。</p>
-          <div class="meta"><span>全12路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
+          <div class="meta"><span>全14路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
         </button>
 
         <button id="btnSelectDispatch" class="duty-cat-card hide" style="background:linear-gradient(135deg, rgba(245,158,11,0.18), rgba(180,83,9,0.22));border:1px solid #f59e0b;">
@@ -2214,7 +2236,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>クレジット</h2>
       </div>
       <div class="credits-box">
-        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.10.0)</h3>
+        <h3 style="color:#fff;margin:0 0 6px;font-size:18px;">汐見環状線 3Dトレインシミュレーター (v2.10.1)</h3>
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">5複線10線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
@@ -2318,6 +2340,21 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.10.1</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v2.10.1 (2026.12.30)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🖼️ 他のプレイヤーから見るとアイコンが最初の文字になる不具合を修正</strong>：アイコン・プロフィールのデータを、予備の接続（別のブローカーにつながっている相手）にも配信・受信するようにしました。ゲスト（名前だけ）の人も、問い合わせコード経由でアイコンが相手に届きます。ゲストの情報が本登録アカウントのアイコンを上書きしないようにもしました。</li>
+            <li><strong>🔭 望遠鏡機能を追加</strong>：乗務中に画面右の「🔭 望遠鏡」ボタンを押すと、通常 → ×2 → ×4 → 通常 に切り替わり、遠くの風景まで拡大して見られます。望遠鏡中は霧の距離も奥へ広がります。もう一度押せばすぐに通常の視点に戻り、乗務を終えると自動でOFFになります。</li>
+            <li><strong>🃏 汐見コインで買える「電車カード」を16種類追加（高精細PNG・軽量化なし）</strong>：★1（🪙300）新形通勤車・旧形車両5種／★2（🪙450）空港線専用車・1両ディーゼル気動車・2両ディーゼル気動車・最新通勤電車／★3（🪙600）貨物列車・蒸気機関車・山線専用車両・曙光横断線専用車両・環状線特急後継車両・新車両「swift」。カード画像はゲーム内で実際に車両をレンダリングして撮った1280×720のPNGで、サムネイル圧縮・縮小による軽量化はしていません。ショップの「🃏 電車カード」タブから購入し、「🔍 拡大」で大きく表示・「⬇ 画像を保存」で保存できます。</li>
+            <li><strong>📝 ご意見箱に「自分の送信履歴」を追加</strong>：この端末から送ったご意見の日時・名前・本文・返信の公開希望・優先返信の希望を一覧で見られます（非公開ご意見箱から送った分も表示）。履歴は送信した端末の中だけに保存され、ほかの人の送信や非公開の情報は見えません。「🗑 送信履歴をクリア（この端末）」で履歴だけ消せます。</li>
+            <li><strong>🗺️ 全路線図に「星海リゾート線」を追加</strong>：v2.10.0で追加した支線13「星海リゾート線」（星ヶ浦〜星見ヶ丘・全5駅）を路線図に描き、表記を「全14路線」に更新しました。</li>
+            <li><strong>🚹 2人乗務（ツーマン）のトラブルを両方に同期＋申請許可時にON/OFFを選択</strong>：運転士・車掌のどちらかで起きたトラブルが、相手の画面にも同じ内容で発生するようになりました。申請を承認する画面で「🌀 トラブル ON／OFF」を選べます（OFFを選ぶとその乗務では自然発生しません。選んだ内容は相手にも伝わります）。</li>
+            <li><strong>🪑 AI乗客の着席を修正</strong>：空港支線の専用車両で、車端のラゲッジラックの上に空中で座ってしまう乗客がいなくなりました（座席のない場所を座席リストから除外）。山線・曙光横断線のロングシートで座席とお尻の高さが3.5cmずれて浮いていたのも直しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#f43f5e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v2.10.0</span>
@@ -4543,6 +4580,28 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         </form>
       </div>
 
+      <!-- v2.10.1：📝 自分の送信履歴（この端末で送った内容だけ） -->
+      <style id="fbh-css">
+        #fbHistorySection{position:relative;z-index:20;background:rgba(18,28,48,0.92);border:1px solid rgba(251,191,36,0.4);border-radius:16px;padding:22px;max-width:540px;margin:20px auto 0;box-shadow:0 8px 32px rgba(0,0,0,0.4);text-align:left}
+        #fbHistoryList{display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;padding-right:4px}
+        .fbh-item{background:rgba(30,41,59,0.7);border:1px solid rgba(148,163,184,0.25);border-radius:12px;padding:10px 12px}
+        .fbh-top{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#94a3b8;flex-wrap:wrap}
+        .fbh-name{color:#cbd5e1;font-weight:700}
+        .fbh-badges{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+        .fbh-badge{font-size:10.5px;font-weight:800;border:1px solid #475569;border-radius:6px;padding:2px 7px;color:#e2e8f0;background:rgba(148,163,184,.15)}
+        .fbh-msg{font-size:13px;color:#f1f5f9;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+        #fbHistoryClear{margin-top:12px;background:rgba(127,29,29,.55);border:1px solid #f87171;color:#fecaca;border-radius:9px;padding:8px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+      </style>
+      <div id="fbHistorySection">
+        <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:10px;margin-bottom:14px;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;font-size:16.5px;font-weight:800;color:#fbbf24;display:flex;align-items:center;gap:6px;"><span>📝</span> 自分の送信履歴</h3>
+          <span id="fbHistoryCount" style="font-size:12px;color:#94a3b8;">まだありません</span>
+        </div>
+        <div style="margin:0 0 14px;font-size:12.5px;color:#cbd5e1;line-height:1.5;">この端末のご意見箱から送信した内容だけを表示します（自分の端末に保存した分だけなので、ほかの人の送信や非公開の情報は見えません）。</div>
+        <div id="fbHistoryList"></div>
+        <button type="button" id="fbHistoryClear">🗑 送信履歴をクリア（この端末）</button>
+      </div>
+
       <!-- Feedback Replies Section (作者からのお返事) -->
       <div id="fbRepliesSection" style="position:relative;z-index:20;background:rgba(18,28,48,0.92);border:1px solid rgba(130,160,210,0.3);border-radius:16px;padding:22px;max-width:540px;margin:20px auto 40px;box-shadow:0 8px 32px rgba(0,0,0,0.4);text-align:left;">
         <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:10px;margin-bottom:14px;">
@@ -5599,9 +5658,27 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
       <button type="button" id="shopClose" class="shop-x" aria-label="閉じる">✕</button>
     </div>
     <div class="shop-balance">🪙 所持金 <b id="shopBalance">0</b> コイン <span id="shopEarnHint">運転・駅員・車掌の乗務で貯まります</span></div>
+    <!-- v2.10.1：🃏 電車カードのタブ＋所持数 -->
+    <div id="shopTabs" class="shop-tabs">
+      <button type="button" class="shop-tab on" data-shop-tab="all">すべて</button>
+      <button type="button" class="shop-tab" data-shop-tab="card">🃏 電車カード</button>
+      <button type="button" class="shop-tab" data-shop-tab="other">🎒 その他</button>
+      <span class="shop-cardcnt">🃏 電車カード <b id="shopCardCount">0/16</b></span>
+    </div>
     <div id="shopGrid" class="shop-grid"></div>
     <div id="shopMsg" class="shop-msg"></div>
     <div style="padding:0 12px calc(10px + env(safe-area-inset-bottom,0px));"><button type="button" id="shopCloseBottom" class="mclose-bottom" aria-label="閉じる" style="margin-top:0;">✕ 閉じる</button></div>
+  </div>
+</div>
+<!-- v2.10.1：🃏 電車カードの拡大表示（高精細PNGをそのまま表示） -->
+<div id="cardViewModal" class="hide" role="dialog" aria-modal="true" aria-label="電車カード">
+  <div class="cardview-box">
+    <div class="cardview-head"><div id="cardViewTitle" class="cardview-title">電車カード</div><button type="button" id="cardViewClose" class="shop-x" aria-label="閉じる">✕</button></div>
+    <img id="cardViewImg" class="cardview-img" src="" alt="電車カード">
+    <div class="cardview-foot">
+      <a id="cardViewDl" class="shop-btn eq" href="#" download>⬇ 画像を保存</a>
+      <button type="button" class="shop-btn off" onclick="document.getElementById('cardViewModal').classList.add('hide')">閉じる</button>
+    </div>
   </div>
 </div>
 <div id="loading" class="hide">路線を準備しています…</div>
@@ -5820,6 +5897,15 @@ body.pax-uihide #walkUI *{display:none!important}
     <h3 id="crewReqTitle">👥 2人乗務の申請が届きました</h3>
     <div id="crewReqSub" class="crm-sub"></div>
     <div id="crewReqText" class="crm-text"></div>
+    <!-- v2.10.1：承認するときに、この乗務のトラブル発生 ON/OFF を選べる -->
+    <div id="crewReqTroubleBox" style="background:rgba(2,6,16,0.55);border:1px solid rgba(148,163,184,0.3);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+      <div style="font-size:12.5px;font-weight:800;color:#e2f7f4;margin-bottom:6px;">🌀 2人乗務のトラブル発生（どちらにも起きます）</div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="crewReqTroubleOn" style="flex:1;min-height:40px;border-radius:9px;border:1px solid #4ade80;background:#16a34a;color:#fff;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">✅ 🌀 トラブル ON（発生あり）</button>
+        <button type="button" id="crewReqTroubleOff" style="flex:1;min-height:40px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#94a3b8;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;">トラブル OFF（発生なし）</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:6px;line-height:1.5;">どちらを選んでも、決めた内容は相手（申請者）の端末にも伝わります。</div>
+    </div>
     <div class="crm-actions">
       <button type="button" id="crewReqNo">✖ ことわる</button>
       <button type="button" id="crewReqOk">✅ 承認する</button>
@@ -6166,7 +6252,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261230d', function () {});
+      loadScript('assets/js/game.js?v=20261230e', function () {});
     });
   });
 })();
@@ -6323,7 +6409,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='2.10.0';
+  window.__SHIOMI_VER='2.10.1';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
@@ -6774,7 +6860,7 @@ if ('serviceWorker' in navigator) {
 (function(){
   var btn=document.getElementById('btnMobileMenu'), back=document.getElementById('mmBack'), cls=document.getElementById('mmClose');
   if(!btn) return;
-  var ids=['btnTitleReturn','btnChatFab','btnCrewChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnExtraStopToggle','btnMuteFab','btnMainPower'];
+  var ids=['btnTitleReturn','btnChatFab','btnCrewChatFab','btnDriverTablet','btnCrewMicFab','btnTransfer','btnCabRouteMap','btnLeanOut','btnBinocular','btnExtraStopToggle','btnMuteFab','btnMainPower'];
   var chips=[];
   for(var i=0;i<ids.length;i++){var e=document.getElementById(ids[i]);if(e)chips.push(e);}
   function isOpen(){return document.body.classList.contains('mm-open');}

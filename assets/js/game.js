@@ -1373,8 +1373,24 @@ function getMyDispatchCode() {
 }
 window.getMyDispatchCode = getMyDispatchCode;
 
+/* v2.10.1：アカウント（アイコン・プロフィール）の配信先を、メイン接続だけでなく予備接続（他のブローカー）にも広げる。
+   端末や回線によって接続するブローカーが分かれていても、相手のアイコンが最初の文字にならずに正しく表示されるようにする。 */
+function accountBrokerClients() {
+  const out = [];
+  try { if (ONLINE_CLIENT && ONLINE_CLIENT.connected) out.push(ONLINE_CLIENT); } catch (e) {}
+  try { for (const e of PEER_CLIENTS) { if (e && e.client && e.client.connected) out.push(e.client); } } catch (e) {}
+  return out;
+}
+function accountPubAll(topic, str, retain) {
+  let any = false;
+  const list = accountBrokerClients();
+  for (const c of list) { try { c.publish(topic, str, { qos: 0, retain: !!retain }); any = true; } catch (e) {} }
+  return any;
+}
 function syncDriverToMQTT() {
-  if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected || !CURRENT_DRIVER.passHash) return;
+  const clients = accountBrokerClients();
+  if (!clients.length) return;
+  const hasPass = !!CURRENT_DRIVER.passHash;
   const qualified = isDispatchQualified(CURRENT_DRIVER);
   const payload = {
     name: CURRENT_DRIVER.name,
@@ -1389,14 +1405,17 @@ function syncDriverToMQTT() {
     eligible: qualified,
     avatar: normalizeAvatarField(CURRENT_DRIVER.avatar),
     profile: profileOf(CURRENT_DRIVER),
+    guest: !hasPass,
     ts: Date.now()
   };
-  try {
-    ONLINE_CLIENT.publish('shiomi3d/v1/accounts/' + encodeURIComponent(CURRENT_DRIVER.name), JSON.stringify(payload), { qos: 0, retain: false });
-  } catch(e) {}
+  const str = JSON.stringify(payload);
+  /* 本登録アカウント（パスワードあり）だけ accounts/<名前> にも配信する（ゲストは問い合わせコード側だけ） */
+  if (hasPass) {
+    try { accountPubAll('shiomi3d/v1/accounts/' + encodeURIComponent(CURRENT_DRIVER.name), str, false); } catch(e) {}
+  }
   try {
     /* 問い合わせコードから復元できるよう、ブローカー側にも保持しておく（retain） */
-    ONLINE_CLIENT.publish('shiomi3d/v1/accounts_by_code/' + encodeURIComponent(CURRENT_DRIVER.inquiryCode), JSON.stringify(payload), { qos: 0, retain: true });
+    accountPubAll('shiomi3d/v1/accounts_by_code/' + encodeURIComponent(CURRENT_DRIVER.inquiryCode), str, true);
   } catch(e) {}
 }
 
@@ -1492,8 +1511,17 @@ function ingestAccountByCode(acc) {
   if (!acc || !acc.inquiryCode) return;
   const key = String(acc.inquiryCode).toUpperCase();
   acc.inquiryCode = key;
+  const _prevAcc = ACCOUNTS_BY_CODE[key];
+  /* v2.10.1：パスワードなし（ゲスト）の情報が、同じ問い合わせコードの本登録アカウントを上書きしないようにする */
+  if (_prevAcc && _prevAcc.passHash && !acc.passHash) {
+    if (!_prevAcc.avatar && isSafeAvatarDataUrl(acc.avatar)) _prevAcc.avatar = acc.avatar;
+    return;
+  }
   ACCOUNTS_BY_CODE[key] = acc;
-  if (acc.name) GLOBAL_ACCOUNTS[acc.name] = Object.assign({}, GLOBAL_ACCOUNTS[acc.name] || {}, acc);
+  if (acc.name) {
+    const _exAcc = GLOBAL_ACCOUNTS[acc.name];
+    if (!_exAcc || !_exAcc.passHash || acc.passHash) GLOBAL_ACCOUNTS[acc.name] = Object.assign({}, _exAcc || {}, acc);
+  }
   if (acc.dispatchCode) DISPATCH_CODE_REGISTRY[String(acc.dispatchCode).toUpperCase()] = acc;
   try {
     if (CURRENT_DRIVER && CURRENT_DRIVER.inquiryCode === key && CURRENT_DRIVER.name === acc.name && CURRENT_DRIVER.passHash === acc.passHash) {
@@ -1513,6 +1541,31 @@ function ingestAccountByCode(acc) {
   if (typeof renderDispatchQualUI === 'function') renderDispatchQualUI();
 }
 window.__ingestAccountByCode = ingestAccountByCode;
+/* v2.10.1：アカウント／アイコンの受信処理（メイン接続・予備接続の両方から呼ぶ） */
+function handleAccountTopic(topic, raw) {
+  try {
+    const msg = (typeof raw === 'string') ? raw : String(raw);
+    if (topic.indexOf('shiomi3d/v1/accounts_by_code/') === 0) {
+      const acc = JSON.parse(msg);
+      if (acc && acc.inquiryCode) ingestAccountByCode(acc);
+      return;
+    }
+    if (topic.indexOf('shiomi3d/v1/accounts/') === 0) {
+      const acc = JSON.parse(msg);
+      if (acc && acc.name) {
+        GLOBAL_ACCOUNTS[acc.name] = acc;
+        if (CURRENT_DRIVER && CURRENT_DRIVER.name === acc.name && CURRENT_DRIVER.passHash === acc.passHash) {
+          if ((acc.totalDist || 0) > (CURRENT_DRIVER.totalDist || 0)) CURRENT_DRIVER.totalDist = acc.totalDist;
+          if ((acc.totalTime || 0) > (CURRENT_DRIVER.totalTime || 0)) CURRENT_DRIVER.totalTime = acc.totalTime;
+          saveCurrentDriverLocally();
+          updateDriverCardUI();
+        }
+      }
+      return;
+    }
+  } catch (e) {}
+}
+window.__handleAccountTopic = handleAccountTopic;
 /* =====================================================================
    v20261218d：ソーシャル（フレンド／DM）・プロフィールアイコン基盤
    ===================================================================== */
@@ -2513,8 +2566,11 @@ function initPeerClients() {
       pc.on('connect', function () {
         clearTimeout(e.failT); e.connecting = false;
         if (!PEER_CLIENT) PEER_CLIENT = pc;
-        try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 }); } catch (err) {}
+        try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 });
+          /* v2.10.1：他のブローカー経由でもアイコン・プロフィール（アカウント）を受け取れるようにする */
+          pc.subscribe('shiomi3d/v1/accounts/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/accounts_by_code/#', { qos: 0 }); } catch (err) {}
         try { publishPresence(true); } catch (err) {}
+        try { syncDriverToMQTT(); } catch (err) {} /* v2.10.1：予備接続がつながったら自分のアイコン情報もこのブローカーへ配信 */
       });
       pc.on('error', function () { e.connecting = false; });
       pc.on('close', function () { e.connecting = false; if (PEER_CLIENT === pc) PEER_CLIENT = null; });
@@ -2523,6 +2579,7 @@ function initPeerClients() {
           if (topic === 'shiomi3d/v1/events') { const ev = JSON.parse(message.toString()); if (ev && ev.type === 'devNotice') receiveDevNotice(ev); return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/world_delta/') === 0) { try { if (window.__WD && window.__WD.handleMessage) window.__WD.handleMessage(topic, message.toString()); else { window.__WD_INBOX = window.__WD_INBOX || []; window.__WD_INBOX.push({ topic: topic, payload: message.toString() }); if (window.__WD_INBOX.length > 200) window.__WD_INBOX.shift(); } } catch (err) {} return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/crew/') === 0) { try { crewHandleTopic(topic, message.toString()); } catch (err) {} return; }
+          if (typeof topic === 'string' && (topic.indexOf('shiomi3d/v1/accounts_by_code/') === 0 || topic.indexOf('shiomi3d/v1/accounts/') === 0)) { try { handleAccountTopic(topic, message.toString()); } catch (err) {} return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/home/') === 0) { try { if (window.__MYHOME && window.__MYHOME.handleNet) window.__MYHOME.handleNet(topic, message.toString()); } catch (err) {} return; }
           if (!topic.startsWith('shiomi3d/v1/players/')) return;
           const data = JSON.parse(message.toString());
@@ -2729,26 +2786,8 @@ function initOnlineClient() {
           }
           return;
         }
-        if (topic.startsWith('shiomi3d/v1/accounts_by_code/')) {
-          const acc = JSON.parse(message.toString());
-          if (acc && acc.inquiryCode) ingestAccountByCode(acc);
-          return;
-        }
-        if (topic.startsWith('shiomi3d/v1/accounts/')) {
-          const acc = JSON.parse(message.toString());
-          if (acc && acc.name) {
-            GLOBAL_ACCOUNTS[acc.name] = acc;
-            if (CURRENT_DRIVER && CURRENT_DRIVER.name === acc.name && CURRENT_DRIVER.passHash === acc.passHash) {
-              if ((acc.totalDist || 0) > (CURRENT_DRIVER.totalDist || 0)) {
-                CURRENT_DRIVER.totalDist = acc.totalDist;
-              }
-              if ((acc.totalTime || 0) > (CURRENT_DRIVER.totalTime || 0)) {
-                CURRENT_DRIVER.totalTime = acc.totalTime;
-              }
-              saveCurrentDriverLocally();
-              updateDriverCardUI();
-            }
-          }
+        if (typeof topic === 'string' && (topic.indexOf('shiomi3d/v1/accounts_by_code/') === 0 || topic.indexOf('shiomi3d/v1/accounts/') === 0)) {
+          handleAccountTopic(topic, message.toString());
           return;
         }
         /* v2.9.30：social/state（フレンド一覧の retained 復元）もソーシャル処理へ回す。
@@ -5783,6 +5822,15 @@ function initAvatarUI() {
 
 /* 公開（デバッグ・検証用） */
 window.__SOCIAL_DEBUG = { mySocial: mySocial, union: socialFriendUnion, publishState: socialPublishState, archive: socialArchiveFriends, store: loadSocialStore, code: mySocialCode };
+/* v2.10.1：アイコン同期の検証用（読み取り専用） */
+window.__AVDBG = {
+  accountsByCode: function(){ return Object.keys(ACCOUNTS_BY_CODE); },
+  globalAccounts: function(){ return Object.keys(GLOBAL_ACCOUNTS); },
+  resolve: function(code, name){ try { return resolveAvatar(code, name) || ''; } catch(e) { return ''; } },
+  hasAvatar: function(code){ try { return !!(ACCOUNTS_BY_CODE[code] && isSafeAvatarDataUrl(ACCOUNTS_BY_CODE[code].avatar)); } catch(e) { return false; } },
+  syncMe: function(){ try { syncDriverToMQTT(); return true; } catch(e) { return false; } },
+  brokerClients: function(){ try { return accountBrokerClients().length; } catch(e) { return -1; } }
+};
 window.__SOCIAL = {
   get store() { return loadSocialStore(); },
   mySocial: mySocial, myCode: mySocialCode,
@@ -6368,6 +6416,33 @@ function crewOptionsForService(id){ if(id==='lo'||id==='li') return ['one']; ret
 function crewDefaultForService(id){ const o=crewOptionsForService(id); return o.indexOf(CREWSEL)>=0?CREWSEL:o[0]; }
 function crewEffectiveForService(id){ if(id==='lo'||id==='li') return 'one'; const o=crewOptionsForService(id); return o.indexOf(CREWSEL)>=0?CREWSEL:'one'; }
 var CREW_NET={ applied:null, pendingReq:null, link:null, chatLog:[], unread:0, panelOpen:false, mirror:null, lastPeerMsgTs:0, _seen:{} };
+/* v2.10.1：2人乗務の申請を承認するとき選ぶ「この乗務のトラブル発生 ON/OFF」（両端末に同期して乗務中の発生を制御） */
+var CREW_REQ_TROUBLE_ON = null;
+function crewTroubleDefaultOn(){ try{ return localStorage.getItem('td_trouble_mode') !== '0'; }catch(e){ return true; } }
+function crewTroublePaint(){
+  try{
+    var on=document.getElementById('crewReqTroubleOn'), off=document.getElementById('crewReqTroubleOff');
+    if(on&&off){ var v=(CREW_REQ_TROUBLE_ON==null)?crewTroubleDefaultOn():!!CREW_REQ_TROUBLE_ON;
+      on.textContent=(v?'✅ ':'')+'🌀 トラブル ON（発生あり）'; off.textContent=(v?'':'✅ ')+'トラブル OFF（発生なし）';
+      on.style.background=v?'#16a34a':'#1e293b'; on.style.color=v?'#fff':'#94a3b8'; on.style.borderColor=v?'#4ade80':'#334155';
+      off.style.background=v?'#1e293b':'#b91c1c'; off.style.color=v?'#94a3b8':'#fff'; off.style.borderColor=v?'#334155':'#f87171';
+    }
+  }catch(e){}
+}
+function crewSetTroubleChoice(on){
+  CREW_REQ_TROUBLE_ON = !!on;
+  try{ localStorage.setItem('td_trouble_mode', CREW_REQ_TROUBLE_ON ? '1' : '0'); }catch(e){}
+  crewTroublePaint();
+  return CREW_REQ_TROUBLE_ON;
+}
+function crewSetTroubleOnBoth(on){
+  on = !!on;
+  try{ if(typeof G!=='undefined'&&G&&G.crewLinked) G.crewLinked.troubleOn = on; }catch(e){}
+  try{ if(CREW_NET.link) CREW_NET.link.troubleOn = on; }catch(e){}
+  try{ window.__TROUBLE_MODE = on; }catch(e){}
+  return on;
+}
+window.__crewTroubleChoice = crewSetTroubleChoice;
 function crewMyId(){ try{ return (typeof ONLINE_CLIENT_ID!=='undefined'&&ONLINE_CLIENT_ID)?ONLINE_CLIENT_ID:''; }catch(e){ return ''; } }
 function crewMyName(){ try{ return (typeof MY_PLAYER_NAME!=='undefined'&&MY_PLAYER_NAME)?MY_PLAYER_NAME:((typeof CURRENT_DRIVER!=='undefined'&&CURRENT_DRIVER&&CURRENT_DRIVER.name)||'運転士'); }catch(e){ return '運転士'; } }
 function crewMyCode(){ try{ return (typeof CURRENT_DRIVER!=='undefined'&&CURRENT_DRIVER&&CURRENT_DRIVER.inquiryCode)||''; }catch(e){ return ''; } }
@@ -6558,7 +6633,8 @@ function crewJoinStart(o){
     if(!(typeof window.__boot==='function')){ try{ hToast('ゲームの読み込みがまだ終わっていません。少し待ってからもう一度お試しください','warn'); }catch(e){} return; }
     var role=(o.want==='C')?'conductor':'driver';
     CREW_NET.applied=null; crewApplyBarUpdate();
-    CREW_NET.link={ role:role, peerId:o.from, peerName:o.hostName||'運転士', peerCode:o.hostCode||'', since:Date.now(), service:o.service, line:o.line||'loop' };
+    CREW_NET.link={ role:role, peerId:o.from, peerName:o.hostName||'運転士', peerCode:o.hostCode||'', since:Date.now(), service:o.service, line:o.line||'loop', troubleOn:(o.troubleOn!==false) };
+    try{ window.__TROUBLE_MODE = (o.troubleOn!==false); }catch(e){}
     CREW_NET.chatLog=[]; CREW_NET.unread=0; CREW_NET.mirror=null; CREW_NET.lastPeerMsgTs=Date.now(); CREW_NET._seen={};
     crewChatRender(); crewUpdateBadge(); crewChatPartnerUpdate();
     try{ if(typeof window.toast==='function') window.toast('✅ 承認されました！'+(o.hostName||'相方')+'さんと'+(role==='conductor'?'車掌':'運転士')+'として乗務します…','ok'); else hToast('✅ 承認されました！','ok'); }catch(e){}
@@ -6599,6 +6675,9 @@ try{ if(window.__MOCK_HUB&&typeof window.__MOCK_HUB.onMessage==='function'){ win
     var cc=document.getElementById('cCrewChat'); if(cc) cc.addEventListener('click',function(){ crewChatOpen(); });
     var ca=document.getElementById('crewApplyCancel'); if(ca) ca.addEventListener('click',function(){ crewCancelApply(); });
     var rq=document.getElementById('crewReqOk'); if(rq) rq.addEventListener('click',function(){ try{ if(window.__CREW&&window.__CREW.acceptReq) window.__CREW.acceptReq(); }catch(e){} });
+    /* v2.10.1：承認モーダルの「トラブル ON/OFF」ボタン */
+    var rton=document.getElementById('crewReqTroubleOn'); if(rton) rton.addEventListener('click',function(){ try{ crewSetTroubleChoice(true); }catch(e){} });
+    var rtoff=document.getElementById('crewReqTroubleOff'); if(rtoff) rtoff.addEventListener('click',function(){ try{ crewSetTroubleChoice(false); }catch(e){} });
     var rn=document.getElementById('crewReqNo'); if(rn) rn.addEventListener('click',function(){ try{ if(window.__CREW&&window.__CREW.rejectReq) window.__CREW.rejectReq(); }catch(e){} });
     setInterval(function(){ try{ crewCheckAlive(false); }catch(e){} },500);
     window.addEventListener('pagehide',function(){ try{ if(CREW_NET.link){ crewNetSend(CREW_TOPIC.bye,{t:'bye',from:crewMyId(),to:CREW_NET.link.peerId,ts:Date.now()}); } }catch(e){} });
@@ -13520,7 +13599,7 @@ function carTemplate(front,rear,panto,staticDoors,green,old,flat,cross,b6v,sty){
             continue;}
           if(VYM){ const slen=b-a-0.30; /* v2.9.87：山線 モケットのロングシート */
             box('dark',0.40,0.26,slen-0.08,sg*1.15,1.30,pz);
-            box(sk,0.50,0.13,slen,sg*1.06,1.48,pz); box(sk,0.12,0.05,slen,sg*0.85,1.455,pz);
+            box(sk,0.50,0.13,slen,sg*1.06,1.515,pz); box(sk,0.12,0.05,slen,sg*0.85,1.49,pz); /* v2.10.1：クッション上面を1.58mにそろえ、座席に座る乗客が3.5cm浮かないようにする */
             put(sk,boxGeo(0.12,0.56,slen),sg*1.335,1.86,pz,0,0,-sg*0.09);
             put(sk,new THREE.CylinderGeometry(0.055,0.055,slen,8),sg*1.29,2.15,pz,Math.PI/2,0,0);
             for(const ez of [a+0.17,b-0.17]){if(ez<LY.z0+0.35||ez>LY.z1-0.35)continue;
@@ -24264,7 +24343,8 @@ function updEnv(){
   skyGeo.attributes.color.needsUpdate=true;
   scene.fog.color.copy(fog);scene.background.copy(fog);scene.fog.near=inTun?18:lerp(90,300,dayF);scene.fog.far=inTun?240:lerp(1500,2600,dayF);
   if(WX.id!=='clear'&&!inTun){scene.fog.near=Math.min(scene.fog.near,WX.fog[1]+40);scene.fog.far=Math.min(scene.fog.far,WX.fog[2]+220);}
-  if(isQLU()&&!inTun){scene.fog.near=Math.min(scene.fog.near,70);scene.fog.far=Math.min(scene.fog.far,520);} /* v20261219b：環状線超軽量は前後1区画だけを霧で自然にフェード */
+  if(isQLU()&&!inTun){scene.fog.near=Math.min(scene.fog.near,70);scene.fog.far=Math.min(scene.fog.far,520);}
+  if((window.__BINOC_ZOOM||1)>1&&!inTun){const _bz=window.__BINOC_ZOOM;scene.fog.near*= _bz;scene.fog.far=Math.min(scene.fog.far*_bz,6000);} /* v2.10.1：🔭 望遠鏡中は霧を奥へ伸ばして遠くの風景まで見えるようにする */ /* v20261219b：環状線超軽量は前後1区画だけを霧で自然にフェード */
   hemi.intensity=inTun?0.06:(0.18+0.80*dayF+0.10*twF);
   /* v20261216h：空からの光（半球光）も時間帯で色を変える。昼は青空＋土の照り返し、
      夕方はオレンジ＋赤土、夜は紺＋暗い地面。これで建物や柱の上面と側面で色の差が出る。 */
@@ -28062,6 +28142,13 @@ function updButtons(t){
   /* v2.5.3：運転席でも窓から顔を出せるボタン（停車中のみ表示） */
   const lbo=document.getElementById('btnLeanOut');
   if(lbo){const show=G.phase==='play'&&!PAX&&!window.__DISP_MONITOR&&!G.walkOn&&G.v<=0.05;lbo.classList.toggle('hide',!show);if(show)lbo.textContent=G.lean?'🪟 室内に戻る':'🪟 窓から顔を出す';}
+  /* v2.10.1：🔭 望遠鏡ボタン（乗務中いつでもワンタップ。押すたび 通常→×2→×4→通常） */
+  {const bo=document.getElementById('btnBinocular');
+   const bDrvOK=(G.phase==='play'&&!PAX&&!window.__DISP_MONITOR);
+   if(!bDrvOK&&(window.__BINOC_ZOOM||1)>1){try{window.__setBinocLevel(0);}catch(e){}}
+   if(bo){bo.classList.toggle('hide',!bDrvOK);
+     if(bDrvOK){const bz=window.__BINOC_ZOOM||1;const tx=bz>1?('🔭 望遠鏡 ×'+bz+'（タップで'+(bz===2?'×4':'OFF')+'）'):'🔭 望遠鏡';if(bo.textContent!==tx)bo.textContent=tx;bo.classList.toggle('bn-on',bz>1);}}
+   const bh=document.getElementById('binocHud');if(bh){const bz=window.__BINOC_ZOOM||1;const onB=(bDrvOK&&bz>1);bh.classList.toggle('hide',!onB);if(onB){const tx='🔭 望遠鏡 ×'+bz+' — 「🔭 望遠鏡」ボタンで切替';if(bh.textContent!==tx)bh.textContent=tx;}}}
   {const ccf=document.getElementById('btnCrewChatFab');if(ccf){const showC=G.phase==='play'&&!PAX&&!window.__DISP_MONITOR&&(G.crew==='twoD'||G.crew==='twoC');ccf.classList.toggle('hide',!showC);if(showC)crewUpdateBadge();}}
   /* v2.9.73：右側ボタン列（#rightFabCol）とマスコン（#mascon）の重なりを自動回避（乗務員チャット等で列が伸びたときは自動で詰める） */
   if(!window.__rhT||nowMs()-window.__rhT>500){window.__rhT=nowMs();try{layoutRightHud();}catch(e){}}
@@ -28079,8 +28166,15 @@ function updButtons(t){
 /* ================= view ================= */
 const wrapA=a=>{a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI;};
 let portrait=false;
+/* v2.10.1：🔭 望遠鏡（乗務中に風景を遠くまで見る。タップごとに 通常 → ×2 → ×4 → 通常） */
+var BINOC_LEVELS=[1,2,4];
+window.__BINOC_LEVEL=0; window.__BINOC_ZOOM=1;
+function binocBaseFov(){return portrait?80:clamp(2*Math.atan(Math.tan(43*Math.PI/180)/camera.aspect)*180/Math.PI,44,75);}
+function applyBinocFov(){const base=binocBaseFov();const z=window.__BINOC_ZOOM||1;const f=z>1?Math.max(6,base/z):base;if(Math.abs(camera.fov-f)>0.01){camera.fov=f;camera.updateProjectionMatrix();}return +camera.fov.toFixed(2);}
+window.__setBinocLevel=function(i){i=Math.max(0,Math.min(BINOC_LEVELS.length-1,i|0));window.__BINOC_LEVEL=i;window.__BINOC_ZOOM=BINOC_LEVELS[i]||1;applyBinocFov();try{updEnv();}catch(e){}return window.__BINOC_ZOOM;};
+window.__cycleBinoc=function(){const cur=window.__BINOC_LEVEL|0;window.__setBinocLevel((cur+1)%BINOC_LEVELS.length);try{if(typeof toast==='function'){const z=window.__BINOC_ZOOM;toast(z>1?('🔭 望遠鏡 ×'+z+'（もう一度押すと '+(z===2?'×4':'通常にもどる')+'）'):'🔭 望遠鏡をオフにしました（通常の視点）','info');}}catch(e){}return window.__BINOC_ZOOM;};
 function applyView(){const W=innerWidth,H=innerHeight;portrait=H>W;camera.aspect=W/H;
-  camera.fov=portrait?80:clamp(2*Math.atan(Math.tan(43*Math.PI/180)/camera.aspect)*180/Math.PI,44,75);camera.updateProjectionMatrix();renderer.setSize(W,H);}
+  camera.fov=binocBaseFov(); if((window.__BINOC_ZOOM||1)>1) camera.fov=Math.max(6,camera.fov/window.__BINOC_ZOOM);camera.updateProjectionMatrix();renderer.setSize(W,H);}
 function monStation(){if(G.atStation!==null)return stOf(G.atStation);if(G.depCheck!==null)return stOf(G.depCheck);const d=stopDist(G.nv);return d<260&&d>-10?stOf(G.nv):null;}
 function zoomTo(k){if(!ZOOM[k])return;G.zoom=G.zoom===k?null:k;}
 const camTarget=new THREE.Vector3();let camYaw=0,camPitch=-0.19;
@@ -29531,7 +29625,12 @@ const SEATS=mkSeats(false,false),SEATS_F=mkSeats(true,false),SEATS_R=mkSeats(fal
 const standRange=car=>{const u=car.userData;if(u.green)return [-8.6,8.6]; /* グリーン車は standGreen で別扱い */const [z0,z1]=salZRange(!!u.cabF,!!u.cabR);return [Math.max(-8.6,z0+0.45),Math.min(8.6,z1-0.45)];};
 const GSEATS=GSEATS2.map(s2=>({x:s2.x,z:s2.z-0.06,yaw:Math.PI,h:GFLOOR[s2.fl]+0.42,fl:s2.fl})); /* v2.9.57：座面上面=floor+0.42 */
 const GSEATS_FLAT=(()=>{const o=[];for(let z=-5.9;z<=5.95;z+=1.05)for(const x of [-1.00,-0.52,0.52,1.00])o.push({x,z:z-0.06,yaw:Math.PI,h:1.16+0.42});return o;})();
-const seatsOf=(a,k)=>{const c=a.tr.cars[k],u=c?c.userData:{};if(u.cross&&u.cross.slots)return u.cross.slots;if(u.green)return u.gflat?GSEATS_FLAT:GSEATS;return u.cabF&&u.cabR?SEATS_FR:u.cabF?SEATS_F:u.cabR?SEATS_R:SEATS;};
+const seatsOf=(a,k)=>{const c=a.tr.cars[k],u=c?c.userData:{};if(u.cross&&u.cross.slots)return u.cross.slots;if(u.green)return u.gflat?GSEATS_FLAT:GSEATS;
+  const _base=(u.cabF&&u.cabR?SEATS_FR:u.cabF?SEATS_F:u.cabR?SEATS_R:SEATS);
+  /* v2.10.1：空港支線専用車両（B6）は車端（|z|>7.3m）がラゲッジラックで座席がない → 座席リストから外し、ラックの上に空中で座る乗客が出ないようにする */
+  const _b6=!!(u.strapDef&&u.strapDef.b6)||!!(a.tr&&a.tr.b6v&&!a.tr.old);
+  if(_b6){ a._b6nook=a._b6nook||{}; if(!a._b6nook[k]) a._b6nook[k]=_base.filter(st=>Math.abs(st.z)<=7.35); return a._b6nook[k]; }
+  return _base;};
 const isPop=(a,k)=>!!(a.insideSet&&a.insideSet.has(k));
 function carSlots(a,k){a.slots=a.slots||{};return a.slots[k]||(a.slots[k]={seat:new Array(seatsOf(a,k).length).fill(null),stand:[]});}
 function releaseOne(a,p){pbRemove(p,false);p.used=false;p.g.visible=false;p.path=null;p.onDone=null;if(p.g.parent)p.g.parent.remove(p.g);if(a.inside){const i=a.inside.indexOf(p);if(i>=0)a.inside.splice(i,1);}}
@@ -32081,7 +32180,10 @@ function rtPickNatural(){
 }
 function rtTryNaturalTrouble(){
   try{
-    if(window.__TROUBLE_MODE===false)return {ok:false,why:'trouble-off'}; /* v2.9.87：トラブルOFF設定では自然発生しない */
+    /* v2.10.1：2人乗務では申請許可時に選んだON/OFFを優先（OFFなら発生させない／ONなら発生させる） */
+    { const _ctOn=(typeof G!=='undefined'&&G&&G.crewLinked&&typeof G.crewLinked.troubleOn==='boolean')?G.crewLinked.troubleOn:null;
+      if(_ctOn===false)return {ok:false,why:'crew-trouble-off'};
+      if(_ctOn===null&&window.__TROUBLE_MODE===false)return {ok:false,why:'trouble-off'}; /* v2.9.87：トラブルOFF設定では自然発生しない */ }
     if(!G||G.phase!=='play'||PAX||G.troubleActive||window.__DISP_MONITOR)return {ok:false,why:'busy'};
     const pick=rtPickNatural();
     if(!pick)return {ok:false,why:'no-eligible'};
@@ -32625,6 +32727,20 @@ window.__MULTIAUD={
   stop:(ch)=>stopAnnChannel(ch||'ann')
 };
 window.__T={
+  /* v2.10.1：車内歩行の検証用（カメラ位置・向き・座席の乗客監査） */
+  walkSet:(o)=>{try{o=o||{};if(o.car!=null)G.walkCar=(o.car|0);if(o.lx!=null)G.walkLx=+o.lx;if(o.lz!=null)G.walkLz=+o.lz;if(o.yaw!=null)W.yaw=+o.yaw;if(o.pitch!=null)W.pitch=+o.pitch;if(o.fl)G.walkFl=o.fl;return {walkOn:!!G.walkOn,area:G.walkArea||null,car:G.walkCar|0,lx:+G.walkLx.toFixed(2),lz:+G.walkLz.toFixed(2),yaw:+W.yaw.toFixed(2),fl:G.walkFl||null};}catch(e){return String(e&&e.message||e);}},
+  walkAudit:()=>{try{if(!ownTrain||!ownTrain.cars)return null;const out=[];const a=ownAI();const ray=new THREE.Raycaster();ray.layers.enableAll();
+      for(let k=0;k<ownTrain.cars.length;k++){const car=ownTrain.cars[k];const SE=seatsOf(a,k);const sl=(a.slots&&a.slots[k])||null;const row={k,veh:ownTrain.veh||'',nSeats:SE.length,cross:!!(car.userData.cross),green:!!car.userData.green,gflat:!!car.userData.gflat,cabF:!!car.userData.cabF,cabR:!!car.userData.cabR,seated:[],bad:[]};
+        if(sl&&sl.seat){for(let i=0;i<sl.seat.length;i++){const p=sl.seat[i];if(!p||typeof p==='string'||!p.g||!p.used)continue;const g=p.g;const gy=+g.position.y.toFixed(3);const st=SE[i];const want=st?(st.h-0.84*g.scale.y):null;
+            /* 座面の実メッシュ天面を下方向レイで測る（車両ローカル） */
+            let hitY=null;try{car.updateWorldMatrix(true,false);const org=car.localToWorld(new THREE.Vector3(g.position.x,gy+1.2,g.position.z));ray.set(org,new THREE.Vector3(0,-1,0));ray.far=2.6;const hits=ray.intersectObject(car,true).filter(h=>{if(!h.object.visible||!h.object.isMesh)return false;{const _PB=car.userData&&car.userData.pb;if(_PB&&h.object===_PB.mesh)return false;}if(h.object.isInstancedMesh){const X=car.userData&&car.userData.cross;if(!X||(h.object!==X.sm&&h.object!==X.fm))return false;}let o=h.object;while(o){if(o===g)return false;o=o.parent;}return true;});if(hits.length){hitY=+car.worldToLocal(hits[0].point.clone()).y.toFixed(3);}}catch(e){}
+            const d=want!=null?+(gy-want).toFixed(3):null;row.seated.push({i,gy,want:d==null?null:+want.toFixed(3),scale:+g.scale.y.toFixed(2),hitY,x:+g.position.x.toFixed(2),z:+g.position.z.toFixed(2),stx:st?+st.x.toFixed(2):null,stz:st?+st.z.toFixed(2):null,sth:st?+st.h.toFixed(2):null,delta:d,floorDiff:hitY!=null?+(gy+0.84*g.scale.y-hitY).toFixed(3):null});
+            if(st&&(Math.abs(g.position.x-st.x)>0.02||Math.abs(g.position.z-st.z)>0.02||Math.abs(g.position.y-(st.h-0.84*g.scale.y))>0.02))row.bad.push(i);
+          }}
+        out.push(row);}
+      return {veh:ownTrain.veh||'',cars:out};}catch(e){return String(e&&e.message||e);}},
+  binoc:()=>{try{const bo=document.getElementById('btnBinocular'),bh=document.getElementById('binocHud');return {level:window.__BINOC_LEVEL|0,zoom:window.__BINOC_ZOOM||1,fov:+camera.fov.toFixed(2),baseFov:+binocBaseFov().toFixed(2),fogFar:+scene.fog.far.toFixed(1),fogNear:+scene.fog.near.toFixed(1),btnVisible:!(bo||{classList:{contains:()=>true}}).classList.contains('hide'),btnText:(bo&&bo.textContent)||'',hudVisible:!(bh||{classList:{contains:()=>true}}).classList.contains('hide'),hudText:(bh&&bh.textContent)||''};}catch(e){return String(e&&e.message||e);}},
+  binocSet:(i)=>{try{return window.__setBinocLevel(i);}catch(e){return String(e&&e.message||e);}},
   /* v2.10.0：路線・車両・停車駅の着発時刻の検証用 */
   lineInfo:()=>{ let sts=[]; try{ sts=STATIONS.map(x=>({i:x.i,name:x.name,cls:x.cls})); }catch(e){} return {line:LINE_ID,branch:!!BRANCH,n:sts.length,stations:sts,veh:(typeof VEH!=='undefined'?VEH:''),ncar:(ownTrain&&ownTrain.cars)?ownTrain.cars.length:0}; },
   timetable:(rows)=>{ try{ const R=rows||10; const v0=(G.atStation!==null)?G.atStation:G.nv; const out=[]; for(let k=0;k<R;k++){ const v=v0+k; if((G.list||G.loopTerm)&&v>lastStop()) break; const st=stOf(v); if(!st) break; const pl=G.plan?G.plan[v]:null; const isLast=!!((G.list||G.loopTerm)&&v>=lastStop()); out.push({i:v,name:st.name,arr:pl?hms(pl.arr):null,dep:pl?(pl.dep?hms(pl.dep):(isLast?null:hms(pl.arr+30000))):null,last:isLast,current:(v===v0)}); } return out; }catch(e){ return String(e&&e.message||e); } },
@@ -32862,6 +32978,10 @@ function crewOnCmd(o){
   if(_crRole==='conductor'){
     /* v2.9.68：車掌側が受ける運転士からの通知 */
     if(o.cmd==='turn'){ try{ toast('🔄 運転士が折り返し運転をしました'+(o.dest?'（'+o.dest+'）':''),'info'); }catch(e){} }
+    /* v2.10.1：運転士側で発生したトラブルを車掌側にも同じ内容で発生させる（2人乗務で両方に起きるように） */
+    if(o.cmd==='trouble'){ var _peT=window.__CREW_SYS_EXEC; window.__CREW_SYS_EXEC=true;
+      try{ if(window.__execLocalTrainCmd) window.__execLocalTrainCmd('trouble','システム', o.extra||{kind:o.kind||null,reason:o.reason||'',auto:true,durMs:o.durMs||0}); }catch(e){} finally{ window.__CREW_SYS_EXEC=_peT; }
+      return; }
     return;
   }
   const prevExec=window.__CREW_SYS_EXEC; window.__CREW_SYS_EXEC=true;
@@ -32886,6 +33006,9 @@ function crewOnCmd(o){
       condValveState(!!o.on);
       try{ if(o.on) valveAlarmSnd(); }catch(e){}
       try{ toast(o.on?'🚨 車掌が非常弁を引きました！非常ブレーキが作動しました（車掌が「🔓 非常弁を戻す」でいつでも復帰できます）':'車掌が非常弁を戻しました。ブレーキを緩めます',o.on?'bad':'ok'); }catch(e){}
+    } else if(o.cmd==='trouble'){
+      /* v2.10.1：車掌側で発生したトラブルを運転士側にも同じ内容で発生させる */
+      try{ if(window.__execLocalTrainCmd) window.__execLocalTrainCmd('trouble','システム', o.extra||{kind:o.kind||null,reason:o.reason||'',auto:true,durMs:o.durMs||0}); }catch(e){}
     }
   }catch(e){ console.warn('crew cmd', e); }
   finally { window.__CREW_SYS_EXEC=prevExec; }
@@ -32907,6 +33030,8 @@ function crewShowReqModal(r){
   if(tx) tx.innerHTML='<b>👤 '+escapeHtml(r.fromName||'運転士')+' さん</b>が「<b>'+roleTxt+'をやりたい</b>」と申請しています。<br>あなたは<b>'+myTxt+'</b>です。承認して同じ電車の2人乗務を始めますか？';
   const svc=(typeof SERVICES!=='undefined'&&SERVICES[r.service])?SERVICES[r.service].short:(r.service||'');
   const sub=document.getElementById('crewReqSub'); if(sub) sub.textContent='列車：'+svc+'　／　承認すると相手がこの電車の'+roleTxt+'として乗務します';
+  /* v2.10.1：承認時に「この乗務のトラブル ON/OFF」を選べる（初期値は自分の設定） */
+  CREW_REQ_TROUBLE_ON = crewTroubleDefaultOn(); crewTroublePaint();
   m.classList.remove('hide');
   try{ buzzer(); }catch(e){}
   try{ toast('👥 '+(r.fromName||'運転士')+'さんから「'+roleTxt+'をやりたい」申請が届きました（承認を待っています）','ok'); }catch(e){}
@@ -32928,16 +33053,19 @@ function crewAcceptReq(){
   if(!p || (p.lastSeen && Date.now()-p.lastSeen>15000)){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'offline',ts:Date.now()}); try{toast((r.fromName||'相手')+'さんはオフラインになりました','warn');}catch(e){} return; }
   const myRole=(G.crew==='twoD')?'driver':'conductor';
   const nm=r.fromName||'運転士';
-  G.crewLinked={ role:myRole, peerId:r.from, peerName:nm, peerCode:r.fromCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop' };
-  CREW_NET.link={ role:myRole, peerId:r.from, peerName:nm, peerCode:r.fromCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop' };
+  /* v2.10.1：承認モーダルで選んだトラブル ON/OFF をこの乗務に適用し、相手（申請者）にも同期する */
+  const tOn = (CREW_REQ_TROUBLE_ON==null) ? crewTroubleDefaultOn() : !!CREW_REQ_TROUBLE_ON;
+  G.crewLinked={ role:myRole, peerId:r.from, peerName:nm, peerCode:r.fromCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOn };
+  CREW_NET.link={ role:myRole, peerId:r.from, peerName:nm, peerCode:r.fromCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOn };
+  try{ window.__TROUBLE_MODE = tOn; }catch(e){}
   CREW_NET.chatLog=[]; CREW_NET.unread=0; CREW_NET.mirror=null; CREW_NET.lastPeerMsgTs=Date.now(); CREW_NET._seen={};
   crewChatRender(); crewUpdateBadge(); crewChatPartnerUpdate();
   if(myRole==='conductor'){ G.auto=false; }
   else { /* v2.9.48：運転士側は本物の車掌と組んだとき、自動車掌の代わりにマスコンで手動運転できるようにする */
     try{ if(!G.manual){ G.manualOverride=true; G.mnotch=clamp(G.notch||0,-8,5); updMascon(); } }catch(e){}
   }
-  crewNetSend(CREW_TOPIC.res,{t:'res', from:crewMyId(), hostName:crewMyName(), hostCode:crewMyCode(), to:r.from, ok:true, want:r.want, service:G.route, line:(CFG&&CFG.id)||'loop', state:crewSnapshot(), ts:Date.now()});
-  try{ toast('👥 '+nm+'さんを'+(myRole==='driver'?'車掌':'運転士')+'として承認しました。2人乗務を開始します','ok'); }catch(e){}
+  crewNetSend(CREW_TOPIC.res,{t:'res', from:crewMyId(), hostName:crewMyName(), hostCode:crewMyCode(), to:r.from, ok:true, want:r.want, service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOn, state:crewSnapshot(), ts:Date.now()});
+  try{ toast('👥 '+nm+'さんを'+(myRole==='driver'?'車掌':'運転士')+'として承認しました。2人乗務を開始します（この乗務のトラブル：'+(tOn?'ON':'OFF')+'）','ok'); }catch(e){}
   try{ publishPresence(true); }catch(e){}
 }
 function crewRejectReq(){
@@ -32954,6 +33082,7 @@ function crewPeerGone(peerId, nm){
   const role=Lr.role, name=Lr.peerName||nm||'相方';
   G.crewLinked=null; G.crewLinkedAuto=false;
   CREW_NET.link=null; CREW_NET.mirror=null; CREW_NET.applied=null; CREW_NET.pendingReq=null;
+  try{ window.__TROUBLE_MODE = crewTroubleDefaultOn(); }catch(e){}
   crewChatPartnerUpdate(); crewApplyBarUpdate(); crewUpdateBadge(); crewHideReqModal();
   /* v2.9.72：相方が退出・切断したまま非常弁が引かれると、残った側が永久に非常停車表示のまま動けなくなるため解除する */
   const hadValve=!!G.ebValve;
@@ -32991,8 +33120,10 @@ function crewApplyCrewJoin(pending){
   try{ (window.__CREW_LOG=window.__CREW_LOG||[]).push({t:Date.now(),ev:'applyJoin',peer:pending.res.from}); }catch(e){}
   const o=pending.res, role=pending.role, snap=o.state||{};
   const nm=o.hostName||'運転士';
-  G.crewLinked={ role:role, peerId:o.from, peerName:nm, peerCode:o.hostCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop' };
-  CREW_NET.link={ role:role, peerId:o.from, peerName:nm, peerCode:o.hostCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop' };
+  const tOnJoin=(o.troubleOn!==false); /* v2.10.1：承認時に相方が選んだトラブル ON/OFF を引き継ぐ */
+  G.crewLinked={ role:role, peerId:o.from, peerName:nm, peerCode:o.hostCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOnJoin };
+  CREW_NET.link={ role:role, peerId:o.from, peerName:nm, peerCode:o.hostCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOnJoin };
+  try{ window.__TROUBLE_MODE = tOnJoin; }catch(e){}
   CREW_NET.lastPeerMsgTs=Date.now(); CREW_NET.mirror=null;
   crewChatPartnerUpdate(); crewChatRender(); crewUpdateBadge();
   if(role==='conductor'){
@@ -33020,6 +33151,10 @@ window.__CREW={
   onReq:crewOnReq, acceptReq:crewAcceptReq, rejectReq:crewRejectReq,
   onState:crewOnState, onCmd:crewOnCmd, onHb:crewOnHb, onPeerGone:crewPeerGone,
   snap:crewSnapshot, apply:crewApplyCrewJoin,
+  /* v2.10.1：2人乗務トラブルON/OFFの検証用 */
+  setReqTrouble:crewSetTroubleChoice, reqTroubleChoice:()=>CREW_REQ_TROUBLE_ON,
+  showReqModal:crewShowReqModal, hideReqModal:crewHideReqModal,
+  troubleInfo:()=>{try{return {link:CREW_NET.link?{role:CREW_NET.link.role,troubleOn:CREW_NET.link.troubleOn,peerId:CREW_NET.link.peerId}:null, crewLinked:(typeof G!=='undefined'&&G&&G.crewLinked)?{role:G.crewLinked.role,troubleOn:G.crewLinked.troubleOn}:null, troubleMode:!!window.__TROUBLE_MODE, applied:CREW_NET.applied?{to:CREW_NET.applied.to,want:CREW_NET.applied.want}:null};}catch(e){return String(e&&e.message||e);}},
   pump:(dt)=>{ try{ crewTick(dt||0.1); return true; }catch(e){ return false; } },
   mirror:(dt)=>{ try{ return crewMirrorTick(dt||0.05); }catch(e){ return false; } }
 };
@@ -33828,7 +33963,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     { id:'branch11', name:'山線',             short:'山線',     color:'#2e7d32',
       route:'楓原 → 雲頂', services:'各駅停車（山線専用 新型ステンレス車両・6両）', note:'全20駅・複線・山岳路線' },
     { id:'branch12', name:'曙光横断線',         short:'曙光',     color:'#c2185b',
-      route:'西野原 → 碧浜 → 翠湖 → 朝日野', services:'各駅停車・快速（専用車両8両・4・5号車は2階建て特別車）', note:'全14駅・環状線を貫通する横断線' }
+      route:'西野原 → 碧浜 → 翠湖 → 朝日野', services:'各駅停車・快速（専用車両8両・4・5号車は2階建て特別車）', note:'全14駅・環状線を貫通する横断線' },
+    /* v2.10.1：v2.10.0 で追加した branch13『星海リゾート線』を全路線図にも反映 */
+    { id:'branch13', name:'星海リゾート線',     short:'星海',     color:'#0d9488',
+      route:'星ヶ浦 → 星見ヶ丘', services:'各駅停車・2両（汐見コインで解放する特別路線）', note:'全5駅・環状線 星ヶ浦駅から分岐' }
   ];
   const RM_BY_ID = {};
   RM_LINES.forEach(l => { RM_BY_ID[l.id] = l; });
@@ -33846,7 +33984,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     branch9: '接続：汐見環状線 天宮駅（起点）／終点 白峰（汐見環状線 白峰駅）／汐見中央で翠雲線に乗り換え',
     branch10: '接続：汐見環状線 蒼海中央駅（起点）／終点 展望台前（折り返し運転）',
     branch11: '接続：汐見環状線 楓原駅（起点）／終点 雲頂（折り返し運転）／山岳路線・全20駅',
-    branch12: '接続：汐見環状線 碧浜駅（西側）・翠湖駅（東側）の2駅で乗り換え／西野原〜碧浜〜都心（地下）〜翠湖〜朝日野・全14駅'
+    branch12: '接続：汐見環状線 碧浜駅（西側）・翠湖駅（東側）の2駅で乗り換え／西野原〜碧浜〜都心（地下）〜翠湖〜朝日野・全14駅',
+    branch13: '接続：汐見環状線 星ヶ浦駅（起点）／星ヶ浦〜汐浜〜灯台口〜入江温泉〜星見ヶ丘・全5駅（汐見コインで解放する特別路線）'
   };
   const RM_ST_CONN = {
     loop:    { 17:'港見支線', 21:'曙光横断線', 34:'山線', 38:'白峰支線', 41:'空港支線', 64:'紫雲地下線', 72:'曙光横断線', 81:'天宮高架線' },
@@ -33861,7 +34000,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     branch9: { 0:'汐見環状線 天宮駅', 4:'翠雲線（汐見中央）', 9:'汐見環状線 白峰駅' },
     branch10: { 0:'汐見環状線 蒼海中央駅' },
     branch11: { 0:'汐見環状線 楓原駅' },
-    branch12: { 2:'汐見環状線 碧浜駅（西側接続）', 7:'汐見環状線 翠湖駅（東側接続）' }
+    branch12: { 2:'汐見環状線 碧浜駅（西側接続）', 7:'汐見環状線 翠湖駅（東側接続）' },
+    branch13: { 0:'汐見環状線 星ヶ浦駅' }
   };
 
   let RM_CACHE = null;
@@ -33900,6 +34040,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     } else if (id === 'branch8' || id === 'branch9'){
       out.push(B('各駅停車', '#14935f'));
       out.push(B('🤖 係員付き自動運転', '#0f766e'));
+    } else if (id === 'branch13'){
+      out.push(B('各駅停車', '#14935f'));
+      out.push(B('🪙 特別路線', '#0d9488'));
     } else {
       out.push(B('各駅停車', '#14935f'));
     }
@@ -33990,6 +34133,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const p3 = rmResample([lp[21], [995,560], [1055,572], [1115,582], [1172,591], [1226,599], [1276,606]], 7);
       P.branch12 = p1.concat(p2.slice(1), p3.slice(1));
     }
+    /* v2.10.1：星海リゾート線（環状線 星ヶ浦(24)から海沿いに右下へ・5駅） */
+    P.branch13 = rmResample([loopPts[24], [1005,660], [1085,715], [1160,778], [1240,850]], D.branch13.sts.length);
     RM_PTS_CACHE = P;
     return P;
   }
@@ -34022,6 +34167,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     g += polyLine(P.branch10, 'branch10', 4.5);
     g += polyLine(P.branch11, 'branch11', 4.5);
     g += polyLine(P.branch12, 'branch12', 5);
+    g += polyLine(P.branch13, 'branch13', 4.5); /* v2.10.1：星海リゾート線 */
     const b5d = 'M ' + P.branch5.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' L ') + ' Z'; /* v2.9.37：環状（41駅） */
     g += '<path d="' + b5d + '" fill="none" stroke="#081120" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>';
     g += '<path d="' + b5d + '" data-rm-tab="branch5" fill="none" stroke="' + col('branch5') + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer"/>';
@@ -34029,7 +34175,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     /* --- 駅の点 --- */
     const dot = (x, y, r, fill, stroke, sw, tab) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r + '" fill="' + fill + '"' + (stroke ? ' stroke="' + stroke + '" stroke-width="' + (sw || 1.5) + '"' : '') + ' data-rm-tab="' + tab + '" style="cursor:pointer"/>';
     const xdot = (x, y, tab) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="6.5" fill="#081120" stroke="#ffd23f" stroke-width="2.4" data-rm-tab="' + tab + '" style="cursor:pointer"/>' + dot(x, y, 3, '#ffffff', '', 0, tab);
-    const loopConnTab = { 17:'branch4', 21:'branch12', 38:'branch', 41:'branch6', 64:'branch2', 72:'branch12', 81:'branch3', 13:'branch10', 34:'branch11' };
+    const loopConnTab = { 17:'branch4', 21:'branch12', 24:'branch13', 38:'branch', 41:'branch6', 64:'branch2', 72:'branch12', 81:'branch3', 13:'branch10', 34:'branch11' }; /* v2.10.1：24=星ヶ浦（星海リゾート線） */
     // 環状線の駅（接続駅以外）
     for (let i = 0; i < nLoop; i++){
       const st = loopSts[i], p = loopPts[i];
@@ -34044,9 +34190,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     Object.keys(loopConnTab).forEach(k => { const i = +k; g += xdot(loopPts[i][0], loopPts[i][1], loopConnTab[i]); });
     // 支線の駅（重複する接続駅は除く）
     const skipBranchStation = { 'branch:0':1, 'branch:5':1, 'branch2:0':1, 'branch2:14':1, 'branch3:0':1, 'branch3:39':1, 'branch4:0':1, 'branch4:3':1, 'branch6:0':1, 'branch7:0':1, 'branch5:0':1, 'branch5:13':1, 'branch5:22':1, 'branch5:33':1,
-      'branch8:0':1, 'branch8:9':1, 'branch9:0':1, 'branch9:9':1, 'branch9:4':1, 'branch10:0':1, 'branch11:0':1, 'branch12:2':1, 'branch12:7':1 };
-    const brRadius = { branch:3.4, branch2:2.4, branch3:1.7, branch4:4.2, branch5:4.0, branch6:2.8, branch7:3.6, branch8:3.0, branch9:3.0, branch10:3.6, branch11:2.6, branch12:3.2 };
-    for (const id of ['branch','branch2','branch3','branch4','branch5','branch6','branch7','branch8','branch9','branch10','branch11','branch12']){
+      'branch8:0':1, 'branch8:9':1, 'branch9:0':1, 'branch9:9':1, 'branch9:4':1, 'branch10:0':1, 'branch11:0':1, 'branch12:2':1, 'branch12:7':1, 'branch13:0':1 };
+    const brRadius = { branch:3.4, branch2:2.4, branch3:1.7, branch4:4.2, branch5:4.0, branch6:2.8, branch7:3.6, branch8:3.0, branch9:3.0, branch10:3.6, branch11:2.6, branch12:3.2, branch13:3.6 };
+    for (const id of ['branch','branch2','branch3','branch4','branch5','branch6','branch7','branch8','branch9','branch10','branch11','branch12','branch13']){
       const sts = D[id].sts, pts = P[id];
       for (let i = 0; i < sts.length; i++){
         if (skipBranchStation[id + ':' + i]) continue;
@@ -34157,6 +34303,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       addL(1095, 534, '曙光横断線（14駅・環状線貫通）', { anchor:'middle', fill:col('branch12'), weight:800, tab:'branch12' }); /* v2.9.93：列車・駅名に被らない右側の余白へ */
       addL(1012, 1150, '快速停車（9駅）：西野原・碧浜・光ヶ丘・星ノ宮', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' });
       addL(1012, 1172, '桂坂・翠湖・東陽台・青柳町・朝日野', { anchor:'start', fill:'#f4a6c2', weight:700, tab:'branch12' }); }
+    /* v2.10.1：星海リゾート線（5駅・特別路線）のラベル */
+    { addL(loopPts[24][0] - 10, loopPts[24][1] - 10, '星ヶ浦', { anchor:'end', size:12, weight:800, fill:'#ffe08a', tab:'branch13' });
+      const b13n = D.branch13.sts.map(s => s.name);
+      addL(P.branch13[1][0] + 9, P.branch13[1][1] - 8, b13n[1], { anchor:'start', size:11.5, tab:'branch13' });
+      addL(P.branch13[2][0] + 10, P.branch13[2][1] + 4, b13n[2], { anchor:'start', size:11.5, tab:'branch13' });
+      addL(P.branch13[3][0] + 10, P.branch13[3][1] + 4, b13n[3], { anchor:'start', size:11.5, tab:'branch13' });
+      addL(P.branch13[4][0] - 10, P.branch13[4][1] + 14, b13n[4], { anchor:'end', size:11.5, weight:800, tab:'branch13' });
+      addL(1010, 838, '星海リゾート線（5駅・特別路線）', { anchor:'start', fill:col('branch13'), weight:800, tab:'branch13' }); }
 
     labels.forEach(L => {
       g += '<text x="' + L.x.toFixed(1) + '" y="' + L.y.toFixed(1) + '" text-anchor="' + L.anchor + '" font-size="' + L.size + '" font-weight="' + L.weight + '" fill="' + L.fill + '"' + STROKE + (L.tab ? ' data-rm-tab="' + L.tab + '" style="cursor:pointer"' : '') + (L.rotate ? ' transform="rotate(' + L.rotate + ' ' + L.x.toFixed(1) + ' ' + L.y.toFixed(1) + ')"' : '') + '>' + escapeHtml(L.txt) + '</text>';
@@ -34181,7 +34335,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     g += '<text x="28" y="1220" font-size="12" fill="#94a3b8">（乗車・運転はできません）</text>'; /* v2.9.89：新幹線は乗れないことを明記／v2.9.90：駅名は黎明中央（蒼海中央の誤記を訂正） */
 
     g += '<g id="rmLiveLayer" pointer-events="none"></g>'; /* v2.9.29：全列車の現在地マーカー（リアルタイム） */
-    return '<svg id="rmSvg" viewBox="0 0 1320 1240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="汐見環状線 全12路線 路線図" font-family=\'' + FONT + '\'>' + g + '</svg>';
+    return '<svg id="rmSvg" viewBox="0 0 1320 1240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="汐見環状線 全' + RM_LINES.length + '路線 路線図" font-family=\'' + FONT + '\'>' + g + '</svg>';
   }
 
   /* ===== v2.9.29：路線図の全列車リアルタイム表示（AI列車・自分・オンライン他プレイヤー） =====
@@ -35504,6 +35658,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if (id === 'viewLoop') {
       setTimeout(() => { if (typeof drawHomeMap === 'function') drawHomeMap(); }, 50);
     }
+    /* v2.10.1：ご意見箱を開いたら「📝 自分の送信履歴」を最新の内容で描画する */
+    if (id === 'viewFeedback') { try { if (window.renderFeedbackHistory) window.renderFeedbackHistory(); } catch (e) {} }
     /* v2.9.55：ホーム画面（viewMain）は3Dのマイホームを開く。ほかの画面へ移るときは閉じる */
     try { if (window.__MYHOME) { if (id === 'viewMain') window.__MYHOME.open(); else window.__MYHOME.close(); } } catch (e) {}
   }
@@ -36138,6 +36294,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   if (qTascOff) qTascOff.classList.toggle('on', !window.__TASC_ENABLED);
   const bLeanOut = document.getElementById('btnLeanOut');
   if (bLeanOut) bLeanOut.onclick = (e) => { e.stopPropagation(); if (window.__toggleLeanOut) window.__toggleLeanOut(); };
+  /* v2.10.1：🔭 望遠鏡ボタン */
+  const bBinoc = document.getElementById('btnBinocular');
+  if (bBinoc) bBinoc.onclick = (e) => { e.stopPropagation(); if (window.__cycleBinoc) window.__cycleBinoc(); };
 
   /* 意見箱フォーム送信（メールアドレス非公開・安全送信） */
   const fbForm = document.getElementById('feedbackForm');
@@ -36289,6 +36448,8 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         fbDone = true;
         status.style.color = '#22c55e';
         status.textContent = audioFile ? '✨ 音声ファイル付きのご意見を送信しました！作者に届きました。ありがとうございます。' : '✨ ご意見を送信しました！作者に届きました。ありがとうございます。';
+        /* v2.10.1：自分が送った内容をこの端末に保存（📝 自分の送信履歴） */
+        try { if (window.__fbHistoryAdd) window.__fbHistoryAdd({ name: name, message: message, publishReply: publishReply, priorityReply: priorityReply, kind: 'public', audio: audioFile ? audioFile.name : '' }); } catch (e) {}
         const m = document.getElementById('fbMessage');
         if (m) m.value = '';
         if (audioFile) resetFbAudio();
@@ -36348,9 +36509,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     if(pfForm){
       let pfPosted=false;
       const pfMsg=()=>{const e=document.getElementById('pfMessage');return e?e.value.trim():'';};
+      let pfHistDone=false;
+      const pfHistAdd=()=>{ if(pfHistDone) return; pfHistDone=true;
+        try{ if(window.__fbHistoryAdd){ const _pfNm=(((document.getElementById('pfName')||{}).value)||'').trim()||'名無し運転士'; window.__fbHistoryAdd({ name:_pfNm, message:pfMsg(), kind:'private' }); } }catch(e){}
+      };
       const pfSet=(txt,col)=>{if(!pfStatus)return;pfStatus.style.color=col||'#38bdf8';pfStatus.textContent=txt;};
       if(pfFrame)pfFrame.addEventListener('load',()=>{
         if(!pfPosted)return;pfPosted=false;
+        pfHistAdd();
         pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
         const m=document.getElementById('pfMessage');if(m)m.value='';
         ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
@@ -36369,13 +36535,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         const done=(ok,msg)=>{
           if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
           if(ok){
+            pfHistAdd();
             pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
             const m=document.getElementById('pfMessage');if(m)m.value='';
             ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
           }else pfSet(msg||'送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
         };
         /* FormSubmitはAJAXだと添付ファイルが届かないため、通常のフォーム送信（multipart）を隠しiframeへ送る */
-        pfPosted=true;
+        pfPosted=true; pfHistDone=false;
         pfSet('送信しています…','#38bdf8');
         if(pfBtn){pfBtn.disabled=true;pfBtn.textContent='送信中...';}
         pfForm.querySelectorAll('input[type=file]').forEach(inp=>{if(!(inp.files||[]).length)inp.disabled=true;});
@@ -36970,7 +37137,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         playDispatchChime();
         showToast('🚨 ' + reason, 'warn');
         appendDispatchLog('🚨 異常検知', reason + (extra && extra.auto ? '（安全確認・復旧後に自動で運転再開します）' : '（指令の許可があるまで運転再開できません）'), 'sys');
-        publishDispatchMsg({ from: 'driver', id: ONLINE_CLIENT_ID, name: MY_PLAYER_NAME, text: '🚨 【自動通報】' + reason });
+        if (!window.__CREW_SYS_EXEC) publishDispatchMsg({ from: 'driver', id: ONLINE_CLIENT_ID, name: MY_PLAYER_NAME, text: '🚨 【自動通報】' + reason });
+        /* v2.10.1：2人乗務中は、もう一方（運転士⇄車掌）にも同じトラブルを同期して両方に発生させる */
+        try { if (g.crewLinked && g.crewLinked.peerId && !window.__CREW_SYS_EXEC && typeof crewNetSend === 'function') {
+          crewNetSend(CREW_TOPIC.cmd, { t:'cmd', from: crewMyId(), to: g.crewLinked.peerId, cmd:'trouble',
+            kind: g.troubleKind || null, reason: reason, durMs: (extra && extra.durMs) || 0,
+            extra: extra ? { kind: (extra.kind || null), auto: !!(extra.auto || true), durMs: extra.durMs || 0, crossIdx: (extra.crossIdx != null ? extra.crossIdx : null), crossS: (extra.crossS != null ? extra.crossS : null), spotS: (extra.spotS != null ? extra.spotS : null), reason: reason } : null,
+            ts: Date.now() });
+        } } catch(e) {}
         return {ok:true,kind:g.troubleKind};
       }
       if (g.troubleActive && !isFromDispatch && (cmd === 'resume' || cmd === 'prevStation' || cmd === 'nextStation')) {
@@ -37045,6 +37219,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     /* v2.9.84：トラブルON/OFFを廃止し、常時リアル発生（低〜中頻度）。
        乗務開始から2〜6分のあいだに1回、その後は10〜20分あける。発生可否は路線・位置で判定（地下線に倒木・踏切なし等）。
        発生したトラブルは安全確認・復旧作業ののち自動で運転再開（永久に詰まらない）。 */
+    try { window.__execLocalTrainCmd = executeLocalTrainCmd; } catch (e) {}
     window.__rtHook = {
       trigger: (extra) => { try { executeLocalTrainCmd('trouble', 'システム', extra); return { ok: true, kind: (extra && extra.kind) || null }; } catch (e) { return { ok: false, why: String(e && e.message || e) }; } },
       log: (who, text, kind) => { try { appendDispatchLog(who, text, kind); } catch (e) {} },
@@ -37064,6 +37239,10 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       }
       const g = T.G, now = Date.now();
       if (g.troubleActive) return;
+      /* v2.10.1：2人乗務中は運転士側だけがタイマーを回し、車掌側へは同期で届ける（両方に起きるように）。
+         申請許可時に「トラブルOFF」を選んだ乗務では自然発生させない */
+      if (g.crewLinked && g.crewLinked.role === 'conductor') return;
+      if (g.crewLinked && g.crewLinked.troubleOn === false) return;
       if (!trblTripAt) { /* 乗務を始めた瞬間：1回目のタイミングを決める */
         trblTripAt = now;
         trblNextAt = now + (TRBL_FIRST_FROM + Math.random() * (TRBL_FIRST_TO - TRBL_FIRST_FROM)) * 1000;
@@ -37735,7 +37914,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         try {
           boot('loop', 'lo', 0);
           window.__DISP_MONITOR = true;
-          ['btnDriverTablet','btnCrewMicFab','btnCabRouteMap','btnOnlineHud','btnTitleReturn','walkUI','btnBack','btnTurnback','btnLeanOut','btnCabWalk','btnCrewChatFab','btnMainPower','btnTransfer','btnExtraStopToggle','btnMobileMenu'].forEach(id => { const e = document.getElementById(id); if (e) e.classList.add('hide'); });
+          ['btnDriverTablet','btnCrewMicFab','btnCabRouteMap','btnOnlineHud','btnTitleReturn','walkUI','btnBack','btnTurnback','btnLeanOut','btnBinocular','btnCabWalk','btnCrewChatFab','btnMainPower','btnTransfer','btnExtraStopToggle','btnMobileMenu'].forEach(id => { const e = document.getElementById(id); if (e) e.classList.add('hide'); });
           dispHideWorld(true);
           dispSetSound(false);
         } catch(e) { console.error('指令モニター起動失敗', e); }
@@ -37954,6 +38133,34 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
 
     // ご意見箱 返信コーナー（作者サトタケ / riku06568 が反映）
     window.FEEDBACK_REPLIES = [
+      {
+        id: 184,
+        date: '2026/12/30',
+        sender: '名無し運転士さん',
+        q: 'ご意見箱で自分が送信したのを見れる機能が欲しい',
+        a: 'ご要望ありがとうございます！v2.10.1 で、ご意見箱に「📝 自分の送信履歴」を追加しました。\n【見られる内容】\n・送信した日時・名前・本文・返信の公開希望・優先返信の希望\n・非公開ご意見箱から送った内容もあわせて表示されます\n【ポイント】\n・履歴は、送信した端末の中だけに保存されます（ほかの人の送信や非公開の情報は見えません）\n・ご意見箱の画面の下に「📝 自分の送信履歴」として表示されます\n・「🗑 送信履歴をクリア（この端末）」で履歴だけ消すこともできます（送信済みのご意見そのものは消えません）\nぜひ使ってみてください！'
+      },
+      {
+        id: 183,
+        date: '2026/12/30',
+        sender: '渋谷ヒカリエ号さん',
+        q: 'お金で電車カードを買えるようにして欲しい／画像軽量化は使わないで',
+        a: 'ご要望ありがとうございます！v2.10.1 で、汐見コインで買える「🃏 電車カード」を16種類追加しました。\n【収録車両】\n★1（🪙300）：新形通勤車・旧形車両（標準／クリーム×朱色／スカイブルー／オレンジ×グリーン／ステンレス）\n★2（🪙450）：空港線専用車・1両ディーゼル気動車・2両ディーゼル気動車・最新通勤電車\n★3（🪙600）：貨物列車・蒸気機関車・山線専用車両・曙光横断線専用車両・環状線 特急後継車両・新車両「swift」\n【こだわり】\n・カードの画像は、ゲーム内で実際に車両をレンダリングして撮った高精細PNG（1280×720）です\n・サムネイル圧縮や縮小による軽量化はしていません（そのままの解像度で保存・表示）\n【買い方・見方】\n・ショップの「🃏 電車カード」タブから購入できます\n・買ったカードは「🔍 拡大」で画面いっぱいに大きく見られて、「⬇ 画像を保存」で端末に保存もできます\n・購入済みのカードは端末に保存され、クラウド同期にも乗ります\nコレクションを全部集めてみてください！'
+      },
+      {
+        id: 182,
+        date: '2026/12/30',
+        sender: '渋谷ヒカリエ号さん',
+        q: '乗務中に風景を遠くまで見れる望遠鏡機能が欲しい',
+        a: 'ご要望ありがとうございます！v2.10.1 で「🔭 望遠鏡」機能を追加しました。\n【使い方】\n・乗務中に画面右の「🔭 望遠鏡」ボタンを押すと倍率が切り替わります（通常 → ×2 → ×4 → 通常）\n・望遠鏡中は遠くの景色まで見えるように霧の距離も広がります\n・もう一度押せばすぐに通常の視点に戻ります\n・乗務を終えると自動でOFFになります\nぜひ遠くの沿線風景を見てみてください！'
+      },
+      {
+        id: 181,
+        date: '2026/12/30',
+        sender: '渋谷ヒカリエ号さん',
+        q: '自分のアイコンが自分視点では変わっていないが、他のプレイヤー視点だと最初の文字（例：東横特急のサブ垢→「東」）になる',
+        a: 'ご報告ありがとうございます！v2.10.1 で修正しました。\n【直したところ】\n・アイコンやプロフィールのデータを、メイン接続だけでなく予備の接続（別のブローカーに接続していた場合）にも配信・受信するようにしました\n・名前だけで乗務しているゲストの人も、問い合わせコード経由でアイコンが相手に届くようにしました\n・ゲストの情報が本登録アカウントのアイコンを上書きしないようにしました\nこれで、自分視点と同じアイコンが他のプレイヤーにも表示されます。ほかの人から見えなかったら、また教えてください！'
+      },
       {
         id: 180,
         date: '2026/12/30',
@@ -43099,11 +43306,29 @@ mhInit();
     { id:'model_yama',    cat:'decor',   emoji:'⛰️', name:'鉄道模型：山線',       price:550,  desc:'マイホームの棚に山線の山岳ジオラマ模型を飾ります' },
     { id:'model_ltd',     cat:'decor',   emoji:'🚄', name:'鉄道模型：特急',       price:650,  desc:'マイホームの棚に特急のミニチュア模型を飾ります' },
     /* v2.10.0：汐見コインで解放する特別路線（路線パス）。既存の路線はすべて無料のまま */
-    { id:'route_hoshiumi', cat:'route',  emoji:'🎫', name:'特別路線パス：星海リゾート線', price:600, desc:'汐見コインで解放する特別路線（星ヶ浦〜星見ヶ丘・全5駅・2両・海と温泉のミニ観光線）の運転ができるようになります。買うとすぐ乗務できます。' }
+    { id:'route_hoshiumi', cat:'route',  emoji:'🎫', name:'特別路線パス：星海リゾート線', price:600, desc:'汐見コインで解放する特別路線（星ヶ浦〜星見ヶ丘・全5駅・2両・海と温泉のミニ観光線）の運転ができるようになります。買うとすぐ乗務できます。' },
+    /* v2.10.1：🃏 電車カード（各車両を実レンダリングした高精細PNG 1280×720。画像の軽量化・縮小はしない） */
+    { id:'card_modern', cat:'card', emoji:'🃏', name:'電車カード：新形通勤車', price:300, rarity:1, img:'assets/cards/modern.png', desc:'環状線の標準通勤車両のカード（★1）' },
+    { id:'card_old', cat:'card', emoji:'🃏', name:'電車カード：旧形車両', price:300, rarity:1, img:'assets/cards/old.png', desc:'丸い前面の昭和レトロな旧型車両のカード（★1）' },
+    { id:'card_old_cream', cat:'card', emoji:'🃏', name:'電車カード：旧形車両 クリーム×朱色', price:300, rarity:1, img:'assets/cards/old_cream.png', desc:'昭和レトロな旧形バリエーションのカード（★1）' },
+    { id:'card_old_sky', cat:'card', emoji:'🃏', name:'電車カード：旧形車両 スカイブルー', price:300, rarity:1, img:'assets/cards/old_sky.png', desc:'青い帯の旧形バリエーションのカード（★1）' },
+    { id:'card_old_ton', cat:'card', emoji:'🃏', name:'電車カード：旧形車両 オレンジ×グリーン', price:300, rarity:1, img:'assets/cards/old_ton.png', desc:'2色帯の旧形バリエーションのカード（★1）' },
+    { id:'card_old_steel', cat:'card', emoji:'🃏', name:'電車カード：旧形車両 ステンレス', price:300, rarity:1, img:'assets/cards/old_steel.png', desc:'銀ピカの旧形バリエーションのカード（★1）' },
+    { id:'card_airport', cat:'card', emoji:'🃏', name:'電車カード：空港線専用車', price:450, rarity:2, img:'assets/cards/airport.png', desc:'流線形ノーズの空港線専用車両のカード（★2）' },
+    { id:'card_diesel', cat:'card', emoji:'🃏', name:'電車カード：1両ディーゼル気動車', price:450, rarity:2, img:'assets/cards/diesel.png', desc:'ローカル線の1両気動車のカード（★2）' },
+    { id:'card_kiha110', cat:'card', emoji:'🃏', name:'電車カード：2両ディーゼル気動車', price:450, rarity:2, img:'assets/cards/kiha110.png', desc:'山あいの路線を走る2両気動車のカード（★2）' },
+    { id:'card_nextgen', cat:'card', emoji:'🃏', name:'電車カード：最新通勤電車', price:450, rarity:2, img:'assets/cards/nextgen.png', desc:'次世代ステンレスの最新通勤車両のカード（★2）' },
+    { id:'card_freight', cat:'card', emoji:'🃏', name:'電車カード：貨物列車', price:600, rarity:3, img:'assets/cards/freight.png', desc:'電気機関車＋コンテナ貨車のカード（★3）' },
+    { id:'card_steam', cat:'card', emoji:'🃏', name:'電車カード：蒸気機関車（SL）', price:600, rarity:3, img:'assets/cards/steam.png', desc:'SL＋レトロ客車のカード（★3）' },
+    { id:'card_yama', cat:'card', emoji:'🃏', name:'電車カード：山線専用車両', price:600, rarity:3, img:'assets/cards/yama.png', desc:'山線を走る新型専用車両のカード（★3）' },
+    { id:'card_shoko', cat:'card', emoji:'🃏', name:'電車カード：曙光横断線専用車両', price:600, rarity:3, img:'assets/cards/shoko.png', desc:'2階建て特別車つき専用車両のカード（★3）' },
+    { id:'card_successor', cat:'card', emoji:'🃏', name:'電車カード：環状線 特急後継車両', price:600, rarity:3, img:'assets/cards/successor.png', desc:'環状線特急の後継車両のカード（★3）' },
+    { id:'card_swift', cat:'card', emoji:'🃏', name:'電車カード：新車両「swift」', price:600, rarity:3, img:'assets/cards/swift.png', desc:'シャープなロングノーズの新車両のカード（★3）' }
   ];
 
   function freshState(){ return { v:1, balance:0, earned:0, spent:0, owned:{}, equip:{}, distAcc:0 }; }
   var ST = freshState();
+  var SHOP_TAB = 'all'; /* v2.10.1：ショップの表示タブ（all / card / other） */
   var dirty = false;
   var lastCrewAwardAt = 0, lastStaffAwardAt = 0, lastDepotAwardAt = 0;
 
@@ -43262,18 +43487,31 @@ mhInit();
   function renderShop(){
     var grid = document.getElementById('shopGrid');
     if (!grid) return;
+    var tabsEl = document.getElementById('shopTabs');
+    if (tabsEl){ var tbs = tabsEl.querySelectorAll('[data-shop-tab]'); for (var t = 0; t < tbs.length; t++) tbs[t].classList.toggle('on', (tbs[t].getAttribute('data-shop-tab') || 'all') === SHOP_TAB); }
     var html = '';
     for (var i = 0; i < ITEMS.length; i++){
-      var it = ITEMS[i], own = owned(it.id), eq = equipped(it.id);
-      html += '<div class="shop-card' + (own ? ' owned' : '') + (eq ? ' eq' : '') + '" data-shop-item="' + it.id + '">';
-      html += '<div class="shop-ic">' + it.emoji + '</div>';
+      var it = ITEMS[i];
+      if (SHOP_TAB === 'card' && it.cat !== 'card') continue;          /* v2.10.1：🃏 電車カードタブ */
+      if (SHOP_TAB === 'other' && it.cat === 'card') continue;
+      var own = owned(it.id), eq = equipped(it.id);
+      html += '<div class="shop-card' + (own ? ' owned' : '') + (eq ? ' eq' : '') + (it.cat === 'card' ? ' shop-cardtype' : '') + '" data-shop-item="' + it.id + '">';
+      if (it.cat === 'card'){
+        /* v2.10.1：🃏 電車カードは実レンダリングの高精細PNG（1280×720）をそのまま表示。軽量化・縮小処理はしない */
+        html += '<button type="button" class="shop-cardpic-btn" data-shop-act="cardview" data-shop-id="' + it.id + '" title="タップで拡大表示"><img class="shop-cardpic" src="' + it.img + '" alt="' + it.name + '" decoding="async"></button>';
+      } else {
+        html += '<div class="shop-ic">' + it.emoji + '</div>';
+      }
       html += '<div class="shop-name">' + it.name + '</div>';
-      html += '<div class="shop-desc">' + it.desc + '</div>';
+      html += '<div class="shop-desc">' + it.desc + (it.cat === 'card' ? ' ／ ' + ('★'.repeat(it.rarity || 1)) : '') + '</div>';
       html += '<div class="shop-foot">';
       if (own){
         if (it.cat === 'route'){
           /* v2.10.0：路線パスは装着の概念がないので「解放済み」だけ表示する */
           html += '<span class="shop-badge">🔓 解放済み</span>';
+        } else if (it.cat === 'card'){
+          html += '<span class="shop-badge">🃏 所持</span>';
+          html += '<button type="button" class="shop-btn eq" data-shop-act="cardview" data-shop-id="' + it.id + '">🔍 拡大</button>';
         } else {
           html += '<span class="shop-badge">' + (eq ? '✓ 装備中' : '購入済み') + '</span>';
           html += '<button type="button" class="shop-btn ' + (eq ? 'off' : 'eq') + '" data-shop-act="toggle" data-shop-id="' + it.id + '">' + (eq ? '外す' : '装備する') + '</button>';
@@ -43289,9 +43527,30 @@ mhInit();
       }
       html += '</div></div>';
     }
+    if (!html) html = '<div class="shop-empty">このカテゴリの商品はまだありません</div>';
     grid.innerHTML = html;
     var sb = document.getElementById('shopBalance');
     if (sb) sb.textContent = fmt(ST.balance);
+    var scc = document.getElementById('shopCardCount');
+    if (scc){ var cn = 0, ct = 0; for (var j = 0; j < ITEMS.length; j++){ if (ITEMS[j].cat === 'card'){ ct++; if (owned(ITEMS[j].id)) cn++; } } scc.textContent = cn + '/' + ct; }
+  }
+  /* v2.10.1：🃏 電車カードの拡大表示（高精細PNGをそのまま表示） */
+  function openCardView(id){
+    var it = itemById(id);
+    if (!it || it.cat !== 'card') return false;
+    var m = document.getElementById('cardViewModal');
+    var img = document.getElementById('cardViewImg');
+    var tt = document.getElementById('cardViewTitle');
+    var dl = document.getElementById('cardViewDl');
+    if (img) img.src = it.img;
+    if (tt) tt.textContent = it.name + '　' + '★'.repeat(it.rarity || 1) + (owned(id) ? '　🃏 所持' : '　（未購入）');
+    if (dl){ dl.href = it.img; dl.setAttribute('download', 'shiomi_card_' + id.replace('card_', '') + '.png'); }
+    if (m) m.classList.remove('hide');
+    return true;
+  }
+  function closeCardView(){
+    var m = document.getElementById('cardViewModal');
+    if (m) m.classList.add('hide');
   }
   function buy(id){
     var it = itemById(id);
@@ -43306,12 +43565,12 @@ mhInit();
     if (it.cat === 'frame'){
       for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].cat === 'frame') delete ST.equip[ITEMS[i].id];
     }
-    if (it.cat !== 'route') ST.equip[id] = true; /* 買ったらすぐ使える状態に（v2.10.0：路線パスは装備しない） */
+    if (it.cat !== 'route' && it.cat !== 'card') ST.equip[id] = true; /* 買ったらすぐ使える状態に（v2.10.0：路線パスは装備しない／v2.10.1：電車カードはコレクションなので装備しない） */
     dirty = true; save();
     applyEquip(); syncUI(); renderShop();
     if (it.cat === 'route') { try{ (window.__SPLINE_CARDS||[]).forEach(function(fn){ try{ fn(); }catch(e){} }); }catch(e){} }
-    shopMsg(it.cat === 'route' ? ('🛒「' + it.name + '」を購入しました！乗務路線に ' + (window.__SPLINE ? window.__SPLINE.name : '特別路線') + ' が追加されました') : ('🛒「' + it.name + '」を購入しました！すぐに使えるようにしました'), 'ok');
-    try{ if (typeof toast === 'function') toast('🛒「' + it.name + '」を購入しました（🪙 ' + fmt(it.price) + '）', 'ok'); }catch(e){}
+    shopMsg(it.cat === 'route' ? ('🛒「' + it.name + '」を購入しました！乗務路線に ' + (window.__SPLINE ? window.__SPLINE.name : '特別路線') + ' が追加されました') : (it.cat === 'card' ? ('🃏「' + it.name + '」を購入しました！コレクションに追加しました（🔍 拡大で大きく見られます）') : ('🛒「' + it.name + '」を購入しました！すぐに使えるようにしました')), 'ok');
+    try{ if (typeof toast === 'function') toast((it.cat === 'card' ? '🃏「' : '🛒「') + it.name + '」を購入しました（🪙 ' + fmt(it.price) + '）', 'ok'); }catch(e){}
     return { ok:true, item:it };
   }
   function toggleEquip(id){
@@ -43540,8 +43799,23 @@ mhInit();
         var id = b.getAttribute('data-shop-id'), act = b.getAttribute('data-shop-act');
         if (act === 'buy') buy(id);
         else if (act === 'toggle') toggleEquip(id);
+        else if (act === 'cardview') openCardView(id); /* v2.10.1：🃏 電車カードの拡大 */
       });
     }
+    /* v2.10.1：ショップのタブ切替（すべて／🃏 電車カード／その他） */
+    var tabsEl = document.getElementById('shopTabs');
+    if (tabsEl && !tabsEl._coinBound){
+      tabsEl._coinBound = true;
+      tabsEl.addEventListener('click', function(e){
+        var b = (e.target && e.target.closest) ? e.target.closest('[data-shop-tab]') : null;
+        if (!b) return;
+        SHOP_TAB = b.getAttribute('data-shop-tab') || 'all';
+        renderShop();
+      });
+    }
+    on('cardViewClose', function(){ closeCardView(); });
+    var cvm = document.getElementById('cardViewModal');
+    if (cvm && !cvm._coinBound){ cvm._coinBound = true; cvm.addEventListener('click', function(e){ if (e.target === cvm) closeCardView(); }); }
     function on(id, fn){ var e = document.getElementById(id); if (e && !e._coinBound){ e._coinBound = true; e.addEventListener('click', fn); } }
     on('shopClose', function(){ closeShop(); });
     var sm = document.getElementById('shopModal');
@@ -43566,6 +43840,10 @@ mhInit();
     openShop: openShop,
     closeShop: closeShop,
     renderShop: renderShop,
+    openCardView: openCardView, /* v2.10.1：🃏 電車カード拡大 */
+    closeCardView: closeCardView,
+    setTab: function(t){ SHOP_TAB = t || 'all'; renderShop(); return SHOP_TAB; },
+    tab: function(){ return SHOP_TAB; },
     syncUI: syncUI,
     applyEquip: applyEquip,
     onArrive: onArrive,
@@ -43608,4 +43886,75 @@ mhInit();
     upd(); try{ setInterval(upd, 800); }catch(e){}
   }catch(e){} }
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', run); } else { run(); }
+})();
+/* =====================================================================
+   v2.10.1：📝 ご意見箱「自分の送信履歴」（この端末で送った内容だけを localStorage に保存）
+   ・サーバーから他人の送信や非公開情報を読むことは絶対にしない（本人の端末に保存した分のみ表示）
+   ===================================================================== */
+(function initFeedbackHistory(){
+  const FBH_KEY = 'shiomi_fb_history_v1';
+  const FBH_MAX = 50;
+  function fbhLoad(){ try{ const j=JSON.parse(localStorage.getItem(FBH_KEY)||'[]'); return Array.isArray(j)?j:[]; }catch(e){ return []; } }
+  function fbhSave(list){ try{ localStorage.setItem(FBH_KEY, JSON.stringify((list||[]).slice(0,FBH_MAX))); }catch(e){} }
+  function fbhFmt(ts){ try{ const d=new Date(Number(ts)||Date.now()); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }catch(e){ return ''; } }
+  function fbhEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(ch){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]||ch; }); }
+  window.__fbHistoryAdd = function(rec){
+    rec = rec || {};
+    const item = {
+      ts: Date.now(),
+      name: String(rec.name||'名無し運転士').slice(0,30),
+      message: String(rec.message||'').slice(0,2000),
+      publishReply: String(rec.publishReply||'希望する'),
+      priorityReply: String(rec.priorityReply||'希望しない'),
+      kind: (rec.kind==='private' ? 'private' : 'public'),
+      audio: rec.audio ? String(rec.audio).slice(0,120) : ''
+    };
+    const list = fbhLoad(); list.unshift(item); fbhSave(list);
+    try{ if (window.renderFeedbackHistory) window.renderFeedbackHistory(); }catch(e){}
+    return item;
+  };
+  window.__fbHistoryList = function(){ return fbhLoad(); };
+  window.__fbHistoryClear = function(){ fbhSave([]); try{ if (window.renderFeedbackHistory) window.renderFeedbackHistory(); }catch(e){} return true; };
+  window.renderFeedbackHistory = function(){
+    const listEl = document.getElementById('fbHistoryList');
+    const cntEl = document.getElementById('fbHistoryCount');
+    if (!listEl) return;
+    const list = fbhLoad();
+    if (cntEl) cntEl.textContent = list.length ? ('全' + list.length + '件（この端末に保存）') : 'まだありません';
+    if (!list.length){
+      listEl.innerHTML = '<div style="font-size:12.5px;color:#94a3b8;line-height:1.6;padding:6px 2px;">まだ送信履歴はありません。上のフォームから送信すると、ここに自分が送った内容が表示されます。</div>';
+      return;
+    }
+    let html = '';
+    list.forEach(function(it, idx){
+      const badges = [];
+      if (it.kind === 'private'){
+        badges.push('<span class="fbh-badge" style="background:rgba(168,85,247,.25);border-color:#a855f7;color:#e9d5ff;">🤫 非公開ご意見箱</span>');
+      } else {
+        badges.push(it.publishReply === '希望する'
+          ? '<span class="fbh-badge" style="background:rgba(34,197,94,.18);border-color:#22c55e;color:#bbf7d0;">📢 返信の公開：希望する</span>'
+          : '<span class="fbh-badge" style="background:rgba(148,163,184,.18);border-color:#94a3b8;color:#e2e8f0;">📢 返信の公開：希望しない</span>');
+        if (it.priorityReply === '希望する') badges.push('<span class="fbh-badge" style="background:rgba(239,68,68,.2);border-color:#ef4444;color:#fecaca;">⭐ 優先返信：希望する</span>');
+      }
+      if (it.audio) badges.push('<span class="fbh-badge" style="background:rgba(56,189,248,.15);border-color:#38bdf8;color:#bae6fd;">🎵 音声あり</span>');
+      html += '<div class="fbh-item" data-fbh-idx="' + idx + '">'
+        + '<div class="fbh-top"><span class="fbh-date">🕒 ' + fbhEsc(fbhFmt(it.ts)) + '</span><span class="fbh-name">👤 ' + fbhEsc(it.name) + '</span></div>'
+        + '<div class="fbh-badges">' + badges.join('') + '</div>'
+        + '<div class="fbh-msg">' + fbhEsc(it.message) + '</div></div>';
+    });
+    listEl.innerHTML = html;
+  };
+  function bindFbh(){
+    const btn = document.getElementById('fbHistoryClear');
+    if (btn && !btn._fbhBound){
+      btn._fbhBound = true;
+      btn.addEventListener('click', function(){
+        let ok = true;
+        try { ok = (typeof confirm !== 'function') ? true : confirm('この端末に保存された送信履歴をすべて消しますか？（送信済みの内容そのものは消えません）'); } catch(e) { ok = true; }
+        if (ok) window.__fbHistoryClear();
+      });
+    }
+    try{ if (window.renderFeedbackHistory) window.renderFeedbackHistory(); }catch(e){}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindFbh); else bindFbh();
 })();
