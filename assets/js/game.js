@@ -28439,7 +28439,7 @@ window.__changeSvc=function(id){
     try{let cs=(localStorage.getItem('td_crew')||CREWSEL||'one');const opts=crewOptionsForService(id)||['one'];if(opts.length===1)cs=opts[0];else if(opts.indexOf(cs)<0)cs=opts[0];CREWSEL=cs;localStorage.setItem('td_crew',cs);}catch(e){}
     closeTransferPanel();
     try{toast('🚆 種別を「'+S.name.replace(/　/g,' ')+'」に変更します（'+((st&&st.name)||'現在駅')+'駅から）','ok');}catch(e){}
-    setTimeout(()=>{try{window.__boot(S.line||'loop',id,si);}catch(e){console.error(e);try{toast('種別の変更に失敗しました：'+(e&&e.message||e),'warn');}catch(_e){}}},200);
+    setTimeout(()=>{try{window.__bootReload(S.line||'loop',id,si);}catch(e){console.error(e);try{toast('種別の変更に失敗しました：'+(e&&e.message||e),'warn');}catch(_e){}}},200);
   }catch(e){try{toast('種別の変更に失敗しました：'+(e&&e.message||e),'warn');}catch(_e){}}
 };
 window.__transferTo=function(id){
@@ -28461,7 +28461,7 @@ window.__transferTo=function(id){
   const STAFFLINE_OF={loop:'stf',branch:'stfb',branch2:'stf2',branch3:'stf3',branch4:'stf4',branch5:'stf5',branch6:'stf6',branch7:'stf7',branch8:'stf8',branch9:'stf9',branch10:'stf10',branch11:'stf11',branch12:'stf12'};
   const _goSvc=_wasStaff?((STAFFLINE_OF[line])||'stf'):(_wasPax?((PAXLINE_OF[line])||'pax'):id);
   try{toast('🚉 オンラインを維持したまま乗り換えます：'+S.name.replace(/　/g,' '),'ok');}catch(e){}
-  setTimeout(()=>{try{window.__boot(line,_goSvc,si);}catch(e){console.error(e);}},180);
+  setTimeout(()=>{try{window.__bootReload(line,_goSvc,si);}catch(e){console.error(e);}},180);
 };
 window.__setDia=function(v){
   try{localStorage.setItem('td_dia',v);}catch(e){}
@@ -28469,7 +28469,7 @@ window.__setDia=function(v){
   const si=curSt?curSt.i:0;
   closeTransferPanel();
   try{toast('🗓️ ダイヤを「'+DIA_NAME[v==='auto'?diaForDate(new Date()):v]+'」に設定して再出発します','ok');}catch(e){}
-  setTimeout(()=>{try{window.__boot(LINE_ID,G.route,si);}catch(e){console.error(e);}},180);
+  setTimeout(()=>{try{window.__bootReload(LINE_ID,G.route,si);}catch(e){console.error(e);}},180);
 };
 window.__setRollSign=function(v){
   G.rsManual=v||null;
@@ -40099,6 +40099,41 @@ try{shareUiSync();}catch(e){}
 try{setTimeout(function(){try{shareLoginCheck(false);}catch(e){}},2200);}catch(e){}
 
 window.__boot=boot;
+/* v2.10.2：種別変更・ダイヤ変更・乗換の「再boot」はページを読み直して行う。
+   同じページで boot を繰り返すと、前のワールド（街・列車・テクスチャ等）を参照する
+   イベントリスナーやタイマーが残って解放されず、1回あたり約150〜180MBずつメモリが増える。
+   iPad などメモリの限られる端末では数回で上限に達し、画面が固まる／読み込み直されるため、
+   読み直し後に sessionStorage の引き継ぎで自動的に乗務を再開する（いまいる駅を引き継ぐ）。 */
+window.__bootReload=function(line,svc,si){
+  try{ sessionStorage.setItem('shiomi_pend_boot',JSON.stringify({line:line||'loop',svc:svc,si:(si|0),ts:Date.now()})); }catch(e){}
+  try{ location.reload(); }catch(e){ try{ location.href=location.pathname+location.search; }catch(_e){} }
+};
+(function(){
+  try{
+    var raw=null; try{ raw=sessionStorage.getItem('shiomi_pend_boot'); }catch(e){}
+    if(!raw)return;
+    try{ sessionStorage.removeItem('shiomi_pend_boot'); }catch(e){}
+    var q=null; try{ q=JSON.parse(raw); }catch(e){}
+    if(!q||!q.svc||!q.ts||(Date.now()-q.ts)>120000)return;
+    var tries=0;
+    function go(){
+      try{
+        if(typeof window.__boot!=='function'){ if(tries++<80) setTimeout(go,150); return; }
+        var ids=['home','stSel','avSel','crewSel','onlinePanel','chatTray','langModal','qualSheet','profilePromptModal','avatarModal'];
+        for(var i=0;i<ids.length;i++){var el=document.getElementById(ids[i]);if(el){el.classList.add('hide');el.style.display='';}}
+        var ld=document.getElementById('loading'); if(ld){ld.classList.remove('hide');ld.style.display='';}
+        try{ window.__TROUBLE_MODE=(localStorage.getItem('td_trouble_mode')!=='0'); }catch(e){}
+        window.__boot(q.line||'loop',q.svc,q.si|0);
+        var l2=document.getElementById('loading'); if(l2){l2.classList.add('hide');l2.style.display='';}
+      }catch(e){
+        try{console.error('pending boot',e);}catch(_e){}
+        var l3=document.getElementById('loading'); if(l3){l3.classList.add('hide');l3.style.display='';}
+        try{ var hm=document.getElementById('home'); if(hm) hm.classList.remove('hide'); }catch(_e){}
+      }
+    }
+    setTimeout(go,400);
+  }catch(e){}
+})();
 /* ================= v20261217o：空港連絡バス（1路線だけ運転・乗車できるバス路線） =================
    ホーム画面「バス」から入る専用モード。入り江のまわりをぐるりと回る約4km・停留所6か所の
    1路線（波止場口駅前 → 湊橋 → 中央埠頭 → 麻見 → 海門 → 見浜空港 → 波止場口駅前）を、
