@@ -4110,7 +4110,38 @@ function chatHistoryToday(arr) {
 const CHAT_SHARED_KEY = 'shiomi_chat_shared_v1';
 let CHAT_SHARE_LAST = '';
 let CHAT_SHARE_TIMER = null;
-function chatMsgKey(m) { return String(Math.round(Number(m && m.ts) || 0)) + '|' + String((m && m.name) || '') + '|' + String((m && m.text) || ''); }
+/* v3.0.7：開発者からのお知らせ（告知）がチャットに重複・過多になる不具合の根本修正。
+   ・原因：applyChatAnnouncements が端末ごとに Date.now() の ts で告知をチャット履歴へ追加し、
+     その履歴を retained の shiomi3d/v1/chat_hist で全端末に配り合っていたため、端末や再接続のたびに
+     同じ告知が別メッセージとして増殖し（本文も ID も同じなのに ts が違う）、チャットを埋め尽くしていた。
+   ・対策：(1) 告知メッセージは「同じ本文なら同じ1件」とみなす専用キーで重複排除
+          (2) 告知は chat_hist（共有履歴）には流さない（専用の announce トピックで全端末へ届く）
+          (3) 古い履歴に大量に溜まった告知の重複は、読み込み時に1件へ畳み込む */
+function isAnnChatMsg(m) {
+  if (!m) return false;
+  if (m.ann) return true;
+  if (typeof m.id === 'string' && m.id.indexOf('ann-') === 0) return true;
+  if (typeof m.name === 'string' && m.name.indexOf('📢 ') === 0 && m.name.indexOf('（管理者）') >= 0) return true;
+  return false;
+}
+function annChatKey(m) { return 'tx:' + String((m && m.text) || '').slice(0, 200); }
+function pruneAnnChatDuplicates(arr) {
+  if (!Array.isArray(arr)) return arr;
+  const seen = {}; const kept = []; let annCount = 0;
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const m = arr[i]; if (!m) continue;
+    if (isAnnChatMsg(m)) {
+      const k = annChatKey(m);
+      if (seen[k] || annCount >= 2) continue; /* 同じ告知は1件だけ・告知は最大2件まで（チャットを埋め尽くさない） */
+      seen[k] = true; annCount++;
+    }
+    kept.push(m);
+  }
+  kept.reverse();
+  return kept;
+}
+try { window.__ANN_CHAT = { isAnn: isAnnChatMsg, key: annChatKey, prune: pruneAnnChatDuplicates }; } catch (e) {} /* v3.0.7：管理者モジュール（別スコープ）からも告知判定を使えるように公開 */
+function chatMsgKey(m) { if (isAnnChatMsg(m)) return 'ann|' + annChatKey(m); return String(Math.round(Number(m && m.ts) || 0)) + '|' + String((m && m.name) || '') + '|' + String((m && m.text) || ''); }
 function chatSharedFields(m) { return { id: m.id || '', name: m.name || '運転士', code: m.code || '', isDev: !!m.isDev, text: m.text || '', ts: Number(m.ts) || 0, mentions: chatMentionSanitize(m.mentions) }; }
 function chatNormShared(m, myId) {
   if (!m || typeof m !== 'object') return null;
@@ -4138,6 +4169,8 @@ function chatMergeIntoMem(list) {
   }
   if (!added) return 0;
   hist.sort(function (a, b) { return (Number(a.ts) || 0) - (Number(b.ts) || 0); });
+  const cleaned = pruneAnnChatDuplicates(hist);
+  hist.length = 0; for (let ci = 0; ci < cleaned.length; ci++) hist.push(cleaned[ci]);
   while (hist.length > CHAT_HISTORY_MAX) hist.shift();
   saveChatHistory();
   try { renderChatHistory(); } catch (e) {}
@@ -4158,15 +4191,16 @@ function loadChatHistory() {
         if (so && so.day === chatTodayKey() && Array.isArray(so.msgs)) {
           const seen = {}; for (let i = 0; i < mem.length; i++) if (mem[i]) seen[chatMsgKey(mem[i])] = true;
           for (let i = 0; i < so.msgs.length; i++) {
-            const mm = chatNormShared(so.msgs[i]); if (!mm) continue;
+            const mm = chatNormShared(so.msgs[i]); if (!mm || isAnnChatMsg(mm)) continue; /* v3.0.7：共有履歴に混ざっていた告知の重複は取り込まない */
             const k = chatMsgKey(mm); if (seen[k]) continue; seen[k] = true; mem.push(mm);
           }
           mem.sort(function (a, b) { return (Number(a.ts) || 0) - (Number(b.ts) || 0); });
         }
       }
     } catch (e2) {}
+    mem = pruneAnnChatDuplicates(mem); /* v3.0.7：すでに溜まっている告知の重複を読み込み時に1件へ畳み込む */
     CHAT_HISTORY_MEM = mem.slice(-CHAT_HISTORY_MAX);
-    if (Array.isArray(arr) && chatHistoryToday(arr).length !== arr.length) {
+    if (Array.isArray(arr) && JSON.stringify(CHAT_HISTORY_MEM) !== JSON.stringify(arr)) {
       try { localStorage.setItem('shiomi_chat_history_v1', JSON.stringify(CHAT_HISTORY_MEM)); } catch (e3) {}
     }
   } catch (e) { CHAT_HISTORY_MEM = []; }
@@ -4185,6 +4219,7 @@ function chatSharePublishSoon() {
       for (let i = 0; i < hist.length; i++) {
         const m = hist[i]; if (!m) continue;
         if (chatDayKey(m.ts) !== chatTodayKey()) continue;
+        if (isAnnChatMsg(m)) continue; /* v3.0.7：告知は chat_hist に流さない（端末ごとに増殖するのを防ぐ。告知は shiomi3d/v1/announce で配る） */
         msgs.push(chatSharedFields(m));
       }
       msgs.sort(function (a, b) { return (Number(a.ts) || 0) - (Number(b.ts) || 0); });
@@ -4201,7 +4236,7 @@ function handleIncomingChatHist(p) {
   const today = chatTodayKey();
   const list = [];
   for (let i = 0; i < p.msgs.length; i++) {
-    const m = chatNormShared(p.msgs[i]); if (m) list.push(m);
+    const m = chatNormShared(p.msgs[i]); if (m && !isAnnChatMsg(m)) list.push(m); /* v3.0.7：古い retained 履歴に溜まった告知の重複は取り込まない */
   }
   const added = chatMergeIntoMem(list);
   if (list.length) chatSaveSharedLocal(list.map(chatSharedFields));
@@ -44816,14 +44851,24 @@ function applyNewsBox(){
 }
 function applyChatAnnouncements(){
   var act=activeAnn(); if(!act.length)return;
-  var seen=jget('shiomi_ann_chat_seen_v1',{}); var changed=false; var tk=todayKey();
-  for(var i=0;i<act.length;i++){ var a=act[i]; if(a.target!=='chat'&&a.target!=='both')continue;
-    if(seen[a.id]===tk)continue;
+  var seen=jget('shiomi_ann_chat_seen_v1',{}); if(!seen||typeof seen!=='object')seen={};
+  var changed=false;
+  var annIsAnn=(window.__ANN_CHAT&&window.__ANN_CHAT.isAnn)?window.__ANN_CHAT.isAnn:function(){return false;};
+  var annKey=(window.__ANN_CHAT&&window.__ANN_CHAT.key)?window.__ANN_CHAT.key:function(m){return 'tx:'+String((m&&m.text)||'').slice(0,200);};
+  var hist=[]; try{ if(window.__CHAT_DEBUG&&typeof window.__CHAT_DEBUG.load==='function') hist=window.__CHAT_DEBUG.load()||[]; }catch(e){}
+  var inChat={}; for(var h=0;h<hist.length;h++){ if(annIsAnn(hist[h])) inChat[annKey(hist[h])]=true; }
+  for(var i=0;i<act.length;i++){ var a=act[i]; if(!a||!a.text)continue; if(a.target!=='chat'&&a.target!=='both')continue;
+    /* v3.0.7：自動告知（終夜運転など）はホームのバナー・お知らせタブに集約し、チャットには自動挿入しない */
+    if(a.auto)continue;
+    var tkey=annKey(a);
+    /* v3.0.7：同じ告知ID・同じ本文は端末ごとに一度きり（日付が変わっても・再読込・再接続でも二度と入れない） */
+    if(seen[a.id]||seen[tkey])continue;
+    if(inChat[tkey]){ seen[a.id]=Date.now(); seen[tkey]=Date.now(); changed=true; continue; }
     try{ if(window.__CHAT_DEBUG&&typeof window.__CHAT_DEBUG.append==='function'){
       var lab=KIND_LABEL[a.kind]||'お知らせ';
       window.__CHAT_DEBUG.append('📢 '+lab+'（管理者）',a.text,false,true,'',Date.now(),'ann-'+a.id,[]);
     } }catch(e){}
-    seen[a.id]=tk; changed=true;
+    seen[a.id]=Date.now(); seen[tkey]=Date.now(); changed=true;
   }
   if(changed) jset('shiomi_ann_chat_seen_v1',seen);
 }
