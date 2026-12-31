@@ -4124,21 +4124,30 @@ function isAnnChatMsg(m) {
   if (typeof m.name === 'string' && m.name.indexOf('📢 ') === 0 && m.name.indexOf('（管理者）') >= 0) return true;
   return false;
 }
-function annChatKey(m) { return 'tx:' + String((m && m.text) || '').slice(0, 200); }
+function annChatKey(m) { return 'tx:' + String((m && m.text) || '').slice(0, 30); } /* v3.0.8：同じ告知の本文（共有履歴で60文字に切られた短い版も含む）を同じ1件として扱うため先頭30文字で同一判定 */
 function pruneAnnChatDuplicates(arr) {
   if (!Array.isArray(arr)) return arr;
-  const seen = {}; const kept = []; let annCount = 0;
-  for (let i = arr.length - 1; i >= 0; i--) {
+  /* v3.0.8：同じ告知は1件だけ残す。共有履歴経由で60文字に切られた短い重複より、長い（省略されていない）本文を優先。
+     告知メッセージは新しい順に最大2件までにして、チャットを埋め尽くさない。 */
+  const annBest = {};
+  for (let i = 0; i < arr.length; i++) {
+    const m = arr[i]; if (!m || !isAnnChatMsg(m)) continue;
+    const k = annChatKey(m); const t = String(m.text || ''); const b = annBest[k];
+    if (!b || t.length > String(b.text || '').length || (t.length === String(b.text || '').length && (Number(m.ts) || 0) > (Number(b.ts) || 0))) annBest[k] = m;
+  }
+  const keys = Object.keys(annBest);
+  keys.sort(function (a, b) { return (Number(annBest[b].ts) || 0) - (Number(annBest[a].ts) || 0); });
+  const allow = {}; for (let i = 0; i < Math.min(2, keys.length); i++) allow[keys[i]] = true;
+  const out = [];
+  for (let i = 0; i < arr.length; i++) {
     const m = arr[i]; if (!m) continue;
     if (isAnnChatMsg(m)) {
       const k = annChatKey(m);
-      if (seen[k] || annCount >= 2) continue; /* 同じ告知は1件だけ・告知は最大2件まで（チャットを埋め尽くさない） */
-      seen[k] = true; annCount++;
+      if (!allow[k] || annBest[k] !== m) continue;
     }
-    kept.push(m);
+    out.push(m);
   }
-  kept.reverse();
-  return kept;
+  return out;
 }
 try { window.__ANN_CHAT = { isAnn: isAnnChatMsg, key: annChatKey, prune: pruneAnnChatDuplicates }; } catch (e) {} /* v3.0.7：管理者モジュール（別スコープ）からも告知判定を使えるように公開 */
 function chatMsgKey(m) { if (isAnnChatMsg(m)) return 'ann|' + annChatKey(m); return String(Math.round(Number(m && m.ts) || 0)) + '|' + String((m && m.name) || '') + '|' + String((m && m.text) || ''); }
@@ -44854,7 +44863,7 @@ function applyChatAnnouncements(){
   var seen=jget('shiomi_ann_chat_seen_v1',{}); if(!seen||typeof seen!=='object')seen={};
   var changed=false;
   var annIsAnn=(window.__ANN_CHAT&&window.__ANN_CHAT.isAnn)?window.__ANN_CHAT.isAnn:function(){return false;};
-  var annKey=(window.__ANN_CHAT&&window.__ANN_CHAT.key)?window.__ANN_CHAT.key:function(m){return 'tx:'+String((m&&m.text)||'').slice(0,200);};
+  var annKey=(window.__ANN_CHAT&&window.__ANN_CHAT.key)?window.__ANN_CHAT.key:function(m){return 'tx:'+String((m&&m.text)||'').slice(0,30);};
   var hist=[]; try{ if(window.__CHAT_DEBUG&&typeof window.__CHAT_DEBUG.load==='function') hist=window.__CHAT_DEBUG.load()||[]; }catch(e){}
   var inChat={}; for(var h=0;h<hist.length;h++){ if(annIsAnn(hist[h])) inChat[annKey(hist[h])]=true; }
   for(var i=0;i<act.length;i++){ var a=act[i]; if(!a||!a.text)continue; if(a.target!=='chat'&&a.target!=='both')continue;
