@@ -46,7 +46,8 @@ const EVENT_DEFS=[
 ];
 function eventActive(e,d){d=d||new Date();const md=(d.getMonth()+1)*100+d.getDate();return md>=e.sm*100+e.sd&&md<=e.em*100+e.ed;}
 function activeEvents(){
-  try{if(typeof window!=='undefined'&&window.__EVENT_FORCE!=null){const f=String(window.__EVENT_FORCE);return EVENT_DEFS.filter(function(e){return f.indexOf(e.id)>=0;});}}catch(e){}
+  try{if(typeof window!=='undefined'&&window.__EVENT_FORCE==null){var _ef=localStorage.getItem('shiomi_event_force_v1');if(_ef!=null)window.__EVENT_FORCE=_ef;}}catch(e){}
+  try{if(typeof window!=='undefined'&&window.__EVENT_FORCE!=null){const f=String(window.__EVENT_FORCE);if(f==='none')return [];return EVENT_DEFS.filter(function(e){return f.indexOf(e.id)>=0;});}}catch(e){}
   return EVENT_DEFS.filter(function(e){return eventActive(e);});
 }
 const EVENTS_ACTIVE=activeEvents();
@@ -502,7 +503,40 @@ function worldNowMs(){
   return _wcHrDateNow()+off+(typeof timeOffset==='number'?timeOffset:0);
 }
 function worldClockInfo(){ return {now:worldNowMs(),off:_worldClock.off,rtt:_worldClock.rtt,src:_worldClock.src,syncedAt:_worldClock.syncedAt,samples:_worldClock.samples,localDiff:(Date.now()-(worldNowMs()-(typeof timeOffset==='number'?timeOffset:0))),calibs:_worldCalibCount}; }
-window.worldNowMs=worldNowMs; window.worldNowMsNoShift=worldNowMsNoShift; window.worldClockInfo=worldClockInfo;
+/* ===== v3.0.4：並走するAI列車のカクつきを根本修正（フレーム時刻基準） =====
+   決定論ダイヤのAI列車は worldNowMs()（performance.now() を呼んだ瞬間の時刻）から位置を計算していたが、
+   自列車の物理・カメラは requestAnimationFrame のタイムスタンプ now と dt=min(0.05, now-last) で進む。
+   ・performance.now() を毎フレーム読む瞬間がぶれる（±数ms）× 列車速度 → 並走中のAI列車だけ0.1〜0.2m上下に揺れる
+   ・60fpsを切ったフレーム（dt>50ms）では自列車は0.05秒分しか進まないのにAI列車は実時間ぶん進み、0.5m以上飛ぶ
+   そこで、AI列車の位置計算には「rAFの now に合わせた世界時刻」を“自列車と同じ dt（0.05秒上限つき）”で
+   1フレームずつ進めた値（detFrameWms）を使う。ズレが400msを超えたら（時計校正・復帰など）実時刻へ再同期。 */
+function worldNowMsAt(ts){
+  let off=_worldClock.off;
+  if(_wcRamp){ const el=Date.now()-_wcRamp.t0;
+    if(el>=_wcRamp.dur){ off=_wcRamp.to; _worldClock.off=off; _wcRamp=null; }
+    else { const u=el/_wcRamp.dur; off=_wcRamp.from+(_wcRamp.to-_wcRamp.from)*u; } }
+  let base;
+  if(_wcHrBase.d && typeof ts==='number' && isFinite(ts)) base=_wcHrBase.d+(ts-_wcHrBase.p);
+  else base=_wcHrDateNow();
+  return base+off+(typeof timeOffset==='number'?timeOffset:0);
+}
+let _detFrameWms=null,_detFramePrevRaw=null,_detFrameDebt=0;
+function detFrameTick(dt,now){
+  try{
+    const raw=worldNowMsAt(now);
+    if(_detFrameWms==null||!isFinite(_detFrameWms)){ _detFrameWms=raw; _detFramePrevRaw=raw; _detFrameDebt=0; return _detFrameWms; }
+    let d=raw-_detFramePrevRaw; _detFramePrevRaw=raw;
+    if(!(d>=0)||d>2000){ _detFrameWms=raw; _detFrameDebt=0; return _detFrameWms; } /* タブ復帰・時計変更は再同期 */
+    let adv=Math.min(d,50);
+    if(d>50)_detFrameDebt+=d-50; /* 長いフレームでスキップした分は借金にして、後のフレームで少しずつ返す（急に飛ばさない） */
+    else if(_detFrameDebt>0){ const pay=Math.min(_detFrameDebt,Math.min(d*0.05,1.0)); adv+=pay; _detFrameDebt-=pay; }
+    _detFrameWms+=adv;
+    if(Math.abs(raw-_detFrameWms)>2500){ _detFrameWms=raw; _detFrameDebt=0; }
+  }catch(e){ _detFrameWms=null; _detFramePrevRaw=null; _detFrameDebt=0; }
+  return _detFrameWms;
+}
+function detFrameWms(){ return (_detFrameWms!=null&&isFinite(_detFrameWms))?_detFrameWms:worldNowMs(); }
+window.worldNowMs=worldNowMs; window.worldNowMsNoShift=worldNowMsNoShift; window.worldClockInfo=worldClockInfo; window.detFrameWms=detFrameWms;
 function _wcMedian(a){ const b=a.slice().sort((x,y)=>x-y); const n=b.length; return n?(n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2):0; }
 function _wcSave(){ try{ localStorage.setItem('td_world_clock_v1', JSON.stringify({off:_worldClock.off,rtt:_worldClock.rtt,src:_worldClock.src,syncedAt:_worldClock.syncedAt,samples:_worldClock.samples})); }catch(e){} }
 function _wcApplyOffset(off,rtt,src,n){
@@ -2726,6 +2760,8 @@ function initOnlineClient() {
       ONLINE_CLIENT.subscribe('shiomi3d/v1/chat', { qos: 0 });
       /* v2.9.29：ログイン前（直前）に他の人が送った今日の全体チャット履歴（retained）を受け取る */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/chat_hist', { qos: 0 });
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/announce', { qos: 0 }); /* v3.0.4：管理者からの告知（retained） */
+      ONLINE_CLIENT.subscribe('shiomi3d/v1/chat_clear', { qos: 0 }); /* v3.0.4：チャット履歴クリアの全体指示 */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/snow_cleared', { qos: 0 }); /* v2.9.33：除雪による運休解除の共有（retained） */
       ONLINE_CLIENT.subscribe('shiomi3d/v1/mic', { qos: 0 });
       ONLINE_CLIENT.subscribe('shiomi3d/v1/pax/ann', { qos: 0 }); /* v2.9.40：乗客アナウンス反応の共有 */
@@ -2778,6 +2814,14 @@ function initOnlineClient() {
           if (chat && chat.id && chat.id !== ONLINE_CLIENT_ID && chat.text) {
             handleIncomingChat(chat);
           }
+          return;
+        }
+        if (topic === 'shiomi3d/v1/announce') {
+          try { if (typeof window.__ADMIN_ANNOUNCE_RX === 'function') window.__ADMIN_ANNOUNCE_RX(message.toString()); } catch (_an) {}
+          return;
+        }
+        if (topic === 'shiomi3d/v1/chat_clear') {
+          try { if (typeof window.__ADMIN_CHAT_CLEAR_RX === 'function') window.__ADMIN_CHAT_CLEAR_RX(message.toString()); } catch (_cc) {}
           return;
         }
         if (topic === 'shiomi3d/v1/chat_hist') {
@@ -4307,6 +4351,7 @@ function mqttPublishRetained(topic, payload, retain) {
   return any;
 }
 function socialTopic(parts) { return 'shiomi3d/v1/' + parts.join('/'); }
+try{window.__ADMIN_PUB=function(topic,payload,retain){try{return mqttPublishRetained(topic,payload,retain!==false);}catch(e){return false;}};window.__ADMIN_ONLINE=function(){try{return !!(ONLINE_CLIENT&&ONLINE_CLIENT.connected);}catch(e){return false;}};}catch(e){}
 function socialInboxTopicsFor(code) {
   const e = encodeURIComponent(code);
   return [socialTopic(['social', 'state', e]), socialTopic(['fr', 'res', e, '#']), socialTopic(['fr', 'req', e, '#']), socialTopic(['dm', e, '#'])];
@@ -6956,6 +7001,13 @@ function ttHourOf(ms){const d=new Date(ms==null?nowMs():ms);return d.getHours()+
 function ttKindOfKey(k){return ({A:'local',B:'local',A2:'local',B2:'local',C:'rapid',D:'rapid',E:'ltd',F:'ltd',G:'exp',H:'exp',I:'local',J:'local',DA:'local',SE:'semiexp',SF:'semiexp'})[k]||'local';}
 function svcWindowOf(kd){return kd==='branch'?[5,23.5]:[0,24];} /* v2.9.78：環状線の全種別を24時間運転に（深夜も運休なし） */
 function svcOpenAt(kd,h){const w=svcWindowOf(kd);return h>=w[0]&&h<w[1];}
+function overnightOverride(){try{const v=localStorage.getItem('shiomi_overnight_override_v1');return (v==='on'||v==='off')?v:'auto';}catch(e){return 'auto';}}
+function overnightActiveMs(ms){
+  const ov=overnightOverride(); if(ov==='on')return true; if(ov==='off')return false;
+  const t=(ms==null?Date.now():ms);
+  return t>=Date.UTC(2026,11,30,15,0,0) && t<Date.UTC(2026,11,31,21,0,0);
+}
+try{window.overnightActiveMs=overnightActiveMs;window.overnightOverride=overnightOverride;}catch(e){}
 function ttSpeedOf(kd){if(kd==='branch')return 11;if(kd==='ltd')return 20;if(kd==='rapid')return 15.5;if(kd==='exp')return 24;if(kd==='semiexp')return 16;if(kd==='ltexp')return 18;if(kd==='super')return 21;return 13;}
 /* v2.9.75：virtualAiPositions（boot の外側のトップレベル関数）から参照するためトップレベルへ移動（boot 内にあった POOL_CNT_MAP が ReferenceError になり環状線の駅選択が空になっていた） */
 const POOL_CNT_MAP={A:50,B:50,A2:50,B2:50,C:33,D:33,E:24,F:24,SE:42,SF:42}; /* v2.9.78：環状線の全種別を3分間隔（180秒）に増発（周期÷180秒＝本数）。v2.9.96：5複線10線（特急・超快速・区間快速は廃止） */
@@ -6969,7 +7021,7 @@ function virtualAiPositions(lineId,msArg){
   if(cfg&&cfg.b5){
     /* v2.9.37：四嶺連絡高速線（環状・方向別複々線）。A/B=各停（全駅）、C/D=快速（rapidStops）。 */
     const h=ttHourOf(ms);
-    if(svcOpenAt('branch',h)){
+    if(svcOpenAt('branch',h)||overnightActiveMs(ms)){
       const d=new Date(ms),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds(),rel=Math.max(0,sec-5*3600);
       const Lc=cfg.L||87200,sts=layoutStations(cfg),rs=cfg.rapidStops||[];
       for(const [key,cnt,v] of [['A',4,12],['B',4,12],['C',4,19],['D',4,19]]){
@@ -6986,7 +7038,7 @@ function virtualAiPositions(lineId,msArg){
     const sts=layoutStations(cfg);
     const trk0=sts[0].s-151,trk1=sts[sts.length-1].s+26,span=Math.max(500,trk1-trk0);
     const h=ttHourOf(ms);
-    if(svcOpenAt('branch',h)){
+    if(svcOpenAt('branch',h)||overnightActiveMs(ms)){
       const d=new Date(ms),sec=d.getHours()*3600+d.getMinutes()*60+d.getSeconds();
       const v=(line==='branch5')?42:11,rel=Math.max(0,sec-5*3600); /* 05:00始発に合わせた位相 */
       branchAiSeeds(line,sts,trk0,trk1).forEach((sd,i)=>{
@@ -7006,7 +7058,7 @@ function virtualAiPositions(lineId,msArg){
     const h=ttHourOf(ms);
     /* v2.9.44：各停①(A/B)と各停②(A2/B2)を1/2周期（隣り合う主要駅の中間点）ずらして交互運行 */
     for(const k of ['A','B','A2','B2','C','D','SE','SF','E','F']){
-      const kd=ttKindOfKey(k);if(!svcOpenAt(kd,h))continue;
+      const kd=ttKindOfKey(k);if(!svcOpenAt(kd,h)&&!overnightActiveMs(ms))continue;
       const cnt=POOL_CNT_MAP[k]||10; /* v2.9.74：種別ごとの本数（各停/快速/快特10・準急8・特急6・超快速4） */
       const dir=(k==='A'||k==='A2'||k==='C'||k==='SE'||k==='E')?1:-1;
       const v=ttSpeedOf(kd);
@@ -8191,7 +8243,8 @@ function applyConditionState(){
   let daily=null;try{daily=dailyCondition();}catch(e){daily=null;}
   const q=(()=>{try{return new URLSearchParams(location.search);}catch(e){return null;}})();
   const qwx=q&&q.get('wx'),qdia=q&&q.get('dia');
-  const wid=(SNOW_EVT.phase>=1)?'snow':((qwx&&WXDEF[qwx])?qwx:(daily?daily.wid:'clear'));
+  let wov=null;try{wov=localStorage.getItem('shiomi_wx_force_v1');}catch(e){}
+  const wid=(SNOW_EVT.phase>=1)?'snow':((qwx&&WXDEF[qwx])?qwx:((wov&&WXDEF[wov])?wov:(daily?daily.wid:'clear')));
   window.__WEATHER=wid;
   window.__DAILY_COND=daily;
   window.__DEPOT_START=false; /* 車庫からの出庫は廃止 */
@@ -8210,6 +8263,7 @@ function applyConditionState(){
   if(WXPTS){try{scene.remove(WXPTS);WXPTS.geometry.dispose();WXPTS.material.dispose();}catch(e){}WXPTS=null;WXPOS=null;}
   if(WX.id==='rain'||WX.id==='snow'||WX.id==='fog')initWeatherFx();
 }
+try{window.__applyConditionState=applyConditionState;}catch(e){}
 /* 車庫から本線に合流したときの放送などの、運転条件の実行時処理 */
 function updConditionFx(dt){
   if(typeof G==='undefined'||!G||G.phase!=='play'||PAX)return;
@@ -21760,7 +21814,9 @@ addCrew(followT,false);
 function svcKindOf(k){return BRANCH?'branch':ttKindOfKey(k);}
 function svcStartH(k){return svcWindowOf(svcKindOf(k))[0];}
 function svcEndH(k){return svcWindowOf(svcKindOf(k))[1];}
-function svcRunningAt(k,ms){const kd=svcKindOf(k);if(kd==='local'||kd==='exp'||kd==='test'||kd==='extra'||kd==='charter'||kd==='depot')return true;return svcOpenAt(kd,ttHourOf(ms));}
+/* ===== v3.0.4：大晦日→元日の終夜運転（2026-12-31 00:00 〜 2027-01-01 06:00 JST）＋管理者による手動ON/OFF =====
+   overnightOverride / overnightActiveMs はトップレベル（svcOpenAt の下）で定義 */
+function svcRunningAt(k,ms){const kd=svcKindOf(k);if(kd==='local'||kd==='exp'||kd==='test'||kd==='extra'||kd==='charter'||kd==='depot')return true;if(overnightActiveMs(ms))return true;return svcOpenAt(kd,ttHourOf(ms));}
 function svcRunning(k){return svcRunningAt(k,nowMs());}
 function ttReductionF(k,h){if(h<23)return 1;const kd=svcKindOf(k);if(kd==='branch'||kd==='rapid'||kd==='ltd')return 1+(h-23)*4;return 1;}
 function ttAvgSpeed(kd){return ttSpeedOf(kd);}
@@ -22486,7 +22542,7 @@ function detUpdPools(dt,on){
   if(!D||!D.active) return;
   /* v2.9.60：ワールド生成が落ち着いたあとにもう一度時計を校正し直す（起動直後の重い処理の影響を除く） */
   if(!D._wcAfterPlay&&G.phase==='play'){ D._wcAfterPlay=true; setTimeout(()=>{ try{calibrateWorldClock();}catch(e){} }, 1500); setTimeout(()=>{ try{calibrateWorldClock();}catch(e){} }, 6000); }
-  const wms=worldNowMs();
+  const wms=detFrameWms();
   const camS=PAX?(RIDE?RIDE.a.s:W.s):(window.__DISP&&window.__DISP.on&&window.__DISP.focusS!=null?window.__DISP.focusS:G.s);
   const dispSel=(window.__DISP&&window.__DISP.on)?window.__DISP.sel:null;
   const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
@@ -31373,6 +31429,7 @@ function mhWorldHomeTick(){
 applyView();updEnv();
 let last=performance.now(),envT=0,clkT=0,frameN=0,monT=0,spT=0,audT=0,sigT=0,bellT=0,ledT=0,gateT=0,panT=0,intT=0,adT=0,qlPDt=0,spKick=false,intKick=false,intBootT=0;
 function update(dt,now){
+  try{detFrameTick(dt,now);}catch(e){}
   try{sweepPeople(dt);}catch(e){console.error(e);}
   try{snowGameTick(dt);}catch(e){}
   envT+=dt;if(envT>3){envT=0;updEnv();}
@@ -35200,7 +35257,7 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const tr = plan.trains[ti];
       const p = rmSimEval(plan, tr, wms);
       const kd = (lineId === 'loop') ? ttKindOfKey(p.key) : 'branch';
-      if (!svcOpenAt(kd, h)) continue;
+      if (!svcOpenAt(kd, h) && !overnightActiveMs(wms)) continue;
       out.push({ src:'ai', line:lineId, key:p.key, dir:p.dir, s:p.s, v:p.v, name:tr.name,
         a:{ test:false, charter:false, snowSusp:false, turn:false, state:p.state, stSt:(p.st || null) }, veh:'' });
     }
@@ -44461,3 +44518,539 @@ mhInit();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindFbh); else bindFbh();
 })();
+
+/* =====================================================================
+   v3.0.4：管理者専用モード（パネル）／ホーム・チャット告知／終夜運転／メール配信
+   ・既存のパスワード認証（window.__DISP_ROLE === 'admin'）を通ったときだけ
+     「🛠 管理者パネル」ボタンを表示する（一般プレイヤーには見えない）
+   ・パスワード文字列そのものはこのモジュールに一切書かない
+   ・告知は localStorage に保存し、オンライン時は MQTT retained
+     （shiomi3d/v1/announce）で接続中の全端末へ配信（反映範囲はUIに明記）
+   ===================================================================== */
+(function(){
+'use strict';
+if(window.__ADMIN_MODULE_V304) return; window.__ADMIN_MODULE_V304 = true;
+
+var LS_ANN='shiomi_announcements_v1', LS_ANN_DEL='shiomi_announcements_deleted_v1';
+var LS_SUB='shiomi_newsletter_subs_v1', LS_SUB_DONE='shiomi_newsletter_prompt_v1';
+var LS_MAILHIST='shiomi_mail_history_v1';
+var SB_URL='https://wwpkafkmbzuknebvukgz.supabase.co';
+var SB_KEY='sb_publishable_FOndPkcPT2C6znKuD2ovxg_o7-xnFbt';
+var KIND_LABEL={info:'お知らせ',event:'イベント',maint:'メンテナンス',urgent:'緊急'};
+var KIND_STYLE={info:'#38bdf8',event:'#f59e0b',maint:'#a78bfa',urgent:'#ef4444'};
+var TARGET_LABEL={both:'ホーム画面＋チャット',home:'ホーム画面のみ',chat:'チャットのみ'};
+var AUTO_OVERNIGHT={id:'auto-overnight-2026',kind:'event',target:'both',auto:true,
+  start:Date.UTC(2026,11,30,15,0,0),end:Date.UTC(2026,11,31,21,0,0),ts:0,by:'自動',
+  text:'🎆【大晦日・元日】本日（12/31）〜元日朝にかけて、AI列車を終夜運転しています！年越し運転・初日の出ドライブをお楽しみください。'};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function jget(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+function jset(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}}
+function pad2(n){return String(n).padStart(2,'0');}
+function fmtDT(ms){if(ms==null)return '無期限';var d=new Date(ms);return d.getFullYear()+'/'+pad2(d.getMonth()+1)+'/'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());}
+function toLocalInput(ms){var d=new Date(ms);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'T'+pad2(d.getHours())+':'+pad2(d.getMinutes());}
+function fromLocalInput(v){if(!v)return null;var t=new Date(v).getTime();return isFinite(t)?t:null;}
+function todayKey(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
+
+/* ---------------- 告知（お知らせ）のデータ ---------------- */
+function loadAnn(){var a=jget(LS_ANN,[]);return Array.isArray(a)?a:[];}
+function saveAnn(a){return jset(LS_ANN,a);}
+function deletedIds(){var o=jget(LS_ANN_DEL,{});return (o&&typeof o==='object')?o:{};}
+function allAnn(){ // 管理者作成＋自動の終夜運転告知
+  var list=loadAnn().slice(); var del=deletedIds();
+  if(!del[AUTO_OVERNIGHT.id]){
+    var has=false; for(var i=0;i<list.length;i++) if(list[i]&&list[i].id===AUTO_OVERNIGHT.id){has=true;break;}
+    if(!has) list.push(AUTO_OVERNIGHT);
+  }
+  return list;
+}
+function activeAnn(now){ now=now||Date.now(); var out=[]; var all=allAnn();
+  for(var i=0;i<all.length;i++){var a=all[i]; if(!a||!a.text)continue; var st=Number(a.start)||0, en=(a.end==null)?null:Number(a.end);
+    if(now>=st && (en==null||now<en)) out.push(a); }
+  return out;
+}
+function broadcastAnn(){ if(typeof window.__ADMIN_PUB==='function'){ return window.__ADMIN_PUB('shiomi3d/v1/announce',{v:1,ts:Date.now(),ann:loadAnn()},true); } return false; }
+window.__ADMIN_ANNOUNCE_RX=function(str){
+  try{ var p=JSON.parse(str); if(!p||p.v!==1||!Array.isArray(p.ann))return;
+    saveAnn(p.ann); try{renderAllAdmin();}catch(e){} applyAnnouncements();
+  }catch(e){}
+};
+
+/* ---------------- 告知の表示（ホームバナー・お知らせタブ・チャット） ---------------- */
+function ensureHomeBanner(){
+  var h=document.getElementById('home'); if(!h)return null;
+  var b=document.getElementById('homeAnnBanner');
+  if(!b){ b=document.createElement('div'); b.id='homeAnnBanner';
+    b.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9000;width:min(720px,calc(100vw - 16px));display:none;flex-direction:column;gap:6px;max-height:42vh;overflow:auto;pointer-events:auto;';
+    h.insertBefore(b,h.firstChild); }
+  return b;
+}
+function applyHomeBanner(){
+  var b=ensureHomeBanner(); if(!b)return; var act=activeAnn(); var h=document.getElementById('home');
+  if(!act.length||!h||h.classList.contains('hide')){ b.style.display='none'; b.innerHTML=''; return; }
+  var html='';
+  for(var i=0;i<act.length;i++){ var a=act[i]; var c=KIND_STYLE[a.kind]||KIND_STYLE.info; var lab=KIND_LABEL[a.kind]||'お知らせ';
+    html+='<div style="background:linear-gradient(135deg,rgba(15,23,42,.96),rgba(30,41,59,.96));border:2px solid '+c+';border-radius:14px;padding:10px 14px;box-shadow:0 8px 26px rgba(0,0,0,.45);color:#f8fafc;">'
+      +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">'
+      +'<span style="background:'+c+';color:#0b1220;font-weight:900;font-size:11.5px;padding:2px 9px;border-radius:999px;">📢 '+esc(lab)+'</span>'
+      +'<span style="font-size:11px;color:#cbd5e1;">'+esc(fmtDT(a.end))+'まで</span>'
+      +'<button type="button" class="homeAnnClose" data-annid="'+esc(a.id)+'" style="margin-left:auto;background:rgba(148,163,184,.22);border:1px solid rgba(148,163,184,.45);color:#e2e8f0;border-radius:8px;padding:2px 10px;font-size:11.5px;cursor:pointer;">✕ 閉じる</button>'
+      +'</div><div style="font-size:14.5px;font-weight:700;line-height:1.6;white-space:pre-wrap;">'+esc(a.text)+'</div></div>';
+  }
+  b.innerHTML=html; b.style.display='flex';
+  var btns=b.querySelectorAll('.homeAnnClose');
+  for(var j=0;j<btns.length;j++){ btns[j].addEventListener('click',function(ev){ ev.preventDefault(); ev.stopPropagation(); var id=this.getAttribute('data-annid'); hideBannerToday(id); }); }
+}
+function hideBannerToday(id){ var o=jget('shiomi_ann_hidden_v1',{}); o[id]=todayKey(); jset('shiomi_ann_hidden_v1',o); applyHomeBanner(); }
+function applyNewsBox(){
+  var vn=document.getElementById('viewNews'); if(!vn)return;
+  var box=document.getElementById('adminNewsBox');
+  if(!box){ box=document.createElement('div'); box.id='adminNewsBox';
+    var sub=vn.querySelector('.sub'); if(sub&&sub.parentNode) sub.parentNode.insertBefore(box,sub.nextSibling); else vn.appendChild(box); }
+  var act=activeAnn(); if(!act.length){ box.innerHTML=''; return; }
+  var html='<div style="max-width:640px;margin:12px auto 0;text-align:left;display:flex;flex-direction:column;gap:10px;">';
+  for(var i=0;i<act.length;i++){ var a=act[i]; var c=KIND_STYLE[a.kind]||KIND_STYLE.info; var lab=KIND_LABEL[a.kind]||'お知らせ';
+    html+='<div style="background:rgba(18,28,48,0.94);border:2px solid '+c+';border-radius:14px;padding:14px 16px;">'
+      +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;"><span style="background:'+c+';color:#0b1220;font-weight:900;font-size:12px;padding:2px 9px;border-radius:999px;">📢 '+esc(lab)+'</span>'
+      +'<span style="font-size:12px;color:#94a3b8;">'+esc(fmtDT(a.start))+' 〜 '+esc(fmtDT(a.end))+'</span></div>'
+      +'<div style="font-size:14px;line-height:1.8;color:#e2e8f0;white-space:pre-wrap;">'+esc(a.text)+'</div></div>';
+  }
+  box.innerHTML=html+'</div>';
+}
+function applyChatAnnouncements(){
+  var act=activeAnn(); if(!act.length)return;
+  var seen=jget('shiomi_ann_chat_seen_v1',{}); var changed=false; var tk=todayKey();
+  for(var i=0;i<act.length;i++){ var a=act[i]; if(a.target!=='chat'&&a.target!=='both')continue;
+    if(seen[a.id]===tk)continue;
+    try{ if(window.__CHAT_DEBUG&&typeof window.__CHAT_DEBUG.append==='function'){
+      var lab=KIND_LABEL[a.kind]||'お知らせ';
+      window.__CHAT_DEBUG.append('📢 '+lab+'（管理者）',a.text,false,true,'',Date.now(),'ann-'+a.id,[]);
+    } }catch(e){}
+    seen[a.id]=tk; changed=true;
+  }
+  if(changed) jset('shiomi_ann_chat_seen_v1',seen);
+}
+var _annLastKey='';
+function applyAnnouncements(){
+  try{
+    var act=activeAnn(); var key=act.map(function(a){return a.id+':'+a.ts+':'+a.text;}).join('|')+'|'+(window.overnightActiveMs?window.overnightActiveMs():'');
+    if(key!==_annLastKey){ _annLastKey=key; applyHomeBanner(); applyNewsBox(); applyChatAnnouncements(); }
+    else { applyHomeBanner(); }
+  }catch(e){}
+}
+setInterval(function(){ try{applyAnnouncements();}catch(e){} }, 5000);
+
+/* ---------------- チャット管理 ---------------- */
+function chatTodayKeyJS(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
+function clearLocalChat(){
+  try{ if(window.__CHAT_DEBUG){ var mem=window.__CHAT_DEBUG.load(); if(mem&&mem.length!=null)mem.length=0; try{window.__CHAT_DEBUG.render();}catch(e){} } }catch(e){}
+  try{ localStorage.removeItem('shiomi_chat_history_v1'); localStorage.removeItem('shiomi_chat_shared_v1'); }catch(e){}
+  try{ if(window.__CHAT_SHARE&&window.__CHAT_SHARE.resetLast)window.__CHAT_SHARE.resetLast(); }catch(e){}
+  try{ if(typeof window.__ADMIN_PUB==='function') window.__ADMIN_PUB('shiomi3d/v1/chat_hist',{v:1,day:chatTodayKeyJS(),msgs:[]},true); }catch(e){}
+}
+window.__ADMIN_CHAT_CLEAR_RX=function(str){ try{ var p=JSON.parse(str); if(!p||p.self===selfId())return; clearLocalChat(); if(window.toast)window.toast('🧹 チャット履歴が管理者によってクリアされました','info'); }catch(e){} };
+function selfId(){ try{ return (window.ONLINE_CLIENT_ID||''); }catch(e){ return ''; } }
+function sendAdminChat(text){
+  var t=String(text||'').replace(/[\r\n]+/g,' ').trim().slice(0,60); if(!t){alert('メッセージを入力してください');return false;}
+  var now=Date.now(); var cid=selfId()||('adm-'+now); var nm='🛠 管理者';
+  var payload={id:cid,name:nm,code:'',isDev:true,text:t,mentions:[],s:null,stName:'',ts:now};
+  try{ if(window.ONLINE_CLIENT&&window.ONLINE_CLIENT.connected) window.ONLINE_CLIENT.publish('shiomi3d/v1/chat',JSON.stringify(payload),{qos:0}); }catch(e){}
+  try{ if(window.__CHAT_DEBUG&&window.__CHAT_DEBUG.append) window.__CHAT_DEBUG.append(nm,t,true,true,'',now,cid+'a',[]); }catch(e){}
+  return true;
+}
+
+/* ---------------- 管理者パネル UI ---------------- */
+var panelBuilt=false, diagTimer=null, camTimer=null;
+function adminOK(){ try{ return window.__DISP_ROLE==='admin' && sessionStorage.getItem('shiomi_dispatch_unlocked')==='1'; }catch(e){ return false; } }
+function ensureAdminButton(){
+  var b=document.getElementById('btnAdminPanel');
+  if(!b){ b=document.createElement('button'); b.id='btnAdminPanel'; b.type='button'; b.textContent='🛠 管理者パネル';
+    b.style.cssText='position:fixed;left:10px;bottom:10px;z-index:2147482000;display:none;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;border:none;border-radius:12px;padding:9px 14px;font-size:13px;font-weight:900;box-shadow:0 6px 20px rgba(0,0,0,.45);cursor:pointer;';
+    b.addEventListener('click',openPanel); (document.body||document.documentElement).appendChild(b); }
+  b.style.display = adminOK() ? 'block' : 'none';
+  return b;
+}
+setInterval(function(){ try{ensureAdminButton();}catch(e){} }, 800);
+
+function buildPanel(){
+  if(panelBuilt) return; panelBuilt=true;
+  var d=document.createElement('div'); d.id='adminPanel';
+  d.style.cssText='position:fixed;inset:0;z-index:2147482100;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,.72);padding:10px;';
+  var tabBtn=function(id,lab){return '<button type="button" class="ap-tab" data-tab="'+id+'" style="background:rgba(30,41,59,.9);border:1px solid rgba(56,189,248,.4);color:#e2e8f0;border-radius:10px;padding:8px 11px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;">'+lab+'</button>';};
+  d.innerHTML='<div style="width:min(820px,100%);max-height:94vh;overflow:auto;background:linear-gradient(180deg,#0b1426,#0f1b33);border:2px solid #7c3aed;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.7);color:#e2e8f0;font-family:system-ui,-apple-system,\"Noto Sans JP\",sans-serif;">'
+   +'<div style="position:sticky;top:0;background:#0b1426;padding:12px 16px 10px;border-bottom:1px solid rgba(124,58,237,.45);z-index:2;">'
+     +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="font-size:18px;font-weight:900;color:#c4b5fd;">🛠 管理者専用パネル</span><span id="apAuthBadge" style="font-size:11.5px;background:#7c3aed;color:#fff;border-radius:999px;padding:2px 9px;font-weight:800;">認証済み</span>'
+     +'<button type="button" id="apClose" style="margin-left:auto;background:#ef4444;border:none;color:#fff;border-radius:10px;padding:6px 14px;font-weight:900;cursor:pointer;">✕ 閉じる</button></div>'
+     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">'+tabBtn('home','📢 告知')+tabBtn('night','🚄 終夜・イベント')+tabBtn('chat','💬 チャット')+tabBtn('tools','🧰 便利機能')+tabBtn('mail','✉️ メール配信')+'</div>'
+   +'</div>'
+   +'<div style="padding:14px 16px 22px;">'
+     +'<div class="ap-pane" id="apPaneHome"></div>'
+     +'<div class="ap-pane" id="apPaneNight" style="display:none;"></div>'
+     +'<div class="ap-pane" id="apPaneChat" style="display:none;"></div>'
+     +'<div class="ap-pane" id="apPaneTools" style="display:none;"></div>'
+     +'<div class="ap-pane" id="apPaneMail" style="display:none;"></div>'
+   +'</div></div>';
+  (document.body||document.documentElement).appendChild(d);
+  d.querySelector('#apClose').addEventListener('click',closePanel);
+  d.addEventListener('click',function(e){ if(e.target===d) closePanel(); });
+  var tabs=d.querySelectorAll('.ap-tab');
+  for(var i=0;i<tabs.length;i++){ (function(tb){ tb.addEventListener('click',function(){ var id=tb.getAttribute('data-tab'); var panes=d.querySelectorAll('.ap-pane'); for(var j=0;j<panes.length;j++)panes[j].style.display='none'; var p=document.getElementById('apPane'+id.charAt(0).toUpperCase()+id.slice(1)); if(p)p.style.display='block'; renderTab(id); }); })(tabs[i]); }
+  buildHomePane(); buildNightPane(); buildChatPane(); buildToolsPane(); buildMailPane();
+}
+var INP='width:100%;box-sizing:border-box;background:#0f172a;border:1px solid rgba(148,163,184,.45);border-radius:9px;color:#f8fafc;padding:8px 10px;font-size:13px;';
+var BTN='background:linear-gradient(135deg,#2563eb,#7c3aed);border:none;color:#fff;border-radius:9px;padding:8px 14px;font-size:13px;font-weight:800;cursor:pointer;';
+var BTN2='background:rgba(30,41,59,.9);border:1px solid rgba(148,163,184,.45);color:#e2e8f0;border-radius:9px;padding:7px 11px;font-size:12.5px;font-weight:700;cursor:pointer;';
+var CARD='background:rgba(15,23,42,.7);border:1px solid rgba(56,189,248,.28);border-radius:12px;padding:12px 14px;margin-bottom:12px;';
+var TT='font-size:14.5px;font-weight:900;color:#7dd3fc;margin-bottom:8px;';
+var NOTE='font-size:11.5px;color:#94a3b8;line-height:1.6;margin-top:6px;';
+
+function buildHomePane(){
+  var p=document.getElementById('apPaneHome'); if(!p)return;
+  p.innerHTML='<div style="'+CARD+'"><div style="'+TT+'">📢 新しい告知を作成（ホーム画面・チャットに表示）</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">'
+     +'<select id="apAnnKind" style="'+INP+'width:auto;flex:1;min-width:130px;"><option value="info">📢 お知らせ</option><option value="event">🎉 イベント</option><option value="maint">🛠 メンテナンス</option><option value="urgent">🚨 緊急</option></select>'
+     +'<select id="apAnnTarget" style="'+INP+'width:auto;flex:1;min-width:170px;"><option value="both">表示先：ホーム画面＋チャット</option><option value="home">表示先：ホーム画面のみ</option><option value="chat">表示先：チャットのみ</option></select>'
+   +'</div>'
+   +'<textarea id="apAnnText" rows="3" placeholder="告知の本文（例：🎆 本日はAI列車を終夜運転しています！）" style="'+INP+'resize:vertical;"></textarea>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">'
+     +'<label style="font-size:12px;color:#cbd5e1;">表示開始 <input type="datetime-local" id="apAnnStart" style="'+INP+'width:auto;margin-left:4px;"></label>'
+     +'<label style="font-size:12px;color:#cbd5e1;">表示終了 <input type="datetime-local" id="apAnnEnd" style="'+INP+'width:auto;margin-left:4px;"></label>'
+     +'<button type="button" id="apAnnNoEnd" style="'+BTN2+'">無期限にする</button>'
+   +'</div>'
+   +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">'
+     +'<button type="button" class="apPreset" data-mins="60" style="'+BTN2+'">1時間</button>'
+     +'<button type="button" class="apPreset" data-mins="today" style="'+BTN2+'">今日中</button>'
+     +'<button type="button" class="apPreset" data-mins="tomorrow" style="'+BTN2+'">明日まで</button>'
+     +'<button type="button" class="apPreset" data-mins="week" style="'+BTN2+'">1週間</button>'
+     +'<button type="button" class="apPreset" data-mins="none" style="'+BTN2+'">無期限</button>'
+   +'</div>'
+   +'<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+     +'<button type="button" id="apAnnPublish" style="'+BTN+'">📢 掲載する（保存＋全体へ配信）</button>'
+     +'<button type="button" id="apAnnQuickOvernight" style="'+BTN2+'">🎆 終夜運転の告知を今すぐ掲載</button>'
+   +'</div>'
+   +'<div style="'+NOTE+'">反映範囲：この端末に保存し、オンライン接続中は MQTT（retained）で<b>接続中の全端末へ即時配信</b>します。オフラインの人は次回接続時に受け取ります。表示は「表示開始〜表示終了」の間だけ自動で出て、期限が来ると消えます。</div>'
+   +'<div id="apAnnMsg" style="font-size:12.5px;margin-top:6px;color:#86efac;"></div>'
+   +'</div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">📋 掲載中の告知・予約（'+(activeAnn().length)+'件いま表示中）</div><div id="apAnnList"></div></div>';
+  document.getElementById('apAnnStart').value=toLocalInput(Date.now());
+  document.getElementById('apAnnEnd').value=toLocalInput(Date.now()+24*3600*1000);
+  var presets=p.querySelectorAll('.apPreset');
+  for(var i=0;i<presets.length;i++){ (function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mins'); var end=null,now=Date.now();
+    if(m==='today'){ var d=new Date(); d.setHours(23,59,0,0); end=d.getTime(); }
+    else if(m==='tomorrow'){ var d2=new Date(); d2.setDate(d2.getDate()+1); d2.setHours(23,59,0,0); end=d2.getTime(); }
+    else if(m==='week'){ end=now+7*24*3600*1000; }
+    else if(m==='none'){ end=null; }
+    else { end=now+Number(m)*60*1000; }
+    document.getElementById('apAnnEnd').value = end==null?'':toLocalInput(end);
+    if(end==null){ document.getElementById('apAnnEnd').dataset.none='1'; } else { delete document.getElementById('apAnnEnd').dataset.none; }
+  }); })(presets[i]); }
+  document.getElementById('apAnnNoEnd').addEventListener('click',function(){ var e=document.getElementById('apAnnEnd'); e.value=''; e.dataset.none='1'; });
+  document.getElementById('apAnnPublish').addEventListener('click',function(){ publishAnnFromForm('home'); });
+  document.getElementById('apAnnQuickOvernight').addEventListener('click',function(){
+    var st=Date.now(), en=Date.UTC(2026,11,31,21,0,0);
+    addAnnouncement({kind:'event',target:'both',text:'🎆【大晦日・元日】本日（12/31）〜元日朝にかけて、AI列車を終夜運転しています！年越し運転・初日の出ドライブをお楽しみください。',start:st,end:en});
+    var msg=document.getElementById('apAnnMsg'); if(msg)msg.textContent='🎆 終夜運転の告知を掲載しました（1/1 06:00まで）';
+  });
+  renderAnnList();
+}
+function publishAnnFromForm(){
+  var text=(document.getElementById('apAnnText').value||'').trim();
+  if(!text){ alert('告知の本文を入力してください'); return; }
+  var kind=document.getElementById('apAnnKind').value, target=document.getElementById('apAnnTarget').value;
+  var st=fromLocalInput(document.getElementById('apAnnStart').value); if(st==null)st=Date.now();
+  var eEl=document.getElementById('apAnnEnd'); var en=(eEl.dataset.none==='1'||!eEl.value)?null:fromLocalInput(eEl.value);
+  if(en!=null&&en<=st){ alert('表示終了は表示開始より後にしてください'); return; }
+  addAnnouncement({kind:kind,target:target,text:text,start:st,end:en});
+  document.getElementById('apAnnText').value='';
+  var msg=document.getElementById('apAnnMsg'); if(msg)msg.textContent='✅ 掲載しました。いまから「'+fmtDT(st)+' 〜 '+fmtDT(en)+'」表示されます';
+}
+function addAnnouncement(o){
+  var list=loadAnn(); var id='ann-'+Date.now()+'-'+Math.floor(Math.random()*1000);
+  list.push({id:id,kind:o.kind||'info',target:o.target||'both',text:String(o.text).slice(0,400),start:Number(o.start)||Date.now(),end:(o.end==null?null:Number(o.end)),ts:Date.now(),by:'管理者'});
+  /* 自動の終夜告知を消した・作り直したいときは削除済みフラグを解除 */
+  var del=deletedIds(); if(del[AUTO_OVERNIGHT.id]){ delete del[AUTO_OVERNIGHT.id]; jset(LS_ANN_DEL,del); }
+  saveAnn(list); broadcastAnn(); _annLastKey=''; applyAnnouncements(); renderAnnList(); renderTab('home');
+  try{ if(window.toast)window.toast('📢 告知を掲載しました','ok'); }catch(e){}
+}
+function delAnnouncement(id){
+  if(id===AUTO_OVERNIGHT.id){ var del=deletedIds(); del[id]=1; jset(LS_ANN_DEL,del); }
+  else { var list=loadAnn().filter(function(a){return a&&a.id!==id;}); saveAnn(list); broadcastAnn(); }
+  _annLastKey=''; applyAnnouncements(); renderAnnList(); renderTab('home');
+}
+function renderAnnList(){
+  var el=document.getElementById('apAnnList'); if(!el)return; var all=allAnn(); var now=Date.now();
+  if(!all.length){ el.innerHTML='<div style="font-size:12px;color:#94a3b8;">告知はまだありません。</div>'; return; }
+  all.sort(function(a,b){return (b.ts||0)-(a.ts||0);});
+  var h='';
+  for(var i=0;i<all.length;i++){ var a=all[i]; var st=Number(a.start)||0,en=(a.end==null?null:Number(a.end)); var state=(now<st)?'🕒 予約':((en!=null&&now>=en)?'⌛ 期限切れ':'🟢 表示中');
+    var c=KIND_STYLE[a.kind]||KIND_STYLE.info;
+    h+='<div style="border:1px solid rgba(148,163,184,.3);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:rgba(2,6,23,.5);">'
+      +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:#cbd5e1;">'
+      +'<span style="background:'+c+';color:#0b1220;font-weight:900;border-radius:999px;padding:1px 8px;">'+esc(KIND_LABEL[a.kind]||'お知らせ')+'</span>'
+      +'<span>'+esc(TARGET_LABEL[a.target]||a.target)+'</span><span>'+state+'</span><span>'+esc(fmtDT(st))+' 〜 '+esc(fmtDT(en))+'</span>'
+      +(a.auto?'<span style="color:#93c5fd;">自動（終夜運転）</span>':'')
+      +'<button type="button" class="apAnnDel" data-id="'+esc(a.id)+'" style="margin-left:auto;background:#ef4444;border:none;color:#fff;border-radius:7px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">削除</button></div>'
+      +'<div style="font-size:12.5px;color:#f1f5f9;margin-top:4px;white-space:pre-wrap;">'+esc(a.text)+'</div></div>';
+  }
+  el.innerHTML=h;
+  var bs=el.querySelectorAll('.apAnnDel'); for(var j=0;j<bs.length;j++)bs[j].addEventListener('click',function(){ var id=this.getAttribute('data-id'); if(confirm('この告知を削除しますか？（オンラインの全端末にも反映されます）')) delAnnouncement(id); });
+}
+
+/* ---------------- 終夜運転・イベント・ダイヤ ---------------- */
+function buildNightPane(){
+  var p=document.getElementById('apPaneNight'); if(!p)return;
+  p.innerHTML='<div style="'+CARD+'"><div style="'+TT+'">🌙 AI列車 終夜運転</div>'
+   +'<div id="apNightStatus" style="font-size:13px;line-height:1.7;color:#e2e8f0;margin-bottom:8px;"></div>'
+   +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+     +'<button type="button" class="apOvBtn" data-ov="auto" style="'+BTN2+'">自動（12/31 00:00〜1/1 06:00）</button>'
+     +'<button type="button" class="apOvBtn" data-ov="on" style="'+BTN2+'">強制 ON</button>'
+     +'<button type="button" class="apOvBtn" data-ov="off" style="'+BTN2+'">強制 OFF</button>'
+   +'</div>'
+   +'<div style="'+NOTE+'">自動では日本時間 2026-12-31 00:00 〜 2027-01-01 06:00 の間、全路線・全種別のAI列車が終夜運転します（夜間の運休時間帯も止めません）。強制ON/OFFはこの端末に保存され、いまの乗務・次の乗務からすぐ反映されます。</div>'
+   +'<div id="apNightMsg" style="font-size:12.5px;margin-top:6px;color:#86efac;"></div>'
+   +'</div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">🌤 天候の強制切替</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+     +'<select id="apWx" style="'+INP+'width:auto;flex:1;min-width:150px;"><option value="">自動（日付で決まる）</option><option value="clear">☀ 晴れ</option><option value="cloudy">☁ 曇り</option><option value="rain">🌧 雨</option><option value="snow">❄ 雪</option><option value="fog">🌫 霧</option></select>'
+     +'<button type="button" id="apWxApply" style="'+BTN+'">適用</button>'
+   +'</div><div style="'+NOTE+'">次の乗務（ワールド起動）から反映されます。いま乗務中の画面にもすぐ反映したい場合は「いまの表示にも反映」を押してください。</div>'
+   +'<div style="margin-top:6px;"><button type="button" id="apWxApplyNow" style="'+BTN2+'">いまの表示にも反映</button> <span id="apWxNow" style="font-size:12px;color:#cbd5e1;"></span></div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">🎄 イベント切替（冬／クリスマス／なし）</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+     +'<select id="apEv" style="'+INP+'width:auto;flex:1;min-width:170px;"><option value="auto">自動（毎年12/1〜12/25 クリスマス）</option><option value="">なし（通常）</option><option value="xmas">🎄 クリスマス</option></select>'
+     +'<button type="button" id="apEvApply" style="'+BTN+'">保存</button>'
+   +'</div><div style="'+NOTE+'">イベントの見た目（ラッピング列車など）は次の起動・乗務から反映されます。</div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">❄ 大雪イベント（いまの表示に即時反映）</div>'
+   +'<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+     +'<button type="button" class="apSnow" data-ph="0" style="'+BTN2+'">なし（通常）</button>'
+     +'<button type="button" class="apSnow" data-ph="1" style="'+BTN2+'">雪</button>'
+     +'<button type="button" class="apSnow" data-ph="2" style="'+BTN2+'">大雪</button>'
+     +'<button type="button" class="apSnow" data-ph="3" style="'+BTN2+'">減便</button>'
+     +'<button type="button" class="apSnow" data-ph="4" style="'+BTN2+'">見合わせ</button>'
+   +'</div><div style="'+NOTE+'">window.__T.snowPhase によるテスト切替です（この端末のセッションのみ）。</div></div>';
+  var ovb=p.querySelectorAll('.apOvBtn');
+  for(var i=0;i<ovb.length;i++){ (function(b){ b.addEventListener('click',function(){ var ov=b.getAttribute('data-ov'); try{ if(ov==='auto')localStorage.removeItem('shiomi_overnight_override_v1'); else localStorage.setItem('shiomi_overnight_override_v1',ov); }catch(e){} refreshNightStatus(); var msg=document.getElementById('apNightMsg'); if(msg)msg.textContent='✅ 終夜運転の設定を「'+b.textContent+'」にしました'; _annLastKey=''; applyAnnouncements(); }); })(ovb[i]); }
+  document.getElementById('apWxApply').addEventListener('click',function(){ var v=document.getElementById('apWx').value; try{ if(v)localStorage.setItem('shiomi_wx_force_v1',v); else localStorage.removeItem('shiomi_wx_force_v1'); }catch(e){} alert('天候を保存しました'+(v?('（'+v+'）'):'（自動）')+'。次の乗務から反映されます。'); });
+  document.getElementById('apWxApplyNow').addEventListener('click',function(){ var v=document.getElementById('apWx').value; try{ if(v)localStorage.setItem('shiomi_wx_force_v1',v); else localStorage.removeItem('shiomi_wx_force_v1'); if(typeof window.__applyConditionState==='function'){ window.__applyConditionState(); } }catch(e){} var w=document.getElementById('apWxNow'); if(w)w.textContent='→ 現在: '+(window.__WEATHER||'-'); });
+  document.getElementById('apEvApply').addEventListener('click',function(){ var v=document.getElementById('apEv').value; try{ if(v==='auto')localStorage.removeItem('shiomi_event_force_v1'); else localStorage.setItem('shiomi_event_force_v1',v===''?'none':v); }catch(e){} alert('イベント設定を保存しました。次回の起動・乗務から反映されます。'); });
+  var sb=p.querySelectorAll('.apSnow'); for(var j=0;j<sb.length;j++){ (function(b){ b.addEventListener('click',function(){ var ph=Number(b.getAttribute('data-ph')); try{ if(window.__T&&window.__T.snowPhase)window.__T.snowPhase(ph); else alert('乗務中のみ切替できます'); }catch(e){} }); })(sb[j]); }
+  refreshNightStatus();
+}
+function refreshNightStatus(){
+  var el=document.getElementById('apNightStatus'); if(!el)return;
+  var ov=(window.overnightOverride?window.overnightOverride():'auto');
+  var act=(window.overnightActiveMs?window.overnightActiveMs():false);
+  var now=new Date();
+  el.innerHTML='<div>現在の上書き設定：<b style="color:#fbbf24;">'+(ov==='auto'?'自動':(ov==='on'?'強制 ON':'強制 OFF'))+'</b></div>'
+   +'<div>いまの終夜運転：<b style="color:'+(act?'#22c55e':'#94a3b8')+';">'+(act?'🟢 終夜運転中（全路線AI列車を運行）':'⚪ 通常の運行時間帯')+'</b></div>'
+   +'<div style="font-size:12px;color:#94a3b8;">端末時刻：'+fmtDT(now.getTime())+'　／　自動期間：2026-12-31 00:00 〜 2027-01-01 06:00（日本時間）</div>';
+}
+
+/* ---------------- チャット管理 ---------------- */
+function buildChatPane(){
+  var p=document.getElementById('apPaneChat'); if(!p)return;
+  p.innerHTML='<div style="'+CARD+'"><div style="'+TT+'">💬 管理者バッジ付き発言（全体チャットへ）</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="apChatMsg" maxlength="60" placeholder="全員の全体チャットへ送信（60文字まで）" style="'+INP+'flex:1;min-width:200px;"><button type="button" id="apChatSend" style="'+BTN+'">送信</button></div>'
+   +'<div style="'+NOTE+'">🛠 管理者（開発者）バッジ付きで全体チャットに届きます（オンライン中の全員）。</div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">📣 全体アナウンス（告知としてチャット＋ホームに表示）</div>'
+   +'<textarea id="apChatAnn" rows="2" placeholder="例：本日はAI列車を終夜運転しています！" style="'+INP+'"></textarea>'
+   +'<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="apChatAnnSend" style="'+BTN+'">📣 アナウンスを送信（24時間表示）</button><button type="button" id="apChatAnnSend1h" style="'+BTN2+'">1時間だけ表示</button></div>'
+   +'<div style="'+NOTE+'">チャットのシステムメッセージとして全員に届き、ホーム画面にもバナーで表示されます。「📢 告知」タブで時間や表示先を細かく設定することもできます。</div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">🧹 チャット履歴クリア</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="apChatClearSelf" style="'+BTN2+'">自分の画面だけクリア</button><button type="button" id="apChatClearAll" style="'+BTN+'">全員にクリア指示を送る</button></div>'
+   +'<div style="'+NOTE+'">全員にクリア指示を送ると、接続中の全端末の全体チャット履歴が消去されます（今日の履歴のみ・DMやフレンドは消えません）。</div></div>';
+  document.getElementById('apChatSend').addEventListener('click',function(){ if(sendAdminChat(document.getElementById('apChatMsg').value)){ document.getElementById('apChatMsg').value=''; if(window.toast)window.toast('🛠 管理者として発言しました','ok'); } });
+  document.getElementById('apChatAnnSend').addEventListener('click',function(){ var t=(document.getElementById('apChatAnn').value||'').trim(); if(!t){alert('本文を入力してください');return;} addAnnouncement({kind:'info',target:'both',text:t,start:Date.now(),end:Date.now()+24*3600*1000}); document.getElementById('apChatAnn').value=''; });
+  document.getElementById('apChatAnnSend1h').addEventListener('click',function(){ var t=(document.getElementById('apChatAnn').value||'').trim(); if(!t){alert('本文を入力してください');return;} addAnnouncement({kind:'info',target:'both',text:t,start:Date.now(),end:Date.now()+3600*1000}); document.getElementById('apChatAnn').value=''; });
+  document.getElementById('apChatClearSelf').addEventListener('click',function(){ clearLocalChat(); if(window.toast)window.toast('🧹 この端末の全体チャット履歴をクリアしました','info'); });
+  document.getElementById('apChatClearAll').addEventListener('click',function(){ if(!confirm('接続中の全端末にチャット履歴クリアを送りますか？'))return; clearLocalChat(); var ok=(typeof window.__ADMIN_PUB==='function')?window.__ADMIN_PUB('shiomi3d/v1/chat_clear',{ts:Date.now(),self:selfId()},false):false; alert(ok?'全端末へクリア指示を送信しました':'送信できませんでした（オフラインの可能性があります）'); });
+}
+
+/* ---------------- 便利機能 ---------------- */
+var camOn=false, camState={ds:-25,h:14,o:0,look:40};
+function buildToolsPane(){
+  var p=document.getElementById('apPaneTools'); if(!p)return;
+  var opts=''; try{ var st=(window.__T&&window.__T.STATIONS)||[]; for(var i=0;i<st.length;i++) opts+='<option value="'+i+'">'+i+': '+esc(st[i].name)+'</option>'; }catch(e){}
+  p.innerHTML='<div style="'+CARD+'"><div style="'+TT+'">🚃 全車両・全路線の即時テスト解放（この端末のセッション限定）</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="apUnlockBuy" style="'+BTN+'">🔓 未解放のものを全部解放</button><button type="button" id="apUnlockBtn" style="'+BTN2+'">🔓ショップ全解放（トグル）</button></div>'
+   +'<div id="apUnlockMsg" style="'+NOTE+'"></div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">🎥 フリーカメラ（運転中のみ）</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:#cbd5e1;">'
+     +'<label>前後 <input id="apCamDs" type="number" value="-25" step="5" style="'+INP+'width:76px;"></label>'
+     +'<label>高さ <input id="apCamH" type="number" value="14" step="2" style="'+INP+'width:66px;"></label>'
+     +'<label>左右 <input id="apCamO" type="number" value="0" step="2" style="'+INP+'width:66px;"></label>'
+     +'<label>見る先(前) <input id="apCamLook" type="number" value="40" step="10" style="'+INP+'width:76px;"></label>'
+   +'</div><div style="margin-top:8px;display:flex;gap:8px;"><button type="button" id="apCamToggle" style="'+BTN+'">🎥 フリーカメラ ON</button><button type="button" id="apCamOff" style="'+BTN2+'">通常の視点に戻す</button></div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">🚉 任意駅ワープ（乗客・駅の見学中）</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="apWarpSel" style="'+INP+'flex:1;min-width:170px;">'+opts+'</select><button type="button" id="apWarpBtn" style="'+BTN+'">🚉 この駅へ移動</button></div>'
+   +'<div style="'+NOTE+'">乗客モード・ホーム見学で使えます。運転中はまず駅に見学モードで入ってから押してください。</div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">📊 リアルタイム診断</div><div id="apDiag" style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.75;color:#a7f3d0;white-space:pre-wrap;">計測中…</div><button type="button" id="apDiagRefresh" style="'+BTN2+'margin-top:6px;">🔄 今すぐ更新</button></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">💾 設定の書き出し／リセット</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" id="apExport" style="'+BTN2+'">設定を書き出す（下に表示）</button><button type="button" id="apExportCopy" style="'+BTN2+'">コピー</button><button type="button" id="apReset" style="background:#ef4444;border:none;color:#fff;border-radius:9px;padding:8px 14px;font-size:13px;font-weight:800;cursor:pointer;">⚠ この端末の設定をリセット</button></div>'
+   +'<textarea id="apExportBox" rows="4" style="'+INP+'margin-top:8px;font-size:11px;" readonly placeholder="書き出した設定JSONがここに出ます"></textarea>'
+   +'<div style="'+NOTE+'">リセットは td_ で始まる設定（画質・操作・時計など）だけを消して再読込します。告知・メール登録・コインは消しません。</div></div>';
+  document.getElementById('apUnlockBuy').addEventListener('click',function(){
+    try{
+      var stash={}; for(var k in localStorage){ if(k.indexOf('td_')===0||k.indexOf('shiomi_')===0) stash[k]=localStorage.getItem(k); }
+      var j=JSON.parse(localStorage.getItem('shiomi_coin_v1')||'{}'); if(!j.owned)j.owned={};
+      var items=(window.__COIN&&window.__COIN.ITEMS)||[]; var n=0;
+      for(var i=0;i<items.length;i++){ var id=items[i]&&items[i].id; if(id&&!j.owned[id]){ j.owned[id]=true; n++; } }
+      localStorage.setItem('shiomi_coin_v1',JSON.stringify(j));
+      if(window.__COIN&&window.__COIN.reloadFromStorage)window.__COIN.reloadFromStorage();
+      window.__ADMIN_STASH=stash;
+      document.getElementById('apUnlockMsg').textContent='✅ '+n+'件を解放しました（この端末のみ）。元に戻すときは下の「元に戻す」を押してください。';
+      if(!document.getElementById('apUnlockRestore')){ var rb=document.createElement('button'); rb.id='apUnlockRestore'; rb.type='button'; rb.textContent='↩ 解放前に元に戻す'; rb.style.cssText=BTN2+'margin-left:8px;'; rb.addEventListener('click',function(){ try{ var s=window.__ADMIN_STASH||{}; for(var k2 in s)localStorage.setItem(k2,s[k2]); if(window.__COIN&&window.__COIN.reloadFromStorage)window.__COIN.reloadFromStorage(); document.getElementById('apUnlockMsg').textContent='↩ 元に戻しました'; }catch(e){} }); document.getElementById('apUnlockMsg').appendChild(rb); }
+    }catch(e){ alert('解放に失敗しました: '+e); }
+  });
+  document.getElementById('apUnlockBtn').addEventListener('click',function(){ document.getElementById('apUnlockBuy').click(); });
+  document.getElementById('apCamToggle').addEventListener('click',function(){ camOn=!camOn; camState.ds=Number(document.getElementById('apCamDs').value)||-25; camState.h=Number(document.getElementById('apCamH').value)||14; camState.o=Number(document.getElementById('apCamO').value)||0; camState.look=Number(document.getElementById('apCamLook').value)||40; this.textContent=camOn?'🎥 フリーカメラ OFF':'🎥 フリーカメラ ON'; if(camOn){ if(camTimer)clearInterval(camTimer); camTimer=setInterval(applyFreeCam,100); applyFreeCam(); } else { if(camTimer)clearInterval(camTimer); camTimer=null; try{ if(window.__T&&window.__T.camClear)window.__T.camClear(); }catch(e){} } });
+  document.getElementById('apCamOff').addEventListener('click',function(){ camOn=false; if(camTimer)clearInterval(camTimer); camTimer=null; try{ if(window.__T&&window.__T.camClear)window.__T.camClear(); }catch(e){} document.getElementById('apCamToggle').textContent='🎥 フリーカメラ ON'; });
+  document.getElementById('apWarpBtn').addEventListener('click',function(){ var i=Number(document.getElementById('apWarpSel').value)||0; try{ if(window.__T&&window.__T.gotoStation)window.__T.gotoStation(i); else alert('いまは移動できません'); }catch(e){ alert('移動できませんでした: '+e); } });
+  document.getElementById('apDiagRefresh').addEventListener('click',updateDiag);
+  document.getElementById('apExport').addEventListener('click',function(){ var o={}; try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&(k.indexOf('td_')===0||k.indexOf('shiomi_')===0)) o[k]=localStorage.getItem(k); } }catch(e){} document.getElementById('apExportBox').value=JSON.stringify({v:304,at:new Date().toISOString(),settings:o},null,1); });
+  document.getElementById('apExportCopy').addEventListener('click',function(){ var t=document.getElementById('apExportBox'); if(!t.value)document.getElementById('apExport').click(); try{ t.select(); document.execCommand('copy'); if(window.toast)window.toast('📋 設定をコピーしました','ok'); }catch(e){} });
+  document.getElementById('apReset').addEventListener('click',function(){ if(!confirm('この端末の設定（td_ で始まる画質・操作・時計など）をリセットして再読込します。よろしいですか？'))return; try{ var ks=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k&&k.indexOf('td_')===0)ks.push(k); } for(var j=0;j<ks.length;j++)localStorage.removeItem(ks[j]); }catch(e){} location.reload(); });
+}
+function applyFreeCam(){
+  if(!camOn)return;
+  try{ var T=window.__T,G=T.G; if(!G||G.phase!=='play'){ return; }
+    var ds=Number(document.getElementById('apCamDs').value)||-25, h=Number(document.getElementById('apCamH').value)||14, o=Number(document.getElementById('apCamO').value)||0, lk=Number(document.getElementById('apCamLook').value)||40;
+    T.camAt(G.s+ds,o,h,G.s+lk,0,2);
+  }catch(e){}
+}
+var _fps=0,_lastT=0,_lastF=0;
+function fpsCalc(ts){ _fps++; if(ts-_lastF>=1000){ window.__ADMIN_FPS=Math.round(_fps*1000/(ts-_lastF)); _fps=0; _lastF=ts; } requestAnimationFrame(fpsCalc); }
+(function(){ try{ requestAnimationFrame(fpsCalc); }catch(e){} })();
+function updateDiag(){
+  var el=document.getElementById('apDiag'); if(!el)return;
+  try{
+    var T=window.__T||{},G=T.G||{},OT=T.OT||[]; var run=0,vis=0; for(var i=0;i<OT.length;i++){ if(OT[i]&&OT[i].state!=='off')run++; if(OT[i]&&OT[i].vis)vis++; }
+    var di=(window.__DET&&window.__DET.info)?window.__DET.info():null;
+    var op=0; try{ op=Object.keys(window.ONLINE_PLAYERS||{}).length; }catch(e){}
+    var mem=''; try{ if(performance&&performance.memory)mem=(performance.memory.usedJSHeapSize/1048576).toFixed(1)+' MB / '+(performance.memory.jsHeapSizeLimit/1048576).toFixed(0)+' MB'; }catch(e){}
+    var mem2=(navigator.deviceMemory?('  (deviceMemory '+navigator.deviceMemory+'GB)'):'');
+    el.textContent=''
+      +'FPS: '+((window.__ADMIN_FPS!=null)?window.__ADMIN_FPS:'計測中')+'  (フレーム '+(window.__ADMIN_FPS?Math.round(1000/window.__ADMIN_FPS):'-')+'ms)\n'
+      +'路線: '+(di?di.line:'-')+' / 列車プール(DET): '+(di?di.trains:'-')+'本\n'
+      +'AI列車: 運行中 '+run+'本 / 画面表示中 '+vis+'本\n'
+      +'接続中プレイヤー: '+op+'人  オンライン接続: '+(window.__ADMIN_ONLINE?(window.__ADMIN_ONLINE()?'🟢接続中':'⚪未接続'):'-')+'\n'
+      +'メモリ: '+(mem||'取得不可')+mem2+'\n'
+      +'ワールド時刻: '+(window.worldNowMs?new Date(window.worldNowMs()).toLocaleString('ja-JP'):'-')+'\n'
+      +'版: '+(window.__SHIOMI_VER||'-')+'  画質: '+(window.__QUALITY||'-')+'  終夜運転: '+(window.overnightActiveMs&&window.overnightActiveMs()?'ON':'OFF')+'\n'
+      +'フリーカメラ: '+(camOn?'ON':'OFF');
+  }catch(e){ el.textContent='診断エラー: '+e; }
+}
+function startDiag(){ if(diagTimer)clearInterval(diagTimer); diagTimer=setInterval(function(){ var ap=document.getElementById('adminPanel'); if(ap&&ap.style.display!=='none') updateDiag(); }, 1000); }
+
+/* ---------------- メール配信管理 ---------------- */
+function loadSubs(){ var a=jget(LS_SUB,[]); return Array.isArray(a)?a:[]; }
+function saveSubs(a){ return jset(LS_SUB,a); }
+function sbInsert(email){ return fetch(SB_URL+'/rest/v1/newsletter_subscribers',{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Prefer':'return=minimal'},body:JSON.stringify({email:email,source:'game',created_at:new Date().toISOString()})}).then(function(r){ return {ok:r.ok||r.status===409,status:r.status}; }).catch(function(e){ return {ok:false,status:0,err:String(e)}; }); }
+function sbCheck(){ return fetch(SB_URL+'/rest/v1/newsletter_subscribers',{method:'HEAD',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY}}).then(function(r){ return {ok:r.ok||r.status===200||r.status===206||r.status===401,status:r.status}; }).catch(function(e){ return {ok:false,status:0,err:String(e)}; }); }
+function buildMailPane(){
+  var p=document.getElementById('apPaneMail'); if(!p)return;
+  p.innerHTML='<div style="'+CARD+'"><div style="'+TT+'">📬 メール配信 登録者</div>'
+   +'<div id="apMailStats" style="font-size:13px;line-height:1.8;"></div>'
+   +'<textarea id="apMailList" rows="4" style="'+INP+'margin-top:8px;font-size:12px;" readonly placeholder="登録されたメールアドレス"></textarea>'
+   +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">'
+     +'<button type="button" id="apMailCopyComma" style="'+BTN2+'">📋 カンマ区切りコピー</button>'
+     +'<button type="button" id="apMailCopyCsv" style="'+BTN2+'">📋 CSVコピー</button>'
+     +'<button type="button" id="apMailCsvDl" style="'+BTN2+'">⬇ CSVダウンロード</button>'
+     +'<button type="button" id="apMailPrompt" style="'+BTN2+'">🪟 登録モーダルをもう一度出す</button>'
+     +'<button type="button" id="apMailCheck" style="'+BTN2+'">🛰 オンライン登録の接続確認</button>'
+   +'</div><div id="apMailNet" style="'+NOTE+'"></div></div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">✉️ 配信メールを作成</div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:center;"><select id="apMailTpl" style="'+INP+'width:auto;flex:1;min-width:170px;"><option value="">テンプレートを選ぶ…</option><option value="update">🆕 アップデート情報</option><option value="info">📢 お知らせ</option><option value="event">🎉 イベント</option></select></div>'
+   +'<input id="apMailSubject" placeholder="件名（例：【汐見環状線3D】v3.0.4 アップデート情報）" style="'+INP+'margin-bottom:8px;">'
+   +'<textarea id="apMailBody" rows="6" placeholder="本文" style="'+INP+'"></textarea>'
+   +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">'
+     +'<button type="button" id="apMailOpen" style="'+BTN+'">📨 アドレスをBccに入れてメールアプリを開く</button>'
+     +'<button type="button" id="apMailRecord" style="'+BTN2+'">🗂 送信履歴に記録</button>'
+   +'</div>'
+   +'<div style="'+NOTE+'">⚠ このゲームは静的ブラウザ版のため、ここから外部宛のメールを自動で一括送信することはできません（「送信完了」の偽装はしません）。ボタンを押すとメールアプリが開き、Bcc欄に登録者全員のアドレスが入ります。自動送信にしたい場合は Supabase Edge Function＋Resend などの無料枠で送るAPIに拡張できます（work/supabase/newsletter_setup.sql と拡張メモ参照）。</div>'
+   +'</div>'
+   +'<div style="'+CARD+'"><div style="'+TT+'">🗂 送信履歴</div><div id="apMailHist" style="font-size:12px;"></div></div>';
+  document.getElementById('apMailTpl').addEventListener('change',function(){ var v=this.value; var sub=document.getElementById('apMailSubject'), body=document.getElementById('apMailBody'); if(v==='update'){ if(!sub.value)sub.value='【汐見環状線3D】v'+(window.__SHIOMI_VER||'3.0.4')+' アップデート情報'; if(!body.value)body.value='汐見環状線3Dを遊んでいただきありがとうございます！\n\n【v3.0.4 の更新内容】\n・環状線で並走するAI列車のカクつきを修正しました\n・大晦日〜元日のAI列車 終夜運転（12/31 00:00〜1/1 06:00）\n・管理者専用モードを追加\n・メール配信（アップデート情報・お知らせ）を開始しました\n\nこれからもよろしくお願いします！\n汐見環状線 3D'; }
+    else if(v==='info'){ if(!sub.value)sub.value='【汐見環状線3D】お知らせ'; if(!body.value)body.value='汐見環状線3Dからのお知らせです。\n\n'; }
+    else if(v==='event'){ if(!sub.value)sub.value='【汐見環状線3D】🎆 大晦日・元日の終夜運転のお知らせ'; if(!body.value)body.value='🎆【大晦日・元日】本日（12/31）〜元日朝にかけて、AI列車を終夜運転しています！\n年越し運転・初日の出ドライブをお楽しみください。\n\n汐見環状線 3D'; } });
+  document.getElementById('apMailCopyComma').addEventListener('click',function(){ var em=loadSubs().map(function(s){return s.email;}).filter(Boolean); var t=em.join(','); var ta=document.getElementById('apMailList'); ta.value=t; try{ ta.select(); document.execCommand('copy'); }catch(e){} alert('カンマ区切りでコピーしました（'+em.length+'件）'); });
+  document.getElementById('apMailCopyCsv').addEventListener('click',function(){ var em=loadSubs(); var csv='email,created_at,source,synced\n'+em.map(function(s){return [s.email,s.ts?new Date(s.ts).toISOString():'',s.src||'game',s.synced?'yes':'local'].join(',');}).join('\n'); var ta=document.getElementById('apMailList'); ta.value=csv; try{ ta.select(); document.execCommand('copy'); }catch(e){} alert('CSVをコピーしました（'+em.length+'件）'); });
+  document.getElementById('apMailCsvDl').addEventListener('click',function(){ var em=loadSubs(); var csv='email,created_at,source,synced\n'+em.map(function(s){return [s.email,s.ts?new Date(s.ts).toISOString():'',s.src||'game',s.synced?'yes':'local'].join(',');}).join('\n'); try{ var b=new Blob([csv],{type:'text/csv'}); var a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='shiomi_newsletter_subscribers.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ try{a.remove();}catch(e){} },500); }catch(e){ alert('ダウンロードできませんでした'); } });
+  document.getElementById('apMailPrompt').addEventListener('click',function(){ try{ localStorage.removeItem(LS_SUB_DONE); }catch(e){} closePanel(); setTimeout(showNewsletterModal,350); });
+  document.getElementById('apMailCheck').addEventListener('click',function(){ var out=document.getElementById('apMailNet'); if(out)out.textContent='🛰 接続確認中…'; sbCheck().then(function(r){ if(out)out.textContent=r.ok?'🟢 オンライン登録サーバー（Supabase）に接続できました（HTTP '+r.status+'）。新規登録はクラウドにも保存されます。':('🟠 オンライン登録サーバーにまだ接続できません（HTTP '+r.status+'）。登録はこの端末内に保存され、newsletter_setup.sql をSQL Editorで実行するとクラウド保存が有効になります。'); }).catch(function(){ if(out)out.textContent='🟠 接続確認に失敗しました'; }); });
+  document.getElementById('apMailOpen').addEventListener('click',function(){ var em=loadSubs().map(function(s){return s.email;}).filter(Boolean); if(!em.length){ alert('登録者がまだいません'); return; } var sub=document.getElementById('apMailSubject').value||''; var body=document.getElementById('apMailBody').value||''; var url='mailto:?bcc='+encodeURIComponent(em.join(','))+'&subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body); try{ window.location.href=url; }catch(e){} });
+  document.getElementById('apMailRecord').addEventListener('click',function(){ var em=loadSubs().map(function(s){return s.email;}).filter(Boolean); var sub=document.getElementById('apMailSubject').value||'(件名なし)'; var body=document.getElementById('apMailBody').value||''; var h=jget(LS_MAILHIST,[]); h.unshift({ts:Date.now(),to:em.length,subject:sub,body:body.slice(0,400)}); if(h.length>50)h.length=50; jset(LS_MAILHIST,h); renderMailPane(); alert('送信履歴に記録しました（'+em.length+'名分）'); });
+  renderMailPane();
+}
+function renderMailPane(){
+  var st=document.getElementById('apMailStats'); if(!st)return; var subs=loadSubs();
+  var cloud=0,local=0; for(var i=0;i<subs.length;i++){ if(subs[i].synced)cloud++; else local++; }
+  st.innerHTML='登録件数：<b style="color:#7dd3fc;font-size:17px;">'+subs.length+'</b> 件　（クラウド保存済み '+cloud+' / この端末のみ '+local+'）'
+    +'<br><span style="font-size:11.5px;color:#94a3b8;">保存先：この端末（localStorage）＋オンライン時は Supabase テーブル newsletter_subscribers へ送信</span>';
+  var ta=document.getElementById('apMailList'); if(ta)ta.value=subs.map(function(s){return s.email+(s.synced?'':' (端末のみ)');}).join('\n');
+  var h=jget(LS_MAILHIST,[]); var he=document.getElementById('apMailHist'); if(he){ if(!h.length)he.innerHTML='<span style="color:#94a3b8;">まだありません</span>'; else he.innerHTML=h.map(function(x){return '<div style="padding:5px 0;border-bottom:1px solid rgba(148,163,184,.2);"><b>'+esc(fmtDT(x.ts))+'</b> ・'+x.to+'名 ・'+esc(x.subject)+'</div>';}).join(''); }
+}
+
+/* ---------------- パネルの開閉・タブ ---------------- */
+function openPanel(){ buildPanel(); var d=document.getElementById('adminPanel'); if(!d)return; if(!adminOK()){ alert('管理者認証が必要です'); return; } d.style.display='flex'; renderTab('home'); startDiag(); }
+function closePanel(){ var d=document.getElementById('adminPanel'); if(d)d.style.display='none'; if(camOn){ camOn=false; if(camTimer)clearInterval(camTimer); camTimer=null; try{ if(window.__T&&window.__T.camClear)window.__T.camClear(); }catch(e){} } }
+function renderTab(id){
+  try{
+    if(id==='home'){ renderAnnList(); }
+    else if(id==='night'){ refreshNightStatus(); var w=document.getElementById('apWx'), e=document.getElementById('apEv');
+      try{ var v=localStorage.getItem('shiomi_wx_force_v1')||''; if(w)w.value=v; var ev=localStorage.getItem('shiomi_event_force_v1'); if(e)e.value=(ev==null?'auto':(ev==='none'?'':ev)); }catch(_e){} }
+    else if(id==='mail'){ renderMailPane(); }
+    else if(id==='tools'){ updateDiag(); }
+  }catch(e){}
+}
+function renderAllAdmin(){ if(!panelBuilt)return; try{ var d=document.getElementById('adminPanel'); if(d&&d.style.display!=='none'){ renderTab('home'); renderTab('night'); } }catch(e){} renderAnnList(); }
+
+/* ---------------- メール配信 登録モーダル（次回起動・ログイン時に1回だけ） ---------------- */
+function newsletterDone(){ try{ return localStorage.getItem(LS_SUB_DONE)==='1'; }catch(e){ return true; } }
+function showNewsletterModal(){
+  var m=document.getElementById('newsletterModal');
+  if(!m){ m=document.createElement('div'); m.id='newsletterModal';
+    m.style.cssText='position:fixed;inset:0;z-index:2147482000;display:flex;align-items:center;justify-content:center;background:rgba(2,6,23,.72);padding:12px;';
+    m.innerHTML='<div style="width:min(460px,100%);background:linear-gradient(180deg,#0b1426,#101d38);border:2px solid #38bdf8;border-radius:18px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.7);color:#e2e8f0;font-family:system-ui,-apple-system,\"Noto Sans JP\",sans-serif;">'
+      +'<div style="font-size:18px;font-weight:900;color:#7dd3fc;margin-bottom:8px;">📬 アップデート情報・お知らせのメール配信</div>'
+      +'<div style="font-size:13px;line-height:1.75;color:#cbd5e1;margin-bottom:12px;">メールアドレスを登録すると、ゲームのアップデート情報やお知らせをメールでお届けします（無料・いつでも配信停止のご連絡OK）。入力は次回から表示されません。</div>'
+      +'<input id="nlEmail" type="email" placeholder="メールアドレス（例: taro@example.com）" style="'+INP+'margin-bottom:6px;">'
+      +'<div id="nlMsg" style="font-size:12px;min-height:18px;color:#86efac;margin-bottom:8px;"></div>'
+      +'<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+        +'<button type="button" id="nlSubmit" style="'+BTN+'flex:1;min-width:170px;padding:11px 14px;">メールアドレスを入力して受け取る</button>'
+        +'<button type="button" id="nlSkip" style="'+BTN2+'flex:1;min-width:110px;padding:11px 14px;">今は受け取らない</button>'
+      +'</div>'
+      +'<div style="font-size:10.5px;color:#64748b;margin-top:8px;line-height:1.5;">※ 登録したメールアドレスは配信の目的にだけ使います。この端末に保存し、オンライン時は配信サーバーにも保存します。</div>'
+      +'</div>';
+    (document.body||document.documentElement).appendChild(m);
+    m.querySelector('#nlSkip').addEventListener('click',function(){ try{localStorage.setItem(LS_SUB_DONE,'1');}catch(e){} m.style.display='none'; });
+    m.querySelector('#nlSubmit').addEventListener('click',function(){
+      var inp=m.querySelector('#nlEmail'), msg=m.querySelector('#nlMsg'); var em=(inp.value||'').trim();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)||em.length>120){ msg.style.color='#fca5a5'; msg.textContent='メールアドレスの形式を確認してください（例: taro@example.com）'; return; }
+      var subs=loadSubs(); var exists=false; for(var i=0;i<subs.length;i++) if(String(subs[i].email).toLowerCase()===em.toLowerCase())exists=true;
+      var rec={email:em,ts:Date.now(),src:'game',synced:false};
+      if(!exists)subs.push(rec); saveSubs(subs);
+      try{localStorage.setItem(LS_SUB_DONE,'1');}catch(e){}
+      msg.style.color='#86efac'; msg.textContent='登録しています…';
+      sbInsert(em).then(function(r){ rec.synced=!!r.ok; saveSubs(subs); if(r.ok){ msg.textContent='✅ 登録しました！アップデート情報をお届けします。'; } else { msg.textContent='✅ この端末に登録しました（オンライン配信サーバーには未接続のため端末保存のみ）'; } setTimeout(function(){ m.style.display='none'; },1400); });
+    });
+  }
+  m.style.display='flex';
+}
+function termsVisible(){ try{ var t=document.getElementById('termsModal'); if(!t)return false; var cs=getComputedStyle(t); return cs.display!=='none'&&cs.visibility!=='hidden'&&!t.classList.contains('hide'); }catch(e){ return false; } }
+function maybeShowNewsletter(){
+  if(newsletterDone())return; var home=document.getElementById('home'); if(!home)return;
+  var cs=getComputedStyle(home); if(cs.display==='none'||cs.visibility==='hidden'||home.classList.contains('hide'))return;
+  if(termsVisible())return; if(window.__TRIP_NOTICE_OPEN)return;
+  var d=document.getElementById('adminPanel'); if(d&&d.style.display!=='none')return;
+  var nl=document.getElementById('newsletterModal'); if(nl&&nl.style.display==='flex')return;
+  showNewsletterModal();
+}
+setInterval(function(){ try{ maybeShowNewsletter(); }catch(e){} }, 1500);
+setTimeout(function(){ try{ maybeShowNewsletter(); }catch(e){} }, 3500);
+
+/* ---------------- 起動時 ---------------- */
+function init(){ try{ ensureAdminButton(); applyAnnouncements(); }catch(e){} }
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+window.__ADMIN304={ open:openPanel, close:closePanel, addAnnouncement:addAnnouncement, activeAnn:activeAnn, allAnn:allAnn, applyAnnouncements:applyAnnouncements, showNewsletterModal:showNewsletterModal, sendAdminChat:sendAdminChat, clearLocalChat:clearLocalChat, sbCheck:sbCheck, sbInsert:sbInsert, loadSubs:loadSubs, openPanel:openPanel };
+})();
+
