@@ -730,6 +730,18 @@ body.exgo-on #xmasBadge{bottom:calc(130px + env(safe-area-inset-bottom,0px))}
 #dmInput{flex:1;min-width:0;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.35);border-radius:8px;color:#fff;font-size:12.5px;padding:7px 9px;outline:none;font-family:inherit;}
 .dm-media-btn{flex:0 0 auto;background:rgba(30,41,59,.95);border:1px solid rgba(148,163,184,.4);border-radius:8px;color:#e2e8f0;font-size:16px;line-height:1;padding:6px 7px;cursor:pointer;}
 .dm-media-btn:hover{background:rgba(2,132,199,.5);border-color:#38bdf8;}
+/* v3.1.1：DMの詐欺注意・ボイスメッセージ・全体チャットの宣伝バナー */
+.dm-safety-note{background:linear-gradient(180deg,rgba(127,29,29,.55),rgba(69,10,10,.45));border:1px solid rgba(248,113,113,.75);color:#fee2e2;font-size:11px;font-weight:800;line-height:1.5;border-radius:9px;padding:6px 9px;}
+.chat-promo-banner{background:linear-gradient(180deg,rgba(6,78,59,.75),rgba(4,47,46,.6));border:1px solid rgba(52,211,153,.65);color:#d1fae5;font-size:11.5px;font-weight:800;line-height:1.55;border-radius:10px;padding:7px 9px;}
+.chat-promo-banner .cpw{color:#fecaca;font-size:10.5px;}
+.dm-voice-msg{display:flex;flex-direction:column;gap:2px;}
+.dm-voice-audio{width:220px;max-width:100%;height:36px;display:block;}
+.dm-voice-meta{font-size:9.5px;color:#94a3b8;}
+#dmVoiceBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:rgba(127,29,29,.5);border:1px solid #f87171;border-radius:9px;padding:5px 8px;font-size:11px;font-weight:800;color:#fee2e2;}
+#dmVoiceBar.hide{display:none;}
+#dmVoiceBar button{background:#0f172a;border:1px solid #fca5a5;border-radius:7px;color:#fff;font:inherit;font-size:11px;font-weight:800;padding:5px 8px;cursor:pointer;}
+.dm-media-btn.rec{background:rgba(220,38,38,.85);border-color:#fca5a5;animation:dmRecPulse .9s infinite alternate;}
+@keyframes dmRecPulse{from{opacity:1;}to{opacity:.55;}}
 .dm-thumb{display:block;max-width:190px;max-height:220px;width:auto;height:auto;border-radius:8px;border:1px solid rgba(148,163,184,.45);cursor:zoom-in;background:#000;}
 .dm-file{display:flex;align-items:center;gap:6px;}
 .dm-file-ico{font-size:18px;flex:0 0 auto;}
@@ -1175,6 +1187,8 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
     <button type="button" class="chat-tab" data-tab="friends" id="tabChatFriends">👥 フレンド <span id="friendTabBadge" class="unread-badge hide">0</span></button>
   </div>
   <div id="chatAllView" style="display:flex;flex-direction:column;gap:8px;">
+    <!-- v3.1.1：仲の良い友達に！大々的な宣伝＋詐欺注意（全体チャット上部バナー） -->
+    <div id="chatPromoBanner" class="chat-promo-banner" role="note">🎉 仲の良い友達とフレンドになろう！<br>✉️ フレンドとのDMでは、🎤 ボイスメッセージや 📷 顔写真・写真も送れるよ！<br><span class="cpw">⚠️ 詐欺やなりすまし、個人情報の送りすぎに注意してね。本当に信頼できる仲の良い友達だけと送り合おう！</span></div>
     <div id="chatLog"><div class="chat-log-empty">まだメッセージはありません</div></div>
     <div id="chatMentionPop" class="hide" role="listbox" aria-label="メンション候補"></div>
     <form id="chatForm">
@@ -1194,7 +1208,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
   <div id="dmView" class="hide">
     <!-- v2.9.27：DMを開いたときに出す「LINEのリンクを送れるようになりました」案内 -->
     <div id="dmLineBanner" class="dm-line-banner" role="status">
-      <span class="dlb-txt">📢 LINEのリンクを送れるようになりました（詐欺・なりすましにご注意ください）</span>
+      <span class="dlb-txt">📢 フレンドにボイスメッセージ🎤や写真📷を送れるようになりました（詐欺・なりすましにご注意ください）</span>
       <button type="button" id="dmLineBannerClose" aria-label="閉じる">✕</button>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
@@ -1203,15 +1217,26 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
       <span id="dmPeerName" style="font-size:12.5px;font-weight:800;color:#fff;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">DM</span>
       <span id="dmPeerStatus" style="font-size:9.5px;color:#94a3b8;"></span>
     </div>
+    <!-- v3.1.1：DMの詐欺注意（送信画面・ボイス/写真ボタンのすぐそばに常時表示） -->
+    <div id="dmSafetyNote" class="dm-safety-note" role="note">⚠️ 詐欺やなりすまし、個人情報の送りすぎに注意！本当に信頼できる仲の良い友達だけと、ボイスメッセージや写真を送り合ってね。</div>
     <div id="dmLog"><div class="chat-log-empty">まだDMはありません</div></div>
     <form id="dmForm">
       <input id="dmPhotoInput" type="file" accept="image/*" style="display:none;">
+      <input id="dmCameraInput" type="file" accept="image/*" capture="user" style="display:none;">
       <input id="dmFileInput" type="file" style="display:none;">
-      <button type="button" id="dmPhotoBtn" class="dm-media-btn" title="写真を送る（自動で軽くします）">📷</button>
+      <button type="button" id="dmPhotoBtn" class="dm-media-btn" title="写真・顔写真を送る（アルバムから・自動で軽くします）">📷</button>
+      <button type="button" id="dmCameraBtn" class="dm-media-btn" title="カメラで顔写真を撮って送る">🤳</button>
+      <button type="button" id="dmVoiceBtn" class="dm-media-btn" title="ボイスメッセージを送る（最大15秒）">🎤</button>
       <button type="button" id="dmFileBtn" class="dm-media-btn" title="ファイルを送る（40KBまで）">📎</button>
       <input id="dmInput" type="text" maxlength="120" placeholder="メッセージを入力..." autocomplete="off">
       <button id="dmSendBtn" type="submit">送信</button>
     </form>
+    <!-- v3.1.1：ボイスメッセージの録音中バー -->
+    <div id="dmVoiceBar" class="hide" role="status">
+      <span id="dmVoiceState">🎤 録音中… 0:00 / 0:15</span>
+      <button type="button" id="dmVoiceStopBtn">⏹ 停止して送る</button>
+      <button type="button" id="dmVoiceCancelBtn">✕ やめる</button>
+    </div>
     <!-- v20261219e：DMの定型文（ワンタップで送信） v2.9.26：日常会話の定型文を追加 -->
     <div id="dmPresetGrid" class="dm-preset-grid">
       <button type="button" class="dm-preset-btn" data-msg="こんにちは">💬 こんにちは</button>
@@ -1907,7 +1932,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.0)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.1)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1973,7 +1998,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v3.1.0 更新情報・修正内容一覧</span>
+            <span class="m-desc">v3.1.1 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2407,6 +2432,18 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.1</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v3.1.1 (2027.01.01)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🎧 近くにいる他の人の警笛・ミュージックホーン・乗降促進・マイクが聞こえるように修正</strong>：これまでは同じ路線でも警笛は250m以上・乗降促進は240m以上は完全に無音で、送信もメイン接続のサーバー1つだけだったため、近くにいる人の音がほとんど聞こえませんでした。接続中のすべてのサーバー（ブローカー）へ音を届けるようにし、警笛・ミュージックホーンは1km、乗降促進は900m、放送・効果音は700mまで距離に応じて自然に減衰しながら聞こえるようにしました。車内・車外のマイク放送も、同じ列車に乗っていなくても近くにいれば聞こえます（車外放送は500m、車内放送は近くなら窓越しにうっすら350m）。</li>
+            <li><strong>🎤 フレンドとのDMでボイスメッセージと📷顔写真を送れるように</strong>：DMの入力欄のとなりに🎤（ボイス・最大15秒・軽い形式に自動変換）、📷（写真・顔写真をえらんで送る・自動で軽くします）、🤳（カメラで顔写真を撮って送る）ボタンを追加しました。ボイスメッセージは送信前に確認画面で再生して聞けます。</li>
+            <li><strong>🎂 フレンドの並び順を「年齢が近い順」に</strong>：プロフィールに年齢を入力しているフレンドだけを、あなたのプロフィール年齢との差が小さい順に上から並べるようにしました。年齢が未入力のフレンドは後ろに、これまでどおりの順（オンライン→最近ログイン）で並びます。フレンドの名前の横に相手の年齢とあなたとの差も表示します。</li>
+            <li><strong>📣 全体チャットと広告放送に「仲の良い友達に！」の宣伝と詐欺注意を追加</strong>：全体チャットの上部に「仲の良い友達とフレンドになろう！ボイスメッセージや写真も送れるよ（詐欺やなりすまし、個人情報の送りすぎに注意）」バナーを、DMの送信画面とボタンの近くに詐欺注意（⚠️詐欺やなりすまし、個人情報の送りすぎに注意！）を表示します。車内広告放送にも新しいお知らせを追加し、車内の広告液晶にも同じ宣伝を出します。広告放送は設定「車内広告放送」をOFFにすると、これまでどおり止まります。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.0</span>
@@ -6444,7 +6481,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20270101b', function () {});
+      loadScript('assets/js/game.js?v=20270101c', function () {});
     });
   });
 })();
@@ -6601,7 +6638,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='3.1.0';
+  window.__SHIOMI_VER='3.1.1';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}

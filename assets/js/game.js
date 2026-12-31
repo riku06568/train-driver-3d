@@ -1771,15 +1771,20 @@ const SOCIAL_MAX_DM_TEXT = 120;
 const SOCIAL_DM_BATCH = 12;
 /* v20261218i：DMの写真・ファイル送信（MQTTブローカーの1メッセージ上限に収まるよう安全に間引く） */
 const DM_PHOTO_MAX_CHARS = 35 * 1024;        /* 写真DataURLの上限（35KB） */
+/* v3.1.1：DMのボイスメッセージ（最大15秒・軽量エンコード） */
+const DM_VOICE_MAX_CHARS = 36 * 1024;        /* ボイスメッセージDataURLの上限（36KB） */
+const DM_VOICE_MAX_MS = 15000;               /* 録音できる最大の長さ（15秒） */
+/* v3.1.1：DMの詐欺注意（送信画面まわりに常時表示） */
+const DM_SAFETY_NOTE = '⚠️ 詐欺やなりすまし、個人情報の送りすぎに注意！本当に信頼できる仲の良い友達だけと送り合ってね';
 const DM_FILE_MAX_BYTES = 40 * 1024;         /* ファイル元サイズの上限（40KB → Base64 DataURLで約55KB） */
 const DM_FILE_DATA_MAX_CHARS = 58 * 1024;    /* ファイルDataURLの上限 */
 const DM_BATCH_MAX_BYTES = 60000;            /* 1回にpublishするdm retainedバッチの最大バイト数（shiftrの64KB上限の手前） */
-const DM_THREAD_STORE_MAX_CHARS = 300000;    /* ローカル保存の1スレッドあたり上限 */
+const DM_THREAD_STORE_MAX_CHARS = 500000;    /* ローカル保存の1スレッドあたり上限（v3.1.1：ボイスメッセージ対応で300000→500000） */
 function dmUtf8Bytes(s) {
   try { if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(String(s)).length; } catch (e) {}
   return String(s || '').length * 3;
 }
-function dmKindOf(m) { return (m && (m.kind === 'photo' || m.kind === 'file' || m.kind === 'line')) ? m.kind : 'text'; }
+function dmKindOf(m) { return (m && (m.kind === 'photo' || m.kind === 'file' || m.kind === 'line' || m.kind === 'voice')) ? m.kind : 'text'; }
 /* v2.9.27：DMで送れるLINEリンク（https://line.me/ti/p/… または https://lin.ee/… のみ許可。javascript: 等は拒否） */
 function sanitizeLineUrl(raw) {
   let u = String(raw == null ? '' : raw).replace(/[\r\n\t]/g, '').trim();
@@ -1853,7 +1858,11 @@ function isSafeDMPhotoDataUrl(s) {
 function isSafeDMFileDataUrl(s) {
   return typeof s === 'string' && s.length > 20 && s.length <= DM_FILE_DATA_MAX_CHARS && /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+(;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+\/=]+$/i.test(s);
 }
-function isSafeDMDataUrl(kind, s) { return kind === 'photo' ? isSafeDMPhotoDataUrl(s) : kind === 'file' ? isSafeDMFileDataUrl(s) : false; }
+/* v3.1.1：ボイスメッセージ（audio/webm;codecs=opus 等）のDataURL判定 */
+function isSafeDMVoiceDataUrl(s) {
+  return typeof s === 'string' && s.length > 40 && s.length <= DM_VOICE_MAX_CHARS && /^data:audio\/[a-z0-9.+-]+(;[a-z0-9=._-]+(=[^;,"]+)?)*;base64,[A-Za-z0-9+\/=]+$/i.test(s);
+}
+function isSafeDMDataUrl(kind, s) { return kind === 'photo' ? isSafeDMPhotoDataUrl(s) : kind === 'file' ? isSafeDMFileDataUrl(s) : kind === 'voice' ? isSafeDMVoiceDataUrl(s) : false; }
 function dmSafeFileName(name) {
   return String(name == null ? '' : name).replace(/[\r\n\t]/g, ' ').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 60) || 'file';
 }
@@ -1867,6 +1876,7 @@ function dmMsgSummary(m) {
   if (!m) return '';
   const k = dmKindOf(m);
   if (k === 'photo') return '📷 写真が届きました';
+  if (k === 'voice') return '🎤 ボイスメッセージが届きました（' + Math.max(1, Math.round((Number(m.dur) || 0) / 1000)) + '秒）';
   if (k === 'file') return '📎 ファイルが届きました（' + (m.name || 'file') + '）';
   if (k === 'line') return '🔗 LINEのリンクが届きました';
   return String(m.t || '');
@@ -1875,6 +1885,7 @@ function dmMsgToWire(m) {
   const k = dmKindOf(m);
   const w = { t: k === 'text' ? String(m.t || '') : '', ts: Number(m.ts) || Date.now(), kind: k };
   if (k === 'photo') { w.data = m.data; w.w = m.w || 0; w.h = m.h || 0; }
+  else if (k === 'voice') { w.data = m.data; w.dur = Number(m.dur) || 0; }
   else if (k === 'file') { w.data = m.data; w.name = m.name || 'file'; w.mime = m.mime || ''; w.size = Number(m.size) || 0; }
   else if (k === 'line') { w.u = sanitizeLineUrl(m.u) || ''; }
   return w;
@@ -1954,6 +1965,8 @@ function socialFriendUnion(target, src) {
       if (since && (!Number(t.since) || since < Number(t.since))) t.since = since;
       if (seenTs > (Number(t.lastSeenTs) || 0)) t.lastSeenTs = seenTs;
     }
+    /* v3.1.1：年齢ら（プロフィールの年齢）をバケツをまたいで保持 */
+    try { if (f.age != null && target[code].age == null) target[code].age = f.age; if (f.ageTxt && !target[code].ageTxt) target[code].ageTxt = f.ageTxt; } catch (e) {}
   }
   return added;
 }
@@ -2048,12 +2061,48 @@ function socialFriendLastSeenTs(f, s) {
   const since = Number(f.since) || 0;
   return Math.max(seen, dm, since);
 }
+/* ===== v3.1.1：フレンドの並び順を「年齢が近い順」に =====
+   プロフィールの「年齢」を入力しているフレンドだけを、自分の年齢との差が小さい順に上から並べる。
+   年齢が未入力のフレンドは後ろに、これまでどおりの順（オンライン→最後にログインが新しい順）で並べる。 */
+function socialParseAge(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return null;
+  let m = s.match(/(\d{1,2})\s*代/);
+  if (m) { const a = parseInt(m[1], 10); if (a >= 10 && a <= 90) return a * 10 + 5; } /* 「10代」→15歳として扱う */
+  m = s.match(/(\d{1,3})/);
+  if (m) { const a = parseInt(m[1], 10); if (a >= 1 && a <= 110) return a; }
+  return null;
+}
+function socialFriendAgeText(f) {
+  if (!f) return '';
+  try {
+    const info = findProfileSource(f.code, f.name);
+    const a = info && info.profile ? String(info.profile.age || '').trim() : '';
+    if (a) return a.slice(0, 10);
+  } catch (e) {}
+  return String(f.ageTxt || '').slice(0, 10);
+}
+function socialFriendAge(f) {
+  if (!f) return null;
+  let age = null;
+  try {
+    const info = findProfileSource(f.code, f.name);
+    if (info && info.profile) age = socialParseAge(info.profile.age);
+  } catch (e) {}
+  if (age == null) age = socialParseAge(f.age);
+  if (age != null) { f.age = age; const tx = socialFriendAgeText(f); if (tx) f.ageTxt = tx; }
+  return age;
+}
+function socialMyAge() { try { return socialParseAge(profileOf(CURRENT_DRIVER).age); } catch (e) { return null; } }
 function socialSortedFriends(s) {
   s = s || mySocial();
   const list = Object.keys(s.friends).map(function (k) { return s.friends[k]; }).filter(function (f) { return f && typeof f === 'object'; });
   const infos = new Map();
   list.forEach(function (f) { infos.set(f, socialFriendOnlineInfo(f.code, f.name)); });
-  list.sort(function (a, b) {
+  const myAge = socialMyAge();
+  const ages = new Map();
+  if (myAge != null) list.forEach(function (f) { try { ages.set(f, socialFriendAge(f)); } catch (e) { ages.set(f, null); } });
+  const baseCmp = function (a, b) {
     const ia = infos.get(a) || { online: false, active: 0 }, ib = infos.get(b) || { online: false, active: 0 };
     if (ia.online !== ib.online) return ia.online ? -1 : 1;            /* ① オンライン中のフレンドが最上位 */
     if (ia.online && ib.online && ib.active !== ia.active) return ib.active - ia.active; /* ② オンライン同士はセッション開始が新しい順 */
@@ -2062,6 +2111,18 @@ function socialSortedFriends(s) {
     const na = String(a.name || ''), nb = String(b.name || '');
     if (na !== nb) return na < nb ? -1 : 1;
     return String(a.code || '') < String(b.code || '') ? -1 : 1;
+  };
+  list.sort(function (a, b) {
+    if (myAge != null) {
+      const aa = ages.get(a), ab = ages.get(b);
+      const ha = aa != null, hb = ab != null;
+      if (ha !== hb) return ha ? -1 : 1;                 /* v3.1.1：年齢を入力しているフレンドを上に */
+      if (ha && hb) {
+        const da = Math.abs(aa - myAge), db = Math.abs(ab - myAge);
+        if (da !== db) return da - db;                   /* v3.1.1：あなたの年齢に近い順 */
+      }
+    }
+    return baseCmp(a, b);
   });
   return list;
 }
@@ -2666,6 +2727,35 @@ function peerPub(topic, str) {
   try { for (const e of PEER_CLIENTS) { if (e.client && e.client.connected) e.client.publish(topic, str, { qos: 0 }); } } catch (err) {}
 }
 function peerAnyConnected() { for (const e of PEER_CLIENTS) if (e.client && e.client.connected) return true; return false; }
+/* ===== v3.1.1：近くにいる他プレイヤーの音（警笛・ミュージックホーン・乗降促進・マイク）を全ブローカーへ =====
+   メイン接続先のブローカーが端末ごとにちがう（emqx/hivemq/shiftr）と、メインにだけ流していた events / mic は
+   相手のブローカーに届かず、近くにいても音が聞こえなかった。接続中のすべてのブローカー（メイン・予備・ブリッジ）へ
+   同じ音イベントを流し、受け取り側は同じイベントを1回だけ鳴らす（重複防止）。 */
+function netAudioClients() {
+  const out = [];
+  try { if (ONLINE_CLIENT && ONLINE_CLIENT.connected) out.push(ONLINE_CLIENT); } catch (e) {}
+  try { for (const e of PEER_CLIENTS) { if (e && e.client && e.client.connected && out.indexOf(e.client) < 0) out.push(e.client); } } catch (e) {}
+  try { for (const u in SOCIAL_BRIDGES) { const b = SOCIAL_BRIDGES[u]; if (b && b.client && b.client.connected && out.indexOf(b.client) < 0) out.push(b.client); } } catch (e) {}
+  return out;
+}
+function netAudioPub(topic, payload, opts) {
+  const str = (typeof payload === 'string') ? payload : JSON.stringify(payload);
+  let n = 0;
+  for (const c of netAudioClients()) { try { c.publish(topic, str, opts || { qos: 0 }); n++; } catch (e) {} }
+  return n;
+}
+const _NET_AUDIO_SEEN = {};
+function netAudioSeenOnce(key) {
+  const k = String(key || ''); if (!k) return true;
+  const now = Date.now();
+  if (_NET_AUDIO_SEEN[k]) return false;
+  _NET_AUDIO_SEEN[k] = now;
+  try {
+    const ks = Object.keys(_NET_AUDIO_SEEN);
+    if (ks.length > 500) { for (const x of ks) { if (now - _NET_AUDIO_SEEN[x] > 180000) delete _NET_AUDIO_SEEN[x]; } }
+  } catch (e) {}
+  return true;
+}
 function peerEndAll(offlineStr) {
   for (const e of PEER_CLIENTS) {
     try { if (e.client) { if (offlineStr && e.client.connected) e.client.publish('shiomi3d/v1/players/' + ONLINE_CLIENT_ID, offlineStr, { qos: 0 }); e.client.end(true); } } catch (err) {}
@@ -2696,7 +2786,7 @@ function initPeerClients() {
       pc.on('connect', function () {
         clearTimeout(e.failT); e.connecting = false;
         if (!PEER_CLIENT) PEER_CLIENT = pc;
-        try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 });
+        try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/mic', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 });
           /* v2.10.1：他のブローカー経由でもアイコン・プロフィール（アカウント）を受け取れるようにする */
           pc.subscribe('shiomi3d/v1/accounts/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/accounts_by_code/#', { qos: 0 });
           pc.subscribe('shiomi3d/v1/announce', { qos: 0 }); /* v3.1.0：別ブローカー経由でも管理者の告知を受け取る */ } catch (err) {}
@@ -2708,7 +2798,8 @@ function initPeerClients() {
       pc.on('close', function () { e.connecting = false; if (PEER_CLIENT === pc) PEER_CLIENT = null; });
       pc.on('message', function (topic, message) {
         try {
-          if (topic === 'shiomi3d/v1/events') { const ev = JSON.parse(message.toString()); if (ev && ev.type === 'devNotice') receiveDevNotice(ev); return; }
+          if (topic === 'shiomi3d/v1/events') { const ev = JSON.parse(message.toString()); if (!ev) return; if (ev.type === 'devNotice') { receiveDevNotice(ev); return; } if (ev.id && ev.id !== ONLINE_CLIENT_ID) handleIncomingEvent(ev); return; } /* v3.1.1：予備接続（別ブローカー）経由の音イベントも鳴らす */
+          if (topic === 'shiomi3d/v1/mic') { const mic = JSON.parse(message.toString()); if (mic && mic.id && mic.id !== ONLINE_CLIENT_ID && mic.pcm) handleIncomingMic(mic); return; } /* v3.1.1：予備接続経由のマイク音声 */
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/world_delta/') === 0) { try { if (window.__WD && window.__WD.handleMessage) window.__WD.handleMessage(topic, message.toString()); else { window.__WD_INBOX = window.__WD_INBOX || []; window.__WD_INBOX.push({ topic: topic, payload: message.toString() }); if (window.__WD_INBOX.length > 200) window.__WD_INBOX.shift(); } } catch (err) {} return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/crew/') === 0) { try { crewHandleTopic(topic, message.toString()); } catch (err) {} return; }
           if (typeof topic === 'string' && (topic.indexOf('shiomi3d/v1/accounts_by_code/') === 0 || topic.indexOf('shiomi3d/v1/accounts/') === 0)) { try { handleAccountTopic(topic, message.toString()); } catch (err) {} return; }
@@ -3086,12 +3177,14 @@ function handleRemotePlayerUpdate(data) {
     // 他プレイヤーの警笛再生（5種類対応）
     if (data.hornT && (!p.lastHornT || data.hornT > p.lastHornT)) {
       p.lastHornT = data.hornT;
-      playRemoteTrainSound(p, 'horn', { hornKind: data.hornKind || 'elec' });
+      /* v3.1.1：events で同じ警笛を鳴らした直後（1.5秒以内）はプレゼンス由来の二重再生をしない */
+      if (!(p._hornLocal && Date.now() - p._hornLocal < 1500)) { p._hornLocal = Date.now(); playRemoteTrainSound(p, 'horn', { hornKind: data.hornKind || 'elec' }); }
     }
     // 他プレイヤーのミュージックホーン再生（①②対応）
     if (data.mhornT && (!p.lastMhornT || data.mhornT > p.lastMhornT)) {
       p.lastMhornT = data.mhornT;
-      playRemoteTrainSound(p, 'mhorn', { mhornKind: data.mhornKind || 1 });
+      /* v3.1.1：musicHorn() のあと G.mhornT=nowMs() するため、events とプレゼンスの両方で鳴っていた（二重再生）→ 1回だけにする */
+      if (!(p._mhornLocal && Date.now() - p._mhornLocal < 1500)) { p._mhornLocal = Date.now(); playRemoteTrainSound(p, 'mhorn', { mhornKind: data.mhornKind || 1 }); }
     }
 
     p.name = data.name || p.name;
@@ -3294,6 +3387,8 @@ function stopRemotePromo(p) {
   const g = p.promoOut; p.promoOut = null;
   cutGainNode(g, 0.05);
 }
+/* v3.1.1：遠隔音の再生結果を検証用に記録（直近80件） */
+function rsndLog(o) { try { const L = (window.__RSND_LOG = window.__RSND_LOG || []); L.push(Object.assign({ ts: Date.now() }, o || {})); if (L.length > 80) L.shift(); } catch (e) {} }
 function playRemoteTrainSound(p, type, opt) {
   const A = window.__AUD;
   if (!A || !A.AC || !A.master || !p) return;
@@ -3303,7 +3398,7 @@ function playRemoteTrainSound(p, type, opt) {
     /* v2.9.58：別路線のプレイヤーの音は、こちらの路線の座標に当てはめると距離が狂うため鳴らさない */
     const _myLine = (window.CFG && window.CFG.id) ? window.CFG.id : 'loop';
     const _pLine = p.line || null;
-    if (_pLine && _pLine !== _myLine) return;
+    if (_pLine && _pLine !== _myLine) { rsndLog({ type: type, res: 'line', id: p.id || '', pLine: _pLine, myLine: _myLine }); return; }
     /* v1.9.8：位置は「線路上の実座標」を優先する。3Dモデルの位置は遠方で
        プール・間引きされることがあり、遠くの列車が近くにいるように誤判定されて
        警笛が聞こえてしまっていた。 */
@@ -3314,26 +3409,29 @@ function playRemoteTrainSound(p, type, opt) {
     } else if (p.tr && p.tr.cars && p.tr.cars[0]) {
       pos = p.tr.cars[0].position;
     }
-    if (!pos || !_camera) return;
+    if (!pos || !_camera) { rsndLog({ type: type, res: 'nopos', id: p.id || '' }); return; }
     const cw = _camera.getWorldPosition(new THREE.Vector3());
     let d = pos.distanceTo(cw);
-    if (!isFinite(d)) return;
+    if (!isFinite(d)) { rsndLog({ type: type, res: 'nan', id: p.id || '' }); return; }
 
     const isHorn = (type === 'horn' || type === 'mhorn');
-    /* v2.9.58：警笛は近くだけ鳴らす。0〜40m は自然な音量、40〜250m は滑らかに減衰、250m 以上は完全に無音。
-       以前は車内300m・ホーム380mまで聞こえていた。 */
-    const HORN_NEAR = 40, HORN_MAX = 250;
+    /* v3.1.1：近くにいる他プレイヤーの警笛・ミュージックホーン・乗降促進が聞こえなかった不具合を修正。
+       ① 従来は警笛が250m以上・乗降促進が240m以上で完全に無音だった（72kmの環状線では「近くにいる人」がほぼ該当しなかった）。
+          同一路線なら警笛は1km・乗降促進は900m・放送/効果音は700mまで、距離に応じて自然に減衰させて届ける。
+       ② 送信先もメインのブローカーだけだった → broadcastEvent を全ブローカーへ（netAudioPub）。 */
+    const HORN_NEAR = 40, HORN_MAX = 1000;
     let distGain;
     if (isHorn) {
-      if (d >= HORN_MAX) return;
-      distGain = d <= HORN_NEAR ? 3.6 : 3.6 * Math.pow(Math.max(0, 1 - (d - HORN_NEAR) / (HORN_MAX - HORN_NEAR)), 1.7);
+      if (d >= HORN_MAX) { rsndLog({ type: type, res: 'far', id: p.id || '', d: Math.round(d), max: HORN_MAX }); return; }
+      distGain = d <= HORN_NEAR ? 3.6 : 3.6 * Math.pow(Math.max(0, 1 - (d - HORN_NEAR) / (HORN_MAX - HORN_NEAR)), 1.5);
     } else {
-      const maxD = (type === 'promo' ? 240 : 200);
-      if (d > maxD) return;
-      const refD = 45;
-      distGain = Math.min(3.8, 4.6 / (1 + Math.pow(d / refD, 1.6))) * clamp(1 - Math.pow(d / maxD, 2), 0, 1);
+      const _isPromo = (type === 'promo'), _isVoice = (type === 'promoVoice' || type === 'snd');
+      const maxD = _isPromo ? 900 : (_isVoice ? 700 : 200);
+      if (d > maxD) { rsndLog({ type: type, res: 'far', id: p.id || '', d: Math.round(d), max: maxD }); return; }
+      const refD = _isPromo ? 90 : (_isVoice ? 70 : 45);
+      distGain = Math.min(3.8, 4.6 / (1 + Math.pow(d / refD, 1.3))) * clamp(1 - Math.pow(d / maxD, 2), 0, 1);
     }
-    if (p.isPax || p.state === 'passenger' || p.state === 'title' || p.state === 'dispatch') return;
+    if (p.isPax || p.state === 'passenger' || p.state === 'title' || p.state === 'dispatch') { rsndLog({ type: type, res: 'skip-state', id: p.id || '' }); return; }
 
     // 運転室内・客室内にいる場合の音響減衰（窓ガラス越しにリアルに響かせる）
     let inCab = (typeof A.listenerSealed === 'function') ? A.listenerSealed() : false;
@@ -3343,6 +3441,7 @@ function playRemoteTrainSound(p, type, opt) {
     const cabVolMult = inCab ? (isHorn ? 0.65 : 0.48) : 1.0;
 
     const totalGain = distGain * cabVolMult;
+    rsndLog({ type: type, res: 'ok', id: p.id || '', d: Math.round(d), gain: +totalGain.toFixed(3), inCab: inCab, ps: Math.round(p.s), cx: Math.round(cw.x), cy: Math.round(cw.y), cz: Math.round(cw.z), px: Math.round(pos.x), py: Math.round(pos.y), pz: Math.round(pos.z) });
 
     const g = _AC.createGain();
     g.gain.value = totalGain;
@@ -3365,7 +3464,7 @@ function playRemoteTrainSound(p, type, opt) {
       out = g;
     }
 
-    { const _rv=audTrack({ch:'remote',kind:type,srcType:'synth',label:'remote-'+(type||''),dur:1.2}); try{ setTimeout(()=>audDone(_rv),1500); }catch(e){} }
+    { try { const _at = (typeof audTrack === 'function') ? audTrack : window.__audTrack; if (_at) { const _rv = _at({ch:'remote',kind:type,srcType:'synth',label:'remote-'+(type||''),dur:1.2}); setTimeout(function () { try { const _ad = (typeof audDone === 'function') ? audDone : window.__audDone; if (_ad) _ad(_rv); } catch (e) {} }, 1500); } } catch(e){} } /* v3.1.1：audTrack が見つからなくても再生本体は続ける */
     if (type === 'horn') {
       const hk = (opt && opt.hornKind) || 'elec';
       if (hk === 'elec' || hk === 'both') {
@@ -3438,15 +3537,15 @@ function broadcastSound(file, gainVal) {
   if (!file || !/^assets\/audio\/ann\//.test(file)) return;
   try {
     const curG = (typeof G !== 'undefined' ? G : null);
-    ONLINE_CLIENT.publish('shiomi3d/v1/events', JSON.stringify({
+    netAudioPub('shiomi3d/v1/events', {
       id: ONLINE_CLIENT_ID, type: 'snd', file: file, gain: (gainVal != null ? gainVal : 0.9),
       s: (curG && curG.s != null) ? curG.s : null, key: (curG && curG.key) ? curG.key : 'A', t: Date.now()
-    }), { qos: 0 });
+    }, { qos: 0 }); /* v3.1.1：全ブローカーへ */
   } catch (e) {}
 }
 function broadcastEvent(type, extra) {
   if (window.__CREW_QUIET || (window.__CREW_QUIET_UNTIL || 0) > Date.now()) return;
-  if (typeof IS_ONLINE !== 'undefined' && IS_ONLINE && typeof ONLINE_CLIENT !== 'undefined' && ONLINE_CLIENT && ONLINE_CLIENT.connected) {
+  if (typeof IS_ONLINE !== 'undefined' && IS_ONLINE && typeof netAudioClients === 'function' && netAudioClients().length) {
     try {
       const curG = (typeof G !== 'undefined' ? G : (window.G || null));
       const payload = Object.assign({
@@ -3457,7 +3556,7 @@ function broadcastEvent(type, extra) {
         line: (window.CFG && window.CFG.id) ? window.CFG.id : 'loop',
         t: Date.now()
       }, extra || {});
-      ONLINE_CLIENT.publish('shiomi3d/v1/events', JSON.stringify(payload), { qos: 0 });
+      netAudioPub('shiomi3d/v1/events', payload, { qos: 0 }); /* v3.1.1：メイン・予備・ブリッジの全ブローカーへ配信 */
     } catch(e) {}
   }
 }
@@ -3851,13 +3950,14 @@ function openSendConfirm(cfg) {
   const destBody = document.getElementById('sendConfirmDestBody');
   const prev = document.getElementById('sendConfirmPreview');
   if (!titleMain || !destBody || !prev) return false;
-  if (iconEl) iconEl.textContent = ({ chat: '💬', dm: '✉️', line: '🔗', photo: '📷', file: '📎' })[kind] || '💬';
+  if (iconEl) iconEl.textContent = ({ chat: '💬', dm: '✉️', line: '🔗', photo: '📷', file: '📎', voice: '🎤' })[kind] || '💬';
   /* 見出し：送信先がひと目でわかるように */
   if (kind === 'chat') {
     titleMain.textContent = '全体チャットに送信しますか？';
   } else {
     const suffix = kind === 'dm' ? 'さんへのDMを送信しますか？'
       : kind === 'line' ? 'さんへのLINEリンクを送信しますか？'
+      : kind === 'voice' ? 'さんへのボイスメッセージを送信しますか？'
       : kind === 'photo' ? 'さんへの写真を送信しますか？' : 'さんへのファイルを送信しますか？';
     titleMain.innerHTML = '';
     const who = document.createElement('span'); who.className = 'scm-who'; who.textContent = peerName;
@@ -3891,6 +3991,18 @@ function openSendConfirm(cfg) {
     prev.innerHTML = '<img alt="写真"><div class="scm-sub">📷 ' + escapeHtml(String(out.w || 0) + '×' + String(out.h || 0)) + '</div>';
     const im = prev.querySelector('img');
     if (im && isSafeDMPhotoDataUrl(out.data)) im.src = out.data;
+  } else if (kind === 'voice') {
+    /* v3.1.1：ボイスメッセージの確認画面（その場で聞いてから送れる） */
+    const out = cfg.payload || {};
+    prev.innerHTML = '';
+    if (isSafeDMVoiceDataUrl(out.data)) {
+      const au = document.createElement('audio');
+      au.controls = true; au.preload = 'metadata'; au.className = 'dm-voice-audio'; au.src = out.data;
+      prev.appendChild(au);
+    }
+    const sub = document.createElement('div'); sub.className = 'scm-sub';
+    sub.textContent = '🎤 ボイスメッセージ（' + Math.max(1, Math.round((Number(out.dur) || 0) / 1000)) + '秒）';
+    prev.appendChild(sub);
   } else if (kind === 'file') {
     const out = cfg.payload || {};
     prev.innerHTML = '📎 ' + escapeHtml(dmSafeFileName(out.name)) + '<div class="scm-sub">' + escapeHtml(dmFmtBytes(out.size)) + '</div>';
@@ -3996,6 +4108,9 @@ function sendConfirmAccept() {
   } else if (st.kind === 'photo') {
     if (st.peer) DM_PEER = st.peer;
     try { sendDMMedia('photo', st.payload); } catch (e) {}
+  } else if (st.kind === 'voice') {
+    if (st.peer) DM_PEER = st.peer;
+    try { sendDMMedia('voice', st.payload); } catch (e) {}
   } else if (st.kind === 'file') {
     if (st.peer) DM_PEER = st.peer;
     try { sendDMMedia('file', st.payload); } catch (e) {}
@@ -4490,6 +4605,7 @@ function initSocialBridges() {
       c.on('connect', function () {
         clearTimeout(ft); br.connecting = false;
         try { c.subscribe('shiomi3d/v1/announce', { qos: 0 }); } catch (e) {} /* v3.1.0：別ブローカー経由でも管理者の告知を受け取る */
+        try { c.subscribe('shiomi3d/v1/events', { qos: 0 }); c.subscribe('shiomi3d/v1/mic', { qos: 0 }); } catch (e) {} /* v3.1.1：別ブローカー経由でも近くの人の音・マイクを受け取る */
         const mc = mySocialCode();
         if (mc) { socialBridgeSub(c, mc); br.code = mc; }
         /* 接続したブローカーへ、未送信分と直近の送信済みDM・フレンド一覧を retained で流し込む */
@@ -4500,6 +4616,8 @@ function initSocialBridges() {
       c.on('message', function (topic, message) {
         try {
           if (topic === 'shiomi3d/v1/announce') { try { if (typeof window.__ADMIN_ANNOUNCE_RX === 'function') window.__ADMIN_ANNOUNCE_RX(message.toString()); } catch (e) {} return; } /* v3.1.0：ブリッジ経由で届いた告知 */
+          if (topic === 'shiomi3d/v1/events') { try { const ev = JSON.parse(message.toString()); if (ev && ev.type !== 'devNotice' && ev.id && ev.id !== ONLINE_CLIENT_ID) handleIncomingEvent(ev); } catch (e) {} return; } /* v3.1.1：ブリッジ経由の音イベント */
+          if (topic === 'shiomi3d/v1/mic') { try { const mic = JSON.parse(message.toString()); if (mic && mic.id && mic.id !== ONLINE_CLIENT_ID && mic.pcm) handleIncomingMic(mic); } catch (e) {} return; } /* v3.1.1：ブリッジ経由のマイク音声 */
           if (!isSocialBrokerTopic(topic)) return;
           const raw = (message && typeof message.toString === 'function') ? message.toString() : String(message);
           if (typeof handleSocialMessage === 'function') handleSocialMessage(topic, raw);
@@ -4713,6 +4831,7 @@ function openDMThread(code) {
   if (!c) return;
   const s = mySocial();
   if (!s.friends[c]) { hToast('DMはフレンド同士で送れます', 'warn'); return; }
+  try { if (DM_PEER && DM_PEER !== c && typeof dmVoiceIsRecording === 'function' && dmVoiceIsRecording()) stopDMVoiceRecord(true); } catch (e) {} /* v3.1.1：別の人へ切替時は録音をやめる */
   DM_PEER = c;
   openChatPanel({ tab: 'dm', peer: c });
   refreshSocialUI();
@@ -4805,6 +4924,10 @@ function sendDMMedia(kind, payload) {
   } else if (kind === 'file') {
     if (!payload || !isSafeDMFileDataUrl(payload.data)) { hToast('📎 ファイルを送信できませんでした（大きすぎます）', 'warn'); return false; }
     msg.data = payload.data; msg.name = dmSafeFileName(payload.name); msg.mime = String(payload.mime || '').slice(0, 80); msg.size = Number(payload.size) || 0;
+  } else if (kind === 'voice') {
+    /* v3.1.1：ボイスメッセージ（最大15秒・軽量エンコード） */
+    if (!payload || !isSafeDMVoiceDataUrl(payload.data)) { hToast('🎤 ボイスメッセージを送信できませんでした（長すぎます。短く録音してね）', 'warn'); return false; }
+    msg.data = payload.data; msg.dur = Math.max(0, Math.min(DM_VOICE_MAX_MS + 5000, Number(payload.dur) || 0));
   } else return false;
   if (!s.dms[c]) s.dms[c] = [];
   const thr = s.dms[c];
@@ -4818,7 +4941,7 @@ function sendDMMedia(kind, payload) {
   if (!ok) { s.dmDirty[c] = true; saveSocialStore(); }
   renderDMView({ forceBottom: true });
   refreshSocialUI();
-  hToast(kind === 'photo' ? '📷 写真を送信しました' : ('📎 ファイル「' + msg.name + '」を送信しました'), 'ok');
+  hToast(kind === 'photo' ? '📷 写真を送信しました' : kind === 'voice' ? ('🎤 ボイスメッセージを送信しました（' + Math.max(1, Math.round(msg.dur / 1000)) + '秒）') : ('📎 ファイル「' + msg.name + '」を送信しました'), 'ok');
   return true;
 }
 function s_isFriend(c) { const s = mySocial(); return !!(c && s.friends[c]); }
@@ -5046,10 +5169,14 @@ function handleSocialMessage(topic, raw) {
       const it = list[i]; if (!it || typeof it !== 'object') continue;
       const k = dmKindOf(it);
       const t = typeof it.t === 'string' ? it.t.replace(/[\r\n]+/g, ' ').trim().slice(0, SOCIAL_MAX_DM_TEXT) : '';
-      let data = '', name = '', mime = '', size = 0, w = 0, h = 0;
+      let data = '', name = '', mime = '', size = 0, w = 0, h = 0, dur = 0;
       if (k === 'photo') {
         if (!isSafeDMPhotoDataUrl(it.data)) continue;
         data = it.data; w = Math.max(0, Math.min(20000, Number(it.w) || 0)); h = Math.max(0, Math.min(20000, Number(it.h) || 0));
+      } else if (k === 'voice') {
+        /* v3.1.1：ボイスメッセージ（audio/webm などの DataURL） */
+        if (!isSafeDMVoiceDataUrl(it.data)) continue;
+        data = it.data; dur = Math.max(0, Math.min(DM_VOICE_MAX_MS + 5000, Number(it.dur) || 0));
       } else if (k === 'file') {
         if (!isSafeDMFileDataUrl(it.data)) continue;
         data = it.data; name = dmSafeFileName(it.name); mime = String(it.mime || '').slice(0, 80); size = Math.max(0, Number(it.size) || 0);
@@ -5067,6 +5194,7 @@ function handleSocialMessage(topic, raw) {
       if (dup) continue;
       const storeMsg = { f: 'them', kind: k, t: t, ts: ts };
       if (k === 'photo') { storeMsg.data = data; storeMsg.w = w; storeMsg.h = h; }
+      else if (k === 'voice') { storeMsg.data = data; storeMsg.dur = dur; }
       else if (k === 'file') { storeMsg.data = data; storeMsg.name = name; storeMsg.mime = mime; storeMsg.size = size; }
       else if (k === 'line') { storeMsg.u = data; }
       thr.push(storeMsg);
@@ -5169,8 +5297,17 @@ function friendRowFriend(f, unread) {
   if (thr.length) last = dmMsgSummary(thr[thr.length - 1]);
   const seenTs = Number(f.lastSeenTs) || 0;
   const seenTxt = (seenTs && !on) ? (' ・🕒 最終ログイン ' + fmtLastSeenShort(seenTs)) : '';
+  /* v3.1.1：年齢を入力しているフレンドには年齢とあなたとの差を表示 */
+  let ageTag = '';
+  try {
+    const atxt = socialFriendAgeText(f);
+    if (atxt) {
+      const fa = socialFriendAge(f), ma = socialMyAge();
+      ageTag = ' <span style="font-size:10px;color:#fbbf24;font-weight:700;">🎂 ' + escapeHtml(atxt) + (fa != null && ma != null ? ('（あなたと' + Math.abs(fa - ma) + '歳差）') : '') + '</span>';
+    }
+  } catch (e) {}
   return '<div class="fp-item" data-friend-code="' + escapeHtml(f.code) + '" data-online="' + (on ? '1' : '0') + '">' + avatarHtml(resolveAvatar(f.code, f.name), f.name, 36, f.code)
-    + '<div class="fp-info"><div class="fp-name">' + escapeHtml(f.name) + ' <span style="font-size:10px;color:' + (on ? '#4ade80' : '#64748b') + ';">● ' + (on ? 'オンライン' : 'オフライン') + '</span>' + badge + '</div>'
+    + '<div class="fp-info"><div class="fp-name">' + escapeHtml(f.name) + ' <span style="font-size:10px;color:' + (on ? '#4ade80' : '#64748b') + ';">● ' + (on ? 'オンライン' : 'オフライン') + '</span>' + ageTag + badge + '</div>'
     + '<div class="fp-sub">' + escapeHtml((last ? ('最新DM: ' + last.slice(0, 26) + (last.length > 26 ? '…' : '')) : 'DMを送れます') + seenTxt) + '</div></div>'
     + '<button type="button" class="fp-btn ok" data-act="dm" data-code="' + escapeHtml(f.code) + '">✉️ DM</button></div>';
 }
@@ -5189,6 +5326,10 @@ function renderFriendPanel() {
   if (inc.length) html += '<div class="fp-sec"><div class="fp-sec-title">📥 届いたフレンド申請（' + inc.length + '）</div>' + inc.map(friendRowIncoming).join('') + '</div>';
   if (out.length) html += '<div class="fp-sec"><div class="fp-sec-title">📤 申請中（' + out.length + '）</div>' + out.map(friendRowOutgoing).join('') + '</div>';
   html += '<div class="fp-sec"><div class="fp-sec-title">👥 フレンド（' + frs.length + '）</div>';
+  try {
+    const ma = socialMyAge();
+    html += '<div class="fp-sub" style="margin-bottom:4px;">🎂 ' + (ma != null ? ('年齢を入力しているフレンドは、あなたの年齢（' + ma + '歳）に近い順に上から並びます。年齢が未入力のフレンドは後ろです。') : 'あなたのプロフィールに年齢を入力すると、フレンドが「年齢が近い順」に上から並びます（年齢を入力しているフレンドだけ）。') + '</div>';
+  } catch (e) {}
   if (frs.length) html += frs.map(function (f) { return friendRowFriend(f, u.per[f.code] || 0); }).join('');
   else html += '<div class="fp-empty">まだフレンドはいません。全体チャットの「🤝 フレンド申請」ボタンか、下の問い合わせコードで申請できます。</div>';
   html += '</div>';
@@ -5312,6 +5453,10 @@ function renderDMView(opts) {
     let body = '';
     if (k === 'photo' && isSafeDMPhotoDataUrl(m.data)) {
       body = '<img class="dm-thumb" src="' + escapeHtml(m.data) + '" alt="写真" title="タップで拡大" loading="lazy"' + dmThumbSizeStyle(m.w, m.h) + '>';
+    } else if (k === 'voice' && isSafeDMVoiceDataUrl(m.data)) {
+      /* v3.1.1：ボイスメッセージ（再生ボタン・長さ表示つき） */
+      body = '<div class="dm-voice-msg"><audio class="dm-voice-audio" controls preload="none" src="' + escapeHtml(m.data) + '"></audio>'
+        + '<div class="dm-voice-meta">🎤 ボイスメッセージ' + (m.dur ? ('・' + Math.max(1, Math.round(Number(m.dur) / 1000)) + '秒') : '') + '</div></div>';
     } else if (k === 'file' && isSafeDMFileDataUrl(m.data)) {
       const fn = dmSafeFileName(m.name);
       body = '<div class="dm-file"><span class="dm-file-ico">📎</span><div class="dm-file-info"><div class="dm-file-name">' + escapeHtml(fn) + '</div><div class="dm-file-size">' + escapeHtml(dmFmtBytes(m.size)) + '</div></div><a class="dm-dl" href="' + escapeHtml(m.data) + '" download="' + escapeHtml(fn) + '">⬇ 保存</a></div>';
@@ -5596,6 +5741,100 @@ function onDMFilePicked(e) {
   rd.onerror = function () { hToast('📎 ファイルを読み込めませんでした', 'warn'); };
   rd.readAsDataURL(f);
 }
+/* ===== v3.1.1：DMのボイスメッセージ（最大15秒） =====
+   マイクで録音→軽い形式（webm/opus等・16kbps）に圧縮→確認画面→送信。
+   データは写真と同じくDMの1メッセージ（DataURL）として送る。 */
+const DM_VOICE_STATE = { rec: null, stream: null, chunks: [], t0: 0, tick: null, cancelled: false };
+function dmVoiceSupported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined'); }
+function dmVoicePickMime() {
+  try {
+    const cands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/mpeg'];
+    for (const c of cands) { if (typeof MediaRecorder.isTypeSupported !== 'function' || MediaRecorder.isTypeSupported(c)) return c; }
+  } catch (e) {}
+  return '';
+}
+function dmVoiceIsRecording() { const st = DM_VOICE_STATE; return !!(st.rec && st.rec.state === 'recording'); }
+function dmVoiceUiUpdate() {
+  const st = DM_VOICE_STATE;
+  const on = dmVoiceIsRecording();
+  const bar = document.getElementById('dmVoiceBar');
+  const stEl = document.getElementById('dmVoiceState');
+  const btn = document.getElementById('dmVoiceBtn');
+  if (bar) bar.classList.toggle('hide', !on);
+  if (btn) { btn.classList.toggle('rec', on); btn.textContent = on ? '⏹' : '🎤'; btn.title = on ? '録音を止めて送る' : 'ボイスメッセージを送る（最大15秒）'; }
+  if (stEl && on) {
+    const sec = Math.max(0, Math.floor((Date.now() - st.t0) / 1000));
+    stEl.textContent = '🎤 録音中… ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + ' / 0:15';
+  }
+}
+function stopDMVoiceRecord(cancel) {
+  const st = DM_VOICE_STATE;
+  if (!st.rec) { dmVoiceUiUpdate(); return; }
+  st.cancelled = !!cancel;
+  try { if (st.rec.state !== 'inactive') st.rec.stop(); } catch (e) {}
+  if (cancel) { try { hToast('ボイスメッセージの録音をやめました', 'info'); } catch (e) {} }
+}
+async function startDMVoiceRecord() {
+  const st = DM_VOICE_STATE;
+  if (dmVoiceIsRecording()) { stopDMVoiceRecord(false); return; }
+  if (!dmVoiceSupported()) { try { hToast('このブラウザはボイスメッセージに対応していません（マイク録音が使えません）', 'warn'); } catch (e) {} return; }
+  if (!s_isFriend(DM_PEER)) { try { hToast('DMはフレンド同士で送れます', 'warn'); } catch (e) {} return; }
+  try { if (st.stream) { st.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); } } catch (e) {}
+  st.stream = null;
+  try {
+    let stream = null;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (_e1) { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    const mime = dmVoicePickMime();
+    let rec = null;
+    try {
+      const opts = { audioBitsPerSecond: 16000 };
+      if (mime) opts.mimeType = mime;
+      rec = new MediaRecorder(stream, opts);
+    } catch (_e2) {
+      rec = new MediaRecorder(stream);
+    }
+    st.stream = stream; st.rec = rec; st.chunks = []; st.cancelled = false; st.t0 = Date.now();
+    rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) st.chunks.push(ev.data); };
+    rec.onerror = function () { try { if (st.tick) { clearInterval(st.tick); st.tick = null; } } catch (e) {} };
+    rec.onstop = function () {
+      try { if (st.tick) { clearInterval(st.tick); st.tick = null; } } catch (e) {}
+      try { if (st.stream) st.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); } catch (e) {}
+      const chunks = st.chunks.slice(); const wasCancel = !!st.cancelled; const dur = Date.now() - st.t0;
+      st.chunks = []; st.cancelled = false; st.rec = null; st.stream = null;
+      dmVoiceUiUpdate();
+      if (wasCancel || !chunks.length) return;
+      const fullType = rec.mimeType || mime || 'audio/webm';
+      let blob;
+      try { blob = new Blob(chunks, { type: fullType }); } catch (e) { blob = new Blob(chunks, { type: 'audio/webm' }); }
+      const fr = new FileReader();
+      fr.onload = function () {
+        const data = String(fr.result || '');
+        if (!isSafeDMVoiceDataUrl(data)) {
+          try { hToast('🎤 ボイスメッセージが長すぎて送れませんでした。もっと短く（目安：10秒以内）録音してみてね', 'warn'); } catch (e) {}
+          return;
+        }
+        openSendConfirm({ kind: 'voice', text: '', payload: { data: data, dur: dur }, source: 'voice', peer: DM_PEER });
+      };
+      fr.onerror = function () { try { hToast('🎤 録音を読み込めませんでした', 'warn'); } catch (e) {} };
+      fr.readAsDataURL(blob);
+    };
+    rec.start(250);
+    st.tick = setInterval(function () {
+      dmVoiceUiUpdate();
+      if (!dmVoiceIsRecording()) { try { clearInterval(st.tick); st.tick = null; } catch (e) {} return; }
+      if (Date.now() - st.t0 >= DM_VOICE_MAX_MS) stopDMVoiceRecord(false);
+    }, 200);
+    dmVoiceUiUpdate();
+    try { hToast('🎤 録音中…「⏹」を押すと録音を止めて送信の確認画面が出ます（最大15秒）', 'info'); } catch (e) {}
+  } catch (e) {
+    try { if (st.stream) st.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} }); } catch (e2) {}
+    st.stream = null; st.rec = null; st.chunks = []; dmVoiceUiUpdate();
+    const msg = (e && e.name === 'NotAllowedError') ? 'マイクの使用が許可されませんでした' : ('🎤 録音を開始できませんでした' + (e && e.name ? '（' + e.name + '）' : ''));
+    try { hToast(msg, 'warn'); } catch (e3) {}
+  }
+}
+window.__DM_VOICE = { start: startDMVoiceRecord, stop: stopDMVoiceRecord, state: DM_VOICE_STATE, supported: dmVoiceSupported };
 function renderNotices() {
   const box = document.getElementById('userNoticeList');
   if (!box) return;
@@ -5679,6 +5918,7 @@ function setChatTab(tab, peer) {
   if (tFr) tFr.classList.toggle('on', showFriends);
   if (title) title.textContent = showDM ? '✉️ 個別DM' : '💬 チャット・フレンド';
   if (showDM) DM_LINE_BANNER_OPEN = true;
+  try { if (!showDM && typeof dmVoiceIsRecording === 'function' && dmVoiceIsRecording()) stopDMVoiceRecord(true); } catch (e) {} /* v3.1.1 */
   updDMLineBanner(showDM); /* v2.9.35：バナーを先に表示してレイアウトを確定させてからスクロールする */
   if (showAll) renderChatHistory();
   if (showFriends) renderFriendPanel();
@@ -5712,6 +5952,7 @@ function openChatPanel(opts) {
 }
 function closeChatPanel() {
   const tray = document.getElementById('chatTray'); if (tray) tray.classList.add('hide');
+  try { if (typeof dmVoiceIsRecording === 'function' && dmVoiceIsRecording()) stopDMVoiceRecord(true); } catch (e) {} /* v3.1.1：録音中に閉じたら録音を止める */
 }
 function toggleChatPanel(tab) {
   const tray = document.getElementById('chatTray');
@@ -5773,6 +6014,14 @@ function initSocialUI() {
   if (dmFileBtn && dmFileInput) dmFileBtn.addEventListener('click', function () { dmFileInput.value = ''; dmFileInput.click(); });
   if (dmPhotoInput) dmPhotoInput.addEventListener('change', onDMPhotoPicked);
   if (dmFileInput) dmFileInput.addEventListener('change', onDMFilePicked);
+  /* v3.1.1：DMの顔写真（カメラで撮る）・ボイスメッセージ */
+  const dmCameraInput = $('dmCameraInput'), dmCameraBtn = $('dmCameraBtn');
+  if (dmCameraBtn && dmCameraInput) dmCameraBtn.addEventListener('click', function () { dmCameraInput.value = ''; dmCameraInput.click(); });
+  if (dmCameraInput) dmCameraInput.addEventListener('change', onDMPhotoPicked);
+  const dmVoiceBtn = $('dmVoiceBtn'), dmVoiceStopBtn = $('dmVoiceStopBtn'), dmVoiceCancelBtn = $('dmVoiceCancelBtn');
+  if (dmVoiceBtn) dmVoiceBtn.addEventListener('click', function (e) { e.preventDefault(); try { startDMVoiceRecord(); } catch (err) {} });
+  if (dmVoiceStopBtn) dmVoiceStopBtn.addEventListener('click', function (e) { e.preventDefault(); stopDMVoiceRecord(false); });
+  if (dmVoiceCancelBtn) dmVoiceCancelBtn.addEventListener('click', function (e) { e.preventDefault(); stopDMVoiceRecord(true); });
   const dmLogEl = $('dmLog');
   if (dmLogEl && !dmLogEl.__dmScrollBound) {
     /* v2.9.35：ユーザーが自分でスクロールしたら、保留中の「一番下へ追従」をキャンセルする */
@@ -6182,7 +6431,7 @@ async function startCrewMic(mode) {
       }
       const meter = document.getElementById('crewMicMeter');
       if (meter) meter.style.width = Math.min(100, Math.round(peak * 220)) + '%';
-      if (!ONLINE_CLIENT || !ONLINE_CLIENT.connected) return;
+      if (typeof netAudioClients === 'function' ? !netAudioClients().length : (!ONLINE_CLIENT || !ONLINE_CLIENT.connected)) return;
       for (let p = 0; p < inp.length; p += ratio) {
         const idx = Math.floor(p);
         const nxt = Math.min(inp.length - 1, idx + 1);
@@ -6201,7 +6450,7 @@ async function startCrewMic(mode) {
         const _otrMic = ownTrainRef();
         const nCar = (_otrMic && _otrMic.cars) ? _otrMic.cars.length : 8;
         try {
-          ONLINE_CLIENT.publish('shiomi3d/v1/mic', JSON.stringify({
+          netAudioPub('shiomi3d/v1/mic', { /* v3.1.1：全ブローカーへ（近くにいる他の人の画面で聞こえるように） */
             id: ONLINE_CLIENT_ID,
             name: MY_PLAYER_NAME,
             mode: m.mode,
@@ -6215,7 +6464,7 @@ async function startCrewMic(mode) {
             sr: TARGET_SR,
             seq: m.seq++,
             pcm: _u8ToB64(u8)
-          }), { qos: 0 });
+          }, { qos: 0 });
         } catch (e) {}
       }
     };
@@ -6279,6 +6528,10 @@ function _getMicOutBus(ac) {
 }
 function handleIncomingMic(d) {
   if (typeof G !== 'undefined' && G && G.sound === false) return;
+  /* v3.1.1：同じ音声パケットが複数ブローカー（メイン・予備・ブリッジ）経由で届いても1回だけ鳴らす */
+  if (d && d.id && typeof netAudioSeenOnce === 'function') {
+    try { const _rx = (window.__NETAUD_RX = window.__NETAUD_RX || { ev: 0, evDup: 0, mic: 0, micDup: 0 }); _rx.mic++; if (!netAudioSeenOnce('mic|' + d.id + '|' + (d.seq != null ? d.seq : '') + '|' + (d.sr || ''))) { _rx.micDup++; return; } } catch (_e) { if (!netAudioSeenOnce('mic|' + d.id + '|' + (d.seq != null ? d.seq : '') + '|' + (d.sr || ''))) return; }
+  }
   if (!window.__AC && typeof initAudio === 'function') { try { initAudio(); } catch (e) {} }
   const ac = window.__AC;
   if (!ac) return;
@@ -6294,13 +6547,13 @@ function handleIncomingMic(d) {
 
   let vol = 0;
   let pan = 0;
-  let isOut = d.mode === 'out';
-  if (!isOut) {
-    if (!ridingThis) return;
-    vol = 0.45;
-  } else {
-    const doorOpen = d.door === 'open' || d.door === 'opening';
-    const doorMul = doorOpen ? 1.0 : 0.25;
+  const isOut = d.mode === 'out';
+  {
+    /* v3.1.1：近くにいる他のプレイヤーにもマイク放送が聞こえるように修正。
+       以前は「同じ列車に乗っている乗客」か「車外放送で 65m 以内」しか聞こえず、近くを走る他の運転士にはまったく届かなかった。
+       ① 車外放送：ホームに流れる放送として 500m まで（ドアが開いていれば大きく、閉じていれば小さい）。
+       ② 車内放送：同じ列車に乗っていればそのまま（0.45）、それ以外の近くにいる人には窓越しにうっすら（350m まで）。 */
+    const MIC_OUT_MAX = 500, MIC_IN_MAX = 350;
     const pObj = window.ONLINE_PLAYERS ? window.ONLINE_PLAYERS[d.id] : null;
     const trS = (pObj && pObj.smoothS != null) ? pObj.smoothS : (d.s || 0);
     const dir = d.dir || 1;
@@ -6328,14 +6581,30 @@ function handleIncomingMic(d) {
     const clampedRel = Math.max(-len, Math.min(0, rel));
     const distS = Math.abs(rel - clampedRel);
     const trO = (typeof ownTrackOff === 'function' && d.key) ? ownTrackOff(d.key, trS) : ((T.TK && d.key && T.TK[d.key]) ? T.TK[d.key].off(trS) : 0);
-    const doorO = trO + (d.doorSide || 1) * 1.45;
-    const distO = Math.abs(myO - doorO);
-    const dist = Math.hypot(distS, distO);
-    if (dist > 65) return;
-    vol = Math.pow(Math.max(0, 1 - dist / 65), 1.35) * doorMul * (ridingThis ? 0.35 : 0.65);
-    if (vol < 0.005) return;
-    const diffO = doorO - myO;
-    pan = Math.max(-0.85, Math.min(0.85, (diffO * Math.cos(myYaw)) / 8));
+    if (isOut) {
+      const doorOpen = d.door === 'open' || d.door === 'opening';
+      const doorMul = doorOpen ? 1.0 : 0.25;
+      const doorO = trO + (d.doorSide || 1) * 1.45;
+      const distO = Math.abs(myO - doorO);
+      const dist = Math.hypot(distS, distO);
+      if (dist > MIC_OUT_MAX) { rsndLog({ type: 'mic-out', res: 'far', id: d.id || '', seq: d.seq, d: Math.round(dist), max: MIC_OUT_MAX }); return; }
+      vol = Math.pow(Math.max(0, 1 - dist / MIC_OUT_MAX), 1.35) * doorMul * (ridingThis ? 0.35 : 0.65);
+      if (vol < 0.005) return;
+      const diffO = doorO - myO;
+      pan = Math.max(-0.85, Math.min(0.85, (diffO * Math.cos(myYaw)) / 8));
+      rsndLog({ type: 'mic-out', res: 'ok', id: d.id || '', seq: d.seq, d: Math.round(dist), gain: +vol.toFixed(3) });
+    } else if (ridingThis) {
+      vol = 0.45;
+      rsndLog({ type: 'mic-in', res: 'ok', id: d.id || '', seq: d.seq, ride: true, gain: 0.45 });
+    } else {
+      const distO = Math.abs(myO - trO);
+      const dist = Math.hypot(distS, distO);
+      if (dist > MIC_IN_MAX) { rsndLog({ type: 'mic-in', res: 'far', id: d.id || '', seq: d.seq, d: Math.round(dist), max: MIC_IN_MAX }); return; }
+      vol = Math.pow(Math.max(0, 1 - dist / MIC_IN_MAX), 1.35) * 0.28;
+      if (vol < 0.005) return;
+      pan = Math.max(-0.85, Math.min(0.85, ((trO - myO) * Math.cos(myYaw)) / 8));
+      rsndLog({ type: 'mic-in', res: 'ok', id: d.id || '', seq: d.seq, d: Math.round(dist), gain: +vol.toFixed(3) });
+    }
   }
 
   let u8;
@@ -6385,6 +6654,11 @@ function handleIncomingMic(d) {
 
 function handleIncomingEvent(ev) {
   try { if (ev && typeof window.__CREW_IGNORE_EV === 'function' && window.__CREW_IGNORE_EV(ev.id)) return; } catch (e) {}
+  /* v3.1.1：同じイベントが複数ブローカー（メイン・予備・ブリッジ）経由で届いても1回だけ鳴らす */
+  if (ev && ev.id && typeof netAudioSeenOnce === 'function') {
+    const _ek = 'ev|' + ev.id + '|' + (ev.type || '') + '|' + (ev.t != null ? ev.t : (ev.ts != null ? ev.ts : '')) + '|' + (ev.type === 'horn' ? (ev.hornKind || '') : ev.type === 'mhorn' ? (ev.mhornKind || '') : ev.type === 'staffSignal' ? (ev.kind || '') + '|' + (ev.stName || '') : ev.type === 'devNotice' ? (ev.nid || '') : (ev.file || ev.promoN || ev.kind || ''));
+    try { const _rx = (window.__NETAUD_RX = window.__NETAUD_RX || { ev: 0, evDup: 0, mic: 0, micDup: 0 }); _rx.ev++; if (!netAudioSeenOnce(_ek)) { _rx.evDup++; return; } } catch (_e) { if (!netAudioSeenOnce(_ek)) return; }
+  }
   if (ev.type === 'session_takeover') {
     if (ev.id && ev.id !== ONLINE_CLIENT_ID && typeof CURRENT_DRIVER !== 'undefined' && CURRENT_DRIVER && CURRENT_DRIVER.name === ev.name && CURRENT_DRIVER.passHash && CURRENT_DRIVER.passHash === ev.passHash && (ev.ts || 0) >= ONLINE_SESSION_TS) {
       disconnectByTakeover();
@@ -6395,12 +6669,12 @@ function handleIncomingEvent(ev) {
   if (ev.type === 'horn') {
     const et = ev.t || Date.now();
     if (p.lastHornT && et <= p.lastHornT) return;
-    p.lastHornT = et;
+    p.lastHornT = et; p._hornLocal = Date.now();
     playRemoteTrainSound(p, 'horn', { hornKind: ev.hornKind || 'elec' });
   } else if (ev.type === 'mhorn') {
     const et = ev.t || Date.now();
     if (p.lastMhornT && et <= p.lastMhornT) return;
-    p.lastMhornT = et;
+    p.lastMhornT = et; p._mhornLocal = Date.now();
     playRemoteTrainSound(p, 'mhorn', { mhornKind: ev.mhornKind || 1 });
   } else if (ev.type === 'promo') {
     if (p) p.lastPromoT = ev.t || Date.now();
@@ -26976,6 +27250,11 @@ function audTrack(obj){
   }catch(e){ return obj||{}; }
 }
 function audDone(v){ try{ if(!v||v.done)return; v.done=true; v.t1=(typeof performance!=='undefined'?performance.now():Date.now()); }catch(e){} }
+/* v3.1.1：playRemoteTrainSound（モジュール直下）からも使えるように、boot 内の音トラッカーを公開。
+   これまでは playRemoteTrainSound から audTrack を直接呼んでいたが、boot のローカル関数で見えず ReferenceError になっていた。
+   その例外が playRemoteTrainSound 全体の try/catch に飲み込まれ、他プレイヤーの警笛・ミュージックホーン・乘降促進・ドア音が
+   一切鳴らなかった（近くにいても無音）。 */
+window.__audTrack = audTrack; window.__audDone = audDone;
 function audGuard(){ /* 同時再生の上限ガード：上限を超えたら最も古い再生中の音声を止める */
   try{
     const act=audActiveVoices();
@@ -27951,7 +28230,9 @@ const RANDOM_ADS=[
   {file:'assets/audio/ann/manner_quiet.mp3',text:'車内マナーのお願い（静かに・優先席・手すり）'},
   {file:'assets/audio/ann/manner_priority.mp3',text:'優先席と席の譲り合いのお願い'},
   {file:'assets/audio/ann/manner_hold.mp3',text:'揺れる車内での安全のお願い'},
-  {file:'assets/audio/ann/info_transfer.mp3',text:'汐見環状線・各支線の乗り換えのご案内'}
+  {file:'assets/audio/ann/info_transfer.mp3',text:'汐見環状線・各支線の乗り換えのご案内'},
+  /* v3.1.1：仲の良い友達に！宣伝＋詐欺注意（広告放送ON/OFFの対象） */
+  {file:'assets/audio/ann/parts/ad_friend_voice.mp3?v=311',text:'お客様にお知らせです。フレンドとのチャットで、ボイスメッセージと顔写真が送れるようになりました。仲の良い友達とフレンドになって、ボイスメッセージや写真を送り合ってみませんか。※ただし、詐欺やなりすまし、個人情報の送りすぎにはくれぐれもご注意ください。',w:9}
 ];
 let _adQueueTimer=null,_adWebSrc=null,_adAudio=null;
 let annReservedUntil=0; /* 次駅放送の予約中は広告を割り込ませない */
@@ -31434,6 +31715,10 @@ const ADSYS=[
   {tag:'きっぷ',h1:'汐見一日',h2:'乗車券',sub:'環状線と4支線が1日乗り放題',brand:'汐見メトロ',c1:'#122a4a',c2:'#050d18',ac:'#8fd6ff',art:'ticket'}
 ];
 if(XMAS)ADSYS.unshift({tag:'イベント',h1:'メリークリスマス',h2:'12/25まで開催',sub:'クリスマスラッピング列車が走っています',brand:'汐見環状線 3D',c1:'#5c0a12',c2:'#1a0306',ac:'#ffd75e',art:'xmas'});
+/* v3.1.1：車内LCDの広告にも「仲の良い友達とフレンドに！」の宣伝＋詐欺注意を入れる */
+try{ADSYS.splice(Math.min(2,ADSYS.length),0,{tag:'フレンド',h1:'仲の良い友達と',h2:'フレンドになろう！',sub:'ボイスメッセージや写真も送れるよ ※詐欺・なりすましに注意',brand:'汐見環状線 3D',c1:'#0b2a4a',c2:'#04101a',ac:'#7ee0a8',art:'sound'});}catch(e){}
+/* v3.1.1：広告放送の検証用（読み取り・テスト再生） */
+try { window.__AD_DEBUG = { randomAds: function(){ try { return RANDOM_ADS.map(function(a){ return { file: a.file, text: a.text, w: (a.w||1) }; }); } catch(e){ return []; } }, adsys: function(){ try { return ADSYS.map(function(a){ return { tag: a.tag, h1: a.h1, h2: a.h2, sub: a.sub }; }); } catch(e){ return []; } }, play: function(dep,next){ try { playAdBroadcastForDep(dep||null,next||null); return true; } catch(e){ return String(e); } }, on: function(){ return !!AD_ANN_ON; } }; } catch(e) {}
 function _adRGBA(hex,a){const h=hex.replace('#','');const r=parseInt(h.substr(0,2),16),g=parseInt(h.substr(2,2),16),b=parseInt(h.substr(4,2),16);return 'rgba('+r+','+g+','+b+','+a+')';}
 function adArt(x,kind,cx,cy,r,ac,t){x.save();x.translate(cx,cy);x.lineCap='round';x.lineJoin='round';
   x.strokeStyle=ac;x.fillStyle=ac;
@@ -33638,6 +33923,20 @@ window.__MULTIAUD={
     staffAnn:(url)=>staffPlayAnn(url||'assets/audio/ann/out_depart.mp3') },
   stop:(ch)=>stopAnnChannel(ch||'ann')
 };
+/* v3.1.1：遠隔音・マイクの検証用デバッグ入口（既存の関数を呼ぶだけ） */
+try { window.__NETAUD_DBG = {
+  horn: function (kind) { try { startHoldHorn(kind || 'elec'); return true; } catch (e) { return String(e); } },
+  hornStop: function () { try { if (typeof stopHoldHorn === 'function') stopHoldHorn(true); return true; } catch (e) { return String(e); } },
+  mh: function (n) { try { if (n === 2) musicHorn2(); else musicHorn(); G.mhornT = nowMs(); return true; } catch (e) { return String(e); } },
+  promo: function (n) { try { promote(n == null ? 0 : n); return true; } catch (e) { return String(e); } },
+  micStart: function (mode) { try { return startCrewMic(mode || 'out'); } catch (e) { return String(e); } },
+  micStop: function () { try { stopCrewMic(); return true; } catch (e) { return String(e); } },
+  micState: function () { try { return { on: !!window.__CREW_MIC.on, mode: window.__CREW_MIC.mode, seq: window.__CREW_MIC.seq }; } catch (e) { return null; } },
+  clients: function () { try { return netAudioClients().length; } catch (e) { return -1; } },
+  clientsDetail: function () { const o = { main: !!(ONLINE_CLIENT && ONLINE_CLIENT.connected), peers: [], bridges: [] }; try { for (const e of PEER_CLIENTS) o.peers.push({ url: e.url, on: !!(e.client && e.client.connected) }); } catch (e) {} try { for (const u in SOCIAL_BRIDGES) o.bridges.push({ url: u, on: !!(SOCIAL_BRIDGES[u] && SOCIAL_BRIDGES[u].client && SOCIAL_BRIDGES[u].client.connected) }); } catch (e) {} return o; },
+  rsound: function () { return (window.__RSND_LOG || []).slice(-24); },
+  seenCount: function () { try { return Object.keys(_NET_AUDIO_SEEN).length; } catch (e) { return -1; } }
+}; } catch (e) {}
 window.__T={
   /* v2.10.1：車内歩行の検証用（カメラ位置・向き・座席の乗客監査） */
   walkSet:(o)=>{try{o=o||{};if(o.car!=null)G.walkCar=(o.car|0);if(o.lx!=null)G.walkLx=+o.lx;if(o.lz!=null)G.walkLz=+o.lz;if(o.yaw!=null)W.yaw=+o.yaw;if(o.pitch!=null)W.pitch=+o.pitch;if(o.fl)G.walkFl=o.fl;return {walkOn:!!G.walkOn,area:G.walkArea||null,car:G.walkCar|0,lx:+G.walkLx.toFixed(2),lz:+G.walkLz.toFixed(2),yaw:+W.yaw.toFixed(2),fl:G.walkFl||null};}catch(e){return String(e&&e.message||e);}},
