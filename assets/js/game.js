@@ -1030,14 +1030,18 @@ function genPathB14(L){
   const K=5700,KB=7200;
   for(let i=0;i<=K&&i<=L;i++){px[i]=lp.px[i];pz[i]=lp.pz[i];th[i]=lp.th[i];}
   const th0=lp.th[K];
+  /* v3.0.3：genPath と同じ向きの約束（進行方向＝(sin th, −cos th)、右側＝(cos th, sin th)）で描く。
+     東(+x)へ直進する向きは th=π/2。以前は th=0 を東のつもりで使い、進行方向も (cos,sin) で進めていたため、
+     分岐点（s=5700）から先で線路の向きと横オフセットの軸が同じ方向になり、駅3以降のホーム・線路・建物がすべて崩れていた。 */
+  const THE=Math.PI/2;
   for(let i=K+1;i<=L;i++){
     let t;
-    if(i<=KB){const u=(i-K)/(KB-K);const e=u*u*(3-2*u);t=th0*(1-e);}
-    else t=0;
+    if(i<=KB){const u=(i-K)/(KB-K);const e=u*u*(3-2*u);t=th0+(THE-th0)*e;}
+    else t=THE;
     th[i]=t;
-    px[i]=px[i-1]+Math.cos(t);pz[i]=pz[i-1]+Math.sin(t);
+    px[i]=px[i-1]+Math.sin(t);pz[i]=pz[i-1]-Math.cos(t);
   }
-  px[L]=px[L-1]+1;pz[L]=pz[L-1];th[L]=0;
+  px[L]=px[L-1]+1;pz[L]=pz[L-1];th[L]=THE;
   _B14PATH={L,px,pz,th};return _B14PATH;
 }
 /* services */
