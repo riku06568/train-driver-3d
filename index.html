@@ -1883,7 +1883,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.0.8)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.0.9)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1920,7 +1920,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <button id="btnNavRouteMap" class="menu-btn" style="border-color:rgba(45,212,191,0.55);background:linear-gradient(135deg, rgba(20,184,166,0.16), rgba(56,189,248,0.14));">
           <span class="m-icon">🗺️</span>
           <div class="m-info">
-            <span class="m-title">路線図（全15路線）</span>
+            <span class="m-title">路線図（全16路線）</span>
             <span class="m-desc">汐見環状線・全支線・空港支線＆臨海支線の接続関係と全駅</span>
           </div>
         </button>
@@ -1949,7 +1949,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v3.0.8 更新情報・修正内容一覧</span>
+            <span class="m-desc">v3.0.9 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2087,13 +2087,13 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
             <div class="cat-badge" style="background:#38bdf8;color:#04263c;">乗客</div>
             <h3>🚶 乗客モード</h3>
             <p>列車に乗って車窓を楽しんだり、駅のホーム・改札・街を歩いたりするモードです。好きな路線を選んで、自分のアバターと乗る駅を選びます。AIが運転する列車や、ほかの運転士の列車にも乗れます。</p>
-            <div class="meta"><span>全15路線</span><span>歩いて見学・乗車</span><span>🌐 常時オンライン</span></div>
+            <div class="meta"><span>全16路線</span><span>歩いて見学・乗車</span><span>🌐 常時オンライン</span></div>
           </button>
           <button id="btnSelectStaff" class="duty-cat-card" style="background:linear-gradient(135deg, rgba(245,158,11,0.24), rgba(180,83,9,0.24));border:1px solid #f59e0b;--c:#f59e0b;">
             <div class="cat-badge" style="background:#f59e0b;color:#1c0d02;">駅員</div>
             <h3>🧑‍✈️ 駅員モード</h3>
             <p>制服・制帽・白手袋の駅員として、好きな駅のホームに立ちます。駅の巡回、出発合図・停止合図、ホーム放送、乗客への案内ができます。環状線・各支線・地下鉄のどの駅でも選べます。</p>
-            <div class="meta"><span>全15路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
+            <div class="meta"><span>全16路線</span><span>駅を選んで着任</span><span>🌐 オンライン</span></div>
           </button>
         </div>
       </div>
@@ -2380,6 +2380,18 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.0.9</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v3.0.9 (2027.01.01)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚋 新路線「潮風トラム線」を追加</strong>：環状線 陽ノ宮駅から分岐して、浜風通り・汐風公園・灯台通・港市場・海浜温泉までの全6駅・2両編成の路面電車です。道路の真ん中を走る併用軌道で、線路の両側には車道と歩道があり、電停ホームから乗り降りします。専用車両はクリーム色にグリーンと金色の帯、最高速度は45km/hでのんびり走ります。運転中に警笛を鳴らすと「チンチン」という路面電車のベル音が鳴ります。運転モード・乗客モード・駅員モードの一覧から選べます。</li>
+            <li><strong>🛗 エスカレーターとエレベーターを追加</strong>：ホームと改札口・コンコースの階がちがう駅（橋上駅・高架駅・地下駅）の階段のとなりに、踏板が流れる動くエスカレーターと、ガラス張りのシャフトの中でかごが上下するエレベーターを3Dで設置しました。入口には案内サインがあります。乗客モード・駅員モードでエスカレーター・エレベーターに近づくと案内が出て、改札口・コンコースとホームの間を移動できます。</li>
+            <li><strong>🗺️ 全路線図・ホーム画面を全16路線に更新</strong>：路線図に潮風トラム線を追加し、乗客モード・駅員モードの路線一覧にも加わりました。</li>
+            <li><strong>📬 ご意見箱へ公開返信（194・195）</strong>：エスカレーター・エレベーター追加のご要望と、路面電車追加のご要望にお応えしました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.0.8</span>
@@ -6392,7 +6404,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20261231h', function () {});
+      loadScript('assets/js/game.js?v=20270101a', function () {});
     });
   });
 })();
@@ -6549,7 +6561,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='3.0.8';
+  window.__SHIOMI_VER='3.0.9';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
