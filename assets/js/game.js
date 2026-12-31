@@ -1243,6 +1243,16 @@ window.__TASC_ENABLED=TASC_ENABLED;
 let OVERSPEED_BRAKE_ENABLED=(()=>{try{return localStorage.getItem('td_overbrake')!=='0';}catch(e){return true;}})();
 /* v3.0.5：「次の停車駅「○○」まで 残り○○m」（運転台HUD・中央モニター）の表示ON/OFF。localStorage td_remdist に保存（既定ON）。 */
 let REMAIN_DIST_ON=(()=>{try{return localStorage.getItem('td_remdist')!=='0';}catch(e){return true;}})();
+/* v3.1.0：車内広告放送のON/OFF（localStorage td_adann・既定ON）。OFFなら発車後の広告放送を流さない。 */
+let AD_ANN_ON=(()=>{try{return localStorage.getItem('td_adann')!=='0';}catch(e){return true;}})();
+/* v3.1.0：前方注意などの警告表示のON/OFF（localStorage td_warnhud・既定ON）。
+   OFFでは「👷 保線作業中：前方注意」や速度超過・ATSなどの警告の表示（HUD・警告トースト）を出さない。
+   保安装置（非常ブレーキ・ATS・速度超過の自動ブレーキなど）はOFFでもこれまでどおり作動する。 */
+let WARN_HUD_ON=(()=>{try{return localStorage.getItem('td_warnhud')!=='0';}catch(e){return true;}})();
+/* v3.1.0：他の人と完全リアルタイム同期（localStorage td_realtime・既定ON）。
+   ON：送信間隔を短くし（並走・近接時はさらに短く）、受信側は最新の予測位置へ毎フレーム即追従（平滑化の遅れなし）。
+   OFF：従来どおりのなめらか表示（約0.4秒間隔・誤差はゆっくり吸収）。 */
+let RT_SYNC_ON=(()=>{try{return localStorage.getItem('td_realtime')!=='0';}catch(e){return true;}})();
 window.__OVERSPEED_BRAKE_ENABLED=OVERSPEED_BRAKE_ENABLED;
 /* ===== 自動運転モード（手動／完全オート／到着時だけ自動） =====
    タイトル画面の「設定・操作」と、運転中の画質・設定シートの両方から切り替えられる。
@@ -2688,9 +2698,11 @@ function initPeerClients() {
         if (!PEER_CLIENT) PEER_CLIENT = pc;
         try { pc.subscribe('shiomi3d/v1/players/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/events', { qos: 0 }); pc.subscribe('shiomi3d/v1/crew/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/home/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/world_delta/#', { qos: 0 });
           /* v2.10.1：他のブローカー経由でもアイコン・プロフィール（アカウント）を受け取れるようにする */
-          pc.subscribe('shiomi3d/v1/accounts/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/accounts_by_code/#', { qos: 0 }); } catch (err) {}
+          pc.subscribe('shiomi3d/v1/accounts/#', { qos: 0 }); pc.subscribe('shiomi3d/v1/accounts_by_code/#', { qos: 0 });
+          pc.subscribe('shiomi3d/v1/announce', { qos: 0 }); /* v3.1.0：別ブローカー経由でも管理者の告知を受け取る */ } catch (err) {}
         try { publishPresence(true); } catch (err) {}
         try { syncDriverToMQTT(); } catch (err) {} /* v2.10.1：予備接続がつながったら自分のアイコン情報もこのブローカーへ配信 */
+        try { if (typeof window.__ANNOUNCE_REPUBLISH === 'function') window.__ANNOUNCE_REPUBLISH(); } catch (err) {} /* v3.1.0：管理者なら告知をこのブローカーにも再送 */
       });
       pc.on('error', function () { e.connecting = false; });
       pc.on('close', function () { e.connecting = false; if (PEER_CLIENT === pc) PEER_CLIENT = null; });
@@ -2701,6 +2713,7 @@ function initPeerClients() {
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/crew/') === 0) { try { crewHandleTopic(topic, message.toString()); } catch (err) {} return; }
           if (typeof topic === 'string' && (topic.indexOf('shiomi3d/v1/accounts_by_code/') === 0 || topic.indexOf('shiomi3d/v1/accounts/') === 0)) { try { handleAccountTopic(topic, message.toString()); } catch (err) {} return; }
           if (typeof topic === 'string' && topic.indexOf('shiomi3d/v1/home/') === 0) { try { if (window.__MYHOME && window.__MYHOME.handleNet) window.__MYHOME.handleNet(topic, message.toString()); } catch (err) {} return; }
+          if (topic === 'shiomi3d/v1/announce') { try { if (typeof window.__ADMIN_ANNOUNCE_RX === 'function') window.__ADMIN_ANNOUNCE_RX(message.toString()); } catch (err) {} return; } /* v3.1.0：予備接続（別ブローカー）で届いた告知 */
           if (!topic.startsWith('shiomi3d/v1/players/')) return;
           const data = JSON.parse(message.toString());
           if (!data || data.id === ONLINE_CLIENT_ID) return;
@@ -2808,6 +2821,7 @@ function initOnlineClient() {
       syncDriverToMQTT();
       if (typeof subscribeSocialTopics === 'function') subscribeSocialTopics();
       try { if (typeof chatSharePublishSoon === 'function') chatSharePublishSoon(); } catch (_cs) {}
+      try { if (typeof window.__ANNOUNCE_REPUBLISH === 'function') window.__ANNOUNCE_REPUBLISH(); } catch (_ar) {} /* v3.1.0：管理者なら接続時に告知を再送（オフライン中に作った告知も届く） */
       try { if (typeof snowPublishCleared === 'function') snowPublishCleared(); } catch (_sc) {}
       if (typeof refreshSocialUI === 'function') refreshSocialUI();
       updateOnlineHud();
@@ -4135,7 +4149,7 @@ function isAnnChatMsg(m) {
   if (typeof m.name === 'string' && m.name.indexOf('📢 ') === 0 && m.name.indexOf('（管理者）') >= 0) return true;
   return false;
 }
-function annChatKey(m) { return 'tx:' + String((m && m.text) || '').slice(0, 30); } /* v3.0.8：同じ告知の本文（共有履歴で60文字に切られた短い版も含む）を同じ1件として扱うため先頭30文字で同一判定 */
+function annChatKey(m) { var _id = String((m && m.id) || ''); if (_id.indexOf('ann-') === 0) return 'aid:' + _id.slice(4); return 'tx:' + String((m && m.text) || '').slice(0, 30); } /* v3.1.0：告知は告知IDで同一判定（v3.0.8の本文先頭30文字判定では書き出しが似た新しい告知が同じ1件に畳み込まれていた）。IDの無い古い履歴は本文先頭30文字で判定 */
 function pruneAnnChatDuplicates(arr) {
   if (!Array.isArray(arr)) return arr;
   /* v3.0.8：同じ告知は1件だけ残す。共有履歴経由で60文字に切られた短い重複より、長い（省略されていない）本文を優先。
@@ -4148,7 +4162,7 @@ function pruneAnnChatDuplicates(arr) {
   }
   const keys = Object.keys(annBest);
   keys.sort(function (a, b) { return (Number(annBest[b].ts) || 0) - (Number(annBest[a].ts) || 0); });
-  const allow = {}; for (let i = 0; i < Math.min(2, keys.length); i++) allow[keys[i]] = true;
+  const allow = {}; for (let i = 0; i < Math.min(5, keys.length); i++) allow[keys[i]] = true; /* v3.1.0：新しい告知が入っても直前の告知が消えないよう最大5件まで残す */
   const out = [];
   for (let i = 0; i < arr.length; i++) {
     const m = arr[i]; if (!m) continue;
@@ -4407,21 +4421,28 @@ function socialAnyBrokerConnected() {
 }
 function mqttPublishRetained(topic, payload, retain) {
   const str = typeof payload === 'string' ? payload : JSON.stringify(payload);
-  let any = false;
+  let any = 0; /* v3.1.0：送信できたブローカー数（0なら未送信） */
   if (ONLINE_CLIENT && ONLINE_CLIENT.connected) {
-    try { ONLINE_CLIENT.publish(topic, str, { qos: 0, retain: !!retain }); any = true; } catch (e) {}
+    try { ONLINE_CLIENT.publish(topic, str, { qos: 0, retain: !!retain }); any++; } catch (e) {}
+  }
+  /* v3.1.0：告知（announce）は回線によってメインの接続先ブローカーがちがう（emqx/hivemq/shiftr）ため、
+     予備接続・ソーシャルブリッジでつながっている別ブローカーにも同じ retained を出して、
+     どのブローカーに接続している人の画面にも届くようにする。 */
+  if (topic === 'shiomi3d/v1/announce') {
+    try { for (const e of PEER_CLIENTS) { if (e && e.client && e.client.connected) { e.client.publish(topic, str, { qos: 0, retain: !!retain }); any++; } } } catch (e) {}
+    try { for (const u in SOCIAL_BRIDGES) { const b = SOCIAL_BRIDGES[u]; if (b && b.client && b.client.connected) { b.client.publish(topic, str, { qos: 0, retain: !!retain }); any++; } } } catch (e) {}
   }
   if (isSocialBrokerTopic(topic)) {
     try {
       for (const u in SOCIAL_BRIDGES) {
         const b = SOCIAL_BRIDGES[u];
         if (b && b.client && b.client.connected) {
-          try { b.client.publish(topic, str, { qos: 0, retain: !!retain }); any = true; } catch (e) {}
+          try { b.client.publish(topic, str, { qos: 0, retain: !!retain }); any++; } catch (e) {}
         }
       }
     } catch (e) {}
   }
-  return any;
+  return any || false;
 }
 function socialTopic(parts) { return 'shiomi3d/v1/' + parts.join('/'); }
 try{window.__ADMIN_PUB=function(topic,payload,retain){try{return mqttPublishRetained(topic,payload,retain!==false);}catch(e){return false;}};window.__ADMIN_ONLINE=function(){try{return !!(ONLINE_CLIENT&&ONLINE_CLIENT.connected);}catch(e){return false;}};}catch(e){}
@@ -4468,6 +4489,7 @@ function initSocialBridges() {
       const ft = setTimeout(function () { if (br.client === c && !c.connected) { br.connecting = false; try { c.end(true); } catch (e) {} } }, 9500);
       c.on('connect', function () {
         clearTimeout(ft); br.connecting = false;
+        try { c.subscribe('shiomi3d/v1/announce', { qos: 0 }); } catch (e) {} /* v3.1.0：別ブローカー経由でも管理者の告知を受け取る */
         const mc = mySocialCode();
         if (mc) { socialBridgeSub(c, mc); br.code = mc; }
         /* 接続したブローカーへ、未送信分と直近の送信済みDM・フレンド一覧を retained で流し込む */
@@ -4477,6 +4499,7 @@ function initSocialBridges() {
       });
       c.on('message', function (topic, message) {
         try {
+          if (topic === 'shiomi3d/v1/announce') { try { if (typeof window.__ADMIN_ANNOUNCE_RX === 'function') window.__ADMIN_ANNOUNCE_RX(message.toString()); } catch (e) {} return; } /* v3.1.0：ブリッジ経由で届いた告知 */
           if (!isSocialBrokerTopic(topic)) return;
           const raw = (message && typeof message.toString === 'function') ? message.toString() : String(message);
           if (typeof handleSocialMessage === 'function') handleSocialMessage(topic, raw);
@@ -7377,7 +7400,26 @@ function publishPresence(force) {
   const isDisp = !!(typeof document !== 'undefined' && document.getElementById('viewDispatch') && !document.getElementById('viewDispatch').classList.contains('hide')) || window.__DISP_MONITOR === true;
   const isDriving = curG && curG.phase === 'play' && !isPax && !isDisp;
   const now = Date.now();
-  const minGap = (isDriving || isPax) ? 380 : 2800;
+  /* v3.1.0：他の人と完全リアルタイム同期。ONのときは運転中・乗車中の送信間隔を大幅に短くする。
+     ・並走・近接時（同じ路線の別の運転士が2km以内にいる）: 80ms（約12回/秒）
+     ・その他の運転中・乗車中: 160ms（約6回/秒）
+     ・OFF: 従来どおり 380ms（タイトル・ホームは 2800ms） */
+  let minGap = (isDriving || isPax) ? 380 : 2800;
+  if (RT_SYNC_ON && (isDriving || isPax)) {
+    minGap = 160;
+    try {
+      if (isDriving && curG && typeof ONLINE_PLAYERS === 'object' && typeof sdiff === 'function') {
+        const myLine = (typeof CFG !== 'undefined' && CFG && CFG.id) ? CFG.id : ((window.CFG && window.CFG.id) ? window.CFG.id : 'loop');
+        for (const pid in ONLINE_PLAYERS) {
+          const op = ONLINE_PLAYERS[pid];
+          if (!op || op.isPax || op.state !== 'driving' || op.s == null || (op.line || 'loop') !== myLine) continue;
+          if (op.lastSeen && (now - op.lastSeen > 15000)) continue;
+          const os = (typeof op.smoothS === 'number' && isFinite(op.smoothS)) ? op.smoothS : op.s;
+          if (Math.abs(sdiff(os, curG.s)) < 2000) { minGap = 80; break; }
+        }
+      }
+    } catch (e) {}
+  }
   if (!force && now - _lastPresPub < minGap) return;
   _lastPresPub = now;
   const curCfg = typeof CFG !== 'undefined' ? CFG : (window.CFG || (window.__T ? window.__T.CFG : null));
@@ -7480,7 +7522,8 @@ function publishPresence(force) {
 
 function startOnlinePublishLoop() {
   if (onlinePubInterval) clearInterval(onlinePubInterval);
-  onlinePubInterval = setInterval(() => publishPresence(false), 400);
+  /* v3.1.0：完全リアルタイム同期のため80msごとに送信判定する（実際の送信間隔は publishPresence 内の minGap で決める。従来は400ms固定） */
+  onlinePubInterval = setInterval(() => publishPresence(false), 80);
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -9781,9 +9824,11 @@ function* islandPlatGen(c,s0,s1,eA,eB,roof,skipStool){
 function islandPlat(c,s0,s1,eA,eB,roof,skipStool){const g=islandPlatGen(c,s0,s1,eA,eB,roof,skipStool);let r;while(!(r=g.next()).done){}return r.value;}
 function* boardsGen(c,st,s0,s1,o,dir,prev,next,sub,keys){const __stx=yield* signTexGen(st,prev,next,sub);const mat=cmat(c,new THREE.MeshBasicMaterial({map:__stx,side:THREE.FrontSide,color:0xe8e8e8}));
   yield;
-  const ttMat=cmat(c,new THREE.MeshBasicMaterial({map:timetableTex(st,dir,sub),side:THREE.FrontSide,color:0xe8e8e8}));
-  yield;
-  const trk=(keys&&!sub)?trackSignMats(c,st,keys):null; /* v2.9.54：駅名標の上の番線案内看板 */
+  /* v3.1.0：環状線超軽量（loopx）では駅名標だけにして、時刻表・番線案内の看板を省略（駅まわりの描画回数を削減） */
+  const _qlb=isQLU();
+  const ttMat=_qlb?null:cmat(c,new THREE.MeshBasicMaterial({map:timetableTex(st,dir,sub),side:THREE.FrontSide,color:0xe8e8e8}));
+  if(!_qlb)yield;
+  const trk=(!_qlb&&keys&&!sub)?trackSignMats(c,st,keys):null; /* v2.9.54：駅名標の上の番線案内看板 */
   if(LINE_ID==='branch6'&&st&&st.cls!=='L'&&!sub){
     /* v20261216b：空港支線の島式ホームでは、駅名標・時刻表が柱／ベンチ／ゴミ箱／自販機／階段／SOS柱に
        めり込まないよう、障害物のない位置を探して配置する（以前は柱と同じs位置に看板が重なり貫通していた）。 */
@@ -9796,10 +9841,10 @@ function* boardsGen(c,st,s0,s1,o,dir,prev,next,sub,keys){const __stx=yield* sign
     const hit=s=>ob.some(([a,b])=>s+2.66+0.25>a&&s-1.45-0.25<b);
     let last=-1e9;
     for(let s=s0p+14;s<s1p-9;s+=0.5){if(s-last<27)continue;if(hit(s))continue;
-      plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+1.9,o,2.14,faceSide(s+1.9,dir));trackSignAt(c,st,s,o,dir,trk);last=s;yield;}
+      plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));if(!_qlb){plane(c,ttMat,1.02,1.28,s+1.9,o,2.14,faceSide(s+1.9,dir));trackSignAt(c,st,s,o,dir,trk);}last=s;yield;}
     return;
   }
-  for(let s=s0+16;s<s1-6;s+=30){plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));plane(c,ttMat,1.02,1.28,s+2.15,o,2.14,faceSide(s+2.15,dir));trackSignAt(c,st,s,o,dir,trk);yield;}}
+  for(let s=s0+16;s<s1-6;s+=30){plane(c,mat,2.9,0.96,s,o,2.25,faceSide(s,dir));if(!_qlb){plane(c,ttMat,1.02,1.28,s+2.15,o,2.14,faceSide(s+2.15,dir));trackSignAt(c,st,s,o,dir,trk);}yield;}}
 function boards(c,st,s0,s1,o,dir,prev,next,sub,keys){const g=boardsGen(c,st,s0,s1,o,dir,prev,next,sub,keys);while(!g.next().done){}}
 const STFAC=[];
 function stationBuilding(c,sb,lo,hi,h0,h1,big,ground){
@@ -22895,7 +22940,7 @@ function detUpdPools(dt,on){
   const dispSel=(window.__DISP&&window.__DISP.on)?window.__DISP.sel:null;
   const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
   const _qlu=isQLU();
-  const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない */
+  const aiShowDist=_qlu?Math.min(400,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない。v3.1.0：loopxは520→400mに短縮して描画回数を削減 */
   const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
   const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
   const driving=!PAX&&!window.__DISP_MONITOR&&G.phase==='play';
@@ -23072,7 +23117,7 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
        またプレイヤーと同じ線路のAI列車は置かない（始発時に取りこぼした分もここで片付ける）。 */
     const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
     const _qlu=isQLU();
-    const aiShowDist=_qlu?Math.min(520,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない */
+    const aiShowDist=_qlu?Math.min(400,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない。v3.1.0：loopxは520→400mに短縮して描画回数を削減 */
     const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
     const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
     for(const k of KEYS)for(const a of POOL[k]){
@@ -25092,7 +25137,7 @@ function updOTAudio(){if(!AC)return;if(AC.state==='suspended'||AC.state==='inter
     }
   }}
 /* ================= messages ================= */
-function toast(msg,cls,voice,kind,urgent){G.msg={text:msg,cls:cls||'info',t:nowMs()};if(voice)say(voice,kind||'sys',urgent);}
+function toast(msg,cls,voice,kind,urgent){if(cls==='warn'&&typeof WARN_HUD_ON!=='undefined'&&!WARN_HUD_ON){if(voice)say(voice,kind||'sys',urgent);return;} /* v3.1.0：設定「前方注意などの警告表示」がOFFなら警告トーストを出さない（保安装置は作動する） */G.msg={text:msg,cls:cls||'info',t:nowMs()};if(voice)say(voice,kind||'sys',urgent);}
 
 function notchName(n){return n>0?'力行':n===0?'惰行':'制動';}
 /* ================= environment (real time) ================= */
@@ -25119,7 +25164,7 @@ function updEnv(){
   skyGeo.attributes.color.needsUpdate=true;
   scene.fog.color.copy(fog);scene.background.copy(fog);scene.fog.near=inTun?18:lerp(90,300,dayF);scene.fog.far=inTun?240:lerp(1500,2600,dayF);
   if(WX.id!=='clear'&&!inTun){scene.fog.near=Math.min(scene.fog.near,WX.fog[1]+40);scene.fog.far=Math.min(scene.fog.far,WX.fog[2]+220);}
-  if(isQLU()&&!inTun){scene.fog.near=Math.min(scene.fog.near,70);scene.fog.far=Math.min(scene.fog.far,520);}
+  if(isQLU()&&!inTun){scene.fog.near=Math.min(scene.fog.near,60);scene.fog.far=Math.min(scene.fog.far,420);} /* v3.1.0：霧の向こうの区画・AI列車を描かないよう霧の距離を520→420mに（描画回数削減） */
   if((window.__BINOC_ZOOM||1)>1&&!inTun){const _bz=window.__BINOC_ZOOM;scene.fog.near*= _bz;scene.fog.far=Math.min(scene.fog.far*_bz,6000);} /* v2.10.1：🔭 望遠鏡中は霧を奥へ伸ばして遠くの風景まで見えるようにする */ /* v20261219b：環状線超軽量は前後1区画だけを霧で自然にフェード */
   hemi.intensity=inTun?0.06:(0.18+0.80*dayF+0.10*twF);
   /* v20261216h：空からの光（半球光）も時間帯で色を変える。昼は青空＋土の照り返し、
@@ -27917,6 +27962,7 @@ function stopAdBroadcast(){
   if(master&&AC&&!annWebSrc)try{master.gain.setTargetAtTime(9.5,AC.currentTime,0.15);}catch(_){}
 }
 function playAdBroadcastForDep(depSt, nextSt){
+  if(!AD_ANN_ON)return; /* v3.1.0：設定「車内広告放送」がOFFなら流さない */
   /* v2.6.6：白峰支線・天宮高架線・港見支線・四嶺連絡高速線では車内広告放送を行わない（紫雲地下線・環状線は従来どおり） */
   if(BRANCH&&LINE_ID!=='branch2')return;
   const isRide=!!(PAX&&RIDE&&RIDE.a);
@@ -32110,7 +32156,7 @@ function chunkSphere(ch){if(ch.sph!==undefined&&ch.sphN===ch.g.children.length)r
 const _trsList = [];
 function cullFor(cam){if(QMODE==='normal')return;cam.updateWorldMatrix(true,false);_pm4.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);_frus.setFromProjectionMatrix(_pm4);
   const cp=cam.getWorldPosition(_cwp),fogFar=(scene.fog?scene.fog.far:3600)+60;
-  const far=(typeof monCam!=='undefined'&&cam===monCam)?260:(QMODE==='loopx'?(isQLU()?Math.min(fogFar,430):Math.min(fogFar,1400)):QMODE==='extreme'?Math.min(fogFar,1400):QMODE==='ultralight'?Math.min(fogFar,2200):QMODE==='light'?Math.min(fogFar*0.78,3600):fogFar); /* v2.9.79：軽い設定では霧でほぼ見えない距離の先の区画まで描かない（drawCalls削減） */
+  const far=(typeof monCam!=='undefined'&&cam===monCam)?260:(QMODE==='loopx'?(isQLU()?Math.min(fogFar,420):Math.min(fogFar,1400)):QMODE==='extreme'?Math.min(fogFar,1400):QMODE==='ultralight'?Math.min(fogFar,2200):QMODE==='light'?Math.min(fogFar*0.78,3600):fogFar); /* v3.1.0：loopxは霧の距離(420m)に合わせて区画の描画距離も420mへ */ /* v2.9.79：軽い設定では霧でほぼ見えない距離の先の区画まで描かない（drawCalls削減） */
   for(const ch of CHUNKS){if(!ch.built||!ch.g)continue;const sp=chunkSphere(ch);if(!sp){ch.g.visible=true;continue;}
     ch.g.visible=_frus.intersectsSphere(sp)&&(cp.distanceTo(sp.center)-sp.radius)<far;}
   _trsList.length = 0;
@@ -32124,7 +32170,7 @@ function cullFor(cam){if(QMODE==='normal')return;cam.updateWorldMatrix(true,fals
      隣の線路のAI列車が車ごと突然消えたり現れたり（点滅）した。AI列車のグループ表示は
      updPools がヒステリシス付きの a.vis で管理するので、ここは霧の向こう側だけで切る。 */
   for(const tr of _trsList){if(!tr||!tr.cars)continue;
-    const lim=tr.isRemotePlayer?3200:(((typeof monCam!=='undefined'&&cam===monCam)||tr===ownTrain)?(far+14):((QMODE==='loopx'&&!isQLU())?(far+14):(fogFar+8)));
+    const lim=tr.isRemotePlayer?3200:(((typeof monCam!=='undefined'&&cam===monCam)||tr===ownTrain)?(far+14):(QMODE==='loopx'?(far+14):(fogFar+8))); /* v3.1.0：loopxはAI列車も区画と同じ距離(霧の向こう)で切る */
     for(const car of tr.cars)car.visible=car.position.distanceTo(cp)<lim;}}
 /* ===== 総合指令所：選択列車の近くの「定点カメラ」リアルタイム背景映像 ===== */
 window.__DISP = window.__DISP || { on:false, sel:null, camOn:true, pos:null, focusS:null };
@@ -32370,6 +32416,13 @@ function frameBody(now){
             p.posV = Math.max(0, p.posV + clamp(_mrTargetV - p.posV, -_pmax, _pmax));
             if ((_mrStopped || _mrTargetV <= 0.05) && p.posV < 0.3) p.posV = 0;
           }
+          /* v3.1.0：他の人と完全リアルタイム同期（RT_SYNC_ON・既定ON）。
+             受信した最新の位置・速度・加速度から求めた「いまの予測位置」へ毎フレーム即追従する（平滑化の遅れなし）。
+             多少カクついて見えても、並走時に正確な現在位置をリアルタイムで出すことを優先する（音用の p.smoothV は従来どおり滑らか）。 */
+          if (RT_SYNC_ON) {
+            p.smoothS = mod(_mrPredS, L);
+            p.posV = _mrTargetV;
+          } else {
           /* 位置：平滑速度×実経過時間 で一定方向へ進み、予測との誤差はゆっくり吸収（スナップさせない） */
           if (typeof p.smoothS !== 'number' || !isFinite(p.smoothS)) p.smoothS = _mrPredS;
           let _mrErr = sdiff(p.smoothS, _mrPredS);
@@ -32394,6 +32447,7 @@ function frameBody(now){
             /* v2.9.88：減速中は予測位置（停止位置）を行き過ぎない（_toPred 正＝手前） */
             if (_mrAcc < -0.05) { const _toPred = sdiff(p.smoothS, _mrPredS); if (_toPred > 0 && _mrStep > _toPred) _mrStep = _toPred; }
             p.smoothS = mod(p.smoothS + _mrStep, L);
+          }
           }
 
           if (!p.ai) {
@@ -33253,6 +33307,7 @@ function mwRebuild(want){
   for(const i of want){try{const a=mwBuildSpot(MWK.spots[i]);scene.add(a.g);MWK.active.push(a);}catch(e){}}
 }
 function mwHud(show,txt){
+  if(typeof WARN_HUD_ON!=='undefined'&&!WARN_HUD_ON)show=false; /* v3.1.0：設定「前方注意などの警告表示」がOFFなら前方注意HUDを出さない */
   if(!MWK.hudEl||!MWK.hudEl.isConnected)MWK.hudEl=document.getElementById('mwHud');
   const el=MWK.hudEl;if(!el)return;
   if(show){if(el.classList.contains('hide'))el.classList.remove('hide');if(txt&&el.textContent!==txt)el.textContent=txt;}
@@ -37138,6 +37193,24 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     b.onclick = () => { if (window.__setRemDist) window.__setRemDist(val); };
     b.classList.toggle('on', val ? !!REMAIN_DIST_ON : !REMAIN_DIST_ON);
   }
+  /* v3.1.0：車内広告放送 ON／OFF（ホーム画面・画質シート） */
+  for (const [id,val] of [['btnAdAnnOn',true],['btnAdAnnOff',false],['qAdAnnOn',true],['qAdAnnOff',false]]) {
+    const b=document.getElementById(id); if(!b) continue;
+    b.onclick = () => { if (window.__setAdAnn) window.__setAdAnn(val); };
+    b.classList.toggle('on', val ? !!AD_ANN_ON : !AD_ANN_ON);
+  }
+  /* v3.1.0：前方注意などの警告表示 ON／OFF（ホーム画面・画質シート） */
+  for (const [id,val] of [['btnWarnHudOn',true],['btnWarnHudOff',false],['qWarnHudOn',true],['qWarnHudOff',false]]) {
+    const b=document.getElementById(id); if(!b) continue;
+    b.onclick = () => { if (window.__setWarnHud) window.__setWarnHud(val); };
+    b.classList.toggle('on', val ? !!WARN_HUD_ON : !WARN_HUD_ON);
+  }
+  /* v3.1.0：他の人と完全リアルタイム同期 ON／OFF（ホーム画面・画質シート） */
+  for (const [id,val] of [['btnRealtimeOn',true],['btnRealtimeOff',false],['qRealtimeOn',true],['qRealtimeOff',false]]) {
+    const b=document.getElementById(id); if(!b) continue;
+    b.onclick = () => { if (window.__setRealtime) window.__setRealtime(val); };
+    b.classList.toggle('on', val ? !!RT_SYNC_ON : !RT_SYNC_ON);
+  }
   /* v2.6.12：自動運転モード（手動／完全オート／到着時だけ自動）の切り替え */
   const bindDriveMode=(id,m)=>{const b=document.getElementById(id);if(b)b.onclick=function(){if(window.__setDriveMode)window.__setDriveMode(m);};};
   bindDriveMode('btnDriveManual','manual');bindDriveMode('btnDriveAuto','auto');bindDriveMode('btnDriveArrive','arrive');
@@ -40601,6 +40674,41 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     try{ if(typeof drawInfoPanel==='function') drawInfoPanel(); }catch(e){}
     try{ if(typeof drawSpeed==='function') drawSpeed(); }catch(e){}
     try{if(!silent)toast(REMAIN_DIST_ON?'📏 次の停車駅までの残距離表示：ON（表示）':'📏 次の停車駅までの残距離表示：OFF（非表示）','info');}catch(e){}
+  };
+  /* v3.1.0：車内広告放送 ON/OFF（ホーム画面の「設定・操作」と運転中の「⚙ 画質」の両方から） */
+  window.__AD_ANN_ON = AD_ANN_ON;
+  window.__setAdAnn = function(on, silent){
+    AD_ANN_ON = !!on; window.__AD_ANN_ON = AD_ANN_ON;
+    try{localStorage.setItem('td_adann', AD_ANN_ON ? '1' : '0');}catch(e){}
+    for(const [id,st] of [['btnAdAnnOn',AD_ANN_ON],['btnAdAnnOff',!AD_ANN_ON],['qAdAnnOn',AD_ANN_ON],['qAdAnnOff',!AD_ANN_ON]]){
+      const b=document.getElementById(id); if(b) b.classList.toggle('on',st);
+    }
+    if(!AD_ANN_ON){ try{ if(typeof stopAdBroadcast==='function') stopAdBroadcast(); }catch(e){} }
+    try{if(!silent)toast(AD_ANN_ON?'📢 車内広告放送：ON（発車後に広告放送を流す）':'📢 車内広告放送：OFF（広告放送を流さない）','info');}catch(e){}
+  };
+  /* v3.1.0：前方注意などの警告表示 ON/OFF（ホーム画面の「設定・操作」と運転中の「⚙ 画質」の両方から） */
+  window.__WARN_HUD_ON = WARN_HUD_ON;
+  window.__setWarnHud = function(on, silent){
+    WARN_HUD_ON = !!on; window.__WARN_HUD_ON = WARN_HUD_ON;
+    try{localStorage.setItem('td_warnhud', WARN_HUD_ON ? '1' : '0');}catch(e){}
+    for(const [id,st] of [['btnWarnHudOn',WARN_HUD_ON],['btnWarnHudOff',!WARN_HUD_ON],['qWarnHudOn',WARN_HUD_ON],['qWarnHudOff',!WARN_HUD_ON]]){
+      const b=document.getElementById(id); if(b) b.classList.toggle('on',st);
+    }
+    if(!WARN_HUD_ON){
+      try{ if(typeof mwHud==='function') mwHud(false); }catch(e){}
+      try{ if(G&&G.msg&&G.msg.cls==='warn') G.msg=null; }catch(e){}
+    }
+    try{if(!silent)toast(WARN_HUD_ON?'⚠️ 前方注意などの警告表示：ON（表示）':'⚠️ 前方注意などの警告表示：OFF（非表示・保安装置はそのまま作動）','info');}catch(e){}
+  };
+  /* v3.1.0：他の人と完全リアルタイム同期 ON/OFF */
+  window.__RT_SYNC_ON = RT_SYNC_ON;
+  window.__setRealtime = function(on, silent){
+    RT_SYNC_ON = !!on; window.__RT_SYNC_ON = RT_SYNC_ON;
+    try{localStorage.setItem('td_realtime', RT_SYNC_ON ? '1' : '0');}catch(e){}
+    for(const [id,st] of [['btnRealtimeOn',RT_SYNC_ON],['btnRealtimeOff',!RT_SYNC_ON],['qRealtimeOn',RT_SYNC_ON],['qRealtimeOff',!RT_SYNC_ON]]){
+      const b=document.getElementById(id); if(b) b.classList.toggle('on',st);
+    }
+    try{if(!silent)toast(RT_SYNC_ON?'⚡ 他の人と完全リアルタイム同期：ON（最新の位置へすぐ追従）':'⚡ 他の人と完全リアルタイム同期：OFF（従来のなめらか表示）','info');}catch(e){}
   };
   window.__setTasc = function(on, silent){
     TASC_ENABLED = !!on; window.__TASC_ENABLED = TASC_ENABLED;
@@ -45065,10 +45173,22 @@ function activeAnn(now){ now=now||Date.now(); var out=[]; var all=allAnn();
     if(now>=st && (en==null||now<en)) out.push(a); }
   return out;
 }
-function broadcastAnn(){ if(typeof window.__ADMIN_PUB==='function'){ return window.__ADMIN_PUB('shiomi3d/v1/announce',{v:1,ts:Date.now(),ann:loadAnn()},true); } return false; }
+function broadcastAnn(){ var ts=Date.now(); try{localStorage.setItem('shiomi_ann_ts_v1',String(ts));}catch(e){}
+  if(typeof window.__ADMIN_PUB==='function'){ return window.__ADMIN_PUB('shiomi3d/v1/announce',{v:1,ts:ts,ann:loadAnn()},true)||0; } return 0; }
+/* v3.1.0：管理者がオンラインになったら告知を再送（オフライン中に作った告知・古い版しか残っていないブローカーにも行き渡らせる） */
+window.__ANNOUNCE_REPUBLISH=function(){ try{ if(window.__DISP_ROLE!=='admin') return 0; if(!loadAnn().length) return 0; return broadcastAnn(); }catch(e){ return 0; } };
 window.__ADMIN_ANNOUNCE_RX=function(str){
-  try{ var p=JSON.parse(str); if(!p||p.v!==1||!Array.isArray(p.ann))return;
-    saveAnn(p.ann); try{renderAllAdmin();}catch(e){} applyAnnouncements();
+  try{ var p=JSON.parse(str); if(!p||!Array.isArray(p.ann))return;
+    /* v3.1.0：別ブローカーから遅れて届いた古いスナップショットで上書きしない（作成時刻 ts が新しいときだけ採用） */
+    var ts=Number(p.ts)||0; var last=0; try{last=Number(localStorage.getItem('shiomi_ann_ts_v1')||0)||0;}catch(e){}
+    /* v3.1.0：古いスナップショットの判定は「配信時刻 ts」に加えて「その中でいちばん新しい告知の作成時刻」でも見る。
+       端末時計のズレで ts が前後しても、新しい告知が含まれていれば受け入れる（古い複製で新しい告知を消さない）。 */
+    var inMax=0; for(var ai=0;ai<p.ann.length;ai++){var at=Number(p.ann[ai]&&p.ann[ai].ts)||0; if(at>inMax)inMax=at;}
+    var curMax=0; try{var cur=loadAnn(); for(var ci=0;ci<cur.length;ci++){var ct=Number(cur[ci]&&cur[ci].ts)||0; if(ct>curMax)curMax=ct;}}catch(e){}
+    if(ts && last && ts<=last && inMax<=curMax) return;
+    if(ts){ try{localStorage.setItem('shiomi_ann_ts_v1',String(Math.min(ts, Date.now()+8000)));}catch(e){} }
+    saveAnn(p.ann); try{renderAllAdmin();}catch(e){} _annLastKey=''; applyAnnouncements();
+    try{ window.__ANN_RX_STATS=window.__ANN_RX_STATS||{n:0}; window.__ANN_RX_STATS.n++; window.__ANN_RX_STATS.lastTs=ts; window.__ANN_RX_STATS.lastN=p.ann.length; }catch(e){}
   }catch(e){}
 };
 
@@ -45120,19 +45240,21 @@ function applyChatAnnouncements(){
   var annIsAnn=(window.__ANN_CHAT&&window.__ANN_CHAT.isAnn)?window.__ANN_CHAT.isAnn:function(){return false;};
   var annKey=(window.__ANN_CHAT&&window.__ANN_CHAT.key)?window.__ANN_CHAT.key:function(m){return 'tx:'+String((m&&m.text)||'').slice(0,30);};
   var hist=[]; try{ if(window.__CHAT_DEBUG&&typeof window.__CHAT_DEBUG.load==='function') hist=window.__CHAT_DEBUG.load()||[]; }catch(e){}
-  var inChat={}; for(var h=0;h<hist.length;h++){ if(annIsAnn(hist[h])) inChat[annKey(hist[h])]=true; }
+  var inChat={}; for(var h=0;h<hist.length;h++){ if(annIsAnn(hist[h])){ inChat[annKey(hist[h])]=true; var hid=String(hist[h].id||''); if(hid.indexOf('ann-')===0) inChat['id:'+hid.slice(4)]=true; } }
   for(var i=0;i<act.length;i++){ var a=act[i]; if(!a||!a.text)continue; if(a.target!=='chat'&&a.target!=='both')continue;
     /* v3.0.7：自動告知（終夜運転など）はホームのバナー・お知らせタブに集約し、チャットには自動挿入しない */
     if(a.auto)continue;
     var tkey=annKey(a);
-    /* v3.0.7：同じ告知ID・同じ本文は端末ごとに一度きり（日付が変わっても・再読込・再接続でも二度と入れない） */
-    if(seen[a.id]||seen[tkey])continue;
-    if(inChat[tkey]){ seen[a.id]=Date.now(); seen[tkey]=Date.now(); changed=true; continue; }
+    /* v3.1.0：端末ごとの一度きり判定は告知ID（と作成時刻）で行う。以前は本文の先頭30文字でも既読扱いだったため、
+       書き出しが似ている新しい告知がチャットに入らなかった。同じ告知（同じID）だけを1件にする。 */
+    var skey='id:'+a.id+(a.ts?('@'+a.ts):'');
+    if(seen[skey])continue;
+    if(inChat['id:'+a.id]){ seen[skey]=Date.now(); changed=true; continue; }
     try{ if(window.__CHAT_DEBUG&&typeof window.__CHAT_DEBUG.append==='function'){
       var lab=KIND_LABEL[a.kind]||'お知らせ';
       window.__CHAT_DEBUG.append('📢 '+lab+'（管理者）',a.text,false,true,'',Date.now(),'ann-'+a.id,[]);
     } }catch(e){}
-    seen[a.id]=Date.now(); seen[tkey]=Date.now(); changed=true;
+    seen[skey]=Date.now(); changed=true;
   }
   if(changed) jset('shiomi_ann_chat_seen_v1',seen);
 }
@@ -45266,17 +45388,21 @@ function publishAnnFromForm(){
   var st=fromLocalInput(document.getElementById('apAnnStart').value); if(st==null)st=Date.now();
   var eEl=document.getElementById('apAnnEnd'); var en=(eEl.dataset.none==='1'||!eEl.value)?null:fromLocalInput(eEl.value);
   if(en!=null&&en<=st){ alert('表示終了は表示開始より後にしてください'); return; }
-  addAnnouncement({kind:kind,target:target,text:text,start:st,end:en});
+  var sent=addAnnouncement({kind:kind,target:target,text:text,start:st,end:en});
   document.getElementById('apAnnText').value='';
-  var msg=document.getElementById('apAnnMsg'); if(msg)msg.textContent='✅ 掲載しました。いまから「'+fmtDT(st)+' 〜 '+fmtDT(en)+'」表示されます';
+  var msg=document.getElementById('apAnnMsg'); if(msg){
+    if(sent>0) msg.textContent='✅ 掲載しました（'+sent+'個のサーバーへ送信）。いまから「'+fmtDT(st)+' 〜 '+fmtDT(en)+'」表示されます';
+    else msg.textContent='⚠ この端末には保存しましたが、いまサーバーに接続していないため全体へは送れていません（接続でき次第、自動でもう一度送ります）';
+  }
 }
 function addAnnouncement(o){
   var list=loadAnn(); var id='ann-'+Date.now()+'-'+Math.floor(Math.random()*1000);
   list.push({id:id,kind:o.kind||'info',target:o.target||'both',text:String(o.text).slice(0,400),start:Number(o.start)||Date.now(),end:(o.end==null?null:Number(o.end)),ts:Date.now(),by:'管理者'});
   /* 自動の終夜告知を消した・作り直したいときは削除済みフラグを解除 */
   var del=deletedIds(); if(del[AUTO_OVERNIGHT.id]){ delete del[AUTO_OVERNIGHT.id]; jset(LS_ANN_DEL,del); }
-  saveAnn(list); broadcastAnn(); _annLastKey=''; applyAnnouncements(); renderAnnList(); renderTab('home');
-  try{ if(window.toast)window.toast('📢 告知を掲載しました','ok'); }catch(e){}
+  saveAnn(list); var sent=broadcastAnn(); _annLastKey=''; applyAnnouncements(); renderAnnList(); renderTab('home');
+  try{ if(window.toast)window.toast(sent>0?('📢 告知を掲載しました（'+sent+'個のサーバーへ送信）'):'📢 告知を保存しました（いまは未接続のため未送信・接続時に自動送信）','info'); }catch(e){}
+  return sent;
 }
 function delAnnouncement(id){
   if(id===AUTO_OVERNIGHT.id){ var del=deletedIds(); del[id]=1; jset(LS_ANN_DEL,del); }
