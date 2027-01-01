@@ -1932,7 +1932,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.2)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.3)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1998,7 +1998,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v3.1.2 更新情報・修正内容一覧</span>
+            <span class="m-desc">v3.1.3 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2432,6 +2432,17 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.3</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v3.1.3 (2027.01.01)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>⚡ 環状線のカクつきをさらに軽減（夜・駅通過の重い場面）</strong>：①駅のホームドア1枚ずつの扉（大駅で1,300個以上の部品）を材質ごとの一括描画にまとめて、駅に近づいた瞬間の描画回数を大幅に削減。②視界に入っている区画の中でも、見えていない柵・街灯などの一括描画を省くようにしました。③運転台にいるときは自列車の外装メッシュの行列更新を省略。④遠くのAI列車（環状線は480m以遠）と遠くの乗客を描画しないようにしました。⑤軽い・普通画質の環状線では駅の乗客数と乗客回避判定・姿勢更新を最適化し、重い場面でも滑らかに動くようにしました。⑥乗客がドア付近を避ける計算を4mグリッドの近隣だけに絞り、駅停車中の処理を軽くしました。</li>
+            <li><strong>🚶 駅に近づく途中で乗客がホーム端・線路側へ出てしまう不具合を修正</strong>：島式ホームで反対側の線路端に向かって歩き出していた乗客の散歩先を、両端から十分離れた安全な帯（端から1.55m以上）に制限。待機列・降車・乗車・うろつきの全動作で、ホームの端から0.82m以上（細いホームは比例）内側に収まるようにしました。列車が動いている間・ドアが閉まっている間は、ホーム安全帯の外（線路側）へ絶対に出ません。</li>
+            <li><strong>🚪 ホームドアを貫通する不具合を修正</strong>：ホームドアの開口部は「実際に列車が停まっていて、そのドアが十分に開いている（55%以上）」ときだけ、実際の開口幅の内側（体格ぶん内側）を通れるように厳密化。閉まっているドア・戸袋・開きかけの隙間は通り抜けられず、待機・歩行中の乗客も閉じたホームドアの線路側へめり込みません（環状線・全支線の片面・島式・ホームドア有無の駅すべて）。プレイヤー歩行時のホームドア判定も同じ基準に合わせました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.2</span>
@@ -6492,7 +6503,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20270101d', function () {});
+      loadScript('assets/js/game.js?v=20270101e', function () {});
     });
   });
 })();
