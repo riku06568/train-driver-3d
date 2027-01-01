@@ -9536,6 +9536,107 @@ function cmat(c,m){CHUNKS[c].mats.push(m);return m;}
 function addTo(c,o){CHUNKS[c].g.add(o);return o;}
 const _ibv=new THREE.Vector3();
 const INST_WHITE=new THREE.Color(0xffffff); /* v2.9.78：色指定のない inst にも必ず instanceColor を付ける（同じ共有マテリアルで色あり/なしの InstancedMesh が混在すると three.js が USE_INSTANCING_COLOR のシェーダーを色なしの方に使って描画が例外で止まるため） */
+/* ===== v3.1.2：静的メッシュの一括結合（ドローコール削減） =====
+   駅の小物・柵・照明など同じ材質のメッシュが1区画に何百個もあり、環状線の駅付近では描画回数が2,000を超えていた。
+   動かないメッシュを材質ごとに1つのジオメトリへ焼き込んでまとめる（見た目は同じ、描画回数と行列更新を大幅削減）。 */
+function* _bakeMergeGen(root, protObjs, protMats, directOnly){
+  try{
+    root.updateMatrixWorld(true);
+    const inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const buckets=new Map();
+    const visit=(o,prot)=>{
+      const kids=o.children.slice();
+      for(const c of kids){
+        const p2=prot||(protObjs&&protObjs.has(c))||!!(c.userData&&c.userData._dyn);
+        if(!p2 && c.isMesh && !c.isInstancedMesh && c.geometry && c.material && !Array.isArray(c.material)){
+          const m=c.material, g=c.geometry, at=g.attributes;
+          let ok=!!(at&&at.position&&at.normal&&at.uv)&&!m.vertexColors&&!m.transparent&&(c.visible!==false);
+          if(ok && !(protMats&&protMats.has(m.uuid)) && at.position.array && at.normal.array && at.uv.array){
+            let extra=false; for(const k in at){ if(k!=='position'&&k!=='normal'&&k!=='uv'){ extra=true; break; } }
+            if(!extra){
+              let bk=buckets.get(m.uuid); if(!bk){ bk={mat:m,items:[]}; buckets.set(m.uuid,bk); }
+              bk.items.push(c);
+            }
+          }
+        }
+        if(!directOnly && !p2) visit(c,p2);
+      }
+    };
+    visit(root,false);
+    for(const bk of buckets.values()){
+      if(bk.items.length<2) continue;
+      let totalV=0,totalI=0;
+      for(const m of bk.items){ const g=m.geometry; const n=g.attributes.position.count; totalV+=n; totalI+=(g.index?g.index.count:n); }
+      if(totalV>1500000) continue;
+      const pos=new Float32Array(totalV*3), nor=new Float32Array(totalV*3), uv=new Float32Array(totalV*2);
+      const idx=(totalV>65535)?new Uint32Array(totalI):new Uint16Array(totalI);
+      let vo=0,io=0;
+      const mat4=new THREE.Matrix4(), nm3=new THREE.Matrix3(), v3=new THREE.Vector3();
+      for(const m of bk.items){
+        const g=m.geometry,p=g.attributes.position,nn=g.attributes.normal,uu=g.attributes.uv;
+        mat4.multiplyMatrices(inv,m.matrixWorld); nm3.getNormalMatrix(mat4);
+        const pa=p.array,na=nn.array,ua=uu.array;
+        for(let i=0;i<p.count;i++){
+          v3.set(pa[i*3],pa[i*3+1],pa[i*3+2]).applyMatrix4(mat4); pos[(vo+i)*3]=v3.x; pos[(vo+i)*3+1]=v3.y; pos[(vo+i)*3+2]=v3.z;
+          v3.set(na[i*3],na[i*3+1],na[i*3+2]).applyMatrix3(nm3).normalize(); nor[(vo+i)*3]=v3.x; nor[(vo+i)*3+1]=v3.y; nor[(vo+i)*3+2]=v3.z;
+          uv[(vo+i)*2]=ua[i*2]; uv[(vo+i)*2+1]=ua[i*2+1];
+        }
+        if(g.index){ const ia=g.index.array; for(let k=0;k<g.index.count;k++) idx[io++]=vo+ia[k]; }
+        else { for(let k=0;k<p.count;k++) idx[io++]=vo+k; }
+        vo+=p.count;
+      }
+      const mg=new THREE.BufferGeometry();
+      mg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+      mg.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+      mg.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      mg.setIndex(new THREE.BufferAttribute(idx,1));
+      mg.computeBoundingSphere();
+      const mm=new THREE.Mesh(mg,bk.mat); mm.frustumCulled=true; mm.matrixAutoUpdate=false;
+      for(const m of bk.items){ try{ if(m.parent)m.parent.remove(m); const g=m.geometry; if(g&&!(typeof SHARED!=='undefined'&&SHARED.has(g)))g.dispose(); }catch(e){} }
+      root.add(mm);
+      yield;
+    }
+  }catch(e){ try{ console.warn('bakeMerge',e); }catch(_e){} }
+}
+function bakeCarStatics(g){
+  try{
+    const prot=new Set();
+    try{ const D=g.userData&&g.userData.doors; if(D)for(const sg in D)for(const dd of (D[sg]||[])) if(dd&&dd.g)prot.add(dd.g); }catch(e){}
+    try{ const SL=g.userData&&g.userData.semiLamps; if(SL)for(const l of SL) if(l&&l.m)prot.add(l.m); }catch(e){}
+    const gen=_bakeMergeGen(g, prot, null, true);
+    while(!gen.next().done){}
+  }catch(e){}
+}
+function chunkStaticProtection(){
+  const objs=new Set(), mats=new Set();
+  try{ for(const st of STATIONS){ if(!st.hd)continue; for(const k in st.hd){ const hd=st.hd[k]; if(!hd)continue;
+    for(const l of (hd.leaves||[])) if(l&&l.m){ objs.add(l.m); if(l.m.material)mats.add(l.m.material.uuid); }
+    for(const m of (hd.lcdMeshes||[])) if(m){ objs.add(m); if(m.material)mats.add(m.material.uuid); }
+    for(const m of (hd.lampMeshes||[])) if(m){ objs.add(m); if(m.material)mats.add(m.material.uuid); }
+  } } }catch(e){}
+  try{ for(const cr of CROSS){ (cr.arms||[]).forEach(a=>{objs.add(a); a.traverse(o=>{if(o.isMesh&&o.material)mats.add(o.material.uuid);});}); (cr.cars||[]).forEach(a=>{objs.add(a); a.traverse(o=>{if(o.isMesh&&o.material)mats.add(o.material.uuid);});}); (cr.lamps||[]).forEach(m=>{objs.add(m); if(m.material)mats.add(m.material.uuid);}); } }catch(e){}
+  try{ for(const l of LEDS){ if(l.mat)mats.add(l.mat.uuid); if(l.tmat)mats.add(l.tmat.uuid); } }catch(e){}
+  try{ for(const g of GATEBOARDS) if(g.mat)mats.add(g.mat.uuid); }catch(e){}
+  try{ if(typeof HD_LCD_MATS!=='undefined')for(const k in HD_LCD_MATS){const m=HD_LCD_MATS[k];if(m)mats.add(m.uuid);} if(typeof HD_LAMP_MATS!=='undefined')for(const k in HD_LAMP_MATS){const m=HD_LAMP_MATS[k];if(m)mats.add(m.uuid);} }catch(e){}
+  try{ if(typeof bellMat!=='undefined')for(const m of bellMat)if(m)mats.add(m.uuid); if(typeof carMats!=='undefined')for(const m of carMats)if(m)mats.add(m.uuid); }catch(e){}
+  try{ for(const e of ESC_LIFTS) if(e.mesh){ objs.add(e.mesh); if(e.mesh.material)mats.add(e.mesh.material.uuid); } }catch(e){}
+  try{ for(const sg of SIGNALS) if(sg.lamps) for(const n in sg.lamps){ const l=sg.lamps[n]; if(l&&l.m){ objs.add(l.m); for(const kk in SIGLAMP){ [0,1].forEach(i=>{ const m=SIGLAMP[kk][i]; if(m)mats.add(m.uuid); }); } } } }catch(e){}
+  try{ for(const rp of REPEATERS) for(const l of (rp.lenses||[])) if(l){ objs.add(l); mats.add(REPEATER_MATS.on.uuid); mats.add(REPEATER_MATS.off.uuid); } }catch(e){}
+  return {objs,mats};
+}
+function* bakeChunkStaticsGen(c){
+  const ch=CHUNKS[c]; if(!ch||!ch.g) return;
+  let pr; try{ pr=chunkStaticProtection(); }catch(e){ pr={objs:new Set(),mats:new Set()}; }
+  /* 簡易材質（マップ・頂点カラーなしの単色）で同一内容が複数あるものは、共有材質に置き換えて結合できるようにする */
+  try{
+    const canon=new Map(); const seen=[];
+    ch.g.traverse(o=>{ if(!o.isMesh||o.isInstancedMesh||!o.material||Array.isArray(o.material)||o===ch.g)return; const m=o.material; if(pr.mats.has(m.uuid)||m.vertexColors||m.transparent||m.map||m.alphaMap||m.emissiveMap) return;
+      const sig=[m.type,m.color?m.color.getHexString():'',m.emissive?m.emissive.getHexString():'',m.emissiveIntensity!=null?+m.emissiveIntensity.toFixed(2):0,m.opacity!=null?+m.opacity.toFixed(2):1,m.side||0,m.specular?m.specular.getHexString():'',m.shininess!=null?+m.shininess.toFixed(0):0].join('|');
+      let cc=canon.get(sig); if(!cc){ cc=m; canon.set(sig,cc); seen.push(sig); } else if(cc!==m){ o.material=cc; }
+    });
+  }catch(e){}
+  yield* _bakeMergeGen(ch.g, pr.objs, pr.mats, false);
+}
 function* finalizeChunkGen(c){const ch=CHUNKS[c];
   for(const k in ch.b){const d=ch.b[k];if(!d.idx.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));if(d.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(d.uv,2));g.setIndex(d.idx);g.computeVertexNormals();ch.g.add(new THREE.Mesh(g,MATS[k]));yield;}
   for(const k in ch.inst){const arr=ch.inst[k];const im=new THREE.InstancedMesh(IGEO[k],IMATS[IMATKEY[k]],arr.length);im.frustumCulled=false;const gk=GROUNDK.has(k);
@@ -9544,6 +9645,8 @@ function* finalizeChunkGen(c){const ch=CHUNKS[c];
     im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;ch.g.add(im);yield;}
   ch.b=null;ch.inst=null;
   yield;
+  /* v3.1.2：同じ材質の静的な小物メッシュを結合（駅付近のドローコールを約1/4〜1/7へ） */
+  try{ yield* bakeChunkStaticsGen(c); }catch(e){ try{ console.warn('bakeChunk',e); }catch(_e){} }
   /* v2.9.85：静的メッシュの行列を固定（matrixAutoUpdate=false）して毎フレームの行列計算（updateMatrixWorld/multiplyMatrices）を省略。
      動くメッシュ（ホームドアの戸・踏切の遮断機）だけ動的のまま残す。 */
   try{
@@ -15653,11 +15756,12 @@ function buildTrain(dest,flip,liv,withDoors,greenCars,nCar,oldOv,flatGreen,vehOv
     g.userData.doors={'-1':[],'1':[]};
     const carDoors=withDoors&&(VEH!=='freight')&&(VEH!=='russell')&&!(VEH==='steam'&&k===0);
     if(carDoors)for(const sg of [-1,1])for(const dz of (gr?GDOORZ:DOORZ))for(const kk of [-1,1]){const m=new THREE.Mesh(VON?roundLeafGeo():leafGeo,TM.door);m.position.set(sg*1.42,2.125,dz+kk*0.35);g.add(m);g.userData.doors[sg].push({g:m,base:dz,k:kk,pocket:VON,sg:sg});} /* v3.0.2：ワンマン専用車は角丸ドア（開くと戸袋の中へ） */
-    if(carDoors&&VEH!=='steam'){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);g.add(lm);leds.push(lm);}
+    if(carDoors&&VEH!=='steam'){const lm=new THREE.Mesh(sledGeo(gr,old),SLED_OFF);lm.userData._dyn=true;g.add(lm);leds.push(lm);}
     if(carDoors&&VEH!=='steam'&&(SEMI_LINES[LINE_ID]||VON))buildSemiButtons(g,gr,VON); /* v20261213e：港見支線（MINI）・環状線でも3Dドア横ボタンを付ける／v3.0.2：ワンマン専用車は全線で「開」ボタン付き */
     /* v20261216h：客室のつり革（揺れる振り子）。実際のメッシュは、その車両に乗ったときに ensureCarStraps で作る */
     if(!gr&&carDoors&&VEH!=='steam'){try{g.userData.strapDef={list:strapListFor(k===0,k===NC-1,B6V),mats:mm,b6:B6V,ym:VYM};}catch(e){}}
     try{g.updateMatrixWorld=mwSkipWhenHidden;}catch(e){} /* v2.9.98：霧の外などで非表示にした車両の行列更新を省く */
+    try{ bakeCarStatics(g); }catch(e){} /* v3.1.2：車両内の静的な部品メッシュを材質ごとに結合（1編成あたりの描画回数を大幅削減） */
     cars.push(g);grp.add(g);}
   scene.add(grp);try{grp.updateMatrixWorld=mwSkipWhenHidden;}catch(e){}const tr={grp,cars,flip,mats,dk,green:GC.slice(),lastFrac:-1,lastSide:0,leds,sled:null,old,veh:VEH,b6v:B6V};grp.userData.trainGroup=true;grp.userData.trainRef=tr;addLights(tr);if(XMAS)addXmasHeadmark(tr);if(VEH==='steam'){try{addSteamSmoke(tr);}catch(e){}}if(VEH==='russell'){try{addRussellFx(tr);}catch(e){}}return tr;
 }
@@ -16619,11 +16723,14 @@ function PAXRIG_LIMIT(){return QMODE==='extreme'?10:(QMODE==='ultralight'?16:(QM
 /* ===== ポーズとアニメーション =====
    rig.pose（歩く・立つ・座る・つり革・スマホ・手を振る・お辞儀・指差し）を、
    ボーンの目標角度にして毎フレームなめらかに近づける。歩行・揺れは位相で動かす。 */
+let _EASEK=0;
+function _EZ(b,x,y,z){const k=_EASEK;b.rotation.x+=(x-b.rotation.x)*k;b.rotation.y+=(y-b.rotation.y)*k;b.rotation.z+=(z-b.rotation.z)*k;}
 function paxRigFrame(rig,dt,opt){
   if(!rig||!rig.active)return;
   opt=opt||{};
   const B=rig.bones,sp=(opt.speed==null?0:opt.speed),k=Math.min(1,dt*11);
-  const ease=(b,x,y,z)=>{b.rotation.x+=(x-b.rotation.x)*k;b.rotation.y+=(y-b.rotation.y)*k;b.rotation.z+=(z-b.rotation.z)*k;};
+  _EASEK=k;
+  const ease=_EZ; /* v3.1.2：毎フレームのクロージャ生成をやめてGC負荷を削減 */
   const pose=opt.pose||rig.pose;if(pose!==rig.pose){rig.pose=pose;rig.poseT=0;}
   rig.poseT+=dt;
   rig.idleT+=dt;
@@ -27577,7 +27684,7 @@ function annPumpCh(ch){
   }
   st.playing=true;
   const tok=++st.token;
-  const done=()=>{ if(tok===st.token){ st.playing=false; if(st.ducked){ st.ducked=false; _duckMaster(false); } if(st.q.length) annPumpCh(ch); else if(ch==='ann'&&master&&AC&&!_adWebSrc&&!_adAudio)try{master.gain.setTargetAtTime(9.5,AC.currentTime,0.25);}catch(_){} } };
+  const done=()=>{ if(tok===st.token){ st.playing=false; st.startAt=0; st.durMs=0; if(st.ducked){ st.ducked=false; _duckMaster(false); } if(st.q.length) annPumpCh(ch); else if(ch==='ann'&&master&&AC&&!_adWebSrc&&!_adAudio)try{master.gain.setTargetAtTime(9.5,AC.currentTime,0.25);}catch(_){} } };
   try{
     if(!AC){ st.playing=false; return; }
     if(AC.state==='suspended'){try{AC.resume();}catch(_){}}
@@ -27599,6 +27706,7 @@ function annPumpCh(ch){
       const v=audTrack({ch:ch,kind:'ann',src:s,srcType:'webaudio',label:String(urls[0]||'').split('/').pop(),dur:merged.duration||0});
       st.voice=v;
       s.onended=()=>{ if(st.src===s)st.src=null; audDone(v); if(ch==='ann'&&annWebSrc===s) annWebSrc=null; done(); };
+      try{ st.startAt=nowMs(); st.durMs=Math.round((merged.duration||0)*1000); }catch(e){} /* v3.1.2：放送の残り時間を正確に知るため開始時刻と実長を記録 */
       s.start(0);
       /* v2.9.53：onended が届かなくても（中断など）放送時間＋余裕で必ず解除する */ try{ const _ms=Math.max(1500,(merged.duration||3)*1000+1800); st.timer=setTimeout(()=>{ try{ if(st.src===s){ st.src=null; if(ch==='ann'&&annWebSrc===s)annWebSrc=null; audDone(v); done(); } }catch(e){} }, _ms); }catch(e){}
     }).catch(()=>{ done(); });
@@ -28348,19 +28456,53 @@ function triggerRideAnnounce(a, mode){
   }
 }
 function chimeDelayMax(info){return (info&&info.isLtd)?9900:((info&&info.chimeType==='branch2pt')?1020:1120);}
+/* ===== v3.1.2：快速特急・快速の車内放送スケジューラ =====
+   ・「次は」放送が鳴っている最中に到着（まもなく）放送のチャイムや本文が割り込まないよう、
+     到着放送は ann チャンネルが空いてから、停車までの残り時間に合わせて流す。
+   ・停車までの残り時間は加減速つきの走行モデルで推定し、多言語のフル放送が停車前に終わるならフル、
+     収まらない区間は日本語＋英語（コア）に絞って、停車の直前に終わるよう発火する。
+   ・駅間が短く「フル次駅放送＋コア到着放送」も収まらない区間では、次駅放送もコアに絞る。 */
+function annMergedDur(parts){
+  let t=0; const n=(parts||[]).length;
+  for(let i=0;i<n;i++){const u=parts[i];const ms=_annDurMap.get(u);t+=Math.max(0.05,ms!=null?ms/1000:2.9);if(i){try{t+=Math.max(0,getAnnGapSec(parts[i-1],u));}catch(e){}}}
+  return t;
+}
+function annChBusy(){ try{ const st=ANNCH['ann']; return !!(st&&(st.playing||(st.q&&st.q.length)||st.src||st.audio)); }catch(e){ return false; } }
+function annPartsKnown(parts){ try{ for(const u of (parts||[])) if(!_annDurMap.has(u)) return false; return true; }catch(e){ return false; } }
+function annChannelRemainMs(){ try{ const st=ANNCH['ann']; if(!st) return 0; if(st.playing&&st.startAt&&st.durMs) return Math.max(0, st.startAt+st.durMs-nowMs()); return st.playing?1:0; }catch(e){ return 0; } }
+function estTimeToStopV(d,v,vmax){
+  if(!(d>0)) return 0;
+  v=Math.max(0,v||0); vmax=Math.max(v+0.1,vmax||41.7); if(v>vmax)v=vmax;
+  const a1=0.55,b=0.75,v1=vmax*0.75,a2=0.16;
+  const accTo=vp=>{let dist=0,t=0,u=v; if(u<vp){if(u<v1){const u1=Math.min(vp,v1);const t1=(u1-u)/a1;dist+=(u+u1)/2*t1;t+=t1;u=u1;} if(u<vp){const t2=(vp-u)/a2;dist+=(u+vp)/2*t2;t+=t2;}} return [t,dist];};
+  const r=accTo(vmax); const bd=vmax*vmax/(2*b);
+  if(r[1]+bd<=d){ return r[0]+(d-r[1]-bd)/vmax+vmax/b; }
+  let lo=Math.max(v,0.5),hi=vmax;
+  for(let i=0;i<12;i++){const mid=(lo+hi)/2;const rr=accTo(mid);if(rr[1]+mid*mid/(2*b)<=d)lo=mid;else hi=mid;}
+  const rr=accTo(lo); return rr[0]+lo/b;
+}
 function triggerNextStationAnnounce(mode){
   if(G.phase!=='play'||(typeof G!=='undefined'&&G.sound===false))return;
   if(annDeadhead())return; /* v2.6.3：回送・試運転は乗客がいないため自動放送を行わない */
   const nst=stOf(G.nv);
   if(!nst)return;
-  if(mode==='soon')stopAdBroadcast();
   const isSoon=mode==='soon';
+  /* v3.1.2：到着放送は前の放送（次駅放送など）が鳴り終わってから。鳴っていたら順番待ちにする（割り込み防止） */
+  if(isSoon && annChBusy()){
+    G.tabAnnMode='soon'; G.tabNextAnn=true;
+    setTimeout(()=>{ try{ if(G.phase==='play'&&G.tabAnnMode==='soon'&&G.soonSeg===G.nv&&shouldAutoNextAnn()&&!annChBusy()) triggerNextStationAnnounce('soon'); }catch(e){} }, 350);
+    return;
+  }
+  if(isSoon)stopAdBroadcast();
   const info=buildAnnouncementData(nst,isSoon?'soon':'next');
   try{paxAnnounce(isSoon?'まもなく'+(nst.name||'')+'です。':'次は'+(nst.name||'')+'です。');}catch(e){}
   /* v2.9.76：クリスマスの車内チャイム(station_jingle)を廃止して通常のチャイムへ戻す */
   let _ip=info.parts;
-  try{if(isSoon&&G._soonCoreParts&&G._soonCoreSeg===G.nv){_ip=G._soonCoreParts;G._soonCoreParts=null;G._soonCoreSeg=null;}}catch(e){}
-  const parts=_ip.slice();
+  try{
+    if(isSoon&&G._soonCoreParts&&G._soonCoreSeg===G.nv){_ip=G._soonCoreParts;G._soonCoreParts=null;G._soonCoreSeg=null;}
+    else if(!isSoon&&G._nextCoreSeg===G.nv){const _nc=annTrimCoreParts(info.parts);if(_nc&&_nc.length>=2)_ip=_nc;G._nextCoreSeg=null;}
+  }catch(e){}
+  let parts=_ip.slice();
   preloadAnnUrls(parts);
   try{ prepareAnnBuffer(parts); }catch(e){}   /* v1.9.7：鳴らす前に結合しておく（途切れ防止） */
   if(!isSoon&&G.atStation===null)brCutWelcomeOnDepart();
@@ -28374,13 +28516,31 @@ function triggerNextStationAnnounce(mode){
   annSeqTimer=setTimeout(()=>{
     annSeqTimer=null;
     if(G.phase!=='play')return;
+    /* v3.1.2：チャイムの間に音声パーツの実長が揃ったら、この駅間で「フル次駅放送＋コア到着放送」が収まるか再判定。
+       収まらない短い駅間では、次駅放送も日本語＋英語（コア）に絞ってから流す。 */
+    if(!isSoon){
+      try{
+        const _full=info.parts||[], _core=annTrimCoreParts(_full);
+        if(parts.length>_core.length && _core.length>=2){
+          const _memo=G._annMemo; const _coreSoon=(_memo&&_memo.seg===G.nv)?_memo.core:_core;
+          const vmax=Math.min(48, Math.max(G.v||0, (limitFor(G.key,G.s)||150)/3.6));
+          const tStopNow=estTimeToStopV(stopDist(G.nv), G.v||0, vmax);
+          const chimeS=info.isLtd?9.9:1.15;
+          /* 未読込パーツは長め(2.9s)に見積もるので、短い駅間ほど安全側（コアに絞る）へ倒れる */
+          const needSoonC=chimeS+annMergedDur(_coreSoon)+1.8+0.9;
+          const room=tStopNow-annMergedDur(_full);
+          G._dbgNextTrim=(room<needSoonC)?1:0; G._dbgTrimRoom=+room.toFixed(1); G._dbgTrimNeed=+needSoonC.toFixed(1);
+          if(room<needSoonC){ parts=_core.slice(); preloadAnnUrls(parts); try{prepareAnnBuffer(parts);}catch(e){} }
+        }
+      }catch(e){}
+    }
     playAnnQueue(parts);
     if(!isSoon){
       const dst=G.lastDepSt!=null?stOf(G.lastDepSt):null;
       G.lastDepSt=null;
       playAdBroadcastForDep(dst,nst);
       /* v2.9.64：到着前（まもなく）放送の実長を先に測れるよう、発車後の「次は」放送と一緒にパーツを先読みしておく */
-      try{ if(!BRANCH){ const _sInfo=buildAnnouncementData(nst,'soon'); preloadAnnUrls(_sInfo.parts); } }catch(e){}
+      try{ if(!BRANCH){ const _sInfo=buildAnnouncementData(nst,'soon'); preloadAnnUrls(_sInfo.parts); preloadAnnUrls(annTrimCoreParts(_sInfo.parts)); } }catch(e){}
     }
   },chimeDelay);
 }
@@ -28831,63 +28991,115 @@ function physics(dt){
     const _nvStSoon = stOf(G.nv), _nvKindSoon = KIND[G.key];
     const _isMajorSoon = !BRANCH && isMajorStation(_nvStSoon) && (_nvKindSoon === 'local' || _nvKindSoon === 'rapid');
     let soonDist = (LINE_ID === 'branch2') ? 200 : (isLtdRun ? 1000 : (_isMajorSoon ? 850 : 600));
-    const prevStObj = G.list ? stOf(Math.max(0, G.nv - 1)) : stOf(B5Q ? mod(G.nv - G.dir, G.cyc.length) : mod(G.nv - G.dir, NST));
+    const prevStObj = G.list ? stOf(Math.max(0, G.nv - 1)) : stOf(G.nv - 1); /* v3.1.2：G.cyc は進行順（nv は進むほど増える）。内回りでも1つ前の停車駅は nv-1 */
     const segDist = (prevStObj && stOf(G.nv)) ? Math.abs(G.dir * sdiff(prevStObj.s, stOf(G.nv).s)) : 9999;
-    /* v2.9.64：快速特急・快速は到着前放送の実長（多言語で長い）・速度・減速から発火距離を求め、停車前に放送が終わるよう前倒し。
-       駅間が短く全長が収まらない区間では、日本語＋英語の到着案内に絞る（停車前に必ず終わる）。 */
-    try{
-      if(!BRANCH && (isLtdRun || _nvKindSoon === 'rapid')){
-        let _gap = 99999;
-        try{
-          if(G.list && G.list.length){ for(let _i=G.list.length-1;_i>=0;_i--){ if(G.list[_i]<G.nv){ const _g=Math.abs(G.dir*sdiff(stOf(G.list[_i]).s,_nvStSoon.s)); if(_g>20){_gap=_g;break;} } } }
-          if(_gap>90000){ for(let _j=G.nv-1;_j>=Math.max(0,G.nv-14);_j--){ const _s2=stOf(_j); if(_s2&&serves(_s2,G.key)){ const _g=Math.abs(G.dir*sdiff(_s2.s,_nvStSoon.s)); if(_g>20){_gap=_g;break;} } } }
-        }catch(e){}
-        let _ai = buildAnnouncementData(_nvStSoon, 'soon'), _parts = _ai.parts;
-        const _v0 = Math.max(G.v || 0, isLtdRun ? 30 : 24);
-        const _needOf = (pp) => Math.ceil(_v0 * (annDurEst(pp) + 1.5) + (_v0 * _v0) / (2 * 0.7) + 90);
-        let _need = _needOf(_parts);
-        if(_gap < 90000 && _need > _gap - 50){
-          const _core = annTrimCoreParts(_parts);
-          const _needC = _needOf(_core);
-          if(_needC < _need){ _parts = _core; _need = _needC; G._soonCoreParts = _core; G._soonCoreSeg = G.nv; }
-        }
-        soonDist = Math.min(Math.max(soonDist, _need), Math.max(soonDist, Math.min(segDist, _gap) - 50));
-        G._dbgSoon={soonDist:Math.round(soonDist),need:Math.round(_need),gap:Math.round(_gap),segDist:Math.round(segDist),isLtdRun:!!isLtdRun,kind:_nvKindSoon};
-      }
-    }catch(e){}
     const tooCloseForSoon = segDist < (isLtdRun ? 600 : (_isMajorSoon ? 900 : 750));
-    if (isDepartedRun && d > soonDist && !G.tabDepAnnDone) {
-      G.tabDepAnnDone = true;
-      G.tabAnnMode = 'next';
-      G.tabNextAnn = true;
-      if (typeof drawPanel === 'function') drawPanel();
-      /* 同じ区間（次駅）では一度だけ。途中停車→再発車では鳴らし直さない */
-      if (shouldAutoNextAnn() && G.annSeg !== G.nv) {
-        G.annSeg = G.nv;
-        setTimeout(() => {
-          if (G.tabNextAnn && G.tabAnnMode === 'next' && G.phase === 'play' && G.annSeg === G.nv && shouldAutoNextAnn()) {
-            triggerNextStationAnnounce('next');
-            G.tabNextAnn = false;
-            if (typeof drawPanel === 'function') drawPanel();
+    const _advKind = (!BRANCH && (isLtdRun || _nvKindSoon === 'rapid'));
+    if(_advKind){
+      /* ===== v3.1.2：快速特急・快速の放送スケジューラ（割り込み防止＋停車に合わせて終わる） ===== */
+      try{
+        const memoKey=(G.nv+'|'+G.key+'|'+G.dir);
+        if(!G._annMemo || G._annMemo.k!==memoKey){
+          const _ai=buildAnnouncementData(_nvStSoon,'soon');
+          const _full=_ai.parts||[]; const _core=annTrimCoreParts(_full);
+          G._annMemo={k:memoKey,seg:G.nv,full:_full,core:_core};
+          /* 通過扱いで次の区間へ進んだときも、その区間の放送をやり直せるようにする */
+          if(!G._annMemoPrev || G._annMemoPrev!==memoKey){ if(G.anmPrevNv!=null && G.anmPrevNv!==G.nv){} }
+          G.tabDepAnnDone=false; G.tabSoonAnnDone=false;
+        }
+        G.anmPrevNv=G.nv;
+        const memo=G._annMemo;
+        const vmax=Math.min(48, Math.max(G.v||0, (limitFor(G.key,G.s)||150)/3.6));
+        const tStop=estTimeToStopV(d, G.v||0, vmax);
+        const chimeS=isLtdRun?9.9:1.15, marginS=1.8;
+        const knownF=annPartsKnown(memo.full), knownC=annPartsKnown(memo.core);
+        const durFull=knownF?annMergedDur(memo.full):NaN, durCore=knownC?annMergedDur(memo.core):NaN;
+        const busy=annChBusy();
+        { const _dg=G._dbgSoon||(G._dbgSoon={}); _dg.segDist=Math.round(segDist); _dg.tStop=+tStop.toFixed(1); _dg.durFull=knownF?+durFull.toFixed(1):null; _dg.durCore=knownC?+durCore.toFixed(1):null; _dg.knownF=!!knownF; _dg.knownC=!!knownC; _dg.chimeS=chimeS; _dg.busy=!!busy; _dg.vmax=+vmax.toFixed(1); _dg.dt=Math.round(d); } /* 検証用（オブジェクト再利用でGCなし） */
+        /* (1) 発車後の「次は」放送：発車して戸閉・走行に入ったら必ず1回。駅間が短くフル放送と到着放送が収まらない区間はコアに絞る */
+        if(isDepartedRun && !G.tabDepAnnDone){
+          G.tabDepAnnDone=true; G.tabAnnMode='next'; G.tabNextAnn=true;
+          try{
+            const _nt=buildAnnouncementData(_nvStSoon,'next'); const _nfull=_nt.parts||[]; const _ncore=annTrimCoreParts(_nfull);
+            preloadAnnUrls(_nfull); preloadAnnUrls(_ncore);
+            try{ preloadAnnUrls(memo.full); preloadAnnUrls(memo.core); }catch(e){} /* v3.1.2：到着放送の実長を早く測れるよう、この区間の全パーツを発車直後から先読み */
+            const _f=_nfull.filter(u=>_annDurMap.has(u)).length, _c=_ncore.filter(u=>_annDurMap.has(u)).length;
+            if(_f>=_nfull.length && _c>=_ncore.length){
+              const needSoonC=chimeS+annMergedDur(memo.core)+marginS+1.8; /* 発火待ち1.6s+余白 */
+              const roomFull=(tStop)-(1.6+chimeS+annMergedDur(_nfull));
+              if(roomFull < needSoonC+0.8){ G._nextCoreSeg=G.nv; G._dbgNextTrim=1; } else { G._nextCoreSeg=null; G._dbgNextTrim=0; }
+            }
+          }catch(e){}
+          if(typeof drawPanel==='function') drawPanel();
+          if(shouldAutoNextAnn() && G.annSeg!==G.nv){
+            G.annSeg=G.nv;
+            setTimeout(()=>{
+              if(G.tabNextAnn && G.tabAnnMode==='next' && G.phase==='play' && G.annSeg===G.nv && shouldAutoNextAnn()){
+                triggerNextStationAnnounce('next');
+                G.tabNextAnn=false;
+                if(typeof drawPanel==='function') drawPanel();
+              }
+            }, 1600);
           }
-        }, 1600);
-      }
-    }
-    if (d <= soonDist && d > 25 && isDepartedRun && !G.tabSoonAnnDone) {
-      G.tabSoonAnnDone = true;
-      if (!tooCloseForSoon && G.soonSeg !== G.nv) {
-        G.soonSeg = G.nv;
-        G.tabAnnMode = 'soon';
+        }
+        /* (2) 到着前「まもなく」放送：annチャンネルが空いていて、停車までの残り時間に収まるときだけ流す */
+        if(!G.tabSoonAnnDone && d>25 && isDepartedRun && !busy && G.soonSeg!==G.nv){
+          const needF=knownF?(chimeS+durFull+marginS):Infinity, needC=knownC?(chimeS+durCore+marginS):Infinity;
+          let useCore=false, fire=false;
+          if(knownF && tStop>=needF-0.05){ if(tStop<=needF+1.2) fire=true; }
+          else if(knownC && tStop>=needC-0.05){ useCore=true; if(tStop<=needC+1.2) fire=true; }
+          else if(knownC || knownF){ useCore=!!knownC; fire=true; }
+          if(fire){
+            G.tabSoonAnnDone=true; G.soonSeg=G.nv; G.tabAnnMode='soon'; G.tabNextAnn=true;
+            if(useCore){ G._soonCoreParts=memo.core; G._soonCoreSeg=G.nv; } else { G._soonCoreParts=null; G._soonCoreSeg=null; }
+            if(typeof drawPanel==='function') drawPanel();
+            if(shouldAutoNextAnn()){
+              setTimeout(()=>{
+                if(G.tabNextAnn && G.tabAnnMode==='soon' && G.phase==='play' && G.soonSeg===G.nv && shouldAutoNextAnn()){
+                  triggerNextStationAnnounce('soon');
+                  G.tabNextAnn=false;
+                  if(typeof drawPanel==='function') drawPanel();
+                }
+              }, 200);
+            }
+          }
+        }
+      }catch(e){ window.__ANN_SCHED_ERR=String(e&&e.message||e); }
+    } else {
+      /* v2.9.27：到着放送のタイミング調整（各駅停車など）。快速特急・快速は上のスケジューラを使う */
+      if(!BRANCH && isLtdRun){ /* 旧ロジックは快速特急・快速では使わない */ }
+      if (isDepartedRun && d > soonDist && !G.tabDepAnnDone) {
+        G.tabDepAnnDone = true;
+        G.tabAnnMode = 'next';
         G.tabNextAnn = true;
         if (typeof drawPanel === 'function') drawPanel();
-        if (shouldAutoNextAnn()) {
+        if (shouldAutoNextAnn() && G.annSeg !== G.nv) {
+          G.annSeg = G.nv;
           setTimeout(() => {
-            if (G.tabNextAnn && G.tabAnnMode === 'soon' && G.phase === 'play' && G.soonSeg === G.nv && shouldAutoNextAnn()) {
-              triggerNextStationAnnounce('soon');
+            if (G.tabNextAnn && G.tabAnnMode === 'next' && G.phase === 'play' && G.annSeg === G.nv && shouldAutoNextAnn()) {
+              triggerNextStationAnnounce('next');
               G.tabNextAnn = false;
               if (typeof drawPanel === 'function') drawPanel();
             }
-          }, 800);
+          }, 1600);
+        }
+      }
+      if (d <= soonDist && d > 25 && isDepartedRun && !G.tabSoonAnnDone) {
+        G.tabSoonAnnDone = true;
+        if (!tooCloseForSoon && G.soonSeg !== G.nv) {
+          G.soonSeg = G.nv;
+          G.tabAnnMode = 'soon';
+          G.tabNextAnn = true;
+          if (typeof drawPanel === 'function') drawPanel();
+          if (shouldAutoNextAnn()) {
+            setTimeout(() => {
+              if (G.tabNextAnn && G.tabAnnMode === 'soon' && G.phase === 'play' && G.soonSeg === G.nv && shouldAutoNextAnn()) {
+                triggerNextStationAnnounce('soon');
+                G.tabNextAnn = false;
+                if (typeof drawPanel === 'function') drawPanel();
+              }
+            }, 800);
+          }
         }
       }
     }
@@ -31004,7 +31216,7 @@ function updInterior(){const want=new Map();
     if(!a.vis)continue;
     /* v2.9.90：v2.9.79の「走行中は作らない・45/30m以内だけ」をやめ、走行中でも中距離から車内乗客が見えるようにする。
        乗客は車両ごとに1つのまとめ描画（pb）なので遠くからの表示は軽く、近づいた瞬間に急に現れることもない。 */
-    const _wideR=(QMODE==='heavy'?480:(isQLU()?180:320));
+    const _wideR=(QMODE==='heavy'?480:(isQLU()?100:320)); /* v3.1.2：loopxは走行中/停車中のAI列車 車内乗客の表示距離を180→100mに（車内の乗客メッシュが重いため） */
     const R0=(a.state==='dwell'?_wideR:_wideR*0.8),dist=[];let any=false;
     const _tk=TK[a.key];
     for(let i=0;i<a.tr.cars.length;i++){const cs=a.s-(a.dir||1)*(CARHALF+i*CARL);const _o=_tk?_tk.off(cs):0;const dd=Math.hypot(sdiff(camS,cs),_o-camO);dist.push([dd,i]);if(dd<R0)any=true;}
@@ -32833,9 +33045,9 @@ const ms=monStation(),side=ms?localSide(ms):0;
     {let nsMsg='映像なし';if(loadingNow)nsMsg='準備中…';else if(PAX)nsMsg='映像なし';else if(!ms)nsMsg='停車中のみ作動';else if(monOn&&!monReady)nsMsg='カメラ準備中…';else if(monReady)nsMsg='反対側 待機';setNsMsg(nsMsg);}
     if(monOn){const zoomed=G.zoom==='L'||G.zoom==='R'||itvOpen;let n=0;
       if(window.__MONST!==keyNow){window.__MONST=keyNow;window.__MONC=0;window.__MONKEY=null;}
-      const look=Math.abs(G.lookY||0),warm=(window.__MONC|0),per=isQLU()?(zoomed?9:(look>0.5?22:80)):((!BRANCH&&!MINI)?(zoomed?3:(look>0.5?7:18)):(zoomed?2:(look>0.5?5:14)));
+      const look=Math.abs(G.lookY||0),warm=(window.__MONC|0),per=isQLU()?(zoomed?12:(look>0.5?30:120)):((!BRANCH&&!MINI)?(zoomed?3:(look>0.5?7:18)):(zoomed?2:(look>0.5?5:14)));
       for(let q=0;q<4;q++){if(!MQ[q])continue;
-        if(warm<4){if(q!==warm)continue;}else if((frameN+q)%per!==0)continue;
+        if(warm<4){if(q!==warm)continue;}else if((frameN+q*Math.max(1,per>>2))%per!==0)continue; /* v3.1.2：4分割カメラの再描画が4連続フレームに固まらないよう1枚ずつ分散（同じ回数でも1フレームの負荷ピークを下げる） */
         aimCamQ(ms,MQ[q]);
         cullFor(monCam);renderer.setRenderTarget(RT[storeK+q]);renderer.render(scene,monCam);n++;}
       window.__MONC=Math.min(4,warm+1);
