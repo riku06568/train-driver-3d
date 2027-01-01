@@ -28284,6 +28284,10 @@ function buildAnnouncementData(st, mode){
   }
 
   if(isMajor&&!BRANCH){
+    /* v3.1.4：駅名の多言語パーツがある駅（ANN_MULTI_ST）だけ韓国語・中国語の駅名を付ける。
+       港見(17)・潮騒(39)・彩雲(62)・瑠璃坂(71)は乗換駅で isMajorStation だが多言語パーツが無く、
+       高速・準急の車内放送で存在しない st_ko_/st_zh_ を参照して韓国語・中国語が欠損（無音）していた。 */
+    const ml=ANN_MULTI_ST.has(st.i);
     if(!isSoon){
       const dirParts=majorsAhead.map(s=>stPartJa(s));
       const dirNames=majorsAhead.map(s=>s.name).join('、');
@@ -28297,10 +28301,12 @@ function buildAnnouncementData(st, mode){
         P+(sideIsLeft?'ja_deguchi_l.mp3':'ja_deguchi_r.mp3'),
         P+(isOuter?(kind==='rapid'?'en_outer_rapid.mp3':kind==='semi'?'en_outer_semirapid.mp3':kind==='semiexp'?'en_outer_junkyu.mp3':kind==='ltexp'?'en_outer_tokkyu.mp3':kind==='super'?'en_outer_chokaisoku.mp3':'en_outer_local.mp3'):(kind==='rapid'?'en_inner_rapid.mp3':kind==='semi'?'en_inner_semirapid.mp3':kind==='semiexp'?'en_inner_junkyu.mp3':kind==='ltexp'?'en_inner_tokkyu.mp3':kind==='super'?'en_inner_chokaisoku.mp3':'en_inner_local.mp3')),
         P+'en_next.mp3', stPartEn(st), P+(sideIsLeft?'en_exit_l.mp3':'en_exit_r.mp3'),
+        ...(ml?[
         P+'ko_next.mp3', P+'st_ko_'+st.i+'.mp3', P+'ko_desu.mp3', P+(sideIsLeft?'ko_exit_l.mp3':'ko_exit_r.mp3'),
         P+'zh_next.mp3', P+'st_zh_'+st.i+'.mp3', P+'zh_station.mp3', P+(sideIsLeft?'zh_exit_l.mp3':'zh_exit_r.mp3')
+        ]:[])
       );
-      text='環状線をご利用いただき、ありがとうございます。'+(isOuter?'外回り':'内回り')+(kind==='rapid'?'快速':kind==='semi'?'区間快速':kind==='semiexp'?'準急':kind==='ltexp'?'特急':kind==='super'?'超快速':'各駅停車')+'、'+dirNames+'方面です。次は'+st.name+'です。出口は'+(sideIsLeft?'左':'右')+'側です。（英語・ハングル語・中国語）';
+      text='環状線をご利用いただき、ありがとうございます。'+(isOuter?'外回り':'内回り')+(kind==='rapid'?'快速':kind==='semi'?'区間快速':kind==='semiexp'?'準急':kind==='ltexp'?'特急':kind==='super'?'超快速':'各駅停車')+'、'+dirNames+'方面です。次は'+st.name+'です。出口は'+(sideIsLeft?'左':'右')+'側です。（英語'+(ml?'・ハングル語・中国語':'')+'）';
     }else{
       const tr=getTransferPartsAndText(st);
       parts.push(
@@ -28309,11 +28315,13 @@ function buildAnnouncementData(st, mode){
         P+'ja_konodensha.mp3', P+(isOuter?'ja_outer.mp3':'ja_inner.mp3'), P+(kind==='rapid'?'ja_rapid.mp3':kind==='semi'?'ja_semirapid.mp3':kind==='semiexp'?'ja_junkyu.mp3':kind==='ltexp'?'ja_tokkyu.mp3':kind==='super'?'ja_chokaisoku.mp3':'ja_local.mp3'), P+'ja_desu.mp3',
         stPartJa(st), P+'ja_wo_demasuto.mp3', stPartJa(nextAfter), P+'ja_ni_teisha_itashimasu.mp3',
         P+'en_arr.mp3', stPartEn(st), P+(sideIsLeft?'en_exit_l.mp3':'en_exit_r.mp3'), P+'en_after.mp3', stPartEn(nextAfter),
+        ...(ml?[
         P+'ko_arr.mp3', P+'st_ko_'+st.i+'.mp3', P+'ko_arr_end.mp3', P+(sideIsLeft?'ko_exit_l.mp3':'ko_exit_r.mp3'),
-        P+'zh_arr.mp3', P+'st_zh_'+st.i+'.mp3', P+'zh_station.mp3', P+(sideIsLeft?'zh_exit_l.mp3':'zh_exit_r.mp3'),
+        P+'zh_arr.mp3', P+'st_zh_'+st.i+'.mp3', P+'zh_station.mp3', P+(sideIsLeft?'zh_exit_l.mp3':'zh_exit_r.mp3')
+        ]:[]),
         ...tr.parts
       );
-      text='まもなく'+st.name+'、'+st.name+'です。出口は'+(sideIsLeft?'左':'右')+'側です。この電車は'+(isOuter?'外回り':'内回り')+(kind==='rapid'?'快速':kind==='semi'?'区間快速':kind==='semiexp'?'準急':kind==='ltexp'?'特急':kind==='super'?'超快速':'各駅停車')+'です。'+st.name+'を出ますと'+nextAfter.name+'に停車いたします。（英語・ハングル語・中国語）'+tr.text;
+      text='まもなく'+st.name+'、'+st.name+'です。出口は'+(sideIsLeft?'左':'右')+'側です。この電車は'+(isOuter?'外回り':'内回り')+(kind==='rapid'?'快速':kind==='semi'?'区間快速':kind==='semiexp'?'準急':kind==='ltexp'?'特急':kind==='super'?'超快速':'各駅停車')+'です。'+st.name+'を出ますと'+nextAfter.name+'に停車いたします。（英語'+(ml?'・ハングル語・中国語':'')+'）'+tr.text;
     }
     return finish(parts,text,{isLtd:false});
   }
