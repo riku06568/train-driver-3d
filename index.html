@@ -6660,7 +6660,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='3.1.2';
+  window.__SHIOMI_VER='3.1.3';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
@@ -6675,7 +6675,7 @@ if ('serviceWorker' in navigator) {
       el.innerHTML=''; var sp=document.createElement('span'); sp.textContent=msg; el.appendChild(sp);
       if(withBtn){ var b=document.createElement('button'); b.id='verUpdateReloadBtn'; b.type='button'; b.textContent='今すぐ更新して再読込';
         b.style.cssText='background:#fff;color:#b91c1c;border:none;border-radius:8px;padding:5px 12px;font-size:13px;font-weight:800;cursor:pointer;';
-        b.onclick=function(){ doReload(); }; el.appendChild(b); }
+        b.onclick=function(){ doReload(found); }; el.appendChild(b); }
       el.style.display='flex';
     }catch(e){}
   }
@@ -6683,12 +6683,17 @@ if ('serviceWorker' in navigator) {
     try{ if(window.caches&&caches.keys) caches.keys().then(function(ks){ ks.forEach(function(k){ if(k.indexOf('shiomi3d-')===0){ try{caches.delete(k);}catch(e){} } }); }).catch(function(){}); }catch(e){}
     try{ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ if(r&&r.update) r.update().catch(function(){}); }).catch(function(){}); }catch(e){}
   }
-  function doReload(){ clearCaches(); try{ var u=new URL(location.href); u.searchParams.set('_r', String(Date.now())); location.replace(u.toString()); }catch(e){ try{location.reload();}catch(e2){} } }
+  function markTried(v){ try{ sessionStorage.setItem('shiomi_upd_tried_'+v, '1'); }catch(e){} }
+  function wasTried(v){ try{ return !!sessionStorage.getItem('shiomi_upd_tried_'+v); }catch(e){ return false; } }
+  function doReload(v){ clearCaches(); if(v) markTried(v); try{ var u=new URL(location.href); u.searchParams.set('_r', String(Date.now())); location.replace(u.toString()); }catch(e){ try{location.reload();}catch(e2){} } }
   function applyUpdate(v){
-    if(found===v) return; found=v; clearCaches();
-    if(!isDriving()){ banner('🔄 新しいバージョン（v'+v+'）が見つかりました。最新版に更新します…', false); setTimeout(doReload, 1200); return; }
+    if(found===v) return; found=v;
+    /* 無限リロード防止：同じバージョンへの自動リロードは1回まで。既に試したのにまだ CUR < v なら静かに諦める */
+    if(wasTried(v)) return;
+    clearCaches();
+    if(!isDriving()){ markTried(v); banner('🔄 新しいバージョン（v'+v+'）が見つかりました。最新版に更新します…', false); setTimeout(function(){ doReload(v); }, 1200); return; }
     banner('🔄 最新版（v'+v+'）があります — 更新して再読込', true);
-    if(!window.__shiomiUpdateWatch){ window.__shiomiUpdateWatch=setInterval(function(){ if(found&&!isDriving()) doReload(); }, 2500); }
+    if(!window.__shiomiUpdateWatch){ window.__shiomiUpdateWatch=setInterval(function(){ if(found&&!isDriving()){ clearInterval(window.__shiomiUpdateWatch); window.__shiomiUpdateWatch=null; doReload(found); } }, 2500); }
   }
   function okVer(v){ v=parseVer(v); if(v&&cmp(v,CUR)>0) applyUpdate(v); }
   function check(force){
