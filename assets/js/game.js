@@ -3522,7 +3522,8 @@ function playRemoteTrainSound(p, type, opt) {
         dir: (opt && opt.dir != null) ? opt.dir : ((p && p.dir) || 1),
         branch: !!(opt && opt.branch),
         stIdx: (opt && opt.stIdx != null) ? opt.stIdx : -1,
-        stId: (opt && opt.stId != null) ? opt.stId : -1 /* v3.1.8：環状線の駅メロ用の実際の駅番号 */
+        stId: (opt && opt.stId != null) ? opt.stId : -1, /* v3.1.8：環状線の駅メロ用の実際の駅番号 */
+        noToken: true, tag: 'remote' /* v3.1.9：他プレイヤーの発メロ読み込みを自分のメロディ操作で打ち消さない */
       };
       if (typeof A.promoRun === 'function') A.promoRun(pn, ctx, out, 1.0);
       else if (pn === 4 && typeof A.ponSnd === 'function') A.ponSnd(out);
@@ -8658,7 +8659,7 @@ const brSide=(k,st)=>{if(B14Q)return b14Side(k,st);if(B5Q){if(k==='C')return 1;i
   if(B6Q){if(st.i>=B6M0)return k==='M'?1:-1;return (k==='A'||k==='D')?1:-1;}if(st.i===NST-1&&(k==='A'||k==='C'))k=k==='A'?'B':'D';if(st.i===0&&(k==='B'||k==='D'))k=k==='B'?'A':'C';const c=st.cls,isl=c==='J'||c==='I';if(k==='A')return isl||c==='Q'?1:-1;if(k==='B')return isl||c==='Q'?-1:1;if(k==='C')return isl?1:-1;return isl?-1:1;};
 const isM=st=>st.cls==='M';
 /* v2.9.96：環状線5複線10線のホームが線路のどちら側か（+1＝オフセットの大きい側）。M/X=5面10線すべて島式／R=相対式+島式2+片面2／L=各停①②の島式2。汐見駅(i===0)は退避線とホームの関係で外側= -dir のまま */
-const loopSide=(k,st)=>{if(!st)return 1;if(st.i===0){return (TKdirOf(k)>0)?-1:1;}
+const loopSide=(k,st)=>{if(!st)return 1;if(st.i===0){if(k==='J')return 1; return (TKdirOf(k)>0)?-1:1;} /* v3.1.9：汐見14番線(J)は11・12番線島式ホームのJ.off+1.72側がプラットホーム。従来は-1でホームドアが線路の外側に3.66mズレていた */
   const c=st.cls;
   if(k==='A')return c==='R'?-1:1;
   if(k==='A2')return c==='R'?1:-1;
@@ -22324,9 +22325,10 @@ function songDurSec(S){
   return total+1.2;                            /* playSong / melody の通常の曲 */
 }
 /* AI列車がその駅で鳴らす発車メロディ1コーラス分の長さ（aiSounds と同じ曲・同じ場面で） */
-function aiChorusSec(a){
+function aiChorusSec(a,stO){
   try{
-    const k=a.key,d=(a.dir!=null)?a.dir:TK[k].dir,st=a.stSt;
+    const k=a.key,d=(a.dir!=null)?a.dir:TK[k].dir,st=stO||a.stSt;
+    if(!BRANCH&&(typeof LINE_ID==='undefined'||!LINE_ID||LINE_ID==='loop')&&st&&st.i>=0&&st.i<85)return loopMelDur(st.i,d<0?0:1); /* v3.1.9：環状線のAI列車も駅・ホーム別の新発メロ（実長） */
     const kd=BRANCH?'branch':KIND[k];
     if(kd==='branch'){
       if(LINE_ID==='branch2')return d<0?7.73:4.43;
@@ -22346,9 +22348,14 @@ function aiChorusSec(a){
 function dwellSec(a,st){const s=st||(a&&a.stSt);
   if(a===FT&&typeof G!=='undefined'&&G&&G.waiting&&G.waiting.priority)return 8; /* v2.9.99：待避の優等列車は止まってすぐ先へ行く */
   if(!(a&&a.doors))return 12+((s&&isMajorStation(s))?5:0);
-  if(s&&isMajorStation(s))return 25;
   let ch=8.5;
-  try{if(a&&a.key&&KIND[a.key]&&TK[a.key])ch=aiChorusSec(a);}catch(e){}
+  try{if(a&&a.key&&KIND[a.key]&&TK[a.key])ch=aiChorusSec(a,s);}catch(e){}
+  /* v3.1.9：環状線のAI列車は駅・ホーム別メロディの実長に合わせて停車時間を確保（最後まで鳴らし切る） */
+  if(!BRANCH&&(typeof LINE_ID==='undefined'||!LINE_ID||LINE_ID==='loop')){
+    if(s&&isMajorStation(s))return Math.max(25,Math.round((ch+9.0)*10)/10);
+    return Math.round(clamp(8.8+ch,15.0,Math.max(19.5,ch+9.8))*10)/10;
+  }
+  if(s&&isMajorStation(s))return 25;
   return Math.round(clamp(8.8+ch,15.0,19.5)*10)/10;}
 /* 小さい駅の停車時間かどうか（検証・表示用） */
 function isSmallStopSec(a,st){const s=st||(a&&a.stSt);return !!(s&&!isMajorStation(s));}
@@ -22577,6 +22584,7 @@ function aiSounds(a,el,tot){
   if(!a.vis||!a.doors||!a.stSt||!a.tr||!a.tr.cars||!a.tr.cars.length)return;
   const _midC=a.tr.cars[Math.min(2,a.tr.cars.length-1)],_sndC=a.tr.cars[Math.min(1,a.tr.cars.length-1)];
   const d=_midC.position.distanceTo(camera.getWorldPosition(camW));if(d>200)return; /* v2.9.80：200mより遠い他列車の戸開閉音・メロディは鳴らさない */
+  if(!BRANCH&&(typeof LINE_ID==='undefined'||!LINE_ID||LINE_ID==='loop')&&a.stSt&&a.stSt.i>=0&&a.stSt.i<85)prefetchLoopMel(a.stSt.i); /* v3.1.9：AI列車の駅メロを先読み */
   if(!AC)return;if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
   if(!a.sndF.o&&el>(a.doorDelay||0)+0.1){a.sndF.o=1;playAt(_sndC.position,doorOpenSnd);} /* v2.9.42：戸開音は停車からdoorDelay秒後（戸が開く瞬間） */
   /* v1.9.8：ドアが開いてすぐ乗降促進メロディを1回鳴らし、鳴り終わり→戸締め放送→戸閉 の順で進める */
@@ -22591,8 +22599,10 @@ function aiSounds(a,el,tot){
     if((!a.sndF.mEnd||now>a.sndF.mEnd)&&(a.sndF.mLastM==null||now-a.sndF.mLastM>11)){
       if(otMelodySlot(a,d)){
         const kd=BRANCH?'branch':KIND[a.key];let dur=6;
+        const _aiLoop=!BRANCH&&(typeof LINE_ID==='undefined'||!LINE_ID||LINE_ID==='loop')&&!!(a.stSt&&a.stSt.i>=0&&a.stSt.i<85); /* v3.1.9：環状線のAI列車は停車駅・ホーム別の新発メロ（loop_XX_a/b） */
+        const _aiOuter=(a.dir!=null?a.dir:TK[a.key].dir)<0?0:1;
         if(a.sndF.mGain){cutGainNode(a.sndF.mGain,0.05);a.sndF.mGain=null;} /* v2.9.26：前のメロディを切ってから */
-        const _mg=playAt(_sndC.position,dest=>{dur=kd==='branch'?(LINE_ID==='branch2'?playB2Melody(a.dir,dest,0.85):playSong(branchSongFor(a.stSt),dest,0.85)):kd==='rapid'?playSong(SONG_A,dest,0.85):kd==='ltd'?playSong(ltdSong(a.stSt.i),dest,0.85):(kd==='ltexp'||kd==='super')?playSong(ltdLikeSong(a.key,a.stSt.i,a.dir),dest,0.85):melody(dest,0.85,undefined,a.dir);return dur;});
+        const _mg=playAt(_sndC.position,dest=>{dur=_aiLoop?(playLoopMelody(a.stSt.i,_aiOuter,dest,0.85,function(){try{melody(dest,0.85,undefined,a.dir);}catch(e){}},{noToken:true,tag:'ai'})||loopMelDur(a.stSt.i,_aiOuter)):kd==='branch'?(LINE_ID==='branch2'?playB2Melody(a.dir,dest,0.85):playSong(branchSongFor(a.stSt),dest,0.85)):kd==='rapid'?playSong(SONG_A,dest,0.85):kd==='ltd'?playSong(ltdSong(a.stSt.i),dest,0.85):(kd==='ltexp'||kd==='super')?playSong(ltdLikeSong(a.key,a.stSt.i,a.dir),dest,0.85):melody(dest,0.85,undefined,a.dir);return dur;});
         if(_mg)a.sndF.mGain=_mg; /* v2.9.26：途中で止められるよう保持 */
         a.sndF.mLastM=now;a.sndF.mEnd=now+Math.max(2,dur||6)+0.25;
         for(const sl of _otMelSlots){ if(sl.a===a) sl.until=a.sndF.mEnd; }
@@ -25715,7 +25725,10 @@ try{window.__B6_GUGAK={scores:Object.keys(B6_GUGAK_SCORES),render:b6synthRender,
    ・170曲（assets/audio/melody/loop_XX_a.mp3=内回り / loop_XX_b.mp3=外回り、各10.5秒・モノラル24kHz 48kbps）を必要になった駅だけ読み込んで再生する。
    ・運転モード・車掌モード（ワンマン／ツーマン運転士／ツーマン車掌）での発車メロディに使う。乗降促進（n=1音声のみ / n=4チャイム）は従来どおり全駅共通。
    ・音源はゲーム同梱（直リンク・公開リンク集は無し）。クレジットは index.html のクレジット欄に記載。 */
-const LOOP_MEL_DUR=10.5;
+/* v3.1.9：170曲を再編集した各曲の実長（秒）。短い曲は最後まで、長めの曲は13〜15秒前後（最大20秒）で区切りよく終わる */
+const LOOP_MEL_DURS={'00_a':41.17,'00_b':13.54,'01_a':14.76,'01_b':13.54,'02_a':42.02,'02_b':13.84,'03_a':14.42,'03_b':14.64,'04_a':14.50,'04_b':13.84,'05_a':34.28,'05_b':13.56,'06_a':13.68,'06_b':13.28,'07_a':13.26,'07_b':15.18,'08_a':15.06,'08_b':43.44,'09_a':42.98,'09_b':14.38,'10_a':14.42,'10_b':41.90,'11_a':14.84,'11_b':14.24,'12_a':14.50,'12_b':14.38,'13_a':38.86,'13_b':14.50,'14_a':13.58,'14_b':14.02,'15_a':13.86,'15_b':14.32,'16_a':13.44,'16_b':14.96,'17_a':15.00,'17_b':14.38,'18_a':14.00,'18_b':18.26,'19_a':15.10,'19_b':14.26,'20_a':16.74,'20_b':13.82,'21_a':14.64,'21_b':14.80,'22_a':13.44,'22_b':13.80,'23_a':37.82,'23_b':14.02,'24_a':31.29,'24_b':13.86,'25_a':13.82,'25_b':15.16,'26_a':14.46,'26_b':18.62,'27_a':43.04,'27_b':15.16,'28_a':14.04,'28_b':13.88,'29_a':14.94,'29_b':14.32,'30_a':13.24,'30_b':15.16,'31_a':14.88,'31_b':13.36,'32_a':13.44,'32_b':13.46,'33_a':13.92,'33_b':14.02,'34_a':13.40,'34_b':13.40,'35_a':14.86,'35_b':13.72,'36_a':13.26,'36_b':15.00,'37_a':14.16,'37_b':14.92,'38_a':15.00,'38_b':13.44,'39_a':14.38,'39_b':14.88,'40_a':14.18,'40_b':13.20,'41_a':15.00,'41_b':14.18,'42_a':13.24,'42_b':15.16,'43_a':14.76,'43_b':14.06,'44_a':14.00,'44_b':13.46,'45_a':14.16,'45_b':14.08,'46_a':14.30,'46_b':13.38,'47_a':13.88,'47_b':14.70,'48_a':15.64,'48_b':14.50,'49_a':14.48,'49_b':13.72,'50_a':14.36,'50_b':13.82,'51_a':14.76,'51_b':14.32,'52_a':14.94,'52_b':15.00,'53_a':13.54,'53_b':14.06,'54_a':16.34,'54_b':15.00,'55_a':14.04,'55_b':13.28,'56_a':13.96,'56_b':14.28,'57_a':14.66,'57_b':14.20,'58_a':14.24,'58_b':13.30,'59_a':14.80,'59_b':14.02,'60_a':13.36,'60_b':14.94,'61_a':14.28,'61_b':14.06,'62_a':14.08,'62_b':13.54,'63_a':15.02,'63_b':14.42,'64_a':14.16,'64_b':19.78,'65_a':13.86,'65_b':15.00,'66_a':14.26,'66_b':13.64,'67_a':14.08,'67_b':15.02,'68_a':14.40,'68_b':14.96,'69_a':14.28,'69_b':13.74,'70_a':14.98,'70_b':14.76,'71_a':36.34,'71_b':14.70,'72_a':15.02,'72_b':13.44,'73_a':13.56,'73_b':13.68,'74_a':13.84,'74_b':14.40,'75_a':14.64,'75_b':13.36,'76_a':14.20,'76_b':14.52,'77_a':13.92,'77_b':13.68,'78_a':15.10,'78_b':15.02,'79_a':15.04,'79_b':14.70,'80_a':13.20,'80_b':13.46,'81_a':14.32,'81_b':14.62,'82_a':13.84,'82_b':13.70,'83_a':14.52,'83_b':14.16,'84_a':13.88,'84_b':14.40};
+const LOOP_MEL_DUR=14.5;
+function loopMelDur(stIdx,outer){const i=(stIdx|0);const k=(i<10?'0'+i:''+i)+'_'+(outer?'b':'a');const d=LOOP_MEL_DURS[k];return (d>0)?d:LOOP_MEL_DUR;}
 const loopMelBufs={},loopMelLoading={},loopMelFailed={};
 let loopMelToken=0,_loopMelLastSt=-1;
 function loopMelUrl(stIdx,outer){const i=(stIdx|0);return 'assets/audio/melody/loop_'+(i<10?'0'+i:''+i)+'_'+(outer?'b':'a')+'.mp3';}
@@ -25734,27 +25747,29 @@ function prefetchLoopMel(stIdx){
     for(const outer of [0,1]){const url=loopMelUrl(i,outer);if(!loopMelBufs[url]&&!loopMelLoading[url]&&!loopMelFailed[url]){loadLoopMelBuf(i,outer).catch(()=>{});}}
   }catch(e){}
 }
-function playLoopMelody(stIdx,outer,dest,vol,fallback){
-  const d=dest||master,V=(vol==null?1:vol),url=loopMelUrl(stIdx,outer),tok=loopMelToken;
-  try{window.__lastLoopMel={stIdx:stIdx|0,outer:outer?1:0,url:url,t:Date.now()};}catch(e){}
+function playLoopMelody(stIdx,outer,dest,vol,fallback,opt){
+  const d=dest||master,V=(vol==null?1:vol),url=loopMelUrl(stIdx,outer),tok=loopMelToken,defDur=loopMelDur(stIdx,outer),o=opt||{};
+  try{window.__lastLoopMel={stIdx:stIdx|0,outer:outer?1:0,url:url,t:Date.now(),tag:o.tag||'own'};
+    (window.__LOOP_MEL_PLAYS=window.__LOOP_MEL_PLAYS||[]).push({stIdx:stIdx|0,outer:outer?1:0,url:url,tag:o.tag||'own',t:Date.now(),cached:!!loopMelBufs[url]});
+    if(window.__LOOP_MEL_PLAYS.length>80)window.__LOOP_MEL_PLAYS.shift();}catch(e){}
   const start=(buf)=>{
     try{
       const sc=AC.createBufferSource(),g=AC.createGain();
       g.gain.value=V; sc.buffer=buf; sc.connect(g); g.connect(d);
       sc.start(0);
-      return (buf&&buf.duration)?buf.duration:LOOP_MEL_DUR;
+      return (buf&&buf.duration)?buf.duration:defDur;
     }catch(e){ return 0; }
   };
-  if(loopMelBufs[url])return start(loopMelBufs[url])||LOOP_MEL_DUR;
+  if(loopMelBufs[url])return start(loopMelBufs[url])||defDur;
   /* まだ読み込み中／未読み込み：読み込んでから鳴らす（再生枠は曲の長さぶん確保する） */
   loadLoopMelBuf(stIdx,outer).then(buf=>{
-    if(tok!==loopMelToken)return; /* 途中で止められた・別のメロディに替わった */
+    if(!o.noToken&&tok!==loopMelToken)return; /* 途中で止められた・別のメロディに替わった（他列車のメロディは自分の操作で止めない） */
     start(buf);
   }).catch(()=>{
-    if(tok!==loopMelToken)return;
+    if(!o.noToken&&tok!==loopMelToken)return;
     try{ if(fallback)fallback(); }catch(e){}
   });
-  return LOOP_MEL_DUR;
+  return defDur;
 }
 function loopMelFrame(){
   try{
@@ -26418,7 +26433,7 @@ function promoRun(n,ctx,dest,vol){
      stIdx は停車順の相対番号なので、実際の駅番号 stG を優先して使う（ctx.stId＝自列車/リモート共通、無ければ stOf(stIdx) で変換）。 */
   {const _stG=(ctx.stId!=null&&ctx.stId>=0)?(ctx.stId|0):((!branch&&stIdx!=null&&typeof stOf==='function')?((stOf(stIdx)||{}).i!=null?(stOf(stIdx).i|0):-1):-1);
    if(!branch&&_stG>=0&&_stG<STATIONS.length&&STATIONS[_stG]&&(typeof LINE_ID==='undefined'||!LINE_ID||LINE_ID==='loop')&&n!==1&&n!==4){
-     const r=playLoopMelody(_stG,dir<0?0:1,d,V,function(){try{melody(d,V,undefined,dir);}catch(e){}});
+     const r=playLoopMelody(_stG,dir<0?0:1,d,V,function(){try{melody(d,V,undefined,dir);}catch(e){}},{noToken:!!ctx.noToken,tag:ctx.tag||'own'});
      if(r>0)return r;
    }}
   if(branch&&LINE_ID==='branch'){ /* 白峰支線：乗降促進はベルだけ */
@@ -34879,6 +34894,8 @@ window.__T={
   AVATAR,enterConcourse,leaveConcourse,nearFacility,useFacility,concourseGeom,guideBoardTex,guideBoardRows,updStaff,doStaffTask,getTask:()=>staffTask,goFloor,greenCar,ownAI,
   /* 動作確認用（読み取りのみ）：号車・乗降位置・在線の判定を見る */
   platNumFlip,flowDoorsAt,flowCarOf,carGenderForCar,platOccupied,platKey,doorList,doorCarOf,updInterior,VD,VDC,NVAR,NVARC,upcomingStops,etaList,stationInfo,drawInfoPanel,ownTrain,PBof,carsFor,POOL,SALDOOR,sitDown,standUp,seatNear,seatsOf,SAL,INTW,isPop,doAct,camTouchOn,nearTrainDoor,boardTrain,alightTrain,getRide:()=>RIDE,INTP,PX,platformsOf,paxPlace,gotoStation,G,OT,POOL,STATIONS,CHUNKS,startRoute,toggleAuto,toggleATO,openDoor,closeDoor,promote,broadcast,active,pending,inZone,stopDist,stOf,localSide,SIGNALS,CROSS,Yat,enterWalk,exitWalk,canExit,W,FT,startWaiting,endWaiting,LEDS,SHIN,SH,serves,TK,CFG,platRange,platCars,ownStopOff,SERVICES,updChunks,updChunksForce:()=>updChunks(),startClosing,drawPanel,ledTrains,LEDLIVE,ledDestOf,peerDest,semiOn,semiSet,semiCfgOn,toggleSemiPanel,nearSemiDoor,pressSemiDoor,semiRideDoor,semiLcdWait,semiGuide,SEMI_GUIDE_FILE,drawInfoPanel,DLED};
+window.__T.loopMelDur=loopMelDur;window.__T.aiChorusSec=(a,stO)=>aiChorusSec(a,stO);window.__T.dwellSec=(a,st)=>dwellSec(a,st);window.__T.aiSoundsProxy=(a,el,tot)=>aiSounds(a,el,tot);
+window.__T.__hdAudit={stopDoorS,stopCarChord,greenCarsFor,HOMEDOOR,KEYS,P,offs,doorList,carsFor,platKey,PBof,serves,TK,STATIONS,L,offA2,sepB,offC,offD,offE,offF,offSE,offSF,offB2,p7,SEMI_L_SET,loopSide,ownTrackOff,buildStationChunk:(i)=>{const st=STATIONS[i];const c=chunkOf(st.s+0);if(!CHUNKS[c].built)buildChunk(c);return c;},disposeStationChunk:(i)=>{const st=STATIONS[i];const c=chunkOf(st.s+0);try{disposeChunk(c);}catch(e){}return c;}};
 window.__T.turnaround=turnaround;window.__T.GATEBOARDS=GATEBOARDS;
 window.__T.liftInfo=()=>STATIONS.map(s=>({i:s.i,name:s.name,struct:s.struct||null,stairO:s.stairO||null,esc:(s.esc||[]).map(e=>({k:e.k,s:+e.s.toFixed(2),o:+e.o.toFixed(2),conc:!!e.conc}))}));
 window.__T.escLifts=()=>ESC_LIFTS.length;
@@ -35259,7 +35276,7 @@ window.__crewOptionsForService=crewOptionsForService;window.__crewSvcCapable=cre
 window.__T.solo=()=>({on:!!SOLO_REJECT,ls:(()=>{try{return localStorage.getItem('td_duo_reject');}catch(e){return null;}})(),btn:(()=>{const b=document.getElementById('duoRejectFloat');return !!(b&&!b.classList.contains('hide'));})(),text:(document.getElementById('duoRejectFloat')||{}).textContent||'',crewSelBtn:(document.getElementById('soloRejectCrewSel')||{}).textContent||''});
 window.__T.setSolo=(on)=>{soloRejectSet(on,true);return !!SOLO_REJECT;};
 window.__T.toggleSolo=()=>soloRejectToggle();
-window.__T.loopMel=()=>({cached:Object.keys(loopMelBufs),loading:Object.keys(loopMelLoading),failed:Object.keys(loopMelFailed),last:window.__lastLoopMel||null,token:loopMelToken,dur:LOOP_MEL_DUR,msw:Object.keys(LOOP_MSW).length,mswOn:Object.keys(LOOP_MSW).filter(k=>LOOP_MSW[k]&&LOOP_MSW[k].on),mswList:Object.keys(LOOP_MSW).map(k=>{const s=LOOP_MSW[k];return {k,st:s.st,outer:s.outer,s:+s.s.toFixed(1),o:+s.o.toFixed(1),on:!!s.on,parent:!!(s.mesh&&s.mesh.parent),mat:(s.mesh&&s.mesh.material===MSW_MAT_ON)?'ON':'OFF'};}),promoOn:!!(typeof G!=='undefined'&&G&&G.promoOn)});
+window.__T.loopMel=()=>({cached:Object.keys(loopMelBufs),loading:Object.keys(loopMelLoading),failed:Object.keys(loopMelFailed),last:window.__lastLoopMel||null,token:loopMelToken,dur:LOOP_MEL_DUR,durs:LOOP_MEL_DURS,plays:(window.__LOOP_MEL_PLAYS||[]).slice(-30),msw:Object.keys(LOOP_MSW).length,mswOn:Object.keys(LOOP_MSW).filter(k=>LOOP_MSW[k]&&LOOP_MSW[k].on),mswList:Object.keys(LOOP_MSW).map(k=>{const s=LOOP_MSW[k];return {k,st:s.st,outer:s.outer,s:+s.s.toFixed(1),o:+s.o.toFixed(1),on:!!s.on,parent:!!(s.mesh&&s.mesh.parent),mat:(s.mesh&&s.mesh.material===MSW_MAT_ON)?'ON':'OFF'};}),promoOn:!!(typeof G!=='undefined'&&G&&G.promoOn)});
 window.__T.prefetchMel=(i)=>{prefetchLoopMel(i);return true;};
 window.__T.mswNear=(stI,s,o)=>{try{return !!loopMswNear(STATIONS[stI],s,o);}catch(e){return false;}};
 /* v2.9.37 検証用：四嶺連絡高速線 緩行（旧型4両ワンマン）運転台 */
