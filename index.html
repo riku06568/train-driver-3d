@@ -1932,7 +1932,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.6)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.7)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1998,7 +1998,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v3.1.6 更新情報・修正内容一覧</span>
+            <span class="m-desc">v3.1.7 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2432,6 +2432,19 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.7</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v3.1.7 (2027.01.02)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚆 汐夕本線の車両表示と発車まわりの不具合を修正</strong>：汐夕本線を運転中に、同方向のAI列車が見えなくなってしまう不具合と、別の線路を走る列車を誤って「先行列車」と判定して非常ブレーキがかかる不具合を修正しました。汐見などから特急・急行で開始した直後に緊急停車して動けなくなる症状が解消されます。</li>
+            <li><strong>🪟 窓から顔を出すとき・車外モニターに自列車が映るように修正</strong>：運転台で外観を省略している間も、窓から顔を出したときや乗降確認モニターには自分の列車の車体が映るようにしました（全路線）。</li>
+            <li><strong>📋 汐夕本線の開始駅リストを停車駅だけに修正</strong>：各停・区間準急・準急・急行・特急それぞれの停車駅だけが選べるようになり、停車しない駅から開始して「次の停車駅」が正しく出ない不具合を修正しました。</li>
+            <li><strong>📢 汐夕本線・潮風トラム線の車内放送と接近放送を専用の内容に修正</strong>：汐夕本線・潮風トラム線で、別路線の放送が流れたり駅名が無音になったりする不具合を修正し、種別・停車駅・行先に合わせた放送と駅名音声を追加しました。案内放送・接近放送も各線に合わせて流れます。</li>
+            <li><strong>🔊 空港支線の臨海支線3駅と紫雲地下線の3・4番線の放送音声を追加</strong>：汐見臨海公園・潮風橋・汐見マリーナの駅名放送（4言語）と、紫雲地下線の3・4番線の接近放送を追加しました。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.6</span>
@@ -6534,7 +6547,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20270102b', function () {});
+      loadScript('assets/js/game.js?v=20270102c', function () {});
     });
   });
 })();
@@ -6691,7 +6704,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='3.1.6';
+  window.__SHIOMI_VER='3.1.7';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
