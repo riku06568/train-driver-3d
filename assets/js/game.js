@@ -1086,7 +1086,7 @@ function genPathB14(L){
   const lc=_lineConfig('loop');const lst=layoutStations(lc);const LL=lc.L;
   const lp=genPath(LL,lc.R||0);
   const px=new Float64Array(L+1),pz=new Float64Array(L+1),th=new Float64Array(L+1);
-  const K=5700,KB=7200;
+  const K=5700,KB=10600; /* v3.1.10：分岐部の向きの変え方を1500m→4900m（5次スムーズ）に緩和し急カーブを解消 */
   for(let i=0;i<=K&&i<=L;i++){px[i]=lp.px[i];pz[i]=lp.pz[i];th[i]=lp.th[i];}
   const th0=lp.th[K];
   /* v3.0.3：genPath と同じ向きの約束（進行方向＝(sin th, −cos th)、右側＝(cos th, sin th)）で描く。
@@ -1095,7 +1095,7 @@ function genPathB14(L){
   const THE=Math.PI/2;
   for(let i=K+1;i<=L;i++){
     let t;
-    if(i<=KB){const u=(i-K)/(KB-K);const e=u*u*(3-2*u);t=th0+(THE-th0)*e;}
+    if(i<=KB){const u=(i-K)/(KB-K);const e=u*u*u*(u*(u*6-15)+10);t=th0+(THE-th0)*e;}
     else t=THE;
     th[i]=t;
     px[i]=px[i-1]+Math.sin(t);pz[i]=pz[i-1]-Math.cos(t);
@@ -6028,6 +6028,11 @@ function initSocialUI() {
       /* 開いた時に送信先がいなければ案内を出す（フレンド一覧へ戻す） */
       window.__dmPresetReady = true;
     }
+    /* v3.1.10：スマホDMの定型文・LINE開閉トグル（デフォルト折りたたみ） */
+    const bindDmTog=function(btnId,boxId){ const b=$(btnId), box=$(boxId); if(!b||!box||b.__dmTogBound) return; b.__dmTogBound=true;
+      b.addEventListener('click', function(ev){ try{ev.preventDefault();ev.stopPropagation();}catch(e){} const open=!box.classList.toggle('dm-collapsed'); b.classList.toggle('on',open); b.setAttribute('aria-expanded',open?'true':'false'); try{ const lbl=btnId==='dmPresetToggle'?'💬 定型文':'🔗 LINE'; b.textContent=lbl+(open?' ▴':' ▾'); }catch(e){} try{ renderDMView(); }catch(e){} });
+    };
+    bindDmTog('dmPresetToggle','dmPresetGrid'); bindDmTog('dmLineToggle','dmLineBox');
   } catch (e) {}
   /* v20261218i：DMの写真・ファイル送信ボタン */
   const dmPhotoInput = $('dmPhotoInput'), dmFileInput = $('dmFileInput');
@@ -7118,10 +7123,13 @@ function crewHandleTopic(topic,raw){
     if(o.ok){
       if(!ap || ap.to!==o.from){ crewNetSend(T.res,{t:'res',from:crewMyId(),to:o.from,ok:false,reason:'cancelled',ts:Date.now()}); return; }
       CREW_NET.lastPeerMsgTs=Date.now();
+      /* v3.1.10：こちらが送った「二人プレイ招待」に相手が「参加する」と返答してきたら、
+         招待した側（ホスト）として2人乗務を開始し、自分の列車状態を相手へ返す */
+      if(o.inviteReply){ try{ crewAcceptInviteReply(o); }catch(e){} return; }
       crewJoinStart(o);
     } else {
       if(ap && ap.to===o.from){ CREW_NET.applied=null; crewApplyBarUpdate(); try{ if(typeof updateOnlineHud==='function') updateOnlineHud(true); }catch(e){} }
-      try{ var msg=(o.reason==='solo')?'相手は「二人プレイ拒否（ソロ専用）」に設定中のため、申請できませんでした':(o.reason==='notready')?'申請は承認されませんでした（相手がいま2人乗務できない状態です）':(o.reason==='rejected')?'申請はことわられました':'申請は承認されませんでした'; if(typeof window.toast==='function') window.toast('👥 '+msg,'warn'); else hToast('👥 '+msg,'warn'); }catch(e){}
+      try{ var msg=(o.reason==='solo')?'相手は「二人プレイ拒否（ソロ専用）」に設定中のため、申請できませんでした':(o.reason==='notready')?(ap&&ap.invite?'招待は参加できませんでした（相手がいま2人乗務できない状態です）':'申請は承認されませんでした（相手がいま2人乗務できない状態です）'):(o.reason==='rejected')?(ap&&ap.invite?'招待はことわられました':'申請はことわられました'):(ap&&ap.invite?'招待は承認されませんでした':'申請は承認されませんでした'); if(typeof window.toast==='function') window.toast('👥 '+msg,'warn'); else hToast('👥 '+msg,'warn'); }catch(e){}
     }
     return;
   }
@@ -7212,6 +7220,11 @@ try{ if(window.__MOCK_HUB&&typeof window.__MOCK_HUB.onMessage==='function'){ win
     var rn=document.getElementById('crewReqNo'); if(rn) rn.addEventListener('click',function(){ try{ if(window.__CREW&&window.__CREW.rejectReq) window.__CREW.rejectReq(); }catch(e){} });
     setInterval(function(){ try{ crewCheckAlive(false); }catch(e){} },500);
     try{ var _duos=document.querySelectorAll('[data-duorej]'); for(var _di=0;_di<_duos.length;_di++) _duos[_di].addEventListener('click',function(ev){ try{ev.preventDefault();}catch(_e){} soloRejectToggle(); }); soloRejectPaint(); }catch(e){} /* v3.1.8：二人プレイ拒否モードの切替ボタン */
+    /* v3.1.10：📨 二人プレイ招待ボタン・招待先モーダルの操作 */
+    try{ var _cif=document.getElementById('crewInviteFloat'); if(_cif&&!_cif.__invBound){ _cif.__invBound=true; _cif.addEventListener('click',function(ev){ try{ev.preventDefault();ev.stopPropagation();}catch(e){} try{ if(window.__CREW&&window.__CREW.inviteOpen) window.__CREW.inviteOpen(); }catch(e){} }); }
+      var _cit=document.getElementById('crewInviteModal'); if(_cit&&!_cit.__invBound){ _cit.__invBound=true; _cit.addEventListener('click',function(ev){ var t=ev.target; if(!t) return; if(t===_cit){ if(window.__CREW&&window.__CREW.inviteClose) window.__CREW.inviteClose(); return; } var b=t.closest?t.closest('[data-invite-pid]'):null; if(b){ try{ev.preventDefault();}catch(e){} if(window.__CREW&&window.__CREW.inviteSend) window.__CREW.inviteSend(b.getAttribute('data-invite-pid')); } }); }
+      var _cic=document.getElementById('crewInviteClose'); if(_cic&&!_cic.__invBound){ _cic.__invBound=true; _cic.addEventListener('click',function(ev){ try{ev.preventDefault();}catch(e){} if(window.__CREW&&window.__CREW.inviteClose) window.__CREW.inviteClose(); }); }
+    }catch(e){}
     window.addEventListener('pagehide',function(){ try{ if(CREW_NET.link){ crewNetSend(CREW_TOPIC.bye,{t:'bye',from:crewMyId(),to:CREW_NET.link.peerId,ts:Date.now()}); } }catch(e){} });
     window.addEventListener('beforeunload',function(){ try{ if(CREW_NET.link){ crewNetSend(CREW_TOPIC.bye,{t:'bye',from:crewMyId(),to:CREW_NET.link.peerId,ts:Date.now()}); } }catch(e){} });
   }catch(e){}
@@ -8259,7 +8272,7 @@ const B11Q=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch11'); /* v2.9.87：�
 const B12Q=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch12'); /* v2.9.88：曙光横断線（環状線貫通・14駅・8両・4・5号車2階建て特別車） */
 const B14Q=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch14'); /* v3.0.0：汐夕本線（51駅・複々線20–40・乗客/駅員専用） */
 const B15Q=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch15'); /* v3.0.9：潮風トラム線（併用軌道の路面電車・6駅・2両・最高45km/h・オフライン専用） */
-const B14_RAMP=70; /* v3.0.6：汐夕本線の駅ホーム前後で線路を広げる/戻すなめらかな長さ（以前は駅端で瞬時に横へ飛んでいた） */
+const B14_RAMP=360; /* v3.1.10：汐夕本線の駅ホーム前後で線路を広げる/戻すなめらかな長さ（v3.0.6は70で急すぎる折れカーブになっていたため360mに緩和） */
 const B2Q=(typeof LINE_ID!=='undefined'&&LINE_ID==='branch2'); /* v2.9.81：紫雲地下線2面4線駅（紫雲新都・白妙・星屑・深雪） */
 const _GP=B14Q?genPathB14(L):genPath(L,CFG.R||0);const {px,pz,th}=_GP;
 function P(s){s=mod(s,L);const i=Math.floor(s),f=s-i;return [px[i]+(px[i+1]-px[i])*f,pz[i]+(pz[i+1]-pz[i])*f,th[i]+(th[i+1]-th[i])*f];}
@@ -8681,7 +8694,7 @@ function ltdY(s){return LTD_DEPTH;}
    14キー（GA/GB/HA/HB/IA/IB=各停A/B/C、QA/QB=区間準急、SA/SB=準急、EA/EB=急行、XA/XB=特急）。
    A系=下り(0→50)、B系=上り(50→0)。20〜40は方向別複々線（q=1で4線: 0 / 10.4 / 14.6 / 25.0）。 */
 function b14Near(i,s,r){const st=STATIONS[i];if(!st)return 0;const mid=st.s-62.5;const d=Math.abs(sdiff(mod(s,L),mid));if(!r)return d<78.5?1:0;const a=78.5,b=a+r;return d<=a?1:(d>=b?0:1-smooth(a,b,d));}
-function b14Quad(s){const a0=STATIONS[20].s-179.6-260,a1=a0+220,b0=STATIONS[40].s+10+40,b1=b0+220;return smooth(a0,a1,s)*(1-smooth(b0,b1,s));}
+function b14Quad(s){const a1=STATIONS[20].s-219.6,a0=a1-640,b0=STATIONS[40].s+10+40,b1=b0+640;return smooth(a0,a1,s)*(1-smooth(b0,b1,s));} /* v3.1.10：複々線への拡幅ランプを220m→640mに緩和（急カーブ解消） */
 function b14Field(s){
   s=mod(s,L);
   /* v3.0.6：駅の前後 B14_RAMP m で 1→0 へなめらかに変える（線路・架線柱・ホーム端が瞬時に横へ飛ばない） */
@@ -8806,7 +8819,7 @@ const PLATNO={A:1,A2:2,C:3,SE:4,E:5,F:6,SF:7,D:8,B2:9,B:10,I:11,J:12};
 const mainAt=(k)=>TK[k].main,physKey=(k,s)=>{if(BRANCH)return (s!=null)?platKey(stationNear(s),k):k;return k;},inConn=()=>false;
 const onRapid=(k,s)=>!BRANCH&&(k==='C'||k==='D'||k==='E'||k==='F'||k==='G'||k==='H');
 const RAPID_LIMIT=120;
-const limitFor=(k,s)=>{const base=BRANCH?limitAt(s):(k==='E'||k==='F')?160:(k==='G'||k==='H')?220:(k==='C'||k==='D'||k==='SE'||k==='SF')?130:limitAt(s);return Math.round(base*(WXF||1));}; /* v2.10.0：快特150→160・特急210→220・快速/準急120→130（カーブの徐行・構内制限は従来どおり） */
+const limitFor=(k,s)=>{if(B14Q){let base=BASE_LIMIT;const kd=String(k||'')[0];if(kd==='X')base=200;else if(kd==='E')base=162;else if(kd==='S'||kd==='Q')base=130;else base=108;/* v3.1.10：汐夕本線の種別別最高速度（特急200km/h・急行162・準急/区間準急130・各停108） */return Math.round(base*(WXF||1));}const base=BRANCH?limitAt(s):(k==='E'||k==='F')?160:(k==='G'||k==='H')?220:(k==='C'||k==='D'||k==='SE'||k==='SF')?130:limitAt(s);return Math.round(base*(WXF||1));}; /* v2.10.0：快特150→160・特急210→220・快速/準急120→130（カーブの徐行・構内制限は従来どおり） */
 const inQuad=()=>!BRANCH,inC=()=>true,inD=()=>true,QA=0,QB=L,TWINS=[];
 // platform extents / exits per track at a station (lateral offsets at the platform centre)
 function platRange(st,k){const s=st.s-62;const ord=(a,b)=>[Math.min(a,b),Math.max(a,b)];
@@ -9928,6 +9941,21 @@ function* finalizeChunkGen(c){const ch=CHUNKS[c];
     ch.g.matrixAutoUpdate=false;
     ch.dyn=[];ch.g.traverse(o=>{if(o!==ch.g&&o.userData&&o.userData._dyn)ch.dyn.push(o);});
     ch.g.updateMatrixWorld=function(force){if(force){for(const d of (ch.dyn||[]))d.updateMatrixWorld(true);}}; /* 静的メッシュは固定済み：行列更新するのは動く物だけ */
+    /* v3.1.10：区画のバウンディングを「建物・駅・線路などの本体(core)」と「±1000mの地面リボン(gnd)」に分けて保持。
+       従来は±1000mの地面が混ざった巨大な1つの球(半径約1240m)で判定していたため、霧の向こうの区画まで描いていた。 */
+    try{
+      const _cbox=new THREE.Box3(),_gbox=new THREE.Box3(),_tb=new THREE.Box3();
+      const _kidsCore=[],_kidsGnd=[];
+      for(const o of ch.g.children){
+        if(!o)continue;let isGnd=false;
+        if(o.isMesh&&!o.isInstancedMesh&&o.material===MATS.ground){_tb.setFromObject(o);if(!_tb.isEmpty()&&Math.max(_tb.max.x-_tb.min.x,_tb.max.z-_tb.min.z)>1100){isGnd=true;_gbox.union(_tb);}}
+        if(isGnd){_kidsGnd.push(o);}
+        else{_kidsCore.push(o);if(!o.isInstancedMesh){_tb.setFromObject(o);if(!_tb.isEmpty())_cbox.union(_tb);}}
+      }
+      if(ch.ibox&&!ch.ibox.isEmpty())_cbox.union(ch.ibox);
+      ch.coreBox=_cbox.isEmpty()?null:_cbox;ch.gndBox=_gbox.isEmpty()?null:_gbox;
+      ch.kidsCore=_kidsCore;ch.kidsGnd=_kidsGnd;ch.kidsHidden=false;
+    }catch(e){ch.coreBox=null;ch.gndBox=null;ch.kidsCore=null;ch.kidsGnd=null;ch.kidsHidden=false;}
     ch.sph=undefined;ch.sphN=-1;
   }catch(e){} }
 let GLOBALM=null;
@@ -9945,7 +9973,7 @@ function disposeChunk(c){const ch=CHUNKS[c];if(!ch.built)return;try{if(_chunkJob
   for(const sg of SIGNALS)if(sg.c===c)sg.lamps=null;
   for(const cr of CROSS)if(chunkOf(cr.s)===c){cr.arms=null;cr.lamps=null;cr.cars=null;}
   for(let i=ESC_LIFTS.length-1;i>=0;i--)if(ESC_LIFTS[i].c===c)ESC_LIFTS.splice(i,1); /* v3.0.9：エレベーターのかご */
-  ch.instms=null;ch.g=null;ch.built=false;}
+  ch.instms=null;ch.g=null;ch.built=false;ch.coreBox=null;ch.gndBox=null;ch.kidsCore=null;ch.kidsGnd=null;ch.kidsHidden=false;}
 /* ===== v2.6.0：1ワールド化（環状線と支線を同じ座標系に置く） =====
    環状線を基準に支線の世界を同じ座標系へ置き、接続駅の隣に相手路線の線路・ホーム・駅名標が
    「実在」するように作る。環状線から支線を見ても、支線から環状線を見ても、同じ駅・同じ高さで並ぶ。
@@ -14116,11 +14144,17 @@ function ruralChunk(c,c0,rnd){ // countryside along the branch: fields, woods an
 let chunkQueue=[];
 let _chunkJob=null; /* v3.0.5：時間分割で生成中の区画ジョブ */
 const CHUNK_R=LOWMEM?5:8; /* v20261216i：霧の距離を伸ばしたので先読み区画も±4km（低メモリ端末は±2.5km） */
-const chunkRad=()=>isQLU()?1:CHUNK_R; /* v20261219b：環状線超軽量は前後1区画だけ先読み・表示 */
+/* v3.1.10：環状線で描く距離の上限＝「霧で完全に見えなくなる距離（scene.fog.far）」のすぐ先4m。
+   これより遠い区画・建物・AI列車は霧100%で見えないので、先読み・保持・描画もしない。 */
+function loopCutDist(fogFarVal){const ff=(fogFarVal==null?((typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600):fogFarVal);return ff+4;}
+const chunkRad=()=>{if(isQLU())return 1;if(BRANCH)return CHUNK_R; /* v20261219b：環状線超軽量は前後1区画だけ先読み・表示 */
+  /* v3.1.10：環状線は霧の距離に合わせ、見え得る範囲の区画だけを先読み・保持（昼晴れ±3km/夜±2km/雨天±1.5km/雪・霧±1km/トンネル±0.5km） */
+  const _nt=(typeof window!=='undefined'&&window.__FOG_NT>0)?window.__FOG_NT:((typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600);
+  const R=Math.ceil(loopCutDist(_nt)/CH);return Math.max(1,Math.min(CHUNK_R,R));};
 function updChunks(s,force){
   /* force==='near'：いま見えている範囲だけを先に作る（起動時メモリ対策）。
      残りは走りながら updChunks(s) が1フレームに1区画ずつ先回りして作る。 */
-  if(force==='near'){const pcn=chunkOf(s),rad=isQLU()?1:3;for(let d=0;d<=rad;d++)for(const q of (d?[pcn+d,pcn-d]:[pcn])){const c=mod(q,NCH);if(!CHUNKS[c].built)buildChunk(c);}return;}
+  if(force==='near'){const pcn=chunkOf(s),rad=Math.min(3,chunkRad());for(let d=0;d<=rad;d++)for(const q of (d?[pcn+d,pcn-d]:[pcn])){const c=mod(q,NCH);if(!CHUNKS[c].built)buildChunk(c);}return;}
   if(force){for(let c=0;c<NCH;c++){if(!CHUNKS[c].built)buildChunk(c);}return;}
   const pc=chunkOf(s);const want=[];const RR=Math.min(chunkRad(),Math.floor(NCH/2));for(let d=0;d<=RR;d++){for(const q of d?[pc+d,pc-d]:[pc])want.push(mod(q,NCH));}
   /* v3.0.5：区画の生成を1フレームの予算（4ms）ずつに分割して行う（500mごとに来ていた数十〜数百msの全体カクつきを解消）。
@@ -22614,7 +22648,7 @@ function aiSounds(a,el,tot){
     if(d<=(_nearAI?220:130)&&(PAX||_nearAI||G.v<3)&&(_nearAI||Date.now()>_aiVoiceUntil)){
       a.sndF.v=1; if(!_nearAI)_aiVoiceUntil=Date.now()+2600;
       const vDest=_nearAI?(master||AC.destination):(getExtBus()||master);
-      playGuide('tab_doors',vDest,clamp(2.6/(1+Math.pow(d/65,2)),0.45,2.6));
+      playGuide('tab_doors',vDest,clamp(2.6/(1+Math.pow(d/65,2)),0.45,2.6),{own:!!_nearAI}); /* v3.1.10：他列車(AI)の戸締め放送は自分の列車のドア状態・液晶点滅に反映しない（乗っている列車本人のときだけ own:true） */
     }
   }
   if(!a.sndF.c&&a.t<3.8){a.sndF.c=1;playAt(_sndC.position,doorCloseSnd);}}
@@ -23798,8 +23832,9 @@ function detUpdPools(dt,on){
   const dispSel=(window.__DISP&&window.__DISP.on)?window.__DISP.sel:null;
   const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
   const _qlu=isQLU();
-  const aiShowDist=_qlu?Math.min(400,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない。v3.1.0：loopxは520→400mに短縮して描画回数を削減 */
-  const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
+  const _shortAI=!BRANCH&&!isQLU()&&(QMODE==='light'||QMODE==='ultralight'||QMODE==='extreme');
+  const aiShowDist=_qlu?Math.min(400,_fogFar):(_shortAI?Math.min(_fogFar+6,730):Math.max(120,Math.min(3600,_fogFar+6))); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない。v3.1.0：loopxは520→400mに短縮して描画回数を削減。v3.1.10：霧で完全に見えなくなる距離のすぐ先まで詰める（環状線の軽い/超軽量/最軽量は車両カリング480m＋編成長） */
+  const aiHideDist=aiShowDist+(_shortAI?300:420), aiRelDist=aiHideDist+320; /* v3.1.10：ヒステリシス幅も最小限に（見える境界は霧の向こうなので見た目は変わらない） */
   const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
   const driving=!PAX&&!window.__DISP_MONITOR&&G.phase==='play';
   const snowStop=SNOW_EVT.phase>=4&&snowGroundLine(snowCurLine())&&!snowLineCleared(snowCurLine());
@@ -23976,8 +24011,9 @@ function updPools(dt){_acqBudget=2;const on=G.phase==='play'||window.__DISP_MONI
        またプレイヤーと同じ線路のAI列車は置かない（始発時に取りこぼした分もここで片付ける）。 */
     const _fogFar=(typeof scene!=='undefined'&&scene&&scene.fog)?scene.fog.far:2600;
     const _qlu=isQLU();
-    const aiShowDist=_qlu?Math.min(400,_fogFar):Math.max(600,Math.min(3600,_fogFar+80)); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない。v3.1.0：loopxは520→400mに短縮して描画回数を削減 */
-    const aiHideDist=aiShowDist+700, aiRelDist=aiHideDist+600;
+    const _shortAI=!BRANCH&&!isQLU()&&(QMODE==='light'||QMODE==='ultralight'||QMODE==='extreme');
+    const aiShowDist=_qlu?Math.min(400,_fogFar):(_shortAI?Math.min(_fogFar+6,730):Math.max(120,Math.min(3600,_fogFar+6))); /* v2.9.98：霧の向こう（見えない距離）の列車は描かない。v3.1.0：loopxは520→400mに短縮して描画回数を削減。v3.1.10：霧で完全に見えなくなる距離のすぐ先まで詰める（環状線の軽い/超軽量/最軽量は車両カリング480m＋編成長） */
+    const aiHideDist=aiShowDist+(_shortAI?300:420), aiRelDist=aiHideDist+320; /* v3.1.10：ヒステリシス幅も最小限に（見える境界は霧の向こうなので見た目は変わらない） */
     const ownKey=(!PAX&&!window.__DISP_MONITOR&&G.phase==='play'&&G.key&&TK[G.key])?physKey(G.key):null;
     for(const k of KEYS)for(const a of POOL[k]){
       if(ownKey&&physKey(k)===ownKey){if(a.state!=='off')aiHide(a,0);if(a.tr&&!(RIDE&&RIDE.a===a))releaseAiTr(a);continue;} /* プレイヤーの線路にはAIを出さない */
@@ -24303,11 +24339,16 @@ const guideEls={};let guideReady=false;
 function preloadGuides(){if(guideReady)return;guideReady=true;
   for(const k of Object.keys(GUIDE_URI)){try{const a=new Audio();a.preload='auto';a.src=GUIDE_URI[k];a.volume=1;a.muted=(typeof audioMuted==='function'&&audioMuted());a.load();guideEls[k]=a;}catch(e){}}}
 const guideBufCache={};
-function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
+function playGuide(kind,dest,gainVal,opts){const src=GUIDE_URI[kind];if(!src)return;
   const isDoorAnn=(kind==='tab_doors'||kind==='tab_doors_male'); /* v20261218g：メロディ後の戸締め放送は従来の音声、乗降促進は男声 */
-  if(isDoorAnn&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&typeof b6PlayDoorClose==='function'){b6PlayDoorClose();return;} /* v20261216e：空港支線の戸閉放送はハングル語＋英語 */
+  /* v3.1.10：戸締め放送の「自分の列車のドアが閉まる」状態（doorAnnUntil/doorWarnT/lastTabDoorsAt）は
+     自列車・同じ列車（RIDE中）の放送だけが更新する。他列車（AI列車・他ホーム）の放送を検知して
+     自列車やホームドアの「次列車の液晶」が点滅していた不具合の修正（opts.own===false は状態を更新しない） */
+  const _ownAnn=!(opts&&opts.own===false);
+  const ownDoorAnn=isDoorAnn&&_ownAnn;
+  if(isDoorAnn&&typeof LINE_ID!=='undefined'&&LINE_ID==='branch6'&&typeof b6PlayDoorClose==='function'){b6PlayDoorClose(_ownAnn);return;} /* v20261216e：空港支線の戸閉放送はハングル語＋英語 */
   /* v1.9.8：戸締め放送は「呼んだ時点」で終了予定時刻を確保する（音声の読み込みに時間がかかっても、その間に戸閉してしまわない） */
-  if(isDoorAnn){lastTabDoorsAt=nowMs();doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
+  if(ownDoorAnn){lastTabDoorsAt=nowMs();doorWarnT=nowMs();if(nowMs()>=doorAnnUntil)doorAnnUntil=nowMs()+3400;}
   try{initAudio();
     if(AC){
       if(AC.state==='suspended'){try{AC.resume();}catch(e){}}
@@ -24321,14 +24362,14 @@ function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
         const v=audTrack({ch:'guide',kind:kind,src:s,srcType:'webaudio',label:String(src).split('/').pop(),dur:buf.duration||0});
         s.onended=()=>audDone(v);
         s.start(0);
-        if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+(buf.duration||3)*1000+220);doorWarnT=nowMs();}
+        if(ownDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+(buf.duration||3)*1000+220);doorWarnT=nowMs();}
       };
       if(guideBufCache[kind]){playBuf(guideBufCache[kind]);return;}
       fetch(src).then(r=>r.arrayBuffer()).then(b=>AC.decodeAudioData(b)).then(buf=>{
         guideBufCache[kind]=buf;playBuf(buf);
       }).catch(()=>{
         try{const a=new Audio(src);a.volume=1;a.muted=(typeof audioMuted==='function'&&audioMuted());const v=audTrack({ch:'guide',kind:kind,src:a,srcType:'htmlaudio',label:String(src).split('/').pop()});a.onended=()=>audDone(v);a.play().catch(()=>{});
-          if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration))?a.duration*1000:3200)+220);doorWarnT=nowMs();}
+          if(ownDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration))?a.duration*1000:3200)+220);doorWarnT=nowMs();}
         }catch(e2){}
       });
       return;
@@ -24337,7 +24378,7 @@ function playGuide(kind,dest,gainVal){const src=GUIDE_URI[kind];if(!src)return;
     let a=guideEls[kind];if(!a){a=new Audio(src);a.volume=1;guideEls[kind]=a;}
     a.volume=1;a.muted=(typeof audioMuted==='function'&&audioMuted());try{a.currentTime=0;}catch(e){}
     a.play().catch(()=>{});
-    if(isDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration)&&a.duration>0)?a.duration*1000:3200)+220);doorWarnT=nowMs();}
+    if(ownDoorAnn){doorAnnUntil=Math.max(doorAnnUntil,nowMs()+((a.duration&&isFinite(a.duration)&&a.duration>0)?a.duration*1000:3200)+220);doorWarnT=nowMs();}
   }catch(e){console.warn(e);}}
 const _guideTimers=new Set();
 function _gsetTimers(fn,ms){ const id=setTimeout(()=>{ try{_guideTimers.delete(id);}catch(e){} try{fn();}catch(e){} },ms); _guideTimers.add(id); return id; }
@@ -26135,6 +26176,7 @@ function updEnv(){
   if(WX.id!=='clear'&&!inTun){scene.fog.near=Math.min(scene.fog.near,WX.fog[1]+40);scene.fog.far=Math.min(scene.fog.far,WX.fog[2]+220);}
   if(isQLU()&&!inTun){scene.fog.near=Math.min(scene.fog.near,60);scene.fog.far=Math.min(scene.fog.far,420);} /* v3.1.0：霧の向こうの区画・AI列車を描かないよう霧の距離を520→420mに（描画回数削減） */
   if((window.__BINOC_ZOOM||1)>1&&!inTun){const _bz=window.__BINOC_ZOOM;scene.fog.near*= _bz;scene.fog.far=Math.min(scene.fog.far*_bz,6000);} /* v2.10.1：🔭 望遠鏡中は霧を奥へ伸ばして遠くの風景まで見えるようにする */ /* v20261219b：環状線超軽量は前後1区画だけを霧で自然にフェード */
+  try{if(!inTun)window.__FOG_NT=scene.fog.far;}catch(e){} /* v3.1.10：環状線の先読み区画数（chunkRad）の計算用。トンネル内の霧240mで縮めないよう、トンネル外の霧の距離を覚える */
   hemi.intensity=inTun?0.06:(0.18+0.80*dayF+0.10*twF);
   /* v20261216h：空からの光（半球光）も時間帯で色を変える。昼は青空＋土の照り返し、
      夕方はオレンジ＋赤土、夜は紺＋暗い地面。これで建物や柱の上面と側面で色の差が出る。 */
@@ -28315,13 +28357,15 @@ function annPumpCh(ch){
   }catch(e){ console.warn('playAnnQueue error',e); st.playing=false; }
 }
 /* v20261216e：空港支線（空港アクセス）の戸閉放送。ハングル語 → 英語の順で案内する */
-function b6PlayDoorClose(){
+function b6PlayDoorClose(own){
   if(typeof G!=='undefined'&&G&&G.sound===false)return;
   try{initAudio();}catch(e){}
   const urls=['assets/audio/ann/parts/b6_ko_door_close.mp3','assets/audio/ann/parts/b6_en_door_close.mp3'];
-  doorWarnT=nowMs();
-  if(!doorAnnBusy())doorAnnUntil=nowMs()+4300;
-  try{prepareAnnBuffer(urls).then(b=>{if(b)doorAnnUntil=Math.max(doorAnnUntil,nowMs()+b.duration*1000+180);}).catch(()=>{});}catch(e){}
+  if(own!==false){ /* v3.1.10：他列車(AI)の放送では自列車のドア状態(点滅)を更新しない */
+    doorWarnT=nowMs();
+    if(!doorAnnBusy())doorAnnUntil=nowMs()+4300;
+    try{prepareAnnBuffer(urls).then(b=>{if(b)doorAnnUntil=Math.max(doorAnnUntil,nowMs()+b.duration*1000+180);}).catch(()=>{});}catch(e){}
+  }
   try{playAnnQueue(urls);}catch(e){}
 }
 const B5AUD=({0:0,2:1,13:2,15:3,22:4,24:5,33:6}); /* v2.9.37：四嶺連絡高速線 環状化後の駅番号→既存の駅名音声番号（その他都市駅は音声なし） */
@@ -30143,7 +30187,9 @@ function updButtons(t){
    const bh=document.getElementById('binocHud');if(bh){const bz=window.__BINOC_ZOOM||1;const onB=(bDrvOK&&bz>1);bh.classList.toggle('hide',!onB);if(onB){const tx='🔭 望遠鏡 ×'+bz+' — 「🔭 望遠鏡」ボタンで切替';if(bh.textContent!==tx)bh.textContent=tx;}}}
   {const ccf=document.getElementById('btnCrewChatFab');if(ccf){const showC=G.phase==='play'&&!PAX&&!window.__DISP_MONITOR&&(G.crew==='twoD'||G.crew==='twoC');ccf.classList.toggle('hide',!showC);if(showC)crewUpdateBadge();}}
   /* v3.1.8：🚫 二人プレイ拒否モードの切替ボタン（運転モード・車掌モード中はいつでも見える） */
-  {const drf=document.getElementById('duoRejectFloat');if(drf){const showD=G.phase==='play'&&!PAX&&!window.__DISP_MONITOR&&!G.atoStaff&&(G.crew==='one'||G.crew==='twoD'||G.crew==='twoC');drf.classList.toggle('hide',!showD);}}
+  {const drf=document.getElementById('duoRejectFloat');if(drf){const showD=G.phase==='play'&&!PAX&&!window.__DISP_MONITOR&&!G.atoStaff&&(G.crew==='one'||G.crew==='twoD'||G.crew==='twoC');drf.classList.toggle('hide',!showD);}
+   /* v3.1.10：運転士モード（ワンマン含む）・車掌モード中は「📨 招待」ボタンを表示 */
+   const civf=document.getElementById('crewInviteFloat');if(civf){const showI=G.phase==='play'&&!PAX&&!window.__DISP_MONITOR&&!G.atoStaff&&(G.crew==='one'||G.crew==='twoD'||G.crew==='twoC');civf.classList.toggle('hide',!showI);}}
   /* v2.9.73：右側ボタン列（#rightFabCol）とマスコン（#mascon）の重なりを自動回避（乗務員チャット等で列が伸びたときは自動で詰める） */
   if(!window.__rhT||nowMs()-window.__rhT>500){window.__rhT=nowMs();try{layoutRightHud();}catch(e){}}
   /* v2.9.61：運転士モードの「車内を歩く」ボタン（停車中・走行中どちらでも。押すと運転席へ戻る） */
@@ -33327,11 +33373,25 @@ function cullFor(cam){if(cam===camera)try{window.__CAM_S=(typeof PAX!=='undefine
   /* v3.1.3：運転台（一人称）で運転中は自列車の外観・車内メッシュを隠す（行列更新658ノード・描画を丸ごと省略） */
   try{if(cam===camera&&typeof ownTrain!=='undefined'&&ownTrain&&ownTrain.grp&&typeof G!=='undefined'&&G&&G.phase==='play'){const skip=!PAX&&!G.walkOn&&G.crew!=='twoC'&&!AVG&&!G.depotRun&&!G.lean;
     const was=!!ownTrain.grp.userData.cabSkip; if(skip&&!was){ownTrain.grp.userData.cabSkip=true;ownTrain.grp.visible=false;} else if(!skip&&was){ownTrain.grp.userData.cabSkip=false;ownTrain.grp.visible=true;ownTrain.grp.updateMatrixWorld(true);}}}catch(e){}
-  if(QMODE==='normal'){for(const ch of CHUNKS){if(!ch)continue;if(ch.g)ch.g.visible=true;if(ch.instms)for(const _m of ch.instms)_m.obj.visible=true;}return;}cam.updateWorldMatrix(true,false);_pm4.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);_frus.setFromProjectionMatrix(_pm4);
+  if(QMODE==='normal'&&BRANCH){for(const ch of CHUNKS){if(!ch)continue;if(ch.g)ch.g.visible=true;if(ch.instms)for(const _m of ch.instms)_m.obj.visible=true;}return;}cam.updateWorldMatrix(true,false);_pm4.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);_frus.setFromProjectionMatrix(_pm4);
   const cp=cam.getWorldPosition(_cwp),fogFar=(scene.fog?scene.fog.far:3600)+60;
-  const far=(typeof monCam!=='undefined'&&cam===monCam)?260:(QMODE==='loopx'?(isQLU()?Math.min(fogFar,420):Math.min(fogFar,1400)):QMODE==='extreme'?Math.min(fogFar,1400):QMODE==='ultralight'?Math.min(fogFar,2200):QMODE==='light'?Math.min(fogFar*0.78,3600):fogFar); /* v3.1.0：loopxは霧の距離(420m)に合わせて区画の描画距離も420mへ */ /* v2.9.79：軽い設定では霧でほぼ見えない距離の先の区画まで描かない（drawCalls削減） */
-  for(const ch of CHUNKS){if(!ch.built||!ch.g)continue;const sp=chunkSphere(ch);if(!sp){ch.g.visible=true;}else ch.g.visible=_frus.intersectsSphere(sp)&&(cp.distanceTo(sp.center)-sp.radius)<far;
-    if(ch.g.visible&&ch.instms)for(const _m of ch.instms)_m.obj.visible=_frus.intersectsSphere(_m.sph);} /* v3.1.3：InstancedMeshも視界に入るものだけ描く */
+  const _isMon=(typeof monCam!=='undefined'&&cam===monCam);
+  /* v3.1.10：環状線は「霧で完全に見えなくなる距離 scene.fog.far のすぐ先(loopCutDist)」までを描く。
+     普通(QMODE==='normal')も環状線では他画質と同じ視界カリング＋霧の距離カリングを行う（以前は全区画を毎回描いていた）。
+     支線(!==loop)は従来どおりの計算のまま。 */
+  const _lcut=BRANCH?0:loopCutDist(scene.fog?scene.fog.far:2600);
+  const far=_isMon?(BRANCH?260:Math.min(_lcut,1200)):(!BRANCH?_lcut:(QMODE==='loopx'?(isQLU()?Math.min(fogFar,420):Math.min(fogFar,1400)):QMODE==='extreme'?Math.min(fogFar,1400):QMODE==='ultralight'?Math.min(fogFar,2200):QMODE==='light'?Math.min(fogFar*0.78,3600):fogFar)); /* v3.1.0：loopxは霧の距離(420m)に合わせて区画の描画距離も420mへ */ /* v2.9.79：軽い設定では霧でほぼ見えない距離の先の区画まで描かない（drawCalls削減） */
+  for(const ch of CHUNKS){if(!ch.built||!ch.g)continue;
+    if(!BRANCH&&ch.coreBox!==undefined){ /* v3.1.10：環状線は区画の本体(core)と±1000mの地面リボン(gnd)を別々に視界・霧距離で判定する */
+      const vc=ch.coreBox?(_frus.intersectsBox(ch.coreBox)&&ch.coreBox.distanceToPoint(cp)<far):false;
+      const vg=ch.gndBox?(_frus.intersectsBox(ch.gndBox)&&ch.gndBox.distanceToPoint(cp)<far):false;
+      if(vc){if(ch.kidsHidden){for(const o of ch.kidsCore)o.visible=true;ch.kidsHidden=false;}ch.g.visible=true;
+        if(ch.instms)for(const _m of ch.instms)_m.obj.visible=_frus.intersectsSphere(_m.sph);}
+      else if(vg){if(!ch.kidsHidden){for(const o of ch.kidsCore)o.visible=false;ch.kidsHidden=true;}ch.g.visible=true;}
+      else ch.g.visible=false;
+    }else{const sp=chunkSphere(ch);if(!sp){ch.g.visible=true;}else ch.g.visible=_frus.intersectsSphere(sp)&&(cp.distanceTo(sp.center)-sp.radius)<far;
+      if(ch.g.visible&&ch.instms)for(const _m of ch.instms)_m.obj.visible=_frus.intersectsSphere(_m.sph);} /* v3.1.3：InstancedMeshも視界に入るものだけ描く */
+  }
   _trsList.length = 0;
   _trsList.push(ownTrain);
   for(const a of OT) if (a && a.tr) _trsList.push(a.tr);
@@ -33343,8 +33403,12 @@ function cullFor(cam){if(cam===camera)try{window.__CAM_S=(typeof PAX!=='undefine
      隣の線路のAI列車が車ごと突然消えたり現れたり（点滅）した。AI列車のグループ表示は
      updPools がヒステリシス付きの a.vis で管理するので、ここは霧の向こう側だけで切る。 */
   for(const tr of _trsList){if(!tr||!tr.cars)continue;
-    let lim=tr.isRemotePlayer?3200:(((typeof monCam!=='undefined'&&cam===monCam)||tr===ownTrain)?(far+14):(QMODE==='loopx'?(far+14):(fogFar+8))); /* v3.1.0：loopxはAI列車も区画と同じ距離(霧の向こう)で切る */
-    if(!tr.isRemotePlayer&&tr!==ownTrain&&!(typeof monCam!=='undefined'&&cam===monCam)&&!BRANCH&&QMODE!=='loopx'&&QMODE!=='heavy')lim=Math.min(lim,480); /* v3.1.3：環状線の軽い/普通は遠くのAI列車を480mで切る */
+    let lim;
+    if(tr.isRemotePlayer)lim=3200;
+    else if(_isMon||tr===ownTrain)lim=far+14;
+    else if(!BRANCH){ /* v3.1.10：環状線は霧のすぐ先まで。軽い/超軽量/最軽量は従来どおり480m（普通・重い・loopxは霧の向こうまで） */
+      lim=(QMODE==='light'||QMODE==='ultralight'||QMODE==='extreme')?Math.min(_lcut+2,480):(QMODE==='loopx'?(far+14):(_lcut+2));
+    }else lim=(QMODE==='loopx'?(far+14):(fogFar+8)); /* v3.1.0：loopxはAI列車も区画と同じ距離(霧の向こう)で切る */
     for(const car of tr.cars)car.visible=car.position.distanceTo(cp)<lim;}}
 /* ===== 総合指令所：選択列車の近くの「定点カメラ」リアルタイム背景映像 ===== */
 window.__DISP = window.__DISP || { on:false, sel:null, camOn:true, pos:null, focusS:null };
@@ -34808,7 +34872,7 @@ window.__MULTIAUD={
       channels:Object.keys(AUDCH), max:AUD_MAX_VOICES,
       recent:_audVoices.slice(-24).map(v=>({ch:v.ch,kind:v.kind||'',label:v.label||'',done:!!v.done,durMs:v.t1!=null?Math.round(v.t1-v.t0):null}))};
   }catch(e){ return {err:String(e)}; } },
-  play:{ ann:(urls,ch)=>playAnnQueue(urls,ch||'ann'), guide:(k)=>playGuide(k||'tab_doors'), whistle:(k)=>staffWhistle(k||'depart'),
+  play:{ ann:(urls,ch)=>playAnnQueue(urls,ch||'ann'), guide:(k)=>playGuide(k||'tab_doors'), guideOther:(k)=>playGuide(k||'tab_doors',null,null,{own:false}), whistle:(k)=>staffWhistle(k||'depart'),
     melody:()=>{ try{ return promoPlay(b=>promoRun(0,{key:'A',dir:1,branch:false},b,1)); }catch(e){ return 0; } },
     song:()=>{ try{ return promoPlay(b=>playSong(SONG_A,b,1)); }catch(e){ return 0; } },
     tech:()=>{ try{ return playShiunTech(null,1); }catch(e){ return 0; } },
@@ -35137,19 +35201,113 @@ function crewShowReqModal(r){
   const roleTxt=(r.want==='C')?'車掌':'運転士';
   const myTxt=(G.crew==='twoD')?'運転士':(G.crew==='twoC')?'車掌':'';
   const tx=document.getElementById('crewReqText');
-  if(tx) tx.innerHTML='<b>👤 '+escapeHtml(r.fromName||'運転士')+' さん</b>が「<b>'+roleTxt+'をやりたい</b>」と申請しています。<br>あなたは<b>'+myTxt+'</b>です。承認して同じ電車の2人乗務を始めますか？';
-  const svc=(typeof SERVICES!=='undefined'&&SERVICES[r.service])?SERVICES[r.service].short:(r.service||'');
-  const sub=document.getElementById('crewReqSub'); if(sub) sub.textContent='列車：'+svc+'　／　承認すると相手がこの電車の'+roleTxt+'として乗務します';
+  const svc=(typeof SERVICES!=='undefined'&&SERVICES[r.service])?SERVICES[r.service].short:(r.svcShort||r.service||'');
+  const titleEl=document.getElementById('crewReqTitle');
+  const okEl=document.getElementById('crewReqOk');
+  const tb=document.getElementById('crewReqTroubleBox');
+  if(r.invite){
+    /* v3.1.10：📨 二人プレイ招待（相手の列車へ車掌／運転士として招待された） */
+    const lineN=r.lineName||'';
+    if(titleEl) titleEl.textContent='📨 二人プレイの招待が届きました';
+    if(tx) tx.innerHTML='<b>👤 '+escapeHtml(r.fromName||'運転士')+' さん</b>から <b>'+escapeHtml(lineN||'汐見環状線')+'・'+escapeHtml(svc)+'</b> の <b>'+roleTxt+'</b> として招待が来ました。<br>参加すると相手の列車に乗り込み、<b>'+roleTxt+'</b>として2人乗務を始めます。';
+    const sub=document.getElementById('crewReqSub'); if(sub) sub.textContent='参加すると相手の列車の状態に合流します（同じ路線・種別のとき参加できます）';
+    if(tb) tb.style.display='none';
+    if(okEl) okEl.textContent='✅ 参加する';
+    const noEl=document.getElementById('crewReqNo'); if(noEl) noEl.textContent='✖ 断る';
+  } else {
+    if(titleEl) titleEl.textContent='👥 2人乗務の申請が届きました';
+    if(tx) tx.innerHTML='<b>👤 '+escapeHtml(r.fromName||'運転士')+' さん</b>が「<b>'+roleTxt+'をやりたい</b>」と申請しています。<br>あなたは<b>'+myTxt+'</b>です。承認して同じ電車の2人乗務を始めますか？';
+    const sub=document.getElementById('crewReqSub'); if(sub) sub.textContent='列車：'+svc+'　／　承認すると相手がこの電車の'+roleTxt+'として乗務します';
+    if(tb) tb.style.display='';
+    if(okEl) okEl.textContent='✅ 承認する';
+    const noEl=document.getElementById('crewReqNo'); if(noEl) noEl.textContent='✖ ことわる';
+  }
   /* v2.10.1：承認時に「この乗務のトラブル ON/OFF」を選べる（初期値は自分の設定） */
   CREW_REQ_TROUBLE_ON = crewTroubleDefaultOn(); crewTroublePaint();
   m.classList.remove('hide');
   try{ buzzer(); }catch(e){}
-  try{ toast('👥 '+(r.fromName||'運転士')+'さんから「'+roleTxt+'をやりたい」申請が届きました（承認を待っています）','ok'); }catch(e){}
+  try{ toast(r.invite?('📨 '+(r.fromName||'運転士')+'さんから「'+(r.lineName||'汐見環状線')+'・'+svc+'」の'+roleTxt+'としての招待が届きました'):('👥 '+(r.fromName||'運転士')+'さんから「'+roleTxt+'をやりたい」申請が届きました（承認を待っています）'),'ok'); }catch(e){}
 }
 function crewHideReqModal(){ try{ const m=document.getElementById('crewReqModal'); if(m) m.classList.add('hide'); }catch(e){} }
+/* ===== v3.1.10：📨 二人プレイ招待（運転士・車掌モード中にボタンから相手を選んで今の列車に招待） ===== */
+function crewInviteRoleWant(){ return (G.crew==='twoC')?'D':'C'; } /* 自分が車掌なら相手は運転士(D)、それ以外は相手は車掌(C) */
+function crewInviteOpen(){
+  try{
+    if(SOLO_REJECT){ try{ if(typeof toast==='function') toast('🚫 二人プレイ拒否モード（ソロ専用）ON中は招待できません。「👥 二人プレイ拒否 OFF」に切り替えてから招待してください','warn'); else hToast('🚫 二人プレイ拒否モードON中は招待できません（OFFにしてから）','warn'); }catch(e){} return false; }
+    if(G.phase!=='play'||PAX) return false;
+    if(G.crewLinked){ try{ if(typeof toast==='function') toast('👥 すでに2人乗務中です','info'); }catch(e){} return false; }
+    crewInviteRender();
+    const m=document.getElementById('crewInviteModal'); if(m) m.classList.remove('hide');
+    return true;
+  }catch(e){ return false; }
+}
+function crewInviteClose(){ try{ const m=document.getElementById('crewInviteModal'); if(m)m.classList.add('hide'); }catch(e){} }
+function crewInviteRender(){
+  try{
+    const list=document.getElementById('crewInviteList'); if(!list) return;
+    const want=crewInviteRoleWant(), roleTxt=(want==='C')?'車掌':'運転士';
+    const sub=document.getElementById('crewInviteSub');
+    const svc=(typeof SERVICES!=='undefined'&&SERVICES[G.route])?SERVICES[G.route].short:G.route;
+    if(sub) sub.textContent='今の列車（'+(typeof LINENAME!=='undefined'?LINENAME:'汐見環状線')+'・'+svc+'）に、あなたが'+(want==='C'?'運転士':'車掌')+'・相手が'+roleTxt+'として一緒に乗務します';
+    let h='';
+    const seen={};
+    try{ for(const pid in (ONLINE_PLAYERS||{})){ const p=ONLINE_PLAYERS[pid]; if(!p||pid===crewMyId()||p.isPax) continue; if(p.lastSeen&&Date.now()-p.lastSeen>15000) continue; seen[pid]=1;
+      if(p.crewPeer){ h+='<div class="civm-item"><div class="civm-info"><div class="civm-name">'+escapeHtml(p.name||'運転士')+'</div><div class="civm-detail">👥 すでに2人乗務中</div></div><span class="civm-btn" style="background:#334155;border-color:#475569;color:#94a3b8;cursor:default;">👥 2人乗務中</span></div>'; continue; }
+      if(p.solo){ h+='<div class="civm-item"><div class="civm-info"><div class="civm-name">'+escapeHtml(p.name||'運転士')+'</div><div class="civm-detail">🚫 拒否中（ソロ専用）</div></div><button type="button" class="civm-btn" disabled>🚫 拒否中（ソロ専用）</button></div>'; continue; }
+      h+='<div class="civm-item"><div class="civm-info"><div class="civm-name">'+escapeHtml(p.name||'運転士')+'</div><div class="civm-detail">'+(p.state==='driving'?'🚆 '+escapeHtml(p.routeName||p.svcShort||p.service||'運転中'):'🕹 オンライン')+'</div></div><button type="button" class="civm-btn" data-invite-pid="'+escapeHtml(pid)+'">📨 '+roleTxt+'として招待</button></div>';
+    } }catch(e){}
+    if(!h) h='<div class="civm-empty">いま招待できるオンラインのプレイヤーがいません。相手がゲームを開いてオンラインになってから、もう一度お試しください。</div>';
+    list.innerHTML=h;
+  }catch(e){}
+}
+function crewInviteSend(pid){
+  try{
+    const p=(typeof ONLINE_PLAYERS!=='undefined'&&ONLINE_PLAYERS)?ONLINE_PLAYERS[pid]:null;
+    if(!p){ try{ if(typeof toast==='function') toast('この人はオンラインではありません','warn'); else hToast('この人はオンラインではありません','warn'); }catch(e){} return false; }
+    if(SOLO_REJECT){ try{ if(typeof toast==='function') toast('🚫 二人プレイ拒否モード（ソロ専用）ON中は招待できません（OFFにしてから）','warn'); }catch(e){} return false; }
+    if(p.solo){ try{ if(typeof toast==='function') toast((p.name||'相手')+'さんは「🚫 二人プレイ拒否（ソロ専用）」に設定しています','warn'); else hToast((p.name||'相手')+'さんは拒否モード中です','warn'); }catch(e){} return false; }
+    if(p.isPax||p.state!=='driving'||p.s==null){ try{ if(typeof toast==='function') toast('この人はいま電車を運転していません','warn'); else hToast('この人はいま電車を運転していません','warn'); }catch(e){} return false; }
+    if(p.crewPeer){ try{ if(typeof toast==='function') toast('この列車はすでに2人乗務中です','warn'); }catch(e){} return false; }
+    if(CREW_NET.applied){ try{ if(typeof toast==='function') toast('すでに申請／招待中です（返答待ち）','warn'); }catch(e){} return false; }
+    if(G.phase!=='play'||PAX||G.crewLinked) return false;
+    const want=crewInviteRoleWant(), roleTxt=(want==='C')?'車掌':'運転士';
+    const svcShort=(typeof SERVICES!=='undefined'&&SERVICES[G.route])?SERVICES[G.route].short:G.route;
+    const lineName=(typeof LINENAME!=='undefined')?LINENAME:'汐見環状線';
+    CREW_NET.applied={ to:p.id, name:p.name||'運転士', want:want, service:G.route, line:(CFG&&CFG.id)||'loop', ts:Date.now(), invite:true };
+    crewApplyBarUpdate();
+    crewNetSend(CREW_TOPIC.req, {t:'req', from:crewMyId(), fromName:crewMyName(), fromCode:crewMyCode(), to:p.id, want:want, service:G.route, line:(CFG&&CFG.id)||'loop', invite:true, lineName:lineName, svcShort:svcShort, ts:Date.now()});
+    crewInviteClose();
+    try{ if(typeof toast==='function') toast('📨 '+(p.name||'運転士')+'さんを'+roleTxt+'として招待しました（返答待ち）','ok'); else hToast('📨 '+(p.name||'運転士')+'さんを招待しました（返答待ち）','ok'); }catch(e){}
+    try{ if(typeof updateOnlineHud==='function') updateOnlineHud(true); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+/* 招待した側：相手が「参加する」と返答してきたときのホスト側成立処理 */
+function crewAcceptInviteReply(o){
+  const ap=CREW_NET.applied;
+  if(!ap||ap.to!==o.from) return;
+  CREW_NET.applied=null; crewApplyBarUpdate();
+  if(PAX||G.phase!=='play'||G.crewLinked){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:o.from,ok:false,reason:'notready',ts:Date.now()}); return; }
+  const want=o.want||ap.want||'C';
+  const myRole=(want==='C')?'driver':'conductor';
+  const nm=o.fromName||ap.name||'相方';
+  const tOn=(CREW_REQ_TROUBLE_ON==null)?crewTroubleDefaultOn():!!CREW_REQ_TROUBLE_ON;
+  G.crewLinked={ role:myRole, peerId:o.from, peerName:nm, peerCode:o.fromCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOn };
+  CREW_NET.link={ role:myRole, peerId:o.from, peerName:nm, peerCode:o.fromCode||'', since:Date.now(), service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOn };
+  try{ window.__TROUBLE_MODE = tOn; }catch(e){}
+  CREW_NET.chatLog=[]; CREW_NET.unread=0; CREW_NET.mirror=null; CREW_NET.lastPeerMsgTs=Date.now(); CREW_NET._seen={};
+  crewChatRender(); crewUpdateBadge(); crewChatPartnerUpdate();
+  if(myRole==='conductor'){ G.auto=false; }
+  else { try{ if(!G.manual){ G.manualOverride=true; G.mnotch=clamp(G.notch||0,-8,5); updMascon(); } }catch(e){} }
+  crewNetSend(CREW_TOPIC.res,{t:'res', from:crewMyId(), hostName:crewMyName(), hostCode:crewMyCode(), to:o.from, ok:true, want:want, service:G.route, line:(CFG&&CFG.id)||'loop', troubleOn:tOn, state:crewSnapshot(), inviteFinal:true, ts:Date.now()});
+  try{ if(typeof toast==='function') toast('👥 '+nm+'さんが招待に参加しました。2人乗務を開始します（あなたは'+(myRole==='driver'?'運転士':'車掌')+'）','ok'); else hToast('👥 '+nm+'さんが招待に参加しました','ok'); }catch(e){}
+  try{ publishPresence(true); }catch(e){}
+}
 function crewOnReq(r){
-  if(PAX||G.phase!=='play'||(G.crew!=='twoD'&&G.crew!=='twoC')||G.crewLinked) return false;
-  if(SOLO_REJECT){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'solo',ts:Date.now()}); try{ if(typeof toast==='function') toast('🚫 二人プレイ拒否モード（ソロ専用）中のため、'+(r.fromName||'運転士')+'さんからの二人乗務の申請を断りました','info'); }catch(e){} return true; } /* v3.1.8 */
+  if(PAX||G.phase!=='play'||G.crewLinked) return false;
+  if(SOLO_REJECT){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'solo',ts:Date.now()}); try{ if(typeof toast==='function') toast('🚫 二人プレイ拒否モード（ソロ専用）中のため、'+(r.fromName||'運転士')+'さんからの'+(r.invite?'二人プレイの招待':'二人乗務の申請')+'を断りました','info'); }catch(e){} return true; } /* v3.1.8 */
+  if(r.invite){ crewShowReqModal(r); return true; } /* v3.1.10：招待はワンマン運転中でも受けられる */
+  if(G.crew!=='twoD'&&G.crew!=='twoC') return false;
   if(r.service&&r.service!==G.route) return false;
   if(r.want==='C'&&G.crew!=='twoD') return false;
   if(r.want==='D'&&G.crew!=='twoC') return false;
@@ -35160,7 +35318,20 @@ function crewAcceptReq(){
   const r=CREW_NET.pendingReq; crewHideReqModal(); CREW_NET.pendingReq=null;
   if(!r) return;
   if(SOLO_REJECT){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'solo',ts:Date.now()}); return; } /* v3.1.8 */
-  if(PAX||G.phase!=='play'||G.crewLinked||(G.crew!=='twoD'&&G.crew!=='twoC')){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'notready',ts:Date.now()}); return; }
+  if(PAX||G.phase!=='play'||G.crewLinked){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'notready',ts:Date.now()}); return; }
+  if(r.invite){
+    /* v3.1.10：招待に参加 → 参加の返答（inviteReply）を送り、招待した側から列車状態を受け取って合流する */
+    const p=(typeof ONLINE_PLAYERS!=='undefined'&&ONLINE_PLAYERS)?ONLINE_PLAYERS[r.from]:null;
+    if(!p || (p.lastSeen && Date.now()-p.lastSeen>15000)){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'offline',ts:Date.now()}); try{toast((r.fromName||'相手')+'さんはオフラインになりました','warn');}catch(e){} return; }
+    if(r.line && r.line!==((CFG&&CFG.id)||'loop')){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'notready',ts:Date.now()}); try{toast('別の路線の招待のため参加できませんでした（同じ路線・種別で招待し合ってください）','warn');}catch(e){} return; }
+    if(r.service && r.service!==G.route){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'notready',ts:Date.now()}); try{toast('種別が違うため参加できませんでした（同じ路線・種別で招待し合ってください）','warn');}catch(e){} return; }
+    CREW_NET.applied={ to:r.from, name:r.fromName||'運転士', want:r.want, service:r.service, line:r.line||'loop', ts:Date.now(), invite:true };
+    crewApplyBarUpdate();
+    crewNetSend(CREW_TOPIC.res,{t:'res', from:crewMyId(), fromName:crewMyName(), fromCode:crewMyCode(), to:r.from, ok:true, inviteReply:true, want:r.want, service:G.route, line:(CFG&&CFG.id)||'loop', ts:Date.now()});
+    try{ if(typeof toast==='function') toast('📨 招待に参加します…','ok'); }catch(e){}
+    return;
+  }
+  if(G.crew!=='twoD'&&G.crew!=='twoC'){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'notready',ts:Date.now()}); return; }
   const p=(typeof ONLINE_PLAYERS!=='undefined'&&ONLINE_PLAYERS)?ONLINE_PLAYERS[r.from]:null;
   if(!p || (p.lastSeen && Date.now()-p.lastSeen>15000)){ crewNetSend(CREW_TOPIC.res,{t:'res',from:crewMyId(),to:r.from,ok:false,reason:'offline',ts:Date.now()}); try{toast((r.fromName||'相手')+'さんはオフラインになりました','warn');}catch(e){} return; }
   const myRole=(G.crew==='twoD')?'driver':'conductor';
@@ -35260,6 +35431,7 @@ function crewApplyCrewJoin(pending){
   try{ publishPresence(true); }catch(e){}
 }
 window.__CREW={
+  inviteOpen:crewInviteOpen, inviteClose:crewInviteClose, inviteRender:crewInviteRender, inviteSend:crewInviteSend, acceptInviteReply:crewAcceptInviteReply,
   onReq:crewOnReq, acceptReq:crewAcceptReq, rejectReq:crewRejectReq,
   onState:crewOnState, onCmd:crewOnCmd, onHb:crewOnHb, onPeerGone:crewPeerGone,
   snap:crewSnapshot, apply:crewApplyCrewJoin,
