@@ -38172,6 +38172,80 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
   const bBinoc = document.getElementById('btnBinocular');
   if (bBinoc) bBinoc.onclick = (e) => { e.stopPropagation(); if (window.__cycleBinoc) window.__cycleBinoc(); };
 
+  /* v3.1.6：ご意見箱の送信先を Supabase（feedback_box テーブル／feedback-files バケット）へ移行。
+     - 実際の HTTP 2xx 応答が返ったときだけ成功表示する（偽の成功表示・タイマー完了は廃止）。
+     - 添付ファイルは先に Storage へアップロードし、そのキーを audio_note / file_notes に記録する。 */
+  const FB_SUPA_URL = 'https://wwpkafkmbzuknebvukgz.supabase.co';
+  const FB_SUPA_KEY = 'sb_publishable_FOndPkcPT2C6znKuD2ovxg_o7-xnFbt';
+  const FB_MAX_CHARS = 5000;
+  const fbFetchT = (url, opts, ms) => new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; reject(new Error('timeout')); } }, ms || 30000);
+    try {
+      fetch(url, opts).then((r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); })
+        .catch((e) => { if (done) return; done = true; clearTimeout(timer); reject(e); });
+    } catch (e) { if (!done) { done = true; clearTimeout(timer); reject(e); } }
+  });
+  const fbMimeMap = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', avif: 'image/avif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac', mp4: 'audio/mp4', '3gp': 'audio/3gpp', amr: 'audio/amr' };
+  const fbFileExt = (f, fallback) => {
+    const n = String((f && f.name) || '').toLowerCase();
+    const m = n.match(/\.([a-z0-9]+)$/);
+    if (m && fbMimeMap[m[1]]) return m[1] === 'jpeg' ? 'jpg' : (m[1] === 'oga' ? 'ogg' : m[1]);
+    const t = String((f && f.type) || '').toLowerCase();
+    if (t.indexOf('jpeg') > -1) return 'jpg';
+    if (t.indexOf('png') > -1) return 'png';
+    if (t.indexOf('webp') > -1) return 'webp';
+    if (t.indexOf('gif') > -1) return 'gif';
+    if (t.indexOf('webm') > -1) return 'webm';
+    if (t.indexOf('ogg') > -1) return 'ogg';
+    if (t.indexOf('wav') > -1) return 'wav';
+    if (t.indexOf('aac') > -1) return 'aac';
+    if (t.indexOf('mp4') > -1 || t.indexOf('m4a') > -1) return 'm4a';
+    if (t.indexOf('mpeg') > -1) return 'mp3';
+    return fallback || 'bin';
+  };
+  const fbFileMime = (f) => {
+    const t = String((f && f.type) || '').toLowerCase();
+    if (t.indexOf('image/') === 0 || t.indexOf('audio/') === 0) return t === 'audio/mp3' ? 'audio/mpeg' : t;
+    const n = String((f && f.name) || '').toLowerCase();
+    const m = n.match(/\.([a-z0-9]+)$/);
+    if (m && fbMimeMap[m[1]]) return fbMimeMap[m[1]];
+    return '';
+  };
+  const fbIsAllowedFeedbackFile = (f) => !!fbFileMime(f);
+  const fbUploadFile = (file, path) => {
+    const mime = fbFileMime(file);
+    if (!mime) return Promise.reject(new Error('unsupported-type'));
+    return fbFetchT(FB_SUPA_URL + '/storage/v1/object/feedback-files/' + path, {
+      method: 'POST',
+      headers: {
+        'apikey': FB_SUPA_KEY,
+        'Authorization': 'Bearer ' + FB_SUPA_KEY,
+        'Content-Type': mime,
+        'cache-control': 'max-age=0',
+        'x-upsert': 'false'
+      },
+      body: file
+    }, 60000).then((r) => {
+      if (!r.ok) return r.text().then((t) => Promise.reject(new Error('upload ' + r.status + ' ' + String(t).slice(0, 120))));
+      const key = 'feedback-files/' + path;
+      return r.json().catch(() => ({})).then((j) => ({ key: (j && j.Key) ? j.Key : key, path: path }));
+    });
+  };
+  const fbInsertRow = (row) => fbFetchT(FB_SUPA_URL + '/rest/v1/feedback_box', {
+    method: 'POST',
+    headers: {
+      'apikey': FB_SUPA_KEY,
+      'Authorization': 'Bearer ' + FB_SUPA_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': 'return=minimal'
+    },
+    body: JSON.stringify(row)
+  }, 30000).then((r) => {
+    if (r.status < 200 || r.status >= 300) return r.text().then((t) => Promise.reject(new Error('insert ' + r.status + ' ' + String(t).slice(0, 120))));
+    return r.status;
+  });
+
   /* 意見箱フォーム送信（メールアドレス非公開・安全送信） */
   const fbForm = document.getElementById('feedbackForm');
   const fbEmailWrap = document.getElementById('fbEmailWrap');
@@ -38257,13 +38331,18 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       const publishReply = elPub ? elPub.value : '希望する';
       const elMail = fbForm.querySelector('input[name="email_reply"]:checked');
       const mailReply = elMail ? elMail.value : '希望しない';
-      const replyEmail = mailReply === '希望する' ? (fbEmailInput ? fbEmailInput.value.trim() : '') : 'なし';
+      const replyEmail = mailReply === '希望する' ? (fbEmailInput ? fbEmailInput.value.trim() : '') : '';
       const elPri = fbForm.querySelector('input[name="priority_reply"]:checked');
       const priorityReply = elPri ? elPri.value : '希望しない';
       const message = document.getElementById('fbMessage').value.trim();
       if (!message) {
         status.style.color = '#ef4444';
         status.textContent = 'ご意見・ご感想を入力してください。';
+        return;
+      }
+      if (message.length > FB_MAX_CHARS) {
+        status.style.color = '#ef4444';
+        status.textContent = 'ご意見が長すぎます（' + FB_MAX_CHARS + '文字まで）。短く分けて送ってください。';
         return;
       }
       if (mailReply === '希望する' && !replyEmail) {
@@ -38278,11 +38357,13 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
         status.textContent = '音声ファイルが大きすぎます（5MBまで）。';
         return;
       }
+      if (audioFile && !fbFileMime(audioFile)) {
+        status.style.color = '#ef4444';
+        status.textContent = 'この音声形式には対応していません。別のファイルでお試しください。';
+        return;
+      }
 
-      /* v20261217w：音声ファイルはメールに直接添付して届ける。
-         FormSubmit は AJAX(JSON) では添付ファイルを受け取らないため、通常のフォーム送信（multipart）を
-         隠しiframe「fbFormFrame」へ送る（フォーム自体に action/method/enctype/target を設定済み）。
-         アップロード先（Supabase）は使わない。 */
+      /* v3.1.6：Supabase の feedback_box へ直接 INSERT する（FormSubmit の fetch / 隠しiframe 送信は廃止） */
       const subjectEl = document.getElementById('fbSubject');
       if (subjectEl) {
         subjectEl.value = (priorityReply === '希望する' ? '【優先】' : '') +
@@ -38290,9 +38371,9 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       }
       const payload = {
         name: name, gender: gender, age: age,
-        publish_reply: publishReply, email_reply: mailReply, reply_email: replyEmail,
+        publish_reply: publishReply, email_reply: mailReply, reply_email: replyEmail || 'なし',
         priority_reply: priorityReply, message: message, time: new Date().toISOString(),
-        audio_attached: audioFile ? (audioFile.name + '（' + Math.round(audioFile.size / 1024) + ' KB・メールに添付）') : 'なし',
+        audio_attached: audioFile ? (audioFile.name + '（' + Math.round(audioFile.size / 1024) + ' KB）') : 'なし',
         _subject: subjectEl ? subjectEl.value : ''
       };
       /* 1. MQTTオンラインブローカーへテキストを即時配信（これまでどおり） */
@@ -38306,14 +38387,14 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
       btn.disabled = true;
       btn.textContent = '送信中...';
       status.style.color = '#38bdf8';
-      status.textContent = audioFile ? '音声ファイルを添付して送信しています…（少し時間がかかります）' : '送信しています…';
+      status.textContent = audioFile ? '音声ファイルをアップロードしています…' : '送信しています…';
 
       let fbDone = false;
-      const fbFail = () => {
+      const fbFail = (msg) => {
         if (fbDone) return;
         fbDone = true;
         status.style.color = '#ef4444';
-        status.textContent = '送信できませんでした。通信環境を確認して、もう一度お試しください。';
+        status.textContent = msg || '送信できませんでした。通信環境を確認して、もう一度お試しください。';
         btn.disabled = false;
         btn.textContent = '📨 意見を送信する';
       };
@@ -38333,41 +38414,39 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
           btn.textContent = '📨 意見を送信する';
         }, 3000);
       };
-      const frame = document.getElementById('fbFormFrame');
-      if (frame) frame.onload = () => finish();
-      /* 音声ファイルがないときは、これまでどおり AJAX(JSON) で送る（テキストのみ・実績のある経路）。
-         送れなかったときだけ、下の通常フォーム送信（multipart）に切り替える。 */
-      if (!audioFile) {
-        try {
-          fetch('https://formsubmit.co/ajax/77c0266b3c001f710fb0460bf4ef7d9e', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify(payload),
-            keepalive: true
-          }).then((r) => { if (r && r.ok) finish(); else fbFail(); }).catch(() => fbFail()); /* v2.9.87：AJAXを試したあとに form.submit() で再送しない（届いていた場合に2通になるため） */
-        } catch (e) { fbFail(); }
-        setTimeout(() => { if (!fbDone) finish(); }, 9000); /* 応答が遅いだけのときは再送せず完了表示にする */
-        return;
-      }
-      /* 3. 通常のフォーム送信（ブラウザがファイルを multipart で送る）
-         ファイルを選んでいない入力欄は disabled にして送る（空の attachment が付くと受理されないため） */
-      const fbFileInputs = fbForm.querySelectorAll('input[type=file]');
-      fbFileInputs.forEach((inp) => { if (!(inp.files || []).length) inp.disabled = true; });
-      const fbFileRestore = () => { fbFileInputs.forEach((inp) => { inp.disabled = false; }); };
-      try {
-        fbForm.submit();
-        setTimeout(fbFileRestore, 3000);
-      } catch (err) {
-        fbFileRestore();
-        fbDone = true;
-        btn.disabled = false;
-        btn.textContent = '📨 意見を送信する';
-        status.style.color = '#ef4444';
-        status.textContent = '送信できませんでした。通信環境を確認して、もう一度お試しください。';
-        return;
-      }
-      /* 4. 応答が返ってこない端末向けの保険（音声つきは長めに待つ） */
-      setTimeout(finish, audioFile ? 15000 : 8000);
+      const row = {
+        kind: 'public',
+        name: name,
+        gender: gender,
+        age: age,
+        publish_reply: publishReply,
+        email_reply: mailReply,
+        reply_email: mailReply === '希望する' ? replyEmail : null,
+        priority_reply: priorityReply,
+        message: message,
+        audio_note: null,
+        file_notes: null
+      };
+      const uploadAudio = () => {
+        if (!audioFile) return Promise.resolve();
+        const ext = fbAudioExt(audioFile);
+        const path = 'public/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+        return fbUploadFile(audioFile, path).then((res) => {
+          row.audio_note = res.key + ' ｜ 元ファイル: ' + audioFile.name + '（' + Math.max(1, Math.round(audioFile.size / 1024)) + ' KB・' + fbFileMime(audioFile) + '）';
+        });
+      };
+      uploadAudio().then(() => {
+        status.textContent = '送信しています…';
+        return fbInsertRow(row);
+      }).then(() => {
+        finish();
+      }).catch((err) => {
+        const code = String((err && err.message) || err || '');
+        if (code.indexOf('unsupported-type') === 0) fbFail('この音声形式には対応していません。別のファイルでお試しください。');
+        else if (code.indexOf('upload ') === 0) fbFail('音声ファイルのアップロードに失敗しました。通信環境を確認して、もう一度お試しください。');
+        else if (code === 'timeout') fbFail('送信がタイムアウトしました。通信環境を確認して、もう一度お試しください。');
+        else fbFail('送信できませんでした。通信環境を確認して、もう一度お試しください。');
+      });
     });
   }
 
@@ -38379,54 +38458,66 @@ function unlockMedia(pax){try{if(!window.__AC){const A=new (window.AudioContext|
     const pfForm=document.getElementById('privateFbForm');
     const pfStatus=document.getElementById('fbPrivStatus');
     const pfBtn=document.getElementById('fbPrivSubmitBtn');
-    const pfFrame=document.getElementById('fbPrivFrame');
     if(pfForm){
-      let pfPosted=false;
+      let pfBusy=false;
       const pfMsg=()=>{const e=document.getElementById('pfMessage');return e?e.value.trim():'';};
-      let pfHistDone=false;
-      const pfHistAdd=()=>{ if(pfHistDone) return; pfHistDone=true;
-        try{ if(window.__fbHistoryAdd){ const _pfNm=(((document.getElementById('pfName')||{}).value)||'').trim()||'名無し運転士'; window.__fbHistoryAdd({ name:_pfNm, message:pfMsg(), kind:'private' }); } }catch(e){}
-      };
       const pfSet=(txt,col)=>{if(!pfStatus)return;pfStatus.style.color=col||'#38bdf8';pfStatus.textContent=txt;};
-      if(pfFrame)pfFrame.addEventListener('load',()=>{
-        if(!pfPosted)return;pfPosted=false;
-        pfHistAdd();
-        pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
-        const m=document.getElementById('pfMessage');if(m)m.value='';
-        ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
-        if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
-      });
+      const pfClearFiles=()=>{['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});};
       pfForm.addEventListener('submit',(e)=>{
         e.preventDefault();
-        if(pfPosted) return; /* v2.9.87：送信中の二重送信防止 */
+        if(pfBusy) return; /* 送信中の二重送信防止 */
         if(!sendGuard('pfeedback', 1500)) return;
-        if(!pfMsg()){pfSet('ご意見・ご相談を入力してください。','#ef4444');return;}
-        let total=0;
-        for(const inp of pfForm.querySelectorAll('input[type=file]')){for(const f of (inp.files||[]))total+=f.size;}
-        if(total>10*1024*1024){pfSet('添付ファイルは合計10MBまでです。数を減らすか、小さい画像にしてください。','#ef4444');return;}
-        pfSet('送信しています…','#38bdf8');
-        if(pfBtn){pfBtn.disabled=true;pfBtn.textContent='送信中...';}
-        const done=(ok,msg)=>{
-          if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
-          if(ok){
-            pfHistAdd();
-            pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
-            const m=document.getElementById('pfMessage');if(m)m.value='';
-            ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const f=document.getElementById(id);if(f)try{f.value='';}catch(e){}});
-          }else pfSet(msg||'送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
+        const message=pfMsg();
+        if(!message){pfSet('ご意見・ご相談を入力してください。','#ef4444');return;}
+        if(message.length>FB_MAX_CHARS){pfSet('ご意見が長すぎます（'+FB_MAX_CHARS+'文字まで）。分けて送ってください。','#ef4444');return;}
+        const files=[];
+        ['pfFile1','pfFile2','pfFile3'].forEach(id=>{const inp=document.getElementById(id);const f=(inp&&inp.files&&inp.files[0])?inp.files[0]:null;if(f)files.push(f);});
+        let total=0; for(const f of files) total+=f.size;
+        if(total>10*1024*1024){pfSet('添付ファイルは合計10MBまでです。数を減らすか、小さいファイルにしてください。','#ef4444');return;}
+        for(const f of files){ if(!fbIsAllowedFeedbackFile(f)){pfSet('添付できるのは画像または音声ファイルのみです（PDF・ZIPなどは本文に内容を書いてください）。','#ef4444');return;} }
+        const nmEl=document.getElementById('pfName');
+        const emEl=document.getElementById('pfEmail');
+        const nm=(((nmEl&&nmEl.value)||'').trim())||'名無し運転士';
+        const email=(((emEl&&emEl.value)||'').trim());
+        const row={
+          kind:'private', name:nm, gender:null, age:null, publish_reply:null,
+          email_reply: email?'希望する':'希望しない', reply_email: email||null,
+          priority_reply:null, message:message, audio_note:null, file_notes:null
         };
-        /* FormSubmitはAJAXだと添付ファイルが届かないため、通常のフォーム送信（multipart）を隠しiframeへ送る */
-        pfPosted=true; pfHistDone=false;
-        pfSet('送信しています…','#38bdf8');
+        pfBusy=true;
         if(pfBtn){pfBtn.disabled=true;pfBtn.textContent='送信中...';}
-        pfForm.querySelectorAll('input[type=file]').forEach(inp=>{if(!(inp.files||[]).length)inp.disabled=true;});
-        setTimeout(()=>{
-          pfForm.submit();
-          setTimeout(()=>{
-            pfForm.querySelectorAll('input[type=file]').forEach(inp=>{inp.disabled=false;});
-            if(!pfPosted)return;pfPosted=false;done(true);
-          },2500);
-        },150);
+        pfSet(files.length?'ファイルをアップロードしています…':'送信しています…','#38bdf8');
+        const notes=[];
+        let p=Promise.resolve();
+        files.forEach((f,idx)=>{
+          p=p.then(()=>{
+            const ext=fbFileExt(f,'bin');
+            const path='private/'+Date.now()+'_'+(idx+1)+'_'+Math.random().toString(36).slice(2,8)+'.'+ext;
+            return fbUploadFile(f,path).then((res)=>{
+              notes.push(res.key+' ｜ 元ファイル: '+f.name+'（'+Math.max(1,Math.round(f.size/1024))+' KB・'+fbFileMime(f)+'）');
+            });
+          });
+        });
+        p.then(()=>{
+          row.file_notes=notes.length?notes.join('\n'):null;
+          pfSet('送信しています…','#38bdf8');
+          return fbInsertRow(row);
+        }).then(()=>{
+          pfBusy=false;
+          if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
+          pfSet('✨ 送信しました。この内容は作者だけが読みます（ゲーム内には公開されません）。','#22c55e');
+          try{ if(window.__fbHistoryAdd){ window.__fbHistoryAdd({ name:nm, message:message, kind:'private' }); } }catch(e){}
+          const m=document.getElementById('pfMessage');if(m)m.value='';
+          pfClearFiles();
+        }).catch((err)=>{
+          pfBusy=false;
+          if(pfBtn){pfBtn.disabled=false;pfBtn.textContent='📨 非公開で送信する';}
+          const code=String((err&&err.message)||err||'');
+          if(code.indexOf('unsupported-type')===0) pfSet('このファイル形式には対応していません（画像または音声ファイルのみ添付できます）。','#ef4444');
+          else if(code.indexOf('upload ')===0) pfSet('添付ファイルのアップロードに失敗しました。通信環境を確認して、もう一度お試しください。','#ef4444');
+          else if(code==='timeout') pfSet('送信がタイムアウトしました。通信環境を確認して、もう一度お試しください。','#ef4444');
+          else pfSet('送信できませんでした。通信環境を確認して、もう一度お試しください。','#ef4444');
+        });
       });
     }
   }
