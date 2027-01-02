@@ -1132,6 +1132,14 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
 /* 閉じる（右上✕）はタブレット・PC幅でも44px以上で押しやすく */
 #dtClose,#opClose,#btnCabRouteMapClose,#shopClose,#crewChatClose{min-width:44px;min-height:44px;font-size:22px;line-height:1;padding:6px 10px;box-sizing:border-box;}
 </style>
+<style id="v318css">/* v3.1.8：二人プレイ拒否モードの切替ボタン */
+[data-duorej]{-webkit-tap-highlight-color:transparent}
+.duorejbtn{border:1px solid rgba(248,113,113,.5);background:var(--panel,#12203a);color:var(--ink,#e2e8f0);font:inherit;font-weight:800;cursor:pointer;border-radius:12px}
+.duorejbtn.duorej-on,#duoRejectFloat.duorej-on{background:#7f1d1d!important;color:#fff!important;border-color:#fca5a5!important;box-shadow:0 0 0 2px rgba(248,113,113,.35)}
+.duorej-wide{display:block;width:100%;min-height:48px;margin:0 0 10px;padding:8px 14px;text-align:left;font-size:13px}
+.duorej-float{position:fixed;left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:40;height:34px;padding:0 12px;border-radius:17px;background:rgba(38,12,12,.9);color:#fecaca;font-size:12px}
+#duoRejectFloat.hide{display:none!important}
+</style>
 </head>
 <body>
 <div id="rightFabCol">
@@ -1150,6 +1158,8 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
 <button id="btnCrewChatFab" class="hide" type="button" title="乗務員チャット（運転士と車掌だけの専用チャット）">👥 乗務員チャット <span id="crewChatBadge" class="unread-badge hide">0</span></button>
 <button id="btnExtraStopToggle" class="hide" title="臨時列車・団体列車の駅停車／通過を切り替え">🛑 各駅停車: ON</button>
 </div>
+<!-- v3.1.8：🚫 二人プレイ拒否モード（ソロ専用）切替。運転モード・車掌モード中はいつでも左上に表示 -->
+<button id="duoRejectFloat" class="hide duorejbtn duorej-float" type="button" data-duorej="1" title="二人プレイ拒否モード（ソロ専用）"👥 二人プレイ拒否 OFF</button>
 <div id="powerOffHud" class="hide">⏻ 主電源 OFF（「⏻ 電源を入れる」をタップで通電）</div>
 <div id="sidingHud" class="hide"><span id="sidingHudTxt">🟡 待避中：快速が接近中 — 通過まで発車できません</span></div>
 <!-- v2.9.68：運転席の🔄 折り返し運転・⏪ バック（後退）ボタン -->
@@ -1932,7 +1942,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
               <button id="btnTitleTutOn" class="q-tut-btn on" style="height:32px;min-width:52px;font-size:12px;border-radius:6px;padding:0 8px;">ON</button>
             </div>
           </div>
-          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.7)を強制再読込</button>
+          <button id="btnForceReload" style="background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:4px 10px;border-radius:8px;font-size:11.5px;cursor:pointer;font-weight:700;">🔄 最新版(v3.1.8)を強制再読込</button>
         </div>
 
         <div id="homeDevNotice" style="margin:10px 0 12px;padding:11px 14px;border-radius:12px;background:linear-gradient(135deg,rgba(14,165,233,0.18),rgba(37,99,235,0.12));border:1px solid rgba(56,189,248,0.45);text-align:left;color:#e2e8f0;font-size:13px;line-height:1.6;">
@@ -1998,7 +2008,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
           <span class="m-icon">📜</span>
           <div class="m-info">
             <span class="m-title">アプデ履歴</span>
-            <span class="m-desc">v3.1.7 更新情報・修正内容一覧</span>
+            <span class="m-desc">v3.1.8 更新情報・修正内容一覧</span>
           </div>
         </button>
         <button id="btnNavCredits" class="menu-btn">
@@ -2332,6 +2342,7 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <p style="margin:0 0 14px;color:var(--dim);font-size:13.5px;">5複線10線の大環状線（全85駅）および4つの個性的な支線を舞台にした、ブラウザで遊べる3D電車運転シミュレーターです。</p>
         <div class="credit-list">
           <div class="cr-item"><strong>車内放送音声</strong><span>多言語案内（日本語・英語・ハングル語・中国語・フランス語・ドイツ語 / 全駅全路線事前録音）</span></div>
+          <div class="cr-item"><strong>発車メロディ素材（編集して使用）</strong><span>環状線85駅・ホーム別の発車メロディは、次の3サイトのフリー音源を10.5秒にカット・フェードイン／フェードアウト・音量調整などの編集を加えて使用しています（各サイトの利用規約に基づく作品内使用）。<br>・日本一フリーBGM — <a href="https://nihonichi-bgm.com/" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">https://nihonichi-bgm.com/</a><br>・音のたからばこ — <a href="https://otobako.org/" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">https://otobako.org/</a><br>・こんとどぅふぇ — <a href="https://conte-de-fees.com/" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;">https://conte-de-fees.com/</a></span></div>
           <div class="cr-item"><strong>3D描画エンジン</strong><span>three.js (WebGL)</span></div>
           <div class="cr-item"><strong>フォント</strong><span>Google Fonts（DotGothic16 / Zen Kaku Gothic New）</span></div>
           <div class="cr-item"><strong>路線・種別</strong><span>汐見環状線（各停・快速・快特）、白峰支線、紫雲地下線、天宮高架線、港見支線、四嶺連絡高速線、空港支線、白樺ローカル線（乗客モード専用）</span></div>
@@ -2432,6 +2443,20 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
         <h2>📜 アプデ履歴 (更新情報)</h2>
       </div>
       <div class="sub">汐見環状線 3Dトレインシミュレーターの最新アップデート情報</div>
+        <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+            <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.8</span>
+            <h3 style="color:#fff;margin:0;font-size:18px;">v3.1.8 (2027.01.02)</h3>
+          </div>
+          <ul style="color:#cbd5e1;font-size:14px;line-height:1.7;margin:0;padding-left:20px;">
+            <li><strong>🚫 二人プレイ拒否モードを追加（運転モード・車掌モード）</strong>：乗務中の画面のボタン（および乗務形態・開始駅を選ぶ画面）から切り替えられ、ONにすると他の人からの二人乗務（相方マッチング・同乗）の申請を受けつけません。ONのあいだは相手側の乗務員一覧に「🚫 二人プレイ拒否中（ソロ専用）」と表示され、申請もできません。設定は保存され、次回も引き継がれます。</li>
+            <li><strong>🎵 環状線 全85駅・ホーム別の発車メロディ（A/Bメロ）を追加</strong>：環状線の運転モード・車掌モードで、駅とホーム（内回り＝Aメロ／外回り＝Bメロ）ごとに違う発車メロディが流れます（全170曲・各10.5秒に編集）。乗降促進放送はこれまでどおり全駅共通です。</li>
+            <li><strong>🔘 ホームドアのない駅に発車メロディスイッチを設置</strong>：ホームの壁ぎわの柱に、ON/OFFがランプで見てわかる発車メロディスイッチ（3D）を置きました。ホームを歩いて近づき「発車メロディ」ボタンを押すと鳴り（ON＝緑）、もう一度押すと止まります（OFF＝赤）。</li>
+            <li><strong>🎼 発車メロディ素材のクレジットを追加</strong>：フリー音源3サイト（日本一フリーBGM・音のたからばこ・こんとどぅふぇ）のクレジットを「クレジット」画面に記載しました（編集して使用）。</li>
+            <li><strong>🚶 ホームドアにつっかえて止まり続ける乗客の不具合を修正</strong>：島式ホームの反対側へ乗り換える乗客や降車客の目的地が歩ける範囲の外になっていたのを直し、待機・移動中の乗客も届かない経路で足踏みし続けないよう区画の内側へ収めるようにしました。</li>
+            <li><strong>👥 環状線の全列車をツーマン対応に</strong>：各停①・快速・準急・快速特急はもちろん、各停②・試運転・臨時・団体・貨物・入出庫作業まで、環状線のすべての種別・サービスで「ワンマン／ツーマン（運転士）／ツーマン（車掌）」を選べるようになりました（ワンマン専用車はワンマンのみ）。</li>
+          </ul>
+        </div>
         <div style="margin-bottom:20px;border-bottom:1px solid rgba(56,189,248,0.25);padding-bottom:16px;">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
             <span style="background:#22c55e;color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;">v3.1.7</span>
@@ -5982,10 +6007,11 @@ body.hud-behind-modal #btnMobileMenu,body.hud-behind-modal #btnOnlineHud,body.hu
   <button id="avGo" class="backbtn" style="background:#1f7a4a;color:#fff;border-color:#1f7a4a">決定して駅を選ぶ →</button> <button id="avBack" class="backbtn">← もどる</button></div></div>
 <div id="crewSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="crewSelTitle">乗務</div></div><div class="sub" id="crewSelSub">乗務形態を選んでください（快速特急・各駅停車①②・準急・天宮高架線・空港支線で選択できます）</div>
   <div id="crewGrid"><button data-c="one"><b>ワンマン</b><small>運転士ひとりで、運転・ドア・乗降促進・放送をすべて扱います</small></button><button data-c="twoD"><b>ツーマン（運転士）</b><small>ドア・乗降促進・放送は車掌（自動）。車掌の合図（ブザー）が出るまで発車できません</small></button><button data-c="twoC"><b>ツーマン（車掌）</b><small>最後尾の乗務員室に立って乗務。服装・身長を選べ、車内巡回・ホーム上のITVモニタ・ドアやメロディ操作を行えます</small></button></div>
+  <button id="soloRejectCrewSel" class="duorejbtn duorej-wide" data-duorej="1" type="button" title="二人プレイ拒否モード（ソロ専用）"👥 二人プレイ拒否モード：OFF（二人乗務の申請を受けつけます）</button>
   <button id="crewBack" class="backbtn">← 路線選択に戻る</button></div></div>
 <div id="stSel" class="hide"><div class="wrap"><div class="brand"><div class="led" id="stSelTitle">開始駅</div></div><div class="sub" id="stSelSub">開始する駅を選んでください</div>
   <div class="menu-tut-tip" style="max-width:720px;margin:0 auto 12px;">💡【チュートリアル】他列車から1km以上離れている駅をタップして乗務を開始します！</div>
-  <div id="stGrid"></div><button id="stBack" class="backbtn">← 路線選択に戻る</button></div></div>
+  <div id="stGrid"></div><button id="soloRejectStSel" class="duorejbtn duorej-wide" data-duorej="1" type="button" title="二人プレイ拒否モード（ソロ専用）"👥 二人プレイ拒否モード：OFF（二人乗務の申請を受けつけます）</button><button id="stBack" class="backbtn">← 路線選択に戻る</button></div></div>
 <div id="walkUI" class="hide"><div id="walkHint">左側スワイプで移動　右側スワイプで視点（WASDキーでも移動）</div><button id="exitGoBtn" class="hide">🏙️ 地上の出口へ</button><button id="benchSitBtn" class="hide">💺 座る</button><button id="holdBack"><span>長押しで<br>運転室へ</span></button><button id="meloBtn" class="hide">発車メロディ</button><div id="paxBtns" class="hide"><button id="stfDepart" class="hide" style="background:#b91c1c">🚩 出発合図</button><button id="stfStop" class="hide" style="background:#7f1d1d">🛑 停止合図</button><button id="stfAnn" class="hide" style="background:#0e7490">📢 ホーム放送</button><button id="stfSafe" class="hide" style="background:#1f7a4a">🛡 安全確認</button><button id="paxView" class="hide" style="background:#34445e">視点：一人称（V）</button><button id="paxPhone" class="hide" style="background:#2c5aa0">📱 スマホ</button><button id="paxTab" class="hide" style="background:#7a3fa0">📲 タブレット</button><button id="paxResv" class="hide" style="background:#2e9f5b">予約した席へ</button><button id="paxAlight" class="hide" style="background:#c8322b">降車する</button><button id="paxSit" class="hide" style="background:#2e7d4f">座る</button><button id="paxUp" class="hide" style="background:#1d3f7a">2階へ</button><button id="paxDown" class="hide" style="background:#1d3f7a">1階へ</button><button id="paxUse" class="hide" style="background:#1f7a4a">使う</button><button id="paxBack2" class="hide" style="background:#555f70">ホームへ</button><button id="paxTask" class="hide" style="background:#c8322b">確認</button><button id="paxSemi" class="hide" style="background:#155e75">🚪 半自動設定</button><button id="paxCross" class="hide" style="background:#1d4ed8">🔄 座席を転換</button><button id="paxDoor" class="hide" style="background:#15803d">🚪 ドアを開ける</button><button id="paxDoorClose" class="hide" style="background:#1d4ed8">🚪 このドアを閉める</button><button id="paxPlat" style="background:#1d3f7a">ホーム切替</button><button id="paxStation">駅を移動</button><button id="paxHide">表示を消す</button><button id="paxRun" class="hide" style="background:#34445e">🏃 走る</button></div><button id="paxQuit">ホーム画面へ</button><div id="paxWhere"></div></div>
 <div id="paxSel" class="hide"><div class="wrap"><div class="brand"><div class="led">駅を移動</div></div><div class="sub">見学する駅を選んでください</div><div id="paxGrid"></div><button id="paxClose" class="backbtn">← もどる</button></div></div>
 <div id="ask" class="hide"><div class="box"><h3 id="askText"></h3><p id="askMsg"></p><div id="askBtns"></div></div></div>
@@ -6547,7 +6573,7 @@ else init();
   })();
   loadScript('assets/js/three.min.js?v=200', function() {
     loadScript('assets/js/mqtt.min.js', function() {
-      loadScript('assets/js/game.js?v=20270102c', function () {});
+      loadScript('assets/js/game.js?v=20270102d', function () {});
     });
   });
 })();
@@ -6704,7 +6730,7 @@ if ('serviceWorker' in navigator) {
 /* v2.9.79：古いバージョンのまま遊んでしまうのを防ぐ自動更新チェック（version.json / index.html を no-store で確認、
    SW キャッシュ削除＋更新通知・自動リロード。オンラインの相手から新しいバージョンを受け取っても発動。iframe 埋め込みでも失敗時は静かにスキップ） */
 (function(){
-  window.__SHIOMI_VER='3.1.7';
+  window.__SHIOMI_VER='3.1.8';
   var CUR=window.__SHIOMI_VER;
   function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d;}return 0;}
   function parseVer(t){var m=String(t||'').match(/(\d+\.\d+\.\d+)/);return m?m[1]:'';}
